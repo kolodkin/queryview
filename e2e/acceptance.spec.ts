@@ -327,6 +327,8 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   const rows = page.getByTestId("git-revision-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`store dashboard ${name}`);
+  // No commit holds the imported copy, so no row is marked as the one you have.
+  await expect(page.locator('[data-testid="git-revision-row"][aria-current]')).toHaveCount(0);
   await rows.last().getByTestId("git-revision-restore").click();
   // The picker closes on a successful restore; only then check the store.
   await expect(page.getByTestId("git-revisions")).toBeHidden();
@@ -336,6 +338,10 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   const { body } = await api(`${baseURL}/api/dashboards/${encodeURIComponent(name)}`);
   expect(body.html).toContain("v1");
   expect(body.queries).toEqual({ q: "SELECT 1" });
+  // The list now marks the restored revision as the one you have.
+  await page.getByTestId("git-restore-toggle").click();
+  await expect(rows.last()).toHaveAttribute("aria-current", "true");
+  await expect(rows.first()).not.toHaveAttribute("aria-current");
 });
 
 // req: user_guide/export-import/yaml-export-import, user_guide/export-import/ui

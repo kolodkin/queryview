@@ -707,6 +707,7 @@ function DashboardView({
           kind="dashboard"
           name={name}
           disabled={!name}
+          currentSha={dashboards.find((d) => d.name === name)?.commit_sha}
           onRestored={() => {
             void loadDashboards()
             reopen(null)
