@@ -5,7 +5,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from .dashboard_params import KINDS, MAX_EACH, ParamError, parse_params, parse_params_dropping, resolve_order
+from .dashboard_params import (
+    KINDS,
+    MAX_EACH,
+    WORKSPACE_PREFIX,
+    ParamError,
+    parse_params,
+    parse_params_dropping,
+    resolve_order,
+    workspace_name_error,
+)
 
 MAX_LIMIT = 10000
 
@@ -61,6 +70,8 @@ def _entry_error(entry: object, label: str) -> str | None:
     kind = entry.get("kind", "value")
     if kind not in KINDS:
         return f"invalid {label} kind must be one of {', '.join(KINDS)}"
+    if name.startswith(WORKSPACE_PREFIX) and (why := workspace_name_error(name, kind)):
+        return f"invalid {label} {why}"
     if err := _connection_error(entry, label):
         return err
     if kind == "text":

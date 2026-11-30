@@ -57,6 +57,16 @@ def test_dashboard_params_errors_name_the_param():
     assert err(options=[]) == "invalid params[0] 'region' options must be a non-empty list"
     assert err(options=["a"], default="x") == "invalid params[0] 'region' default must be 'none' when given"
     assert err(kind="text", options=["a"]) == "invalid params[0] 'region' a text param takes no options"
+
+    # A workspace param: a text, named workspace.<identifier>.
+    def ws(name, **entry):
+        return dashboard_params_error([{"name": name, **entry}])
+
+    assert ws("workspace.w", kind="text") is None
+    assert ws("workspace.w") == "invalid params[0] 'workspace.w' a workspace param must be kind text"
+    assert ws("workspace.a-b", kind="text") == (
+        "invalid params[0] 'workspace.a-b' a workspace param is named workspace.<letters, digits, _>"
+    )
     # No usable name to show.
     assert dashboard_params_error([{"kind": "dropdown"}]) == "invalid params[0] name must be a non-empty string"
 

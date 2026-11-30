@@ -600,7 +600,7 @@ async def run_queries(request: Request):
     if not queries and not with_params:
         return JSONResponse({"ok": False, "message": "queries are required"}, status_code=400)
     if with_params:
-        r = await run_dashboard(request.state.sid, queries, b["params"], clean_values(b.get("values")))
+        r = await run_dashboard(request.state.sid, queries, b["params"], clean_values(b.get("values")), store=True)
     else:
         r = await run_dashboard_queries(request.state.sid, queries)
     resolved = resolved_part(r)

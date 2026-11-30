@@ -39,6 +39,16 @@ class Workspace(SQLModel, table=True):
     branch: str = Field(default="main")
 
 
+class WorkspaceValue(SQLModel, table=True):
+    """A workspace parameter's value (docs/architecture/storage.md, "Workspace values")."""
+
+    __tablename__: ClassVar[str] = "workspace_values"
+
+    workspace_id: int = Field(primary_key=True)  # workspaces.id
+    name: str = Field(primary_key=True)  # without the `workspace.` prefix
+    value: str
+
+
 @dataclass
 class WorkspaceRec:
     """A resolved workspace with its remote decrypted, ready for gitsync."""
@@ -212,9 +222,30 @@ async def delete_workspace(name: str) -> str:
         gone = await s.exec(delete(Workspace).where(col(Workspace.id) == row.id, still_empty))
         if gone.rowcount != 1:
             raise WorkspaceError(f"workspace {name!r} is no longer empty; delete its entities first", status=409)
+        await s.exec(delete(WorkspaceValue).where(col(WorkspaceValue.workspace_id) == row.id))
         await s.exec(_move_sessions(name, moved_to))
         await s.commit()
         return moved_to
+
+
+async def stored_values(workspace: str) -> dict[str, str]:
+    """The workspace's parameter values by name; none for an unknown workspace."""
+    await _ensure_schema()
+    async with AsyncSession(_engine_for_db()) as s:
+        ids = select(Workspace.id).where(Workspace.name == workspace)
+        rows = (await s.exec(select(WorkspaceValue).where(col(WorkspaceValue.workspace_id).in_(ids)))).all()
+        return {r.name: r.value for r in rows}
+
+
+async def store_value(workspace: str, name: str, value: str) -> None:
+    """Set one parameter value of the workspace, replacing what was there."""
+    await _ensure_schema()
+    async with AsyncSession(_engine_for_db()) as s:
+        workspace_id = (await s.exec(select(Workspace.id).where(Workspace.name == workspace))).first()
+        if workspace_id is None:
+            return  # deleted meanwhile: its sessions are moving to the fallback
+        await s.merge(WorkspaceValue(workspace_id=workspace_id, name=name, value=value))
+        await s.commit()
 
 
 def split_credential(url: str) -> tuple[str, tuple[str, str] | None]:

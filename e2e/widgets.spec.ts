@@ -2,6 +2,7 @@
 // on DuckDB (no service); drivers.spec.ts runs the widget's query path per driver.
 import {
   DUCK,
+  api,
   armRemote,
   closeQueries,
   connect,
@@ -12,7 +13,9 @@ import {
   openDashboard,
   openNewQuery,
   queryPopupFrame,
+  sessionId,
   test,
+  uid,
 } from "./fixtures";
 
 // req: user_guide/dashboard/loading-mark
@@ -76,6 +79,47 @@ test("a text param takes what is typed, as a literal", async ({ page, seeds, bas
   await input.fill("x' OR '1'='1"); // stays one string: no row is named that
   await input.press("Enter");
   await expect(frame.locator("#v")).toHaveText("—");
+});
+
+// req: user_guide/dashboard/workspace-param, user_guide/dashboard/workspace-param-behind
+test("a workspace param is typed once and shared by the workspace's dashboards", async ({ page, seeds, baseURL }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  const shared = `workspace.w_${uid()}`; // the value outlives the test: a name of its own
+  const dash = (name: string) => ({
+    name,
+    html:
+      `<qv-param name="${shared}"></qv-param><qv-param name="note"></qv-param>` +
+      '<b id="v" data-qv-query="q" data-qv-column="v"></b>',
+    queries: { q: `SELECT {${shared}} AS v` },
+    params: [
+      { name: shared, kind: "text", default: "seeded" },
+      { name: "note", kind: "text" },
+    ],
+  });
+  await api(`${baseURL}/api/dashboards`, { json: dash("shared two") });
+  const frame = await openDashboard(page, baseURL, dash("shared one"));
+  const box = frame.getByTestId("qv-param").first();
+  await expect(frame.locator("#v")).toHaveText("seeded"); // nothing typed yet: the default
+  await box.fill("typed");
+  await box.press("Enter");
+  await expect(frame.locator("#v")).toHaveText("typed");
+
+  // Another dashboard of the workspace opens on what was typed.
+  await page.getByTestId("dashboard-select").selectOption("shared two");
+  await expect(box).toHaveValue("typed");
+  await expect(frame.locator("#v")).toHaveText("typed");
+
+  // Someone else's edit lands while this page is open: its next re-run, of
+  // another selector, shows the newer value instead of writing "typed" back.
+  await api(`${baseURL}/api/runqueries`, {
+    headers: { "X-QV-Session": await sessionId(page) },
+    json: { queries: {}, params: dash("").params, values: { [shared]: "newer" } },
+  });
+  const note = frame.getByTestId("qv-param").nth(1);
+  await note.fill("anything");
+  await note.press("Enter");
+  await expect(frame.locator("#v")).toHaveText("newer");
+  await expect(box).toHaveValue("newer");
 });
 
 // req: user_guide/dashboard/qv-param

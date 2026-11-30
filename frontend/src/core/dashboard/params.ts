@@ -34,6 +34,22 @@ export function withKeptText(
   return { ...values, ...valuesOf(kept) }
 }
 
+// A workspace param (`workspace.<name>`) is stored by the app's run when the run
+// carries it, so a value the page was merely given is left out: a page that is
+// behind then reads the newer value instead of writing its old one back. See
+// docs/designs/dashboards.md, "Workspace parameters".
+export function withoutUnchangedWorkspace(
+  values: Record<string, string>,
+  resolved: ResolvedParam[],
+): Record<string, string> {
+  const given = valuesOf(resolved)
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      ([name, v]) => !name.startsWith('workspace.') || v !== given[name],
+    ),
+  )
+}
+
 // A set-params message from the dashboard page: values only, never SQL — the
 // SQL lives in the dashboard's queries and is substituted host-side.
 export function parseParamsRequest(data: unknown): Record<string, string> | null {

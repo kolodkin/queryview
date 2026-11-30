@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 import queryview.connect as connect
-from queryview import sessions
+from queryview import sessions, workspaces
 from queryview.dashboard_entries import MIXED
 from queryview.dashboard_queries import (
     DASHBOARD_CONCURRENCY,
@@ -533,3 +533,45 @@ def test_a_query_with_its_own_database_runs_under_the_sessions_timeout(monkeypat
     q = {"orders": {"connection": "warehouse", "sql": "SELECT 2", "database": "archive"}}
     assert asyncio.run(run_dashboard(sid, q, [], {}))["ok"]
     assert wh.timeouts == [45]
+
+
+def _ws_param(name: str) -> list[dict[str, str]]:
+    return [{"name": f"workspace.{name}", "kind": "text", "default": "a,b"}]
+
+
+def _ws_value(sid: str, name: str, sent: str | None = None, store: bool = False) -> str:
+    values = {} if sent is None else {f"workspace.{name}": sent}
+    out = asyncio.run(run_dashboard(sid, {}, _ws_param(name), values, store=store))
+    return out["params"][0]["value"]
+
+
+# req: designs/dashboards/workspace-param-run
+def test_a_workspace_param_reads_the_stored_value_and_only_a_storing_run_writes():
+    one = asyncio.run(sessions.create_session()).id
+    two = asyncio.run(sessions.create_session()).id
+    assert _ws_value(one, "rw") == "a,b"  # nothing stored: the default, which is not written
+    assert _ws_value(one, "rw", "draft") == "draft"  # used, but this run does not store
+    assert _ws_value(two, "rw") == "a,b"
+    assert _ws_value(one, "rw", "x" * 20_000, store=True) == "x" * 10_000
+    assert _ws_value(two, "rw") == "x" * 10_000  # the capped text, for every session there
+    assert _ws_value(two, "rw", "", store=True) == ""  # clearing is an edit
+    assert _ws_value(one, "rw") == ""
+
+
+# req: designs/dashboards/workspace-param-run
+def test_a_workspace_value_stays_in_its_workspace():
+    here = asyncio.run(sessions.create_session()).id
+    there = asyncio.run(sessions.create_session()).id
+    asyncio.run(workspaces.create_workspace("wsv-there"))
+    asyncio.run(sessions.patch_session(there, workspace="wsv-there"))
+    assert _ws_value(here, "scoped", "mine", store=True) == "mine"
+    assert _ws_value(there, "scoped") == "a,b"
+
+
+# req: designs/dashboards/workspace-param-run
+def test_a_query_reads_the_stored_workspace_value(monkeypatch):
+    sid = asyncio.run(sessions.create_session()).id
+    driver = _connected(monkeypatch, sid)
+    _ws_value(sid, "inq", "eu", store=True)
+    out = asyncio.run(run_dashboard(sid, {"q": "SELECT {workspace.inq}"}, _ws_param("inq"), {}))
+    assert out["ok"] and driver.seen[-1] == "SELECT 'eu'"
