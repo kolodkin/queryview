@@ -22,11 +22,17 @@ function themeStyle(theme: QvTheme): string {
 }
 
 // While a re-run is in flight the page carries data-qv-loading: a bar runs
-// across its top, and the page's own CSS can dim what is now stale. A faint
-// track with a lit segment sweeping over it, moved by transform so it costs no
-// repaint, and 4px so it clears a rounded frame's corners.
+// across its top and what is now stale dims. Stale is every outermost block
+// holding no control, so the controls and what wraps them stay lit. The rule
+// has no specificity, so the page's own CSS wins, and it waits 150ms so a
+// quick re-run does not flicker. The bar is a faint track with a lit segment
+// sweeping over it, moved by transform so it costs no repaint, and 4px so it
+// clears a rounded frame's corners.
+const CONTROLS = 'input,textarea,select,button,qv-param,[data-qv-keep]'
 const LOADING_STYLE =
-  '<style>html[data-qv-loading]::before,html[data-qv-loading]::after{content:"";position:fixed;' +
+  `<style>:where(html[data-qv-loading]) :where(body,:has(${CONTROLS}))>:where(:not(:has(${CONTROLS}),${CONTROLS}))` +
+  '{opacity:.25;transition:opacity .2s .15s}' +
+  'html[data-qv-loading]::before,html[data-qv-loading]::after{content:"";position:fixed;' +
   'z-index:2147483647;top:0;left:0;height:4px;pointer-events:none}' +
   'html[data-qv-loading]::before{width:100%;background:rgba(129,140,248,.4)}' +
   'html[data-qv-loading]::after{width:35%;background:linear-gradient(90deg,transparent,' +

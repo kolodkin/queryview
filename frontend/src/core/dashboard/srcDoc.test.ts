@@ -17,6 +17,9 @@ describe('buildSrcDoc', () => {
     const doc = buildSrcDoc('', {})
     expect(doc).toContain("toggleAttribute('data-qv-loading', !!d.on)")
     expect(doc).toContain('html[data-qv-loading]::before')
+    // Stale blocks dim, at no specificity so the page's own CSS wins.
+    expect(doc).toContain(':where(html[data-qv-loading])')
+    expect(doc).toContain('{opacity:.25;')
   })
 
   test('the prologue is valid JavaScript', () => {

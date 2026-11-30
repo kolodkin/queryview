@@ -417,8 +417,10 @@ iframe isn't reloaded, so the page keeps its state.
 While that re-run is in flight the page's `<html>` carries
 **`data-qv-loading`**, however it started (`setParams`, a `<qv-param>`,
 **Execute**), until the last one queued has answered. A thin bar runs across
-the top of the frame, and a dashboard can mark what is now stale with its own
-CSS, e.g. `[data-qv-loading] .panel { opacity: .5 }`.
+the top of the frame, and what is now stale dims: every block that holds no
+control. Inputs, dropdowns, buttons and `<qv-param>`, with whatever wraps
+them, stay lit; so does anything marked `data-qv-keep`. A dashboard's own CSS
+under `[data-qv-loading]` overrides the dimming.
 
 The page sends **values only, never SQL**, and the host answers only messages
 from the dashboard's own frame — so a dashboard's SQL stays what `queries`

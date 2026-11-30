@@ -21,8 +21,10 @@ test("the frame marks itself while a re-run is in flight", async ({ page, seeds,
   const frame = await openDashboard(page, baseURL, {
     name: "loading-mark",
     html:
-      "<style>body{background:#0c1124;color:#fff;font-size:40px}[data-qv-loading] #v{opacity:.2}</style>" +
-      '<qv-param name="pick"></qv-param><b id="v" data-qv-query="q" data-qv-column="name"></b>',
+      "<style>[data-qv-loading] #own{opacity:.6}</style>" +
+      '<div id="controls"><qv-param name="pick"></qv-param><span id="hint">pick one</span></div>' +
+      '<div id="results"><b id="v" data-qv-query="q" data-qv-column="name"></b></div>' +
+      '<p id="kept" data-qv-keep>legend</p><p id="own">restyled</p>',
     queries: { q: "SELECT name FROM items WHERE name = {pick}" },
     params: [{ name: "pick", options_sql: "SELECT name FROM items ORDER BY id" }],
   });
@@ -33,13 +35,22 @@ test("the frame marks itself while a re-run is in flight", async ({ page, seeds,
   await frame.getByTestId("qv-param").selectOption("beta");
   await expect(frame.locator("html")).toHaveAttribute("data-qv-loading", "");
   await expect(frame.locator("#v")).toHaveText("alpha"); // the old value, marked stale
-  // The bar is drawn, and the dashboard's own rule applies.
+  // The bar is drawn.
   const bar = await frame.locator("html").evaluate((el) => {
     const track = getComputedStyle(el, "::before");
     return [track.height, getComputedStyle(el, "::after").animationName].join(" ");
   });
   expect(bar).toBe("4px qv-loading");
-  await expect(frame.locator("#v")).toHaveCSS("opacity", "0.2");
+  // What holds no control dims, once (not again inside a dimmed block); the
+  // control, the block wrapping it and a kept block stay lit; the dashboard's
+  // own rule wins.
+  const opacity = () =>
+    frame.locator("html").evaluate(() =>
+      ["#results", "#v", "#hint", "#controls", "qv-param", "#kept", "#own"]
+        .map((sel) => getComputedStyle(document.querySelector(sel)!).opacity)
+        .join(" "),
+    );
+  await expect.poll(opacity).toBe("0.25 1 0.25 1 1 1 0.6"); // it fades in
 
   release();
   await expect(frame.locator("#v")).toHaveText("beta");
