@@ -22,13 +22,28 @@ function themeStyle(theme: QvTheme): string {
 }
 
 // While a re-run is in flight the page carries data-qv-loading: a bar runs
-// across its top, and the page's own CSS can dim what is now stale. A faint
-// track with a lit segment sweeping over it, moved by transform so it costs no
-// repaint, and 4px so it clears a rounded frame's corners.
+// across its top and what is now stale fades to half, as a widget's own table
+// does. Stale is a block holding no control, so the controls and what wraps
+// them stay lit. Only the page's top three levels are looked at: dimming every
+// cell of a long table takes seconds. The rule sits in a layer declared first,
+// so any CSS of the page wins, and waits 150ms so a quick re-run does not
+// flicker. The bar is a faint track with a lit segment sweeping over it, moved
+// by transform so it costs no repaint, and 4px so it clears a rounded frame's
+// corners.
+// shortcut: a dimmed block paints over a sticky header that has no z-index, raise the lit blocks when a dashboard hits it
+const CONTROLS =
+  'input,textarea,select,button,label,legend,[role=button],[role=tab],qv-param,[data-qv-keep]'
+const HOLDS = `>:has(${CONTROLS}):not([data-qv-keep])`
+const STALE = [0, 1, 2]
+  .map(
+    (depth) => `body:not([data-qv-keep])${HOLDS.repeat(depth)}>:not(:has(${CONTROLS}),${CONTROLS})`,
+  )
+  .join(',')
 const LOADING_STYLE =
-  '<style>html[data-qv-loading]::before,html[data-qv-loading]::after{content:"";position:fixed;' +
+  `<style>@layer qv-loading{html[data-qv-loading] :is(${STALE}){opacity:.5;transition:opacity .2s .15s}}` +
+  'html[data-qv-loading]::before,html[data-qv-loading]::after{content:"";position:fixed;' +
   'z-index:2147483647;top:0;left:0;height:4px;pointer-events:none}' +
-  'html[data-qv-loading]::before{width:100%;background:rgba(129,140,248,.4)}' +
+  'html[data-qv-loading]::before{width:100%;background:color-mix(in srgb,var(--qv-accent,#818cf8) 40%,transparent)}' +
   'html[data-qv-loading]::after{width:35%;background:linear-gradient(90deg,transparent,' +
   'var(--qv-accent,#818cf8) 35%,var(--qv-accent,#818cf8) 65%,transparent);' +
   'animation:qv-loading 1.2s linear infinite}' +

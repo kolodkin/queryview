@@ -139,7 +139,8 @@ describe('listenToFrame', () => {
     expect(posted.slice(2)).toEqual([{ type: 'params-results', n: 1 }])
     answers[1]({ type: 'params-results', n: 2 })
     await second
-    expect(posted.slice(3)).toEqual([{ type: 'params-results', n: 2 }, OFF])
+    // The mark goes before the last answer: what that answer draws is fresh.
+    expect(posted.slice(3)).toEqual([OFF, { type: 'params-results', n: 2 }])
   })
 
   test('a request the host does not take marks nothing', async () => {

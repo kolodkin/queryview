@@ -75,7 +75,9 @@ type Rerun = () => Promise<Record<string, unknown> | null>
 export type MarkedRun = (run: Rerun) => Promise<Record<string, unknown> | null>
 
 // Runs a re-run for `frames`: they carry the loading mark from its start until
-// the last one still running has answered, and each answer is posted to them all.
+// the last one still running has answered, and each answer is posted to them
+// all. The mark goes before the last answer, so what that answer draws never
+// paints as stale.
 export function markedRuns(frames: () => (HTMLIFrameElement | null)[]): MarkedRun {
   const all = (message: unknown) => {
     for (const f of frames()) f?.contentWindow?.postMessage(message, '*')
@@ -84,13 +86,14 @@ export function markedRuns(frames: () => (HTMLIFrameElement | null)[]): MarkedRu
   return async (run) => {
     running++
     all({ type: 'qv-loading', on: true })
+    let answer: Record<string, unknown> | null
     try {
-      const answer = await run()
-      if (answer) all(answer)
-      return answer
+      answer = await run()
     } finally {
       if (--running === 0) all({ type: 'qv-loading', on: false })
     }
+    if (answer) all(answer)
+    return answer
   }
 }
 
