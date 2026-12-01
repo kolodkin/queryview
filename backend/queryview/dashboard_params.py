@@ -86,7 +86,10 @@ def option_text(v: Any) -> str:
 
 
 def workspace_name_error(name: str, kind: object) -> str | None:
-    """What is wrong with a `workspace.` param's name or kind, if anything."""
+    """What is wrong with a `workspace.` param's name or kind, if anything; any
+    other name is not a workspace param, so nothing."""
+    if not name.startswith(WORKSPACE_PREFIX):
+        return None
     if not re.fullmatch(_IDENT, name.removeprefix(WORKSPACE_PREFIX)):
         return "a workspace param is named workspace.<letters, digits, _>"
     return None if kind == "text" else "a workspace param must be kind text"
@@ -97,7 +100,7 @@ def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
     kind = "value" if o.get("kind") is None else o["kind"]
     if kind not in KINDS:
         return None
-    if name.startswith(WORKSPACE_PREFIX) and workspace_name_error(name, kind):
+    if workspace_name_error(name, kind):
         return None
     default = o.get("default")
     auto_select = default != "none"

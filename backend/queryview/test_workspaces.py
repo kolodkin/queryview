@@ -195,3 +195,15 @@ def test_workspace_values_are_kept_per_workspace_and_go_with_it():
     # They are not entities: the workspace deletes, and they go with it.
     _run(delete_workspace("wv-a2"))
     assert _sql("SELECT count(*) FROM workspace_values WHERE name='watchlist'") == 0
+
+
+# req: architecture/storage/workspace-values
+def test_two_first_stores_of_one_value_at_once_both_succeed():
+    _run(create_workspace("wv-c"))
+
+    async def both():
+        await asyncio.gather(*(store_value("wv-c", "watchlist", v) for v in ("1", "2", "3", "4")))
+
+    _run(both())
+    assert _run(stored_values("wv-c"))["watchlist"] in {"1", "2", "3", "4"}
+    _run(delete_workspace("wv-c"))

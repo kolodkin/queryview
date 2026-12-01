@@ -423,9 +423,8 @@ SELECT name FROM items WHERE name IN splitByChar(',', {workspace.watchlist})
 - After `workspace.` come letters, digits and `_`, and the kind is `text`.
   Anything else is a [malformed declaration](#dashboard-parameters).
 - The value stays in this server's database. [Git sync](./gitsync.md) and
-  [exports](./export-import.md) carry the declaration only, so a
-  [viewer server](./viewer_server.md) shows a plain text box that opens on
-  `default`.
+  [exports](./export-import.md) carry the declaration only; see how a
+  [viewer server](./viewer_server.md#sync) shows it.
 - A QueryView or viewer server without workspace parameters fails each query
   that uses one, so upgrade every install that reads the repo first.
 

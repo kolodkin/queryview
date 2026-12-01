@@ -3,6 +3,7 @@ import {
   parseParamsRequest,
   valuesOf,
   withKeptText,
+  queriesToRun,
   withoutUnchangedWorkspace,
   type ResolvedParam,
 } from './params'
@@ -59,6 +60,12 @@ describe('a workspace value posted with a run', () => {
 
   test('one the page was merely given is left out, so a page that is behind reads', () => {
     expect(withoutUnchangedWorkspace(valuesOf(given), given)).toEqual({ note: 'hi' })
+  })
+
+  test('a run limited to some queries runs them all, so no block keeps an older value', () => {
+    expect(queriesToRun(['q1'], given)).toBeNull()
+    expect(queriesToRun(['q1'], given.slice(1))).toEqual(['q1'])
+    expect(queriesToRun(null, given)).toBeNull()
   })
 
   test('an edit is sent, a cleared box included', () => {

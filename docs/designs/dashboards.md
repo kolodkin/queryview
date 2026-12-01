@@ -69,12 +69,13 @@ Only the app page's `/api/runqueries` stores what it carries:
 | The app's dashboard page | only an edit | yes |
 | A widget's request | the last run's values | no |
 | The agent's `run_dashboard` tool | when the agent passes one | no |
-| The viewer server | as a plain text param | no: it has no workspaces |
 
 <!-- req: workspace-param-host -->
 The app's host keeps typed text and sends it with every re-run, so it leaves
 out a workspace value equal to the one the page was last given. A page that is
-behind then sends nothing for it, and the run returns the stored value.
+behind then sends nothing for it, and the run returns the stored value. A run
+of some queries only (**Execute** in the SQL panel) runs them all instead,
+since a newer value would leave the other blocks on the older one.
 
 **Why:** sent as is, a page opened before someone else's edit would write its
 old text back on its next re-run of any other selector.

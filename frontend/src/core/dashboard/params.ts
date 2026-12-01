@@ -34,6 +34,8 @@ export function withKeptText(
   return { ...values, ...valuesOf(kept) }
 }
 
+const WORKSPACE_PREFIX = 'workspace.'
+
 // A workspace param (`workspace.<name>`) is stored by the app's run when the run
 // carries it, so a value the page was merely given is left out: a page that is
 // behind then reads the newer value instead of writing its old one back. See
@@ -45,9 +47,16 @@ export function withoutUnchangedWorkspace(
   const given = valuesOf(resolved)
   return Object.fromEntries(
     Object.entries(values).filter(
-      ([name, v]) => !name.startsWith('workspace.') || v !== given[name],
+      ([name, v]) => !name.startsWith(WORKSPACE_PREFIX) || v !== given[name],
     ),
   )
+}
+
+// The queries a run limited to `only` must run: all of them when the dashboard
+// declares a workspace param, since the reply may bring a newer stored value
+// and a block left alone would keep rows from the older one.
+export function queriesToRun(only: string[] | null, resolved: ResolvedParam[]): string[] | null {
+  return only && !resolved.some((p) => p.name.startsWith(WORKSPACE_PREFIX)) ? only : null
 }
 
 // A set-params message from the dashboard page: values only, never SQL — the

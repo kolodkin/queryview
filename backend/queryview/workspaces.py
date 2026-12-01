@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 from urllib.parse import unquote, urlsplit, urlunsplit
 
-from sqlalchemy import column, delete, exists, func, table, update
+from sqlalchemy import column, delete, exists, func, literal, table, update
 from sqlalchemy import select as sa_select
+from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Field, SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -238,13 +239,15 @@ async def stored_values(workspace: str) -> dict[str, str]:
 
 
 async def store_value(workspace: str, name: str, value: str) -> None:
-    """Set one parameter value of the workspace, replacing what was there."""
+    """Set one parameter value of the workspace, replacing what was there; a
+    workspace deleted meanwhile gets none. One statement, so concurrent stores
+    neither collide nor outlive the workspace."""
     await _ensure_schema()
+    row = sa_select(col(Workspace.id), literal(name), literal(value)).where(Workspace.name == workspace)
+    stmt = insert(WorkspaceValue).from_select(["workspace_id", "name", "value"], row)
+    stmt = stmt.on_conflict_do_update(index_elements=["workspace_id", "name"], set_={"value": stmt.excluded.value})
     async with AsyncSession(_engine_for_db()) as s:
-        workspace_id = (await s.exec(select(Workspace.id).where(Workspace.name == workspace))).first()
-        if workspace_id is None:
-            return  # deleted meanwhile: its sessions are moving to the fallback
-        await s.merge(WorkspaceValue(workspace_id=workspace_id, name=name, value=value))
+        await s.exec(stmt)
         await s.commit()
 
 

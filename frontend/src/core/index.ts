@@ -59,6 +59,7 @@ export { answerSnapshot, requestSnapshot, type PendingSnapshot } from './dashboa
 export { buildSrcDoc, type DashboardResults, type QvTheme, type QvToken } from './dashboard/srcDoc'
 export {
   parseParamsRequest,
+  queriesToRun,
   valuesOf,
   withKeptText,
   withoutUnchangedWorkspace,

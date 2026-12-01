@@ -78,7 +78,9 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   [placeholders](../user_guide/dashboard.md#dashboard-parameters), as the page would,
   returning `{ok, database, results, meta, params}` to the agent: `results` in
   the `window.queries` shape, at most `limit` rows a query (max 1000). A param
-  without a value takes its default; a number or boolean value is read as its
+  without a value takes its default (a
+  [workspace parameter](../user_guide/dashboard.md#workspace-parameters) its
+  stored value first); a number or boolean value is read as its
   text (`2`, `true`); see [why](#why-a-param-value-is-matched-as-the-pages-text). Stops at the first failing query, whose
   name opens the `message`, and after 60s; nothing reaches the browser. A
   [federated](#federated-drafts) run needs a known session (else
