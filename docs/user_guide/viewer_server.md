@@ -21,7 +21,9 @@ endpoints. For how dashboards reach the repo see [gitsync.md](gitsync.md).
 <!-- req: same-rendering -->
 - **Same rendering:** [parameters](dashboard.md#dashboard-parameters),
   [widgets](dashboard.md#widgets) (paging, sorting, CSV) and
-  [**Snapshot**](dashboard.md#snapshot) work as in the app.
+  [**Snapshot**](dashboard.md#snapshot) work as in the app, except a
+  [workspace parameter](dashboard.md#workspace-parameters): the server keeps
+  no workspace values, so its box opens on `default` and an edit lasts the visit.
   <!-- req: shareable -->
 - **Shareable:** `?connection=<name>&name=<dashboard>` opens a dashboard on a
   connection. Without it the page reopens the browser's last pick (kept in its

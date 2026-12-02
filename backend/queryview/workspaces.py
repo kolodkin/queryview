@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 from urllib.parse import unquote, urlsplit, urlunsplit
 
-from sqlalchemy import column, delete, exists, func, table, update
+from sqlalchemy import column, delete, exists, func, literal, table, update
 from sqlalchemy import select as sa_select
+from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Field, SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -37,6 +38,16 @@ class Workspace(SQLModel, table=True):
     name: str = Field(unique=True, index=True)
     remote: str | None = Field(default=None)  # base64(AES-GCM(url)) — never plaintext
     branch: str = Field(default="main")
+
+
+class WorkspaceValue(SQLModel, table=True):
+    """A workspace parameter's value (docs/architecture/storage.md, "Workspace values")."""
+
+    __tablename__: ClassVar[str] = "workspace_values"
+
+    workspace_id: int = Field(primary_key=True)  # workspaces.id
+    name: str = Field(primary_key=True)  # without the `workspace.` prefix
+    value: str
 
 
 @dataclass
@@ -212,9 +223,32 @@ async def delete_workspace(name: str) -> str:
         gone = await s.exec(delete(Workspace).where(col(Workspace.id) == row.id, still_empty))
         if gone.rowcount != 1:
             raise WorkspaceError(f"workspace {name!r} is no longer empty; delete its entities first", status=409)
+        await s.exec(delete(WorkspaceValue).where(col(WorkspaceValue.workspace_id) == row.id))
         await s.exec(_move_sessions(name, moved_to))
         await s.commit()
         return moved_to
+
+
+async def stored_values(workspace: str) -> dict[str, str]:
+    """The workspace's parameter values by name; none for an unknown workspace."""
+    await _ensure_schema()
+    async with AsyncSession(_engine_for_db()) as s:
+        ids = select(Workspace.id).where(Workspace.name == workspace)
+        rows = (await s.exec(select(WorkspaceValue).where(col(WorkspaceValue.workspace_id).in_(ids)))).all()
+        return {r.name: r.value for r in rows}
+
+
+async def store_value(workspace: str, name: str, value: str) -> None:
+    """Set one parameter value of the workspace, replacing what was there; a
+    workspace deleted meanwhile gets none. One statement, so concurrent stores
+    neither collide nor outlive the workspace."""
+    await _ensure_schema()
+    row = sa_select(col(Workspace.id), literal(name), literal(value)).where(col(Workspace.name) == workspace)
+    stmt = insert(WorkspaceValue).from_select(["workspace_id", "name", "value"], row)
+    stmt = stmt.on_conflict_do_update(index_elements=["workspace_id", "name"], set_={"value": stmt.excluded.value})
+    async with AsyncSession(_engine_for_db()) as s:
+        await s.exec(stmt)
+        await s.commit()
 
 
 def split_credential(url: str) -> tuple[str, tuple[str, str] | None]:

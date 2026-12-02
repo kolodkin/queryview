@@ -450,3 +450,24 @@ def test_a_query_waits_while_its_each_list_waits_on_a_choice():
     country = Param("country", "value", options=("de",), auto_select=False)
     each = Param("region", "each", options_sql="SELECT region FROM t WHERE country = {country}")
     assert _apply({"sales": "SELECT {region}", "one": "SELECT 1"}, [country, each]) == {"one": "SELECT 1"}
+
+
+def test_a_workspace_param_is_a_text_named_workspace_dot_identifier():
+    def parsed(name, kind="text"):
+        return [p.name for p in parse_params([{"name": name, "kind": kind}])]
+
+    assert parsed("workspace.watchlist") == ["workspace.watchlist"]
+    for bad in ("workspace.", "workspace.a-b", "workspace.a.b", "workspace.1st"):
+        assert parsed(bad) == []
+    assert parse_params([{"name": "workspace.w", "kind": "value", "options": ["a"]}]) == []
+    # Only the prefix is a scope: other names keep any spelling.
+    assert parsed("workspace") == ["workspace"] and parsed("date-from") == ["date-from"]
+
+
+def test_a_workspace_placeholder_substitutes_with_and_without_a_cast():
+    params = parse_params([{"name": "workspace.w", "kind": "text"}])
+    sql = "SELECT {workspace.w}, {workspace.w:literal}"
+    assert placeholders_in(sql) == ["workspace.w"]
+    assert substitute(sql, params, {"workspace.w": "o'k"}, PG) == "SELECT 'o''k', 'o''k'"
+    with pytest.raises(ParamError):
+        substitute("SELECT {workspace.w:identifier}", params, {"workspace.w": "x"}, PG)

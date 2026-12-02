@@ -57,7 +57,14 @@ export {
 } from './dashboard/frameHost'
 export { answerSnapshot, requestSnapshot, type PendingSnapshot } from './dashboard/snapshot'
 export { buildSrcDoc, type DashboardResults, type QvTheme, type QvToken } from './dashboard/srcDoc'
-export { parseParamsRequest, valuesOf, withKeptText, type ResolvedParam } from './dashboard/params'
+export {
+  parseParamsRequest,
+  queriesToRun,
+  valuesOf,
+  withKeptText,
+  withoutUnchangedWorkspace,
+  type ResolvedParam,
+} from './dashboard/params'
 export {
   parseFieldsAttr,
   parseOrderByAttr,

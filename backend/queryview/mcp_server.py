@@ -563,7 +563,8 @@ async def run_dashboard(
         queries: Map of query name to SQL or {connection, sql, database?}.
         params: Optional selector specs, as push_dashboard takes them.
         values: Map of param name to chosen value; a param left out, or given a
-            value its options do not offer, takes its default.
+            value its options do not offer, takes its default (a
+            `workspace.<name>` one left out takes its stored value first).
         dir: Absolute path of a dashboard folder (see push_dashboard), instead
             of `queries`; its dashboard.html is not needed. Inline `params` win over meta.yaml.
         limit: Most rows of each query (default 100, max 1000).

@@ -69,6 +69,9 @@ For a KPI, bind any element to row 1 of a column; it updates on every re-run:
 While a re-run is in flight, top-level blocks that hold no control fade. Caption
 a control with `<label>`, and mark what should stay lit `data-qv-keep`.
 
+A `text` param named `workspace.<name>` holds one value for the whole workspace,
+read as `{workspace.<name>}`. Your `run_dashboard` reads it and stores nothing.
+
 Never name a new dashboard: push it unnamed and the user names it on Save.
 `name` only takes one that is already saved, to edit it.
 You cannot save: when asked to, push it and tell the user to click **Save**.

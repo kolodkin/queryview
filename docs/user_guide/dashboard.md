@@ -395,6 +395,39 @@ SELECT {region} AS region, count() AS orders FROM orders WHERE region = {region}
 - While its list waits on another param's choice, the query waits too.
 - A [widget](#widgets) cannot page such a query.
 
+## Workspace parameters
+
+<!-- req: workspace-param -->
+A `text` param named **`workspace.<name>`** belongs to the
+[workspace](./workspace.md), not to the dashboard. Its box opens on the value
+last typed on any dashboard of the workspace that declares the name, and an
+edit is kept for everyone there. Queries read it as `{workspace.<name>}`:
+
+```yaml
+params:
+  - name: workspace.watchlist
+    kind: text
+    default: alpha,beta
+```
+
+```sql
+SELECT name FROM items WHERE name IN splitByChar(',', {workspace.watchlist})
+```
+
+- The `default` shows until someone types a value. Clearing the box is an
+  edit: everyone then gets the empty value.
+- Others get an edit on their next open or re-run.
+  <!-- req: workspace-param-behind -->
+- A page opened before someone else's edit never writes its old text back:
+  its next re-run shows the newer value.
+- After `workspace.` come letters, digits and `_`, and the kind is `text`.
+  Anything else is a [malformed declaration](#dashboard-parameters).
+- The value stays in this server's database. [Git sync](./gitsync.md) and
+  [exports](./export-import.md) carry the declaration only; see how a
+  [viewer server](./viewer_server.md#sync) shows it.
+- A QueryView or viewer server without workspace parameters fails each query
+  that uses one, so upgrade every install that reads the repo first.
+
 ## Changing parameters: `window.params` and `setParams`
 
 The resolved selectors are injected next to the results:

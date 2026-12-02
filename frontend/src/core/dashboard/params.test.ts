@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { parseParamsRequest, valuesOf, withKeptText, type ResolvedParam } from './params'
+import {
+  parseParamsRequest,
+  valuesOf,
+  withKeptText,
+  queriesToRun,
+  withoutUnchangedWorkspace,
+  type ResolvedParam,
+} from './params'
 
 // Substitution and option resolution live in the backend
 // (backend/queryview/dashboard_params.py); this side only shapes what it posts.
@@ -41,5 +48,30 @@ describe('the values posted with a run', () => {
 
   test('a selector the message leaves out is not kept: it falls back to its default', () => {
     expect(withKeptText({}, resolved)).toEqual({ note: 'hi' })
+  })
+})
+
+// req: designs/dashboards/workspace-param-host
+describe('a workspace value posted with a run', () => {
+  const given: ResolvedParam[] = [
+    { name: 'workspace.watchlist', kind: 'text', options: [], value: 'a,b' },
+    { name: 'note', kind: 'text', options: [], value: 'hi' },
+  ]
+
+  test('one the page was merely given is left out, so a page that is behind reads', () => {
+    expect(withoutUnchangedWorkspace(valuesOf(given), given)).toEqual({ note: 'hi' })
+  })
+
+  test('a run limited to some queries runs them all, so no block keeps an older value', () => {
+    expect(queriesToRun(['q1'], given)).toBeNull()
+    expect(queriesToRun(['q1'], given.slice(1))).toEqual(['q1'])
+    expect(queriesToRun(null, given)).toBeNull()
+  })
+
+  test('an edit is sent, a cleared box included', () => {
+    const sent = (value: string) =>
+      withoutUnchangedWorkspace(withKeptText({ 'workspace.watchlist': value }, given), given)
+    expect(sent('c')).toEqual({ 'workspace.watchlist': 'c', note: 'hi' })
+    expect(sent('')).toEqual({ 'workspace.watchlist': '', note: 'hi' })
   })
 })

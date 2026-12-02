@@ -18,7 +18,9 @@ import {
   valuesOf,
   widgetPage,
   widgetQueryNames,
+  queriesToRun,
   withKeptText,
+  withoutUnchangedWorkspace,
   type DashboardResults,
   type FederatedConnection,
   type PendingSnapshot,
@@ -442,11 +444,16 @@ function DashboardView({
   async function rerunNow(
     dash: DashboardPush,
     values: Record<string, string> | null,
-    only: string[] | null,
+    limitTo: string[] | null,
     frame: HTMLIFrameElement | null,
   ): Promise<Record<string, unknown> | null> {
     // Fresh selections, with any text the page left out; else the current ones.
-    const sent = values ? withKeptText(values, resolvedRef.current) : valuesOf(resolvedRef.current)
+    const resolved = resolvedRef.current
+    const only = queriesToRun(limitTo, resolved)
+    const sent = withoutUnchangedWorkspace(
+      values ? withKeptText(values, resolved) : valuesOf(resolved),
+      resolved,
+    )
     const executed = executedRef.current
     const queries = only ? Object.fromEntries(only.map((n) => [n, executed[n]])) : executed
     const r = await runDashboard(withoutWidgetQueries(queries, dash.html), dash.params, sent)

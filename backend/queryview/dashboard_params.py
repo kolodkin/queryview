@@ -9,6 +9,9 @@ See docs/user_guide/dashboard.md — "Dashboard parameters".
     text        whatever the user typed, as a literal: {note} -> 'o''k'
     each        a list nobody picks from: a query naming it runs once per option
 
+A text named `workspace.<identifier>` is a workspace parameter: the same
+grammar here, its value kept per workspace by the caller.
+
 Pure: no session, request or driver. The caller passes a dialect per query and
 per param, and a runner for `options_sql` that is given the param, so each
 `options_sql` can run on its param's own connection (`connection`/`database`,
@@ -32,7 +35,9 @@ CASTS = ("literal", "identifier")
 # `{name}` substitutes per the param's kind; `{name:literal}` / `{name:identifier}`
 # override it for that one spot: a table is an identifier in `FROM {table}` but
 # a string in `WHERE table = {table:literal}`.
-_PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::([A-Za-z_]+))?\}")
+_IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
+WORKSPACE_PREFIX = "workspace."
+_PLACEHOLDER = re.compile(rf"\{{((?:workspace\.)?{_IDENT})(?::([A-Za-z_]+))?\}}")
 
 
 class ParamError(ValueError):
@@ -80,10 +85,22 @@ def option_text(v: Any) -> str:
     return str(v)
 
 
+def workspace_name_error(name: str, kind: object) -> str | None:
+    """What is wrong with a `workspace.` param's name or kind, if anything; any
+    other name is not a workspace param, so nothing."""
+    if not name.startswith(WORKSPACE_PREFIX):
+        return None
+    if not re.fullmatch(_IDENT, name.removeprefix(WORKSPACE_PREFIX)):
+        return "a workspace param is named workspace.<letters, digits, _>"
+    return None if kind == "text" else "a workspace param must be kind text"
+
+
 def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
     """One declaration as a Param, or None when it is malformed."""
     kind = "value" if o.get("kind") is None else o["kind"]
     if kind not in KINDS:
+        return None
+    if workspace_name_error(name, kind):
         return None
     default = o.get("default")
     auto_select = default != "none"

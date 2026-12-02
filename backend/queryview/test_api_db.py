@@ -424,3 +424,13 @@ def test_db_query_and_describe_run_on_a_named_connection(tmp_path):
     for path in ("/api/db/query", "/api/db/describe"):
         r = c.post(path, json={"query": "SELECT 1", "connection": "nope"})
         assert r.status_code == 400 and r.json() == unknown, (path, r.text)
+
+
+# req: designs/dashboards/workspace-param-run
+def test_runqueries_stores_a_workspace_value_it_carries():
+    params = [{"name": "workspace.viaapi", "kind": "text"}]
+    one = TestClient(app, headers={"X-QV-Session": asyncio.run(sessions.create_session()).id})
+    two = TestClient(app, headers={"X-QV-Session": asyncio.run(sessions.create_session()).id})
+    sent = one.post("/api/runqueries", json={"queries": {}, "params": params, "values": {"workspace.viaapi": "typed"}})
+    assert sent.json()["params"][0]["value"] == "typed"
+    assert two.post("/api/runqueries", json={"queries": {}, "params": params}).json()["params"][0]["value"] == "typed"

@@ -14,9 +14,12 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from . import sessions, workspaces
 from .connect import _gated_session, connection_target
 from .dashboard_entries import MIXED, Entry, entry_connection, entry_sql, is_federated
 from .dashboard_params import (
+    MAX_TEXT_PARAM,
+    WORKSPACE_PREFIX,
     Dialect,
     Param,
     ParamError,
@@ -369,6 +372,29 @@ async def _no_options(p: Param, sql: str) -> list[Any]:
     return []
 
 
+async def _with_workspace_values(sid: str, params: object, values: dict[str, str], store: bool) -> dict[str, str]:
+    """`values` with each workspace param settled from the session's workspace:
+    one the run carries is used, and stored when `store`; one it leaves out
+    takes the stored value, else stays out so its default stands. See
+    docs/designs/dashboards.md, "Workspace parameters"."""
+    names = [p.name for p in parse_params(params) if p.name.startswith(WORKSPACE_PREFIX)]
+    workspace = await sessions.workspace_of(sid) if names else None
+    if workspace is None:
+        return values
+    stored = await workspaces.stored_values(workspace)
+    out = dict(values)
+    for name in names:
+        key = name.removeprefix(WORKSPACE_PREFIX)
+        if name not in values:
+            if key in stored:
+                out[name] = stored[key]
+            continue
+        out[name] = values[name][:MAX_TEXT_PARAM]
+        if store and stored.get(key) != out[name]:
+            await workspaces.store_value(workspace, key, out[name])
+    return out
+
+
 async def run_dashboard(
     sid: str,
     queries: Mapping[str, Entry],
@@ -376,13 +402,16 @@ async def run_dashboard(
     values: dict[str, str],
     limit: int = DASHBOARD_ROW_CAP,
     lookup: Lookup | None = None,
+    store: bool = False,
 ) -> dict[str, Any]:
     """run_dashboard_on session `sid`'s connection and selected database; a
     federated dashboard on the connections it names (`lookup`, else
-    session_lookup), with no session gate."""
+    session_lookup), with no session gate. `store` keeps the workspace values
+    the run carries: the app page's run does, an agent's draft test does not."""
     federated = _federated(queries, params)
     if isinstance(federated, dict):
         return federated
+    values = await _with_workspace_values(sid, params, values, store)
     if federated:
         return await run_dashboard_on(None, lookup or session_lookup(sid), queries, params, values, limit)
     declared = parse_params(params)

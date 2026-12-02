@@ -74,6 +74,15 @@ A [workspace](../user_guide/workspace.md)'s git remote URL, which may embed a
 token, is encrypted with the same key, so a changed key also loses saved remote
 tokens until each remote is entered again.
 
+## Workspace values
+
+<!-- req: workspace-values -->
+A [workspace parameter](../user_guide/dashboard.md#workspace-parameters)'s
+value is one row of `workspace_values`: `workspace_id`, `name` (without the
+`workspace.` prefix) and `value`, one row per workspace and name. The rows
+follow a renamed workspace, are deleted with it, and are not among the
+entities that keep it from being deleted.
+
 ## Related docs
 
 - [connect.md](../user_guide/connect.md) — connections, drivers and the Connect page.
