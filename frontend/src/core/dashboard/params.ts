@@ -13,6 +13,8 @@ export type ResolvedParam = {
   kind: ParamKind
   options: string[]
   value: string
+  // A workspace param set only from outside: its box takes no typing.
+  readonly?: boolean
 }
 
 // The longest text a page may send into a query.

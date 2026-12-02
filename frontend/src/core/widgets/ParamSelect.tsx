@@ -47,6 +47,7 @@ export function ParamSelect({ name }: { name: string }) {
           data-testid="qv-param"
           key={param.value}
           defaultValue={param.value}
+          readOnly={param.readonly}
           maxLength={MAX_TEXT_PARAM}
           onKeyDown={(e) => {
             // Not the Enter that accepts an IME candidate.
