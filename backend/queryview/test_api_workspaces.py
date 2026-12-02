@@ -4,8 +4,11 @@ in test_workspaces.py."""
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi.testclient import TestClient
 
+from queryview import sessions
 from queryview.conftest import app
 
 
@@ -52,3 +55,26 @@ def test_create_validation_and_conflict():
     assert c.post("/api/workspaces", json={}).status_code == 400
     c.post("/api/workspaces", json={"name": "t6-dup"})
     assert c.post("/api/workspaces", json={"name": "t6-dup"}).status_code == 409
+
+
+# req: architecture/api/workspaces
+def test_put_a_workspace_value():
+    c = TestClient(app)
+    url = "/api/workspaces/default/values/pushed_list"
+    assert c.put(url, json={"value": "alpha,beta"}).json() == {"ok": True}
+    sid = asyncio.run(sessions.create_session()).id
+    params = [{"name": "workspace.pushed_list", "kind": "text", "readonly": True}]
+    r = TestClient(app, headers={"X-QV-Session": sid}).post("/api/runqueries", json={"queries": {}, "params": params})
+    assert r.json()["params"][0]["value"] == "alpha,beta"
+
+
+# req: architecture/api/workspaces
+def test_put_a_workspace_value_refuses_bad_input():
+    c = TestClient(app)
+    url = "/api/workspaces/default/values/pushed_list"
+    assert c.put("/api/workspaces/default/values/a-b", json={"value": "x"}).status_code == 400
+    assert c.put(url, json={"value": 3}).status_code == 400
+    assert c.put(url, json={}).status_code == 400
+    assert c.put(url, content=b"not json").status_code == 400
+    assert c.put(url, json={"value": "x" * 10_001}).status_code == 400
+    assert c.put("/api/workspaces/no_such_ws/values/pushed_list", json={"value": "x"}).status_code == 404

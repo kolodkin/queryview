@@ -42,6 +42,7 @@ from .connect import (
     unlock_connection,
 )
 from .dashboard_entries import MIXED, clean_queries, is_federated
+from .dashboard_params import MAX_TEXT_PARAM, WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
     LookupError_,
     Target,
@@ -865,6 +866,24 @@ async def workspaces_update(name: str, request: Request):
     # Entering a remote (even the same one again) merges whatever it holds.
     if after.remote and (changed or kwargs.get("remote")):
         return {"ok": True, **(await _sync_attached(current))}
+    return {"ok": True}
+
+
+@router.put("/api/workspaces/{name}/values/{param}")
+async def workspaces_put_value(name: str, param: str, request: Request):
+    """Set a workspace parameter from outside, e.g. a script polling a source."""
+    if why := workspace_name_error(WORKSPACE_PREFIX + param, "text"):
+        return JSONResponse({"ok": False, "message": why}, status_code=400)
+    b = await _read_json(request)
+    value = b.get("value") if isinstance(b, dict) else None
+    if not isinstance(value, str) or len(value) > MAX_TEXT_PARAM:
+        message = f"value must be a string of at most {MAX_TEXT_PARAM} characters"
+        return JSONResponse({"ok": False, "message": message}, status_code=400)
+    try:
+        await workspaces.resolve(name)
+    except workspaces.WorkspaceError as e:
+        return _status_error(e)
+    await workspaces.store_value(name, param, value)
     return {"ok": True}
 
 
