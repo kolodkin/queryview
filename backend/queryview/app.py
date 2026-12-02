@@ -52,6 +52,7 @@ from .dashboard_queries import (
     resolved_part,
     run_dashboard,
     run_dashboard_queries,
+    sendable,
     session_lookup,
     session_sql,
 )
@@ -876,7 +877,7 @@ async def workspaces_put_value(name: str, param: str, request: Request):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     b = await _read_json(request)
     value = b.get("value") if isinstance(b, dict) else None
-    if not isinstance(value, str) or len(value) > MAX_TEXT_PARAM:
+    if not isinstance(value, str) or len(value) > MAX_TEXT_PARAM or not sendable(value):
         message = f"value must be a string of at most {MAX_TEXT_PARAM} characters"
         return JSONResponse({"ok": False, "message": message}, status_code=400)
     try:

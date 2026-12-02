@@ -77,4 +77,6 @@ def test_put_a_workspace_value_refuses_bad_input():
     assert c.put(url, json={}).status_code == 400
     assert c.put(url, content=b"not json").status_code == 400
     assert c.put(url, json={"value": "x" * 10_001}).status_code == 400
+    lone_surrogate = b'{"value": "\\ud800"}'  # JSON parses it; UTF-8 cannot store it
+    assert c.put(url, content=lone_surrogate, headers={"content-type": "application/json"}).status_code == 400
     assert c.put("/api/workspaces/no_such_ws/values/pushed_list", json={"value": "x"}).status_code == 404
