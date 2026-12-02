@@ -471,3 +471,21 @@ def test_a_workspace_placeholder_substitutes_with_and_without_a_cast():
     assert substitute(sql, params, {"workspace.w": "o'k"}, PG) == "SELECT 'o''k', 'o''k'"
     with pytest.raises(ParamError):
         substitute("SELECT {workspace.w:identifier}", params, {"workspace.w": "x"}, PG)
+
+
+def test_readonly_is_a_workspace_params_flag():
+    [p] = parse_params([{"name": "workspace.w", "kind": "text", "readonly": True}])
+    assert p.readonly is True
+    assert parse_params([{"name": "workspace.w", "kind": "text"}])[0].readonly is False
+    assert parse_params([{"name": "workspace.w", "kind": "text", "readonly": False}])[0].readonly is False
+    assert parse_params([{"name": "note", "kind": "text", "readonly": True}]) == []
+    assert parse_params([{"name": "workspace.w", "kind": "text", "readonly": "yes"}]) == []
+
+
+def test_resolve_marks_only_a_readonly_param():
+    ro = Param("workspace.w", "text", text="d", readonly=True)
+    rw = Param("workspace.v", "text", text="e")
+    assert _resolve([ro, rw], {}) == [
+        {"name": "workspace.w", "kind": "text", "options": [], "value": "d", "readonly": True},
+        {"name": "workspace.v", "kind": "text", "options": [], "value": "e"},
+    ]

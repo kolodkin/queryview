@@ -10,7 +10,8 @@ See docs/user_guide/dashboard.md — "Dashboard parameters".
     each        a list nobody picks from: a query naming it runs once per option
 
 A text named `workspace.<identifier>` is a workspace parameter: the same
-grammar here, its value kept per workspace by the caller.
+grammar here, its value kept per workspace by the caller. Only a workspace
+parameter may say `readonly: true`; the caller then takes no value from a run.
 
 Pure: no session, request or driver. The caller passes a dialect per query and
 per param, and a runner for `options_sql` that is given the param, so each
@@ -66,6 +67,8 @@ class Param:
     # The stored connection (and database) an options_sql runs on; None: the caller's one.
     connection: str | None = None
     database: str | None = None
+    # A workspace param set only from outside: a run's value for it is ignored.
+    readonly: bool = False
 
 
 # A param and its options_sql, substituted -> its first column's values. Raises ParamError on failure.
@@ -102,6 +105,9 @@ def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
         return None
     if workspace_name_error(name, kind):
         return None
+    readonly = o.get("readonly", False)
+    if (readonly is not True and readonly is not False) or (readonly and not name.startswith(WORKSPACE_PREFIX)):
+        return None
     default = o.get("default")
     auto_select = default != "none"
     options = o.get("options")
@@ -113,7 +119,7 @@ def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
         if has_options or sql:
             return None  # free input has no list to pick from
         text = default if auto_select and isinstance(default, str) else ""
-        return Param(name, kind, auto_select=auto_select, text=text)
+        return Param(name, kind, auto_select=auto_select, text=text, readonly=readonly)
     if sql:
         conn, db = o.get("connection"), o.get("database")
         return Param(
@@ -289,6 +295,8 @@ async def resolve(
     def settle(p: Param, options: list[str], value: str) -> None:
         chosen[p.name] = value
         resolved.append({"name": p.name, "kind": p.kind, "options": options, "value": value})
+        if p.readonly:
+            resolved[-1]["readonly"] = True
 
     for p in resolve_order(params):
         want = values.get(p.name)

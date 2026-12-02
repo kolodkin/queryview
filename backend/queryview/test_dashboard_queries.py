@@ -558,6 +558,20 @@ def test_a_workspace_param_reads_the_stored_value_and_only_a_storing_run_writes(
     assert _ws_value(one, "rw") == ""
 
 
+# req: designs/dashboards/workspace-param-readonly-run
+def test_a_readonly_workspace_param_ignores_a_carried_value():
+    sid = asyncio.run(sessions.create_session()).id
+    params = [{"name": "workspace.ro", "kind": "text", "default": "a,b", "readonly": True}]
+
+    def run(values: dict[str, str], store: bool) -> str:
+        return asyncio.run(run_dashboard(sid, {}, params, values, store=store))["params"][0]["value"]
+
+    assert run({"workspace.ro": "typed"}, True) == "a,b"  # neither used nor stored
+    asyncio.run(workspaces.store_value(asyncio.run(sessions.workspace_of(sid)), "ro", "pushed"))
+    assert run({"workspace.ro": "typed"}, True) == "pushed"
+    assert run({}, False) == "pushed"
+
+
 # req: designs/dashboards/workspace-param-run
 def test_a_workspace_value_stays_in_its_workspace():
     here = asyncio.run(sessions.create_session()).id

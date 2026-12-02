@@ -375,17 +375,20 @@ async def _no_options(p: Param, sql: str) -> list[Any]:
 async def _with_workspace_values(sid: str, params: object, values: dict[str, str], store: bool) -> dict[str, str]:
     """`values` with each workspace param settled from the session's workspace:
     one the run carries is used, and stored when `store`; one it leaves out
-    takes the stored value, else stays out so its default stands. See
-    docs/designs/dashboards.md, "Workspace parameters"."""
-    names = [p.name for p in parse_params(params) if p.name.startswith(WORKSPACE_PREFIX)]
-    workspace = await sessions.workspace_of(sid) if names else None
+    takes the stored value, else stays out so its default stands. A read-only
+    one ignores what the run carries. See docs/designs/dashboards.md,
+    "Workspace parameters"."""
+    declared = [p for p in parse_params(params) if p.name.startswith(WORKSPACE_PREFIX)]
+    workspace = await sessions.workspace_of(sid) if declared else None
     if workspace is None:
         return values
     stored = await workspaces.stored_values(workspace)
     out = dict(values)
-    for name in names:
-        key = name.removeprefix(WORKSPACE_PREFIX)
-        if name not in values:
+    for p in declared:
+        name, key = p.name, p.name.removeprefix(WORKSPACE_PREFIX)
+        if p.readonly:
+            out.pop(name, None)
+        if p.readonly or name not in values:
             if key in stored:
                 out[name] = stored[key]
             continue
