@@ -72,9 +72,9 @@ Only the app page's `/api/runqueries` stores what it carries:
 
 <!-- req: workspace-param-readonly-run -->
 A run ignores a value it carries for a read-only workspace parameter, whoever
-sends it: it takes the stored value, else the `default`, so only
+sends it, and takes the stored one, else the `default`: only
 [`PUT /api/workspaces/{name}/values/{param}`](../architecture/api.md#workspaces)
-writes one.
+writes it.
 
 <!-- req: workspace-param-host -->
 The app's host keeps typed text and sends it with every re-run, so it leaves
