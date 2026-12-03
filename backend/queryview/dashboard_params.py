@@ -98,6 +98,13 @@ def workspace_name_error(name: str, kind: object) -> str | None:
     return None if kind == "text" else "a workspace param must be kind text"
 
 
+def readonly_error(name: str, readonly: object) -> str | None:
+    """What is wrong with a param's `readonly`, if anything."""
+    if not isinstance(readonly, bool):
+        return "readonly must be true or false"
+    return "only a workspace param can be readonly" if readonly and not name.startswith(WORKSPACE_PREFIX) else None
+
+
 def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
     """One declaration as a Param, or None when it is malformed."""
     kind = "value" if o.get("kind") is None else o["kind"]
@@ -106,7 +113,7 @@ def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
     if workspace_name_error(name, kind):
         return None
     readonly = o.get("readonly", False)
-    if (readonly is not True and readonly is not False) or (readonly and not name.startswith(WORKSPACE_PREFIX)):
+    if readonly_error(name, readonly):
         return None
     default = o.get("default")
     auto_select = default != "none"
@@ -294,9 +301,8 @@ async def resolve(
 
     def settle(p: Param, options: list[str], value: str) -> None:
         chosen[p.name] = value
-        resolved.append({"name": p.name, "kind": p.kind, "options": options, "value": value})
-        if p.readonly:
-            resolved[-1]["readonly"] = True
+        ro = {"readonly": True} if p.readonly else {}
+        resolved.append({"name": p.name, "kind": p.kind, "options": options, "value": value, **ro})
 
     for p in resolve_order(params):
         want = values.get(p.name)

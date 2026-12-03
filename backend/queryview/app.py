@@ -396,7 +396,9 @@ async def _with_params(
     Returns the SQL to run, or the failed response."""
     if "params" not in b:
         return sql, None
-    values = await with_workspace_values(request.state.sid, b["params"], clean_values(b.get("values")), store=False)
+    values = await with_workspace_values(
+        request.state.sid, b["params"], clean_values(b.get("values"), b["params"]), store=False
+    )
     ready, err = await session_sql(request.state.sid, sql, b["params"], values)
     if ready is not None:
         return ready, None
@@ -414,7 +416,9 @@ async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple
         return JSONResponse({"ok": False, "reason": "query", "message": t.message}, status_code=400)
     if "params" not in b:
         return t, sql
-    values = await with_workspace_values(request.state.sid, b["params"], clean_values(b.get("values")), store=False)
+    values = await with_workspace_values(
+        request.state.sid, b["params"], clean_values(b.get("values"), b["params"]), store=False
+    )
     ready, why = ready_sql(sql, b["params"], values, dialect_of(t.driver))
     if ready is None:
         return JSONResponse({"ok": False, "message": why, "reason": "params"}, status_code=400)
@@ -605,7 +609,9 @@ async def run_queries(request: Request):
     if not queries and not with_params:
         return JSONResponse({"ok": False, "message": "queries are required"}, status_code=400)
     if with_params:
-        r = await run_dashboard(request.state.sid, queries, b["params"], clean_values(b.get("values")), store=True)
+        r = await run_dashboard(
+            request.state.sid, queries, b["params"], clean_values(b.get("values"), b["params"]), store=True
+        )
     else:
         r = await run_dashboard_queries(request.state.sid, queries)
     resolved = resolved_part(r)

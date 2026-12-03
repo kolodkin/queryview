@@ -149,13 +149,15 @@ def test_run_dashboard_needs_a_connected_session():
 
 def test_clean_values_keeps_strings_and_reads_numbers_and_booleans_as_text():
     values = {"a": "x", "b": 5, "c": None, "d": ["x"], 1: "y", "e": True}
-    assert clean_values(values) == {"a": "x", "b": "5", "e": "true"}
-    assert clean_values(None) == {} and clean_values(["a"]) == {}
+    assert clean_values(values, []) == {"a": "x", "b": "5", "e": "true"}
+    assert clean_values(None, []) == {} and clean_values(["a"], []) == {}
 
 
 def test_clean_values_drops_text_that_cannot_be_sent_back():
     # A lone surrogate parses from JSON but cannot be encoded into the reply.
-    assert clean_values({"a": "\ud800", "b": "ok"}) == {"b": "ok"}
+    assert clean_values({"a": "\ud800", "b": "ok"}, []) == {"b": "ok"}
+    readonly = [{"name": "workspace.ro", "kind": "text", "readonly": True}]
+    assert clean_values({"workspace.ro": "x", "b": "ok"}, readonly) == {"b": "ok"}  # only the store sets it
 
 
 class _SlowDriver(_RowsDriver):
@@ -564,7 +566,9 @@ def test_a_readonly_workspace_param_ignores_a_carried_value():
     params = [{"name": "workspace.ro", "kind": "text", "default": "a,b", "readonly": True}]
 
     def run(values: dict[str, str], store: bool) -> str:
-        return asyncio.run(run_dashboard(sid, {}, params, values, store=store))["params"][0]["value"]
+        return asyncio.run(run_dashboard(sid, {}, params, clean_values(values, params), store=store))["params"][0][
+            "value"
+        ]
 
     assert run({"workspace.ro": "typed"}, True) == "a,b"  # neither used nor stored
     asyncio.run(workspaces.store_value(asyncio.run(sessions.workspace_of(sid)), "ro", "pushed"))
@@ -575,8 +579,8 @@ def test_a_readonly_workspace_param_ignores_a_carried_value():
 # req: designs/dashboards/workspace-param-readonly-run
 def test_a_readonly_workspace_param_ignores_a_carried_value_without_a_session():
     params = [{"name": "workspace.ro_nosid", "kind": "text", "default": "a,b", "readonly": True}]
-    out = asyncio.run(run_dashboard("no-such-session", {}, params, {"workspace.ro_nosid": "typed"}))
-    assert out["params"][0]["value"] == "a,b"
+    values = clean_values({"workspace.ro_nosid": "typed"}, params)
+    assert asyncio.run(run_dashboard("no-such-session", {}, params, values))["params"][0]["value"] == "a,b"
 
 
 # req: designs/dashboards/workspace-param-run

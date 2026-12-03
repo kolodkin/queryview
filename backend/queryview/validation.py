@@ -8,10 +8,10 @@ from typing import Any
 from .dashboard_params import (
     KINDS,
     MAX_EACH,
-    WORKSPACE_PREFIX,
     ParamError,
     parse_params,
     parse_params_dropping,
+    readonly_error,
     resolve_order,
     workspace_name_error,
 )
@@ -72,11 +72,8 @@ def _entry_error(entry: object, label: str) -> str | None:
         return f"invalid {label} kind must be one of {', '.join(KINDS)}"
     if why := workspace_name_error(name, kind):
         return f"invalid {label} {why}"
-    readonly = entry.get("readonly", False)
-    if readonly is not True and readonly is not False:
-        return f"invalid {label} readonly must be true or false"
-    if readonly and not name.startswith(WORKSPACE_PREFIX):
-        return f"invalid {label} only a workspace param can be readonly"
+    if why := readonly_error(name, entry.get("readonly", False)):
+        return f"invalid {label} {why}"
     if err := _connection_error(entry, label):
         return err
     if kind == "text":

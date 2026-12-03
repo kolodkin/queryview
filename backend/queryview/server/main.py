@@ -29,7 +29,6 @@ from ..dashboard_queries import (
     resolve_on,
     resolved_part,
     run_dashboard_on,
-    without_readonly,
 )
 from ..drivers import DRIVERS
 from ..drivers.base import Err
@@ -134,8 +133,7 @@ def create_app(config: ServerConfig) -> FastAPI:
         # Only the selectors this query needs: each options_sql is a query.
         declared = needed(template, parse_params(dash["params"]))
         try:
-            values = without_readonly(dash["params"], clean_values(body.get("values")))
-            resolved = await resolve_on(default, lookup, declared, values)
+            resolved = await resolve_on(default, lookup, declared, clean_values(body.get("values"), dash["params"]))
         except ParamError as e:
             return _fail(str(e))
         values = {p["name"]: p["value"] for p in resolved}
@@ -188,7 +186,7 @@ def create_app(config: ServerConfig) -> FastAPI:
             lookup,
             {n: dash["queries"][n] for n in names},
             dash["params"],
-            without_readonly(dash["params"], clean_values(body.get("values"))),
+            clean_values(body.get("values"), dash["params"]),
         )
         resolved = {**resolved_part(r), **({"connections": r["connections"]} if "connections" in r else {})}
         if not r["ok"]:

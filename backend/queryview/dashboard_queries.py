@@ -83,13 +83,19 @@ def sendable(text: str) -> bool:
     return True
 
 
-def clean_values(raw: object) -> dict[str, str]:
-    """A request's param values: the string entries of a mapping, a number or
-    boolean as the text the page would send, the rest dropped."""
+def clean_values(raw: object, params: object) -> dict[str, str]:
+    """A request's values for `params`: the string entries of a mapping, a number
+    or boolean as the text the page would send, the rest dropped, and so is one
+    for a read-only param, which only the store sets."""
     if not isinstance(raw, dict):
         return {}
+    readonly = {p.name for p in parse_params(params) if p.readonly}
     texts = {k: option_text(v) if isinstance(v, (bool, int, float)) else v for k, v in raw.items()}
-    return {k: v for k, v in texts.items() if isinstance(k, str) and isinstance(v, str) and sendable(k) and sendable(v)}
+    return {
+        k: v
+        for k, v in texts.items()
+        if isinstance(k, str) and isinstance(v, str) and k not in readonly and sendable(k) and sendable(v)
+    }
 
 
 def resolved_part(r: dict[str, Any]) -> dict[str, Any]:
@@ -100,12 +106,6 @@ def resolved_part(r: dict[str, Any]) -> dict[str, Any]:
 
 def _params_error(message: str) -> dict[str, Any]:
     return {"ok": False, "reason": "params", "message": message}
-
-
-def without_readonly(params: object, values: dict[str, str]) -> dict[str, str]:
-    """`values` less any carried for a read-only param: only the store sets one."""
-    readonly = {p.name for p in parse_params(params) if p.readonly}
-    return {k: v for k, v in values.items() if k not in readonly}
 
 
 def ready_sql(sql: str, params: object, values: dict[str, str], dialect: Dialect) -> tuple[str | None, str | None]:
@@ -380,9 +380,8 @@ async def with_workspace_values(sid: str, params: object, values: dict[str, str]
     """`values` with each workspace param settled from the session's workspace:
     one the run carries is used, and stored when `store`; one it leaves out
     takes the stored value, else stays out so its default stands. A read-only
-    one ignores what the run carries. See docs/designs/dashboards.md,
+    one carries none: `clean_values` drops it. See docs/designs/dashboards.md,
     "Workspace parameters"."""
-    values = without_readonly(params, values)
     names = [p.name for p in parse_params(params) if p.name.startswith(WORKSPACE_PREFIX)]
     workspace = await sessions.workspace_of(sid) if names else None
     if workspace is None:
