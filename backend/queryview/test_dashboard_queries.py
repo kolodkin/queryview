@@ -571,7 +571,9 @@ def test_a_readonly_workspace_param_ignores_a_carried_value():
         ]
 
     assert run({"workspace.ro": "typed"}, True) == "a,b"  # neither used nor stored
-    asyncio.run(workspaces.store_value(asyncio.run(sessions.workspace_of(sid)), "ro", "pushed"))
+    workspace = asyncio.run(sessions.workspace_of(sid))
+    assert workspace is not None
+    asyncio.run(workspaces.store_value(workspace, "ro", "pushed"))
     assert run({"workspace.ro": "typed"}, True) == "pushed"
     assert run({}, False) == "pushed"
 
