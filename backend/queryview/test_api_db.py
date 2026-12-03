@@ -353,6 +353,18 @@ def test_runqueries_names_a_malformed_param_and_still_runs(tmp_path):
     assert "params[0] 'a'" in warning and "params[1] 'b'" in warning and "kept" not in warning
 
 
+# req: designs/dashboards/workspace-param-readonly-run
+def test_a_widget_takes_the_stored_value_of_a_readonly_workspace_param(tmp_path):
+    sid = asyncio.run(sessions.create_session()).id
+    c = _duck(tmp_path, sid)
+    assert c.put("/api/workspaces/default/values/ro_widget", json={"value": "pushed"}).json() == {"ok": True}
+    params = [{"name": "workspace.ro_widget", "kind": "text", "default": "d", "readonly": True}]
+    body = {"query": "SELECT {workspace.ro_widget} AS v", "params": params, "values": {"workspace.ro_widget": "typed"}}
+    assert c.post("/api/db/query", json=body).json()["data"] == [["pushed"]]
+    fed = {**body, "connection": sid}
+    assert c.post("/api/db/query", json=fed).json()["data"] == [["pushed"]]
+
+
 def test_db_query_substitutes_values(tmp_path):
     c = _duck(tmp_path, "params-query")
     r = c.post("/api/db/query", json={"query": "SELECT {r} AS v", "params": REGION, "values": {"r": "eu"}})

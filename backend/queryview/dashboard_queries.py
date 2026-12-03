@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from . import sessions, workspaces
+from . import workspaces
 from .connect import _gated_session, connection_target
 from .dashboard_entries import MIXED, Entry, entry_connection, entry_sql, is_federated
 from .dashboard_params import (
@@ -74,7 +74,7 @@ def dialect_of(driver: Driver) -> Dialect:
     return Dialect(driver.ident_quote, driver.backslash_escapes)
 
 
-def _sendable(text: str) -> bool:
+def sendable(text: str) -> bool:
     """Whether a reply can carry it: JSON parses a lone surrogate that UTF-8 cannot encode."""
     try:
         text.encode("utf-8")
@@ -83,14 +83,18 @@ def _sendable(text: str) -> bool:
     return True
 
 
-def clean_values(raw: object) -> dict[str, str]:
-    """A request's param values: the string entries of a mapping, a number or
-    boolean as the text the page would send, the rest dropped."""
+def clean_values(raw: object, params: object) -> dict[str, str]:
+    """A request's values for `params`: the string entries of a mapping, a number
+    or boolean as the text the page would send, the rest dropped, and so is one
+    for a read-only param, which only the store sets."""
     if not isinstance(raw, dict):
         return {}
+    readonly = {p.name for p in parse_params(params) if p.readonly}
     texts = {k: option_text(v) if isinstance(v, (bool, int, float)) else v for k, v in raw.items()}
     return {
-        k: v for k, v in texts.items() if isinstance(k, str) and isinstance(v, str) and _sendable(k) and _sendable(v)
+        k: v
+        for k, v in texts.items()
+        if isinstance(k, str) and isinstance(v, str) and k not in readonly and sendable(k) and sendable(v)
     }
 
 
@@ -372,16 +376,16 @@ async def _no_options(p: Param, sql: str) -> list[Any]:
     return []
 
 
-async def _with_workspace_values(sid: str, params: object, values: dict[str, str], store: bool) -> dict[str, str]:
+async def with_workspace_values(sid: str, params: object, values: dict[str, str], store: bool) -> dict[str, str]:
     """`values` with each workspace param settled from the session's workspace:
     one the run carries is used, and stored when `store`; one it leaves out
-    takes the stored value, else stays out so its default stands. See
-    docs/designs/dashboards.md, "Workspace parameters"."""
+    takes the stored value, else stays out so its default stands. A read-only
+    one carries none: `clean_values` drops it. See docs/designs/dashboards.md,
+    "Workspace parameters"."""
     names = [p.name for p in parse_params(params) if p.name.startswith(WORKSPACE_PREFIX)]
-    workspace = await sessions.workspace_of(sid) if names else None
+    workspace, stored = await workspaces.session_values(sid) if names else (None, {})
     if workspace is None:
         return values
-    stored = await workspaces.stored_values(workspace)
     out = dict(values)
     for name in names:
         key = name.removeprefix(WORKSPACE_PREFIX)
@@ -411,7 +415,7 @@ async def run_dashboard(
     federated = _federated(queries, params)
     if isinstance(federated, dict):
         return federated
-    values = await _with_workspace_values(sid, params, values, store)
+    values = await with_workspace_values(sid, params, values, store)
     if federated:
         return await run_dashboard_on(None, lookup or session_lookup(sid), queries, params, values, limit)
     declared = parse_params(params)

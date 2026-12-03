@@ -70,6 +70,12 @@ Only the app page's `/api/runqueries` stores what it carries:
 | A widget's request | the last run's values | no |
 | The agent's `run_dashboard` tool | when the agent passes one | no |
 
+<!-- req: workspace-param-readonly-run -->
+A run ignores a value it carries for a read-only workspace parameter, whoever
+sends it, and takes the stored one, else the `default`: only
+[`PUT /api/workspaces/{name}/values/{param}`](../architecture/api.md#workspaces)
+writes it.
+
 <!-- req: workspace-param-host -->
 The app's host keeps typed text and sends it with every re-run, so it leaves
 out a workspace value equal to the one the page was last given. A page that is

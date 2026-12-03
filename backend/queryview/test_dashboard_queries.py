@@ -149,13 +149,15 @@ def test_run_dashboard_needs_a_connected_session():
 
 def test_clean_values_keeps_strings_and_reads_numbers_and_booleans_as_text():
     values = {"a": "x", "b": 5, "c": None, "d": ["x"], 1: "y", "e": True}
-    assert clean_values(values) == {"a": "x", "b": "5", "e": "true"}
-    assert clean_values(None) == {} and clean_values(["a"]) == {}
+    assert clean_values(values, []) == {"a": "x", "b": "5", "e": "true"}
+    assert clean_values(None, []) == {} and clean_values(["a"], []) == {}
 
 
 def test_clean_values_drops_text_that_cannot_be_sent_back():
     # A lone surrogate parses from JSON but cannot be encoded into the reply.
-    assert clean_values({"a": "\ud800", "b": "ok"}) == {"b": "ok"}
+    assert clean_values({"a": "\ud800", "b": "ok"}, []) == {"b": "ok"}
+    readonly = [{"name": "workspace.ro", "kind": "text", "readonly": True}]
+    assert clean_values({"workspace.ro": "x", "b": "ok"}, readonly) == {"b": "ok"}  # only the store sets it
 
 
 class _SlowDriver(_RowsDriver):
@@ -556,6 +558,24 @@ def test_a_workspace_param_reads_the_stored_value_and_only_a_storing_run_writes(
     assert _ws_value(two, "rw") == "x" * 10_000  # the capped text, for every session there
     assert _ws_value(two, "rw", "", store=True) == ""  # clearing is an edit
     assert _ws_value(one, "rw") == ""
+
+
+# req: designs/dashboards/workspace-param-readonly-run
+def test_a_readonly_workspace_param_ignores_a_carried_value():
+    sid = asyncio.run(sessions.create_session()).id
+    params = [{"name": "workspace.ro", "kind": "text", "default": "a,b", "readonly": True}]
+
+    def run(values: dict[str, str], store: bool) -> str:
+        return asyncio.run(run_dashboard(sid, {}, params, clean_values(values, params), store=store))["params"][0][
+            "value"
+        ]
+
+    assert run({"workspace.ro": "typed"}, True) == "a,b"  # neither used nor stored
+    workspace = asyncio.run(sessions.workspace_of(sid))
+    assert workspace is not None
+    asyncio.run(workspaces.store_value(workspace, "ro", "pushed"))
+    assert run({"workspace.ro": "typed"}, True) == "pushed"
+    assert run({}, False) == "pushed"
 
 
 # req: designs/dashboards/workspace-param-run

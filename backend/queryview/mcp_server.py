@@ -597,7 +597,12 @@ async def run_dashboard(
     try:
         async with asyncio.timeout(RUN_DASHBOARD_TIMEOUT_SECONDS):
             r = await dashboard_queries.run_dashboard(
-                session_id, queries, params, dashboard_queries.clean_values(values), limit, _agent_lookup(session_id)
+                session_id,
+                queries,
+                params,
+                dashboard_queries.clean_values(values, params),
+                limit,
+                _agent_lookup(session_id),
             )
     except TimeoutError:
         return {"ok": False, "message": f"dashboard run timed out after {RUN_DASHBOARD_TIMEOUT_SECONDS}s"}

@@ -67,6 +67,11 @@ def test_dashboard_params_errors_name_the_param():
     assert ws("workspace.a-b", kind="text") == (
         "invalid params[0] 'workspace.a-b' a workspace param is named workspace.<letters, digits, _>"
     )
+    assert ws("workspace.w", kind="text", readonly=True) is None
+    assert ws("workspace.w", kind="text", readonly="yes") == (
+        "invalid params[0] 'workspace.w' readonly must be true or false"
+    )
+    assert ws("note", kind="text", readonly=True) == "invalid params[0] 'note' only a workspace param can be readonly"
     # No usable name to show.
     assert dashboard_params_error([{"kind": "dropdown"}]) == "invalid params[0] name must be a non-empty string"
 

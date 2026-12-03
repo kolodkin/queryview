@@ -11,6 +11,7 @@ from .dashboard_params import (
     ParamError,
     parse_params,
     parse_params_dropping,
+    readonly_error,
     resolve_order,
     workspace_name_error,
 )
@@ -70,6 +71,8 @@ def _entry_error(entry: object, label: str) -> str | None:
     if kind not in KINDS:
         return f"invalid {label} kind must be one of {', '.join(KINDS)}"
     if why := workspace_name_error(name, kind):
+        return f"invalid {label} {why}"
+    if why := readonly_error(name, entry.get("readonly", False)):
         return f"invalid {label} {why}"
     if err := _connection_error(entry, label):
         return err

@@ -71,6 +71,7 @@ a control with `<label>`, and mark what should stay lit `data-qv-keep`.
 
 A `text` param named `workspace.<name>` holds one value for the whole workspace,
 read as `{workspace.<name>}`. Your `run_dashboard` reads it and stores nothing.
+One with `readonly: true` is set from outside QueryView: don't pass a value for it.
 
 Never name a new dashboard: push it unnamed and the user names it on Save.
 `name` only takes one that is already saved, to edit it.

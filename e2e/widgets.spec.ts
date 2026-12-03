@@ -122,6 +122,23 @@ test("a workspace param is typed once and shared by the workspace's dashboards",
   await expect(box).toHaveValue("newer");
 });
 
+// req: user_guide/dashboard/workspace-param-push, user_guide/dashboard/workspace-param-readonly
+test("a pushed workspace value shows in a read-only box", async ({ page, seeds, baseURL }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  const key = `p_${uid()}`; // the value outlives the test: a name of its own
+  await api(`${baseURL}/api/workspaces/default/values/${key}`, { method: "PUT", json: { value: "pushed" } });
+  const frame = await openDashboard(page, baseURL, {
+    name: `pushed ${key}`,
+    html: `<qv-param name="workspace.${key}"></qv-param><b id="v" data-qv-query="q" data-qv-column="v"></b>`,
+    queries: { q: `SELECT {workspace.${key}} AS v` },
+    params: [{ name: `workspace.${key}`, kind: "text", default: "seeded", readonly: true }],
+  });
+  await expect(frame.locator("#v")).toHaveText("pushed");
+  const box = frame.getByTestId("qv-param");
+  await expect(box).toHaveValue("pushed");
+  await expect(box).not.toBeEditable();
+});
+
 // req: user_guide/dashboard/qv-param
 test("typed text survives another selector changed before its re-run answers", async ({ page, seeds, baseURL }) => {
   await connect(page, DUCK, await seeds.duckdb());

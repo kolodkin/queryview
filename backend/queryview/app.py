@@ -42,6 +42,7 @@ from .connect import (
     unlock_connection,
 )
 from .dashboard_entries import MIXED, clean_queries, is_federated
+from .dashboard_params import MAX_TEXT_PARAM, WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
     LookupError_,
     Target,
@@ -51,8 +52,10 @@ from .dashboard_queries import (
     resolved_part,
     run_dashboard,
     run_dashboard_queries,
+    sendable,
     session_lookup,
     session_sql,
+    with_workspace_values,
 )
 from .dashboards import get_dashboard, list_dashboards
 from .drivers import DRIVERS
@@ -385,6 +388,13 @@ def _gate_error(r: dict[str, Any], reasons_409: tuple[str, ...], default: int = 
     return JSONResponse({"ok": False, "message": r["message"]}, status_code=status)
 
 
+async def _widget_values(request: Request, b: dict[str, Any]) -> dict[str, str]:
+    """A widget's values, each workspace param settled as a run does, nothing stored."""
+    return await with_workspace_values(
+        request.state.sid, b["params"], clean_values(b.get("values"), b["params"]), False
+    )
+
+
 async def _with_params(
     request: Request, b: dict[str, Any], sql: str, reasons_409: tuple[str, ...]
 ) -> tuple[str, JSONResponse | None]:
@@ -393,7 +403,7 @@ async def _with_params(
     Returns the SQL to run, or the failed response."""
     if "params" not in b:
         return sql, None
-    ready, err = await session_sql(request.state.sid, sql, b["params"], clean_values(b.get("values")))
+    ready, err = await session_sql(request.state.sid, sql, b["params"], await _widget_values(request, b))
     if ready is not None:
         return ready, None
     assert err is not None
@@ -410,7 +420,7 @@ async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple
         return JSONResponse({"ok": False, "reason": "query", "message": t.message}, status_code=400)
     if "params" not in b:
         return t, sql
-    ready, why = ready_sql(sql, b["params"], clean_values(b.get("values")), dialect_of(t.driver))
+    ready, why = ready_sql(sql, b["params"], await _widget_values(request, b), dialect_of(t.driver))
     if ready is None:
         return JSONResponse({"ok": False, "message": why, "reason": "params"}, status_code=400)
     return t, ready
@@ -600,7 +610,9 @@ async def run_queries(request: Request):
     if not queries and not with_params:
         return JSONResponse({"ok": False, "message": "queries are required"}, status_code=400)
     if with_params:
-        r = await run_dashboard(request.state.sid, queries, b["params"], clean_values(b.get("values")), store=True)
+        r = await run_dashboard(
+            request.state.sid, queries, b["params"], clean_values(b.get("values"), b["params"]), store=True
+        )
     else:
         r = await run_dashboard_queries(request.state.sid, queries)
     resolved = resolved_part(r)
@@ -865,6 +877,24 @@ async def workspaces_update(name: str, request: Request):
     # Entering a remote (even the same one again) merges whatever it holds.
     if after.remote and (changed or kwargs.get("remote")):
         return {"ok": True, **(await _sync_attached(current))}
+    return {"ok": True}
+
+
+@router.put("/api/workspaces/{name}/values/{param}")
+async def workspaces_put_value(name: str, param: str, request: Request):
+    """Set a workspace parameter from outside, e.g. a script polling a source."""
+    if why := workspace_name_error(WORKSPACE_PREFIX + param, "text"):
+        return JSONResponse({"ok": False, "message": why}, status_code=400)
+    b = await _read_json(request)
+    value = b.get("value") if isinstance(b, dict) else None
+    if not isinstance(value, str) or len(value) > MAX_TEXT_PARAM or not sendable(value):
+        message = f"value must be a string of at most {MAX_TEXT_PARAM} characters"
+        return JSONResponse({"ok": False, "message": message}, status_code=400)
+    try:
+        await workspaces.resolve(name)
+    except workspaces.WorkspaceError as e:
+        return _status_error(e)
+    await workspaces.store_value(name, param, value)
     return {"ok": True}
 
 

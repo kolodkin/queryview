@@ -417,6 +417,9 @@ SELECT name FROM items WHERE name IN splitByChar(',', {workspace.watchlist})
 - The `default` shows until someone types a value. Clearing the box is an
   edit: everyone then gets the empty value.
 - Others get an edit on their next open or re-run.
+  <!-- req: workspace-param-readonly -->
+- With **`readonly: true`** its box shows the value but takes no typing: only
+  [pushing a value](#pushing-a-workspace-value) sets it.
   <!-- req: workspace-param-behind -->
 - A page opened before someone else's edit never writes its old text back:
   its next re-run shows the newer value.
@@ -427,6 +430,18 @@ SELECT name FROM items WHERE name IN splitByChar(',', {workspace.watchlist})
   [viewer server](./viewer_server.md#sync) shows it.
 - A QueryView or viewer server without workspace parameters fails each query
   that uses one, so upgrade every install that reads the repo first.
+
+## Pushing a workspace value
+
+<!-- req: workspace-param-push -->
+A script outside QueryView can set a workspace parameter with
+[`PUT /api/workspaces/{name}/values/{param}`](../architecture/api.md#workspaces),
+`param` being the name after `workspace.`; declare it `readonly: true` so
+nobody types over it. Every 10 minutes from cron:
+
+```sh
+*/10 * * * * v=$(psql -Atc "SELECT string_agg(name, ',') FROM watch" "$DSN") && curl -fsS -X PUT -H 'Content-Type: application/json' --data "$(jq -n --arg v "$v" '{value:$v}')" http://queryview.example.internal:8000/api/workspaces/sales_reporting/values/watchlist
+```
 
 ## Changing parameters: `window.params` and `setParams`
 

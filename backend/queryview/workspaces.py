@@ -81,7 +81,7 @@ def _valid_name(name: str) -> str:
 
 # Sessions name their workspace. This module can't import sessions (sessions ->
 # connect -> here), so it reaches the table through a bare table clause.
-_sessions_table = table("sessions", column("workspace"))
+_sessions_table = table("sessions", column("id"), column("workspace"))
 _dashboards_table = table("dashboards", column("workspace_id"))
 
 
@@ -229,13 +229,23 @@ async def delete_workspace(name: str) -> str:
         return moved_to
 
 
-async def stored_values(workspace: str) -> dict[str, str]:
-    """The workspace's parameter values by name; none for an unknown workspace."""
+async def session_values(sid: str) -> tuple[str | None, dict[str, str]]:
+    """Session `sid`'s workspace and that workspace's parameter values by name,
+    in one read: (None, {}) for an unknown session."""
     await _ensure_schema()
+    ses = _sessions_table
+    stmt = (
+        select(ses.c.workspace, col(WorkspaceValue.name), col(WorkspaceValue.value))
+        .select_from(ses)
+        .outerjoin(Workspace, col(Workspace.name) == ses.c.workspace)
+        .outerjoin(WorkspaceValue, col(WorkspaceValue.workspace_id) == col(Workspace.id))
+        .where(ses.c.id == sid)
+    )
     async with AsyncSession(_engine_for_db()) as s:
-        ids = select(Workspace.id).where(Workspace.name == workspace)
-        rows = (await s.exec(select(WorkspaceValue).where(col(WorkspaceValue.workspace_id).in_(ids)))).all()
-        return {r.name: r.value for r in rows}
+        rows = (await s.exec(stmt)).all()
+    if not rows:
+        return None, {}
+    return rows[0][0], {name: value for _, name, value in rows if name is not None}
 
 
 async def store_value(workspace: str, name: str, value: str) -> None:

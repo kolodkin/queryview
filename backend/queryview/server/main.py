@@ -133,7 +133,7 @@ def create_app(config: ServerConfig) -> FastAPI:
         # Only the selectors this query needs: each options_sql is a query.
         declared = needed(template, parse_params(dash["params"]))
         try:
-            resolved = await resolve_on(default, lookup, declared, clean_values(body.get("values")))
+            resolved = await resolve_on(default, lookup, declared, clean_values(body.get("values"), dash["params"]))
         except ParamError as e:
             return _fail(str(e))
         values = {p["name"]: p["value"] for p in resolved}
@@ -186,7 +186,7 @@ def create_app(config: ServerConfig) -> FastAPI:
             lookup,
             {n: dash["queries"][n] for n in names},
             dash["params"],
-            clean_values(body.get("values")),
+            clean_values(body.get("values"), dash["params"]),
         )
         resolved = {**resolved_part(r), **({"connections": r["connections"]} if "connections" in r else {})}
         if not r["ok"]:
