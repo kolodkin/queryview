@@ -388,6 +388,13 @@ def _gate_error(r: dict[str, Any], reasons_409: tuple[str, ...], default: int = 
     return JSONResponse({"ok": False, "message": r["message"]}, status_code=status)
 
 
+async def _widget_values(request: Request, b: dict[str, Any]) -> dict[str, str]:
+    """A widget's values, each workspace param settled as a run does, nothing stored."""
+    return await with_workspace_values(
+        request.state.sid, b["params"], clean_values(b.get("values"), b["params"]), False
+    )
+
+
 async def _with_params(
     request: Request, b: dict[str, Any], sql: str, reasons_409: tuple[str, ...]
 ) -> tuple[str, JSONResponse | None]:
@@ -396,10 +403,7 @@ async def _with_params(
     Returns the SQL to run, or the failed response."""
     if "params" not in b:
         return sql, None
-    values = await with_workspace_values(
-        request.state.sid, b["params"], clean_values(b.get("values"), b["params"]), store=False
-    )
-    ready, err = await session_sql(request.state.sid, sql, b["params"], values)
+    ready, err = await session_sql(request.state.sid, sql, b["params"], await _widget_values(request, b))
     if ready is not None:
         return ready, None
     assert err is not None
@@ -416,10 +420,7 @@ async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple
         return JSONResponse({"ok": False, "reason": "query", "message": t.message}, status_code=400)
     if "params" not in b:
         return t, sql
-    values = await with_workspace_values(
-        request.state.sid, b["params"], clean_values(b.get("values"), b["params"]), store=False
-    )
-    ready, why = ready_sql(sql, b["params"], values, dialect_of(t.driver))
+    ready, why = ready_sql(sql, b["params"], await _widget_values(request, b), dialect_of(t.driver))
     if ready is None:
         return JSONResponse({"ok": False, "message": why, "reason": "params"}, status_code=400)
     return t, ready
