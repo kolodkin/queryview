@@ -327,6 +327,20 @@ def test_text_and_dimension_params_run(client, dash_repo):
     assert r.json()["results"]["echo"] == {"v": ["o'k; --", "o'k; --"], "g": ["eu", "us"]}
 
 
+# req: designs/dashboards/workspace-param-readonly-run
+def test_a_readonly_workspace_param_keeps_its_default_on_the_viewer(client, dash_repo):
+    ro = {
+        "name": "ro",
+        "html": "<p>ro</p>",
+        "queries": {"echo": "SELECT {workspace.w} AS v FROM orders ORDER BY amount"},
+        "params": [{"name": "workspace.w", "kind": "text", "default": "hi", "readonly": True}],
+    }
+    _show(client, dash_repo, ro)
+    on = {"connection": "local", "dashboard": "ro", "values": {"workspace.w": "typed"}}
+    assert client.post("/api/run", json=on).json()["results"]["echo"] == {"v": ["hi", "hi"]}
+    assert client.post("/api/query", json={**on, "query": "echo"}).json()["data"] == [["hi"], ["hi"]]
+
+
 @pytest.mark.parametrize("path", ["/api/run", "/api/query", "/api/describe"])
 @pytest.mark.parametrize("values", [{"note": "\ud800"}, {"region": "\udfff"}, {"note": "a\ud800b", "region": "on"}])
 def test_text_that_cannot_be_encoded_is_not_a_500(client, dash_repo, path, values):

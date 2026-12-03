@@ -572,6 +572,13 @@ def test_a_readonly_workspace_param_ignores_a_carried_value():
     assert run({}, False) == "pushed"
 
 
+# req: designs/dashboards/workspace-param-readonly-run
+def test_a_readonly_workspace_param_ignores_a_carried_value_without_a_session():
+    params = [{"name": "workspace.ro_nosid", "kind": "text", "default": "a,b", "readonly": True}]
+    out = asyncio.run(run_dashboard("no-such-session", {}, params, {"workspace.ro_nosid": "typed"}))
+    assert out["params"][0]["value"] == "a,b"
+
+
 # req: designs/dashboards/workspace-param-run
 def test_a_workspace_value_stays_in_its_workspace():
     here = asyncio.run(sessions.create_session()).id

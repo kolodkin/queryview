@@ -102,6 +102,12 @@ def _params_error(message: str) -> dict[str, Any]:
     return {"ok": False, "reason": "params", "message": message}
 
 
+def without_readonly(params: object, values: dict[str, str]) -> dict[str, str]:
+    """`values` less any carried for a read-only param: only the store sets one."""
+    readonly = {p.name for p in parse_params(params) if p.readonly}
+    return {k: v for k, v in values.items() if k not in readonly}
+
+
 def ready_sql(sql: str, params: object, values: dict[str, str], dialect: Dialect) -> tuple[str | None, str | None]:
     """One query with `values` substituted as given: (sql, None), or (None, why not)."""
     declared = parse_params(params)
@@ -370,23 +376,22 @@ async def _no_options(p: Param, sql: str) -> list[Any]:
     return []
 
 
-async def _with_workspace_values(sid: str, params: object, values: dict[str, str], store: bool) -> dict[str, str]:
+async def with_workspace_values(sid: str, params: object, values: dict[str, str], store: bool) -> dict[str, str]:
     """`values` with each workspace param settled from the session's workspace:
     one the run carries is used, and stored when `store`; one it leaves out
     takes the stored value, else stays out so its default stands. A read-only
     one ignores what the run carries. See docs/designs/dashboards.md,
     "Workspace parameters"."""
-    declared = [p for p in parse_params(params) if p.name.startswith(WORKSPACE_PREFIX)]
-    workspace = await sessions.workspace_of(sid) if declared else None
+    values = without_readonly(params, values)
+    names = [p.name for p in parse_params(params) if p.name.startswith(WORKSPACE_PREFIX)]
+    workspace = await sessions.workspace_of(sid) if names else None
     if workspace is None:
         return values
     stored = await workspaces.stored_values(workspace)
     out = dict(values)
-    for p in declared:
-        name, key = p.name, p.name.removeprefix(WORKSPACE_PREFIX)
-        if p.readonly:
-            out.pop(name, None)
-        if p.readonly or name not in values:
+    for name in names:
+        key = name.removeprefix(WORKSPACE_PREFIX)
+        if name not in values:
             if key in stored:
                 out[name] = stored[key]
             continue
@@ -412,7 +417,7 @@ async def run_dashboard(
     federated = _federated(queries, params)
     if isinstance(federated, dict):
         return federated
-    values = await _with_workspace_values(sid, params, values, store)
+    values = await with_workspace_values(sid, params, values, store)
     if federated:
         return await run_dashboard_on(None, lookup or session_lookup(sid), queries, params, values, limit)
     declared = parse_params(params)

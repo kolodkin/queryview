@@ -55,6 +55,7 @@ from .dashboard_queries import (
     sendable,
     session_lookup,
     session_sql,
+    with_workspace_values,
 )
 from .dashboards import get_dashboard, list_dashboards
 from .drivers import DRIVERS
@@ -395,7 +396,8 @@ async def _with_params(
     Returns the SQL to run, or the failed response."""
     if "params" not in b:
         return sql, None
-    ready, err = await session_sql(request.state.sid, sql, b["params"], clean_values(b.get("values")))
+    values = await with_workspace_values(request.state.sid, b["params"], clean_values(b.get("values")), store=False)
+    ready, err = await session_sql(request.state.sid, sql, b["params"], values)
     if ready is not None:
         return ready, None
     assert err is not None
@@ -412,7 +414,8 @@ async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple
         return JSONResponse({"ok": False, "reason": "query", "message": t.message}, status_code=400)
     if "params" not in b:
         return t, sql
-    ready, why = ready_sql(sql, b["params"], clean_values(b.get("values")), dialect_of(t.driver))
+    values = await with_workspace_values(request.state.sid, b["params"], clean_values(b.get("values")), store=False)
+    ready, why = ready_sql(sql, b["params"], values, dialect_of(t.driver))
     if ready is None:
         return JSONResponse({"ok": False, "message": why, "reason": "params"}, status_code=400)
     return t, ready
