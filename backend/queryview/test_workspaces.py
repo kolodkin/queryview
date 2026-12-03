@@ -9,6 +9,7 @@ import sqlite3
 
 import pytest
 
+from queryview import sessions
 from queryview.connect import _db_path
 from queryview.workspaces import (
     DEFAULT_WORKSPACE,
@@ -17,8 +18,8 @@ from queryview.workspaces import (
     delete_workspace,
     list_workspaces,
     resolve,
+    session_values,
     store_value,
-    stored_values,
     update_workspace,
 )
 
@@ -181,17 +182,31 @@ def test_delete_refuses_a_dashboard_saved_after_the_emptiness_check(monkeypatch)
     _run(delete_workspace("t2-race"))
 
 
+def _values_in(workspace: str) -> dict[str, str]:
+    """The values a session in `workspace` reads."""
+    sid = _run(sessions.create_session()).id
+    _run(sessions.patch_session(sid, workspace=workspace))
+    found, values = _run(session_values(sid))
+    assert found == workspace
+    return values
+
+
+# req: architecture/storage/workspace-values
+def test_an_unknown_session_reads_no_workspace_values():
+    assert _run(session_values("no-such-session")) == (None, {})
+
+
 # req: architecture/storage/workspace-values
 def test_workspace_values_are_kept_per_workspace_and_go_with_it():
     _run(create_workspace("wv-a"))
     _run(create_workspace("wv-b"))
     _run(store_value("wv-a", "watchlist", "1"))
     _run(store_value("wv-a", "watchlist", "2"))  # replaces
-    assert _run(stored_values("wv-a")) == {"watchlist": "2"}
-    assert _run(stored_values("wv-b")) == {}
+    assert _values_in("wv-a") == {"watchlist": "2"}
+    assert _values_in("wv-b") == {}
     # A rename keeps them: they hang on the id.
     _run(update_workspace("wv-a", new_name="wv-a2"))
-    assert _run(stored_values("wv-a2")) == {"watchlist": "2"}
+    assert _values_in("wv-a2") == {"watchlist": "2"}
     # They are not entities: the workspace deletes, and they go with it.
     _run(delete_workspace("wv-a2"))
     assert _sql("SELECT count(*) FROM workspace_values WHERE name='watchlist'") == 0
@@ -205,5 +220,5 @@ def test_two_first_stores_of_one_value_at_once_both_succeed():
         await asyncio.gather(*(store_value("wv-c", "watchlist", v) for v in ("1", "2", "3", "4")))
 
     _run(both())
-    assert _run(stored_values("wv-c"))["watchlist"] in {"1", "2", "3", "4"}
+    assert _values_in("wv-c")["watchlist"] in {"1", "2", "3", "4"}
     _run(delete_workspace("wv-c"))

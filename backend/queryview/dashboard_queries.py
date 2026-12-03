@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from . import sessions, workspaces
+from . import workspaces
 from .connect import _gated_session, connection_target
 from .dashboard_entries import MIXED, Entry, entry_connection, entry_sql, is_federated
 from .dashboard_params import (
@@ -383,10 +383,9 @@ async def with_workspace_values(sid: str, params: object, values: dict[str, str]
     one carries none: `clean_values` drops it. See docs/designs/dashboards.md,
     "Workspace parameters"."""
     names = [p.name for p in parse_params(params) if p.name.startswith(WORKSPACE_PREFIX)]
-    workspace = await sessions.workspace_of(sid) if names else None
+    workspace, stored = await workspaces.session_values(sid) if names else (None, {})
     if workspace is None:
         return values
-    stored = await workspaces.stored_values(workspace)
     out = dict(values)
     for name in names:
         key = name.removeprefix(WORKSPACE_PREFIX)
