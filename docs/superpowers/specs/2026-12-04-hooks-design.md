@@ -222,16 +222,16 @@ hooks into save, sync or delete: the next tick sees the change.
 
 - A hook is due when it has never run in this process, when it was saved since
   its last run, or when `every` seconds have passed.
-- A hook that is still running is not started again.
+- Due hooks run one after another, so a hook never overlaps itself.
 - A draft never runs on the schedule.
 - What ran last, when, and how it ended is kept in memory. A restart runs
   everything once.
 
 ### The sandbox
 
-The app owns one `AsyncMonty` pool of at most two worker processes, shared by
-the schedule, **Run now** and `run_hook`. A run checks out a session, feeds it
-the script followed by `await hook()`, and discards the session.
+Each run starts a Monty worker process of its own (about 4 ms), feeds it the
+script followed by `await hook()`, and ends it with the run. The schedule runs
+due hooks one after another; **Run now** and `run_hook` each start their own.
 
 | Limit | Value | Enforced by |
 |---|---|---|
@@ -303,7 +303,7 @@ know it.
   host names); unset, every `fetch` is refused. Redirects are not followed,
   the body is capped at 1 MB and the request at 10 s.
 
-Both are plain coroutines in a new `backend/queryview/hooks.py`; the script
+Both are plain coroutines in a new `backend/queryview/hook_run.py`; the script
 never holds a connection config or an HTTP client.
 
 ### The value
