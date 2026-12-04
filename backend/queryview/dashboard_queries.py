@@ -83,6 +83,13 @@ def sendable(text: str) -> bool:
     return True
 
 
+def value_error(value: object) -> str | None:
+    """Why a workspace parameter cannot take `value`, or None."""
+    if not isinstance(value, str) or len(value) > MAX_TEXT_PARAM or not sendable(value):
+        return f"value must be a string of at most {MAX_TEXT_PARAM} characters"
+    return None
+
+
 def clean_values(raw: object, params: object) -> dict[str, str]:
     """A request's values for `params`: the string entries of a mapping, a number
     or boolean as the text the page would send, the rest dropped, and so is one

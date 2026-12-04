@@ -1,0 +1,65 @@
+# Hooks
+
+How QueryView runs a hook's script. A hook is `async def hook() -> str`; each
+run feeds the script followed by `await hook()` to a sandbox and takes the
+return value. The code is `backend/queryview/hook_run.py`.
+
+## The sandbox
+
+<!-- req: sandbox-walls -->
+The script runs in a Monty worker process of its own, started for the run and
+ended with it. Monty is a Python interpreter with no I/O of its own: the
+script can read no file of the server, open no socket and start no process,
+and `socket`, `subprocess` and `ctypes` do not exist. The run is given no
+mount and no inputs, and its only `os` handler is its environment (below), so
+`open` finds no file. It reaches the outside only through the host functions
+the server passes in. `print` output is dropped.
+
+<!-- req: limits -->
+| Limit | Value | Enforced by |
+|---|---|---|
+| Script CPU time | 10 s | Monty `max_feed_duration_secs` |
+| Memory | 64 MB | Monty `max_memory` |
+| Host calls | 100 | Monty `max_suspensions` |
+| Whole run, waits included | 60 s | `asyncio.wait_for` around the run |
+
+A run that hits a limit fails with Monty's error, one line.
+
+## Environment variables
+
+<!-- req: env-lists -->
+A script reads a variable of the server only when two lists both name it:
+`HOOK_ENV_VARS`, set by the operator (comma-separated names), and the hook's
+`env`. Each run gets an environment of its own holding the variables its
+`env` names, read when the run starts.
+
+- Without `env` the environment is empty: `os.getenv` returns `None` and
+  `os.environ` is `{}`.
+- A name in `env` that `HOOK_ENV_VARS` lacks fails the run before the script
+  starts: `<NAME> is not in HOOK_ENV_VARS`. The check runs at each run, not on
+  save: the setting differs per server.
+- A name both lists hold but the server does not set reads as unset.
+
+**Why two lists:** only the operator knows what the server's environment
+holds, so the operator sets the ceiling; `env` keeps each script to the
+variables it needs.
+
+## The value
+
+<!-- req: value -->
+`hook()` must return a string that the workspace value route would take: at
+most `MAX_TEXT_PARAM` characters and sendable. A run that returns anything
+else, raises, or has no `async def hook()` fails with one line for the user.
+
+## Why Monty
+
+Monty (`pydantic-monty`, pinned exactly) has no I/O of its own, runs in its
+own worker processes and adds no dependency. CPython on WebAssembly
+(`pysandbox-wasi`) gives full Python but is a beta of 63 MB and seven
+dependencies, at 62 ms a run against Monty's 1 ms; it is the fallback if
+Monty's Python subset proves too small. A container per run needs a second
+runtime and the Docker socket.
+
+## Related docs
+
+- [dashboard.md](../user_guide/dashboard.md#workspace-parameters) — the workspace parameters a hook sets.

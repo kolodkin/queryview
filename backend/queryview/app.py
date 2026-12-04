@@ -42,7 +42,7 @@ from .connect import (
     unlock_connection,
 )
 from .dashboard_entries import MIXED, clean_queries, is_federated
-from .dashboard_params import MAX_TEXT_PARAM, WORKSPACE_PREFIX, workspace_name_error
+from .dashboard_params import WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
     LookupError_,
     Target,
@@ -52,9 +52,9 @@ from .dashboard_queries import (
     resolved_part,
     run_dashboard,
     run_dashboard_queries,
-    sendable,
     session_lookup,
     session_sql,
+    value_error,
     with_workspace_values,
 )
 from .dashboards import get_dashboard, list_dashboards
@@ -887,8 +887,7 @@ async def workspaces_put_value(name: str, param: str, request: Request):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     b = await _read_json(request)
     value = b.get("value") if isinstance(b, dict) else None
-    if not isinstance(value, str) or len(value) > MAX_TEXT_PARAM or not sendable(value):
-        message = f"value must be a string of at most {MAX_TEXT_PARAM} characters"
+    if (message := value_error(value)) or not isinstance(value, str):
         return JSONResponse({"ok": False, "message": message}, status_code=400)
     try:
         await workspaces.resolve(name)

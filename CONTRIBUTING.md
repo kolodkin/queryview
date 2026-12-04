@@ -36,6 +36,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [dashboards.md](docs/designs/dashboards.md) — running a dashboard's queries, and which connection each uses.
 - [mcp.md](docs/designs/mcp.md) — the channel an MCP push travels to the tab.
 - [scripts.md](docs/designs/scripts.md) — how the Scripts page and the server split a script alike.
+- [hooks.md](docs/designs/hooks.md) — how a hook's script runs in a sandbox.
 
 ### Other
 
