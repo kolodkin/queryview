@@ -1,0 +1,97 @@
+import asyncio
+
+import pytest
+
+from . import hooks
+from .workspaces import WorkspaceError, create_workspace, delete_workspace, resolve, update_workspace
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+OK = 'async def hook():\n    return "alpha,beta"\n'
+
+
+# req: architecture/storage/hooks
+def test_a_hook_round_trips(default_ws_id, wipe_workspace_entities):
+    wipe_workspace_entities(default_ws_id)
+    _run(hooks.upsert_hook("watchlist", OK, 600, ["WATCH_REGION"], workspace_id=default_ws_id))
+    h = _run(hooks.get_hook("watchlist", default_ws_id))
+    assert h is not None
+    assert (h["name"], h["script"], h["every"], h["env"]) == ("watchlist", OK, 600, ["WATCH_REGION"])
+    assert [x["name"] for x in _run(hooks.list_hooks(default_ws_id))] == ["watchlist"]
+    _run(hooks.upsert_hook("watchlist", OK, 900, [], workspace_id=default_ws_id))
+    h = _run(hooks.get_hook("watchlist", default_ws_id))
+    assert h is not None and (h["every"], h["env"]) == (900, [])
+    assert _run(hooks.get_hook("missing", default_ws_id)) is None
+
+
+# req: architecture/storage/hooks
+def test_all_hooks_names_each_workspace(default_ws_id, wipe_workspace_entities):
+    wipe_workspace_entities(default_ws_id)
+    _run(create_workspace("hooks-all"))
+    other = _run(resolve("hooks-all"))
+    try:
+        _run(hooks.upsert_hook("watchlist", OK, 600, [], workspace_id=default_ws_id))
+        _run(hooks.upsert_hook("regions", OK, 60, ["WATCH_REGION"], workspace_id=other.id))
+        mine = {(h["workspace_id"], h["name"]): h for h in _run(hooks.all_hooks())}
+        assert mine[(other.id, "regions")]["workspace"] == "hooks-all"
+        assert mine[(other.id, "regions")]["env"] == ["WATCH_REGION"]
+        assert (default_ws_id, "watchlist") in mine
+    finally:
+        wipe_workspace_entities(other.id)
+        _run(delete_workspace("hooks-all"))
+
+
+# req: architecture/storage/hooks
+def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
+    wipe_workspace_entities(default_ws_id)
+    _run(hooks.upsert_hook("watchlist", OK, 600, [], workspace_id=default_ws_id))
+    _run(hooks.upsert_hook("regions", OK, 600, [], workspace_id=default_ws_id))
+    with pytest.raises(KeyError):
+        _run(hooks.rename_hook("missing", "other", workspace_id=default_ws_id))
+    with pytest.raises(ValueError):
+        _run(hooks.rename_hook("watchlist", "regions", workspace_id=default_ws_id))
+    _run(hooks.rename_hook("watchlist", "watched", workspace_id=default_ws_id))
+    assert [h["name"] for h in _run(hooks.list_hooks(default_ws_id))] == ["regions", "watched"]
+    _run(hooks.delete_hook("watched", workspace_id=default_ws_id))
+    with pytest.raises(KeyError):
+        _run(hooks.delete_hook("watched", workspace_id=default_ws_id))
+    assert [h["name"] for h in _run(hooks.list_hooks(default_ws_id))] == ["regions"]
+
+
+# req: architecture/storage/hooks
+def test_hooks_follow_a_renamed_workspace_and_keep_it_from_deletion(wipe_workspace_entities):
+    _run(create_workspace("hooks-own"))
+    ws = _run(resolve("hooks-own"))
+    _run(hooks.upsert_hook("watchlist", OK, 600, [], workspace_id=ws.id))
+    _run(update_workspace("hooks-own", new_name="hooks-owned"))
+    assert _run(hooks.get_hook("watchlist", ws.id)) is not None
+    with pytest.raises(WorkspaceError) as e:
+        _run(delete_workspace("hooks-owned"))
+    assert e.value.status == 409
+    wipe_workspace_entities(ws.id)
+    _run(delete_workspace("hooks-owned"))
+
+
+@pytest.mark.parametrize(
+    "fields, said",
+    [
+        (("watch list", OK, 600, []), "hook name is letters, digits and _"),
+        ((5, OK, 600, []), "hook name is letters, digits and _"),
+        (("watchlist", "  ", 600, []), "script is required"),
+        (("watchlist", "x" * 20_001, 600, []), "script is longer than 20,000 characters"),
+        (("watchlist", OK, 59, []), "every must be a whole number of seconds, at least 60"),
+        (("watchlist", OK, "600", []), "every must be a whole number of seconds, at least 60"),
+        (("watchlist", OK, True, []), "every must be a whole number of seconds, at least 60"),
+        (("watchlist", OK, 600, ["A", 5]), "env must be a list of variable names"),
+        (("watchlist", OK, 600, "A"), "env must be a list of variable names"),
+    ],
+)
+def test_field_rules(fields, said):
+    assert hooks.hook_fields_error(*fields) == said
+
+
+def test_good_fields_pass():
+    assert hooks.hook_fields_error("watchlist", OK, 60, ["WATCH_REGION"]) is None
