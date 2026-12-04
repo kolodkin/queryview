@@ -17,15 +17,17 @@ value becomes the parameter's value.
 - The script is `async def pull() -> str`. It reaches the outside only through
   two functions QueryView gives it: `query` (read-only SQL on a saved
   connection) and `fetch` (HTTP GET to a host the operator allows).
-- The script can read no file, environment variable or secret of the server,
-  open no socket and start no process, and is stopped when it runs too long
-  or uses too much memory.
+- The script can read no file or secret of the server, open no socket and
+  start no process, and is stopped when it runs too long or uses too much
+  memory.
+- It reads an environment variable of the server only when the operator has
+  named that variable.
 - A failed pull keeps the last value and tells the user why.
 
 ## Non-goals
 
-- Secrets for scripts (API tokens). `fetch` sends no credentials in this
-  version.
+- A secret store for scripts. A token reaches a script only as an
+  environment variable the operator passes through.
 - Third-party packages in scripts, and any HTTP method but GET.
 - Pulls on the viewer server: it keeps no workspace values, so the box keeps
   showing the `default` there.
@@ -118,8 +120,42 @@ discards the session.
 | Host calls | 100 | Monty `max_suspensions` |
 | Whole pull, waits included | 60 s | `asyncio.wait_for` around the run |
 
-The session is given no `os` handler, no mount and no inputs, so `os.environ`,
-`os.getenv` and `open` raise inside the script. `print` output is dropped.
+The session is given no mount and no inputs, and its only `os` handler is the
+environment below, so `open` finds no file. `print` output is dropped.
+
+### Environment variables
+
+The operator lists the variables a script may read in `PULL_ENV_VARS`
+(comma-separated names, no patterns). Each pull gets an environment of its
+own holding only the listed variables that are set, read from the server's
+environment when the pull starts:
+
+```sh
+PULL_ENV_VARS=WATCH_REGION,WATCH_API_TOKEN
+```
+
+```python
+import os
+
+async def pull():
+    token = os.getenv("WATCH_API_TOKEN")
+    feed = await fetch("https://api.example.internal/watch", headers={"Authorization": f"Bearer {token}"})
+    return ",".join(feed["names"])
+```
+
+Unset, the environment is empty: `os.getenv` returns `None` for every name and
+`os.environ` is `{}`. A name that is not listed reads as unset, whatever the
+server holds. The list applies to every script on the server.
+
+**Why a server-wide list:** only the operator can see what the server's
+environment holds, and a list per dashboard would let whoever writes a script
+name the variables it wants.
+
+A listed variable is no longer a secret from script authors: a script can
+return it as the parameter's value, where every dashboard viewer sees it, or
+send it to a host in `PULL_FETCH_HOSTS`. List a token only when everyone who
+can save a dashboard, push to the workspace's remote or drive an agent may
+know it.
 
 ### What a script can call
 
@@ -127,11 +163,11 @@ The session is given no `os` handler, no mount and no inputs, so `os.environ`,
   runs one statement through the driver's read-only `run_sql`, at most 1,000
   rows, on the saved connection of that name. A locked connection is refused
   (`connection "warehouse" is locked`): a pull has no tab to unlock it from.
-- `await fetch(url, params=None)` sends a GET with `httpx` and returns the
-  parsed body when it is JSON, else its text. The URL's host must be listed in
-  the `PULL_FETCH_HOSTS` environment variable (comma-separated host names);
-  unset, every `fetch` is refused. Redirects are not followed, the body is
-  capped at 1 MB and the request at 10 s.
+- `await fetch(url, params=None, headers=None)` sends a GET with `httpx` and
+  returns the parsed body when it is JSON, else its text. The URL's host must
+  be listed in the `PULL_FETCH_HOSTS` environment variable (comma-separated
+  host names); unset, every `fetch` is refused. Redirects are not followed,
+  the body is capped at 1 MB and the request at 10 s.
 
 Both are plain coroutines in a new `backend/queryview/pulls.py`; the script
 never holds a connection config or an HTTP client.
@@ -164,7 +200,7 @@ QueryView does.
 - `designs/pulls.md` (new, joins `CONTRIBUTING.md`): scheduler, sandbox,
   conflict rule, and why Monty.
 - `architecture/api.md`: `pull_error` on a resolved parameter.
-- `user_guide/docker.md`: `PULL_FETCH_HOSTS`.
+- `user_guide/docker.md`: `PULL_FETCH_HOSTS` and `PULL_ENV_VARS`.
 - `user_guide/viewer_server.md`: one line, pulls do not run there.
 
 ### Tests
@@ -173,7 +209,9 @@ QueryView does.
   pulled value in its read-only box; a failing script shows its error line.
 - **Integration** (`backend/queryview/test_pulls.py`, naming `designs/pulls`
   IDs): a changed script runs on the next tick; a conflict runs nothing; the
-  server's environment, files, sockets and subprocesses are out of reach; an
+  server's files, sockets and subprocesses are out of reach; a listed
+  variable is read and an unlisted one is not, by `os.getenv`, `os.environ`
+  and `/proc/self/environ`; an
   endless loop and a memory bomb stop at the limit; `fetch` refuses an
   unlisted host and a redirect; `query` refuses a locked connection and a
   write; a non-string or oversized return stores nothing.
@@ -189,6 +227,9 @@ QueryView does.
   script is worse than keeping the last value.
 - **No off switch.** A pull's SQL reach is what a federated dashboard already
   has, and `fetch` is off until the operator lists hosts.
+- **Environment variables pass by a server-wide list** (`PULL_ENV_VARS`), not
+  per dashboard or per script, and `fetch` takes `headers` so a passed token
+  is usable.
 - **Status in memory, not in the database:** a restart re-pulls everything
   anyway.
 
