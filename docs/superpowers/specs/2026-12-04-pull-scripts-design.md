@@ -20,8 +20,8 @@ value becomes the parameter's value.
 - The script can read no file or secret of the server, open no socket and
   start no process, and is stopped when it runs too long or uses too much
   memory.
-- It reads an environment variable of the server only when the operator has
-  named that variable.
+- It reads an environment variable of the server only when the operator
+  allows that variable and the pull itself names it.
 - A failed pull keeps the last value and tells the user why.
 
 ## Non-goals
@@ -86,7 +86,8 @@ params:
 - `pull` is allowed only on a workspace parameter with `readonly: true`:
   typing and a pull would overwrite each other.
 - `every` is whole seconds, at least 60. `script` is non-empty text of at most
-  20,000 characters.
+  20,000 characters. `env`, optional, is a list of
+  [environment variable](#environment-variables) names.
 - A broken declaration is refused where a dashboard is saved and dropped with
   its parameter where one is read, like every other `params` fault.
 - An install without this feature ignores `pull` and shows the stored value:
@@ -125,37 +126,52 @@ environment below, so `open` finds no file. `print` output is dropped.
 
 ### Environment variables
 
-The operator lists the variables a script may read in `PULL_ENV_VARS`
-(comma-separated names, no patterns). Each pull gets an environment of its
-own holding only the listed variables that are set, read from the server's
-environment when the pull starts:
+A script reads a variable of the server only when two lists both name it:
+
+- **`PULL_ENV_VARS`**, set by the operator: the variables any script on this
+  server may be given (comma-separated names, no patterns).
+- **`env`** in the `pull` block: the ones this script is given.
 
 ```sh
 PULL_ENV_VARS=WATCH_REGION,WATCH_API_TOKEN
 ```
 
-```python
-import os
+```yaml
+pull:
+  every: 600
+  env: [WATCH_API_TOKEN]
+  script: |
+    import os
 
-async def pull():
-    token = os.getenv("WATCH_API_TOKEN")
-    feed = await fetch("https://api.example.internal/watch", headers={"Authorization": f"Bearer {token}"})
-    return ",".join(feed["names"])
+    async def pull():
+        token = os.getenv("WATCH_API_TOKEN")
+        feed = await fetch("https://api.example.internal/watch", headers={"Authorization": f"Bearer {token}"})
+        return ",".join(feed["names"])
 ```
 
-Unset, the environment is empty: `os.getenv` returns `None` for every name and
-`os.environ` is `{}`. A name that is not listed reads as unset, whatever the
-server holds. The list applies to every script on the server.
+Each pull gets an environment of its own holding the variables its `env`
+names, read from the server's environment when the pull starts. Here the
+script reads `WATCH_API_TOKEN`; `WATCH_REGION` reads as unset, like every
+other variable the server holds.
 
-**Why a server-wide list:** only the operator can see what the server's
-environment holds, and a list per dashboard would let whoever writes a script
-name the variables it wants.
+- Without `env`, the environment is empty: `os.getenv` returns `None` and
+  `os.environ` is `{}`.
+- A name in `env` that `PULL_ENV_VARS` does not list fails the pull before the
+  script runs: `WATCH_DB_PASSWORD is not in PULL_ENV_VARS`. The check is made
+  at each pull, not on save: the setting differs per server, and a dashboard
+  arrives by git sync too.
+- A name both lists hold but the server does not set reads as unset.
 
-A listed variable is no longer a secret from script authors: a script can
-return it as the parameter's value, where every dashboard viewer sees it, or
-send it to a host in `PULL_FETCH_HOSTS`. List a token only when everyone who
-can save a dashboard, push to the workspace's remote or drive an agent may
-know it.
+**Why two lists:** only the operator knows what the server's environment
+holds, so the operator sets the ceiling; `env` then keeps each script to the
+variables it needs.
+
+`env` is not a wall against a script's author, who can edit it up to the
+operator's list. A variable in `PULL_ENV_VARS` is therefore no secret from
+script authors: a script can return it as the parameter's value, where every
+dashboard viewer sees it, or send it to a host in `PULL_FETCH_HOSTS`. List a
+token there only when everyone who can save a dashboard, push to the
+workspace's remote or drive an agent may know it.
 
 ### What a script can call
 
@@ -209,14 +225,15 @@ QueryView does.
   pulled value in its read-only box; a failing script shows its error line.
 - **Integration** (`backend/queryview/test_pulls.py`, naming `designs/pulls`
   IDs): a changed script runs on the next tick; a conflict runs nothing; the
-  server's files, sockets and subprocesses are out of reach; a listed
-  variable is read and an unlisted one is not, by `os.getenv`, `os.environ`
+  server's files, sockets and subprocesses are out of reach; a variable
+  both lists name is read; one `env` leaves out, or names without
+  `PULL_ENV_VARS` allowing it, is not, by `os.getenv`, `os.environ`
   and `/proc/self/environ`; an
   endless loop and a memory bomb stop at the limit; `fetch` refuses an
   unlisted host and a redirect; `query` refuses a locked connection and a
   write; a non-string or oversized return stores nothing.
 - **Unit** (`test_validation.py`, `test_dashboard_params.py`): the `pull`
-  block's shape rules.
+  block's shape rules, `env` among them.
 
 ## Calls made while writing this up
 
@@ -227,9 +244,9 @@ QueryView does.
   script is worse than keeping the last value.
 - **No off switch.** A pull's SQL reach is what a federated dashboard already
   has, and `fetch` is off until the operator lists hosts.
-- **Environment variables pass by a server-wide list** (`PULL_ENV_VARS`), not
-  per dashboard or per script, and `fetch` takes `headers` so a passed token
-  is usable.
+- **Environment variables pass through two lists:** the operator's
+  `PULL_ENV_VARS` and the pull's own `env`. `fetch` takes `headers` so a
+  passed token is usable.
 - **Status in memory, not in the database:** a restart re-pulls everything
   anyway.
 
