@@ -86,8 +86,8 @@ files and environment variables, sockets, subprocesses and `ctypes`.
 | /hooks page           |--------->| hooks table              |--------->| async def hook()       |
 | push_hook, run_hook   | Run now  | scheduler, 5 s tick      |  calls   |   10 s CPU, 64 MB      |
 |                       |--------->| HOOK_ENV_VARS and env    |<---------|   no file, no socket   |
-| dashboard's box       |  value   | query(), fetch()         |  value   |   await query(...)     |
-|                       |<---------| workspace_values         |<---------|   return "alpha,beta"  |
+| /dashboard page       |  value   | query(), fetch()         |  value   |   await query(...)     |
+|   read-only box       |<---------| workspace_values         |<---------|   return "alpha,beta"  |
 +-----------------------+          +--------------------------+          +------------------------+
                                        |              |
                                        v              v
