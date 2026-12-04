@@ -5,8 +5,9 @@ routes here, and the entry point (__main__.py) names the factory it wants."""
 
 from __future__ import annotations
 
+import asyncio
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
@@ -17,7 +18,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 
-from . import gitsync, remote, sessions, workspaces, yamlio
+from . import gitsync, hook_schedule, remote, sessions, workspaces, yamlio
 from .connect import (
     _ensure_schema,
     connect_new,
@@ -91,10 +92,14 @@ async def lifespan(app: FastAPI):
     # A mounted sub-app's lifespan isn't run by the parent, so run the MCP session
     # manager here. streamable_http_app() (at mount, in create_app) initializes
     # mcp.session_manager before this runs.
+    schedule = asyncio.create_task(hook_schedule.run_forever())
     async with mcp.session_manager.run():
         try:
             yield
         finally:
+            schedule.cancel()
+            with suppress(asyncio.CancelledError):
+                await schedule
             await close_client()
 
 

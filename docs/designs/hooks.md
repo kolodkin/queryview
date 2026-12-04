@@ -4,6 +4,26 @@ How QueryView runs a hook's script. A hook is `async def hook() -> str`; each
 run feeds the script followed by `await hook()` to a sandbox and takes the
 return value. The code is `backend/queryview/hook_run.py`.
 
+## The schedule
+
+<!-- req: schedule -->
+One task, started in the app's `lifespan`, wakes every 5 seconds. Each tick it
+reads the saved hooks of every workspace and runs those that are due. Nothing
+hooks into save, sync or delete: the next tick sees the change.
+
+- A hook is due when it has never run in this process, when it was saved since
+  its last run, or when `every` seconds have passed.
+- Due hooks run one after another, so a hook never overlaps itself.
+- A good run stores its value as the workspace parameter of the hook's name. A
+  failed run stores nothing, keeps the last value and records its one-line
+  error until the next good run. One hook's failure, whatever it is, does not
+  stop the others or the loop.
+- What ran last, when, and how it ended is kept in memory, and dropped for a
+  hook that is deleted or renamed. A restart runs everything once.
+
+**Why in memory:** a restart runs every hook again anyway, so a stored status
+would only repeat what the next tick says.
+
 ## The sandbox
 
 <!-- req: sandbox-walls -->
