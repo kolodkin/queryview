@@ -79,6 +79,25 @@ files and environment variables, sockets, subprocesses and `ctypes`.
 
 ## Design
 
+```
++-----------------------+          +--------------------------+          +------------------------+
+| Browser, agent        |          | QueryView server         |          | Monty worker process   |
+|                       |  Save    |                          |  script  |                        |
+| /hooks page           |--------->| hooks table              |--------->| async def hook()       |
+| push_hook, run_hook   | Run now  | scheduler, 5 s tick      |  calls   |   10 s CPU, 64 MB      |
+|                       |--------->| HOOK_ENV_VARS and env    |<---------|   no file, no socket   |
+| dashboard's box       |  value   | query(), fetch()         |  value   |   await query(...)     |
+|                       |<---------| workspace_values         |<---------|   return "alpha,beta"  |
++-----------------------+          +--------------------------+          +------------------------+
+                                       |              |
+                                       v              v
+                             saved connections   HOOK_FETCH_HOSTS
+                              (read-only SQL)       (HTTP GET)
+```
+
+The script runs in a worker process that can only ask the server for a
+`query` or a `fetch`; the server makes the call and stores the returned value.
+
 ### A hook
 
 | Field | Rule |
