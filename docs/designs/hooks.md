@@ -25,6 +25,26 @@ the server passes in. `print` output is dropped.
 
 A run that hits a limit fails with Monty's error, one line.
 
+## What a script can call
+
+Both are plain coroutines in `hook_run.py`; the script never holds a
+connection config or an HTTP client. A refusal raises in the script, which
+fails the run unless the script catches it.
+
+<!-- req: host-query -->
+`await query(connection, sql, database=None)` returns the rows as lists. It
+runs one statement through the driver's read-only `run_sql`, at most 1,000
+rows, on the saved connection of that name. A locked connection is refused
+(`connection "warehouse" is locked`): a scheduled run has no tab to unlock it
+from, and **Run now** follows the same rule so that it predicts the schedule.
+
+<!-- req: host-fetch -->
+`await fetch(url, params=None, headers=None)` sends a GET and returns the
+parsed body when it is JSON, else its text. The URL's host must be listed in
+`HOOK_FETCH_HOSTS` (comma-separated host names); unset, every `fetch` is
+refused. Redirects are not followed, the body is capped at 1 MB and the
+request at 10 s.
+
 ## Environment variables
 
 <!-- req: env-lists -->
