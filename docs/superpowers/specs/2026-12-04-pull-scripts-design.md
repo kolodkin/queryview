@@ -12,8 +12,10 @@ value becomes the parameter's value.
 ## Goals
 
 - A `pull` block on a read-only workspace parameter holds the script and its
-  interval. It is edited, synced, exported and pushed by an agent exactly as
-  the rest of the dashboard's `params`.
+  interval. It is synced, exported and pushed by an agent exactly as the rest
+  of the dashboard's `params`.
+- A user writes, tries and saves the script in the browser, in the dashboard's
+  **Edit queries** popup.
 - The script is `async def pull() -> str`. It reaches the outside only through
   two functions QueryView gives it: `query` (read-only SQL on a saved
   connection) and `fetch` (HTTP GET to a host the operator allows).
@@ -31,7 +33,8 @@ value becomes the parameter's value.
 - Third-party packages in scripts, and any HTTP method but GET.
 - Pulls on the viewer server: it keeps no workspace values, so the box keeps
   showing the `default` there.
-- A UI to list or schedule pulls, and a pull history.
+- A page listing every pull of a workspace, and a pull history.
+- A browser editor for the other `params` declarations.
 
 ## Anti-goals
 
@@ -173,6 +176,44 @@ dashboard viewer sees it, or send it to a host in `PULL_FETCH_HOSTS`. List a
 token there only when everyone who can save a dashboard, push to the
 workspace's remote or drive an agent may know it.
 
+### The browser editor
+
+The [SQL panel](../../user_guide/dashboard.md#the-sql-panel)'s drop-down lists
+the dashboard's queries, then its pulls, then **New pull...**. Picking a pull
+swaps the SQL for its script:
+
+```
++- SQL panel (Edit queries popup) --------------------------+
+| [ pull: workspace.watchlist v ] [Min][S][M][L][XL][Close] |
+| Every [ 600 ] s   Env [ WATCH_API_TOKEN ]                 |
+| +-------------------------------------------------------+ |
+| | async def pull():                                     | |  <- script
+| |     rows = await query("warehouse", "SELECT ...")     | |
+| +-------------------------------------------------------+ |
+| [Run now] [Remove pull]                                   |
+| alpha,beta                                                |  <- returned text, or the error
++-----------------------------------------------------------+
+```
+
+- **Every** is the interval in seconds; **Env** the script's `env` names,
+  comma-separated.
+- **Run now** runs the script as typed, once, in the sandbox, with the limits,
+  functions and environment rules of a scheduled pull, and shows what it
+  returned or why it failed. It stores nothing: the parameter keeps its value.
+- **New pull...** asks for the name after `workspace.` and opens a script that
+  returns an empty string, every 600 seconds. A name the dashboard does not
+  declare yet is added as a read-only text parameter; one it declares gets the
+  `pull` block and `readonly: true`.
+- **Remove pull** drops the `pull` block and leaves the parameter.
+- **Close** keeps the edits and **Save** persists them with the dashboard, as
+  for SQL edits; a broken declaration is refused with the reason. Only a saved
+  script runs on the schedule, from the next tick.
+- Focus in the script holds the human edit lock, like focus in the SQL.
+
+**Run now** posts `{script, env}` to a new `POST /api/pulls/run`, which
+answers `{ok: true, value}` or `{ok: false, message}`. It shares the worker
+pool with scheduled pulls, so at most two scripts run at once.
+
 ### What a script can call
 
 - `await query(connection, sql, database=None)` returns the rows as lists. It
@@ -212,17 +253,21 @@ QueryView does.
 ### Docs
 
 - `user_guide/dashboard.md`: "Pulling a workspace value", after "Pushing a
-  workspace value": the declaration, the two functions, the error line.
+  workspace value": the declaration, the two functions, the error line; and
+  the pull editor in "The SQL panel".
 - `designs/pulls.md` (new, joins `CONTRIBUTING.md`): scheduler, sandbox,
   conflict rule, and why Monty.
-- `architecture/api.md`: `pull_error` on a resolved parameter.
+- `architecture/api.md`: `pull_error` on a resolved parameter, and
+  `POST /api/pulls/run`.
 - `user_guide/docker.md`: `PULL_FETCH_HOSTS` and `PULL_ENV_VARS`.
 - `user_guide/viewer_server.md`: one line, pulls do not run there.
 
 ### Tests
 
 - **Acceptance** (`e2e/dashboard.spec.ts`): a dashboard with a pull shows the
-  pulled value in its read-only box; a failing script shows its error line.
+  pulled value in its read-only box; a failing script shows its error line;
+  a pull added with **New pull...**, tried with **Run now** and saved shows
+  its value on reopening.
 - **Integration** (`backend/queryview/test_pulls.py`, naming `designs/pulls`
   IDs): a changed script runs on the next tick; a conflict runs nothing; the
   server's files, sockets and subprocesses are out of reach; a variable
@@ -237,6 +282,10 @@ QueryView does.
 
 ## Calls made while writing this up
 
+- **The editor lives in the Edit queries popup**, not on a page of its own:
+  it reuses the popup's textarea, sizes, edit lock and Save.
+- **Run now stores nothing**, like the popup's Execute before a Save: a script
+  being written must not overwrite a value dashboards are reading.
 - **Inline script, not a file.** Asked for "files we edit and commit like
   dashboard details"; the `params` in `meta.yaml` are exactly that, with no
   new entity. Approach 2 remains open if a real `.py` file matters.
