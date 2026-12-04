@@ -36,7 +36,7 @@ workspace git.
   environment variable the operator passes through.
 - Third-party packages in scripts, and any HTTP method but GET.
 - Hooks on the viewer server: it keeps no workspace values, so it skips the
-  `hooks/` folder and a box keeps showing its `default` there.
+  `hooks/` folder and a workspace parameter keeps showing its `default` there.
 - A run history, and `git_history` / `git_restore` for hooks.
 - Triggers other than the interval.
 
@@ -87,7 +87,7 @@ files and environment variables, sockets, subprocesses and `ctypes`.
 | push_hook, run_hook   | Run now  | scheduler, 5 s tick      |  calls   |   10 s CPU, 64 MB      |
 |                       |--------->| HOOK_ENV_VARS and env    |<---------|   no file, no socket   |
 | /dashboard page       |  value   | query(), fetch()         |  value   |   await query(...)     |
-|   read-only box       |<---------| workspace_values         |<---------|   return "alpha,beta"  |
+|   workspace.watchlist |<---------| workspace_values         |<---------|   return "alpha,beta"  |
 +-----------------------+          +--------------------------+          +------------------------+
                                        |              |
                                        v              v
@@ -331,7 +331,7 @@ QueryView does.
 - `user_guide/hooks.md` (new, joins `README.md`): the page, the script, the
   two functions, the environment lists.
 - `user_guide/dashboard.md`: "Pushing a workspace value" links to hooks, and
-  the error line under a box.
+  the error line under a workspace parameter.
 - `user_guide/queryview.md`: `/hooks` in the nav. `user_guide/mcp.md`: hooks
   under "Naming and saving". `user_guide/gitsync.md` and
   `user_guide/export-import.md`: the layout and the file format.
@@ -347,9 +347,9 @@ QueryView does.
 ### Tests
 
 - **Acceptance** (`e2e/hooks.spec.ts`, new): a hook written on the page, tried
-  with **Run now** and saved shows its value in a dashboard's read-only box; a
-  failing hook shows its error on both; Rename and Delete; an agent's push
-  lands on the page as a draft.
+  with **Run now** and saved shows its value in a dashboard's workspace
+  parameter; a failing hook shows its error on both; Rename and Delete; an
+  agent's push lands on the page as a draft.
 - **System** (naming `architecture/` IDs): the `/api/hooks` routes; the three
   MCP tools, `dir` and the refusals included; a workspace holding a hook is
   not deleted.
