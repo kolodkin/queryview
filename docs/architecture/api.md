@@ -94,6 +94,28 @@ Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 | PUT    | `/api/workspaces/{name}/values/{param}` | `{value}` | Set a [workspace parameter](../user_guide/dashboard.md#workspace-parameters), `param` without its `workspace.` prefix. `{ok}`; a `param` not of letters, digits and `_`, or a `value` that is not a string or is over 10 000 characters → `400`; unknown workspace → `404`. |
 | DELETE | `/api/workspaces/{name}`  | —                             | Delete an empty workspace; its sessions move to the fallback workspace. `{ok, workspace}` (where they moved); unknown → `404`, still owns entities or is the last one → `409`. |
 
+## Hooks
+
+<!-- req: hooks-api -->
+A [hook](../designs/hooks.md) belongs to a workspace and is scoped like a
+dashboard: `workspace` in the query string for GET and DELETE, in the body
+otherwise. `last_run` is how the hook's last scheduled run ended, `{at, value}`
+or `{at, error}` (`at` in unix ms), absent before its first run.
+
+| Method | Path                        | Body / params                        | Description |
+| ------ | --------------------------- | ------------------------------------ | ----------- |
+| GET    | `/api/hooks`                | `?workspace=`                        | `{hooks:[{name, every, updated_at, last_run?}]}`, ordered by name. |
+| GET    | `/api/hooks/{name}`         | `?workspace=`                        | `{name, script, every, env, updated_at, last_run?}`, or `404 {error:"not found"}`. |
+| POST   | `/api/hooks`                | `{name, script, every, env?, workspace?}` | Save a hook. `{ok}`; a field breaking its [rule](../designs/hooks.md) → `400` with the reason. |
+| POST   | `/api/hooks/{name}/rename`  | `{new_name, workspace?}`             | `{ok}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
+| DELETE | `/api/hooks/{name}`         | `?workspace=`                        | `{ok}`; unknown → `404`. |
+| POST   | `/api/hooks/run`            | `{script, env?}`                     | Run a script once and store nothing: `{ok, value}`, or `{ok:false, message}` when the run fails. A `script` that is not a non-empty string, or an `env` that is not a list of strings → `400`. |
+
+<!-- req: hook-error -->
+In a `/api/runqueries` reply, a resolved `workspace.<name>` parameter carries
+`hook_error`, the one-line message, while the last scheduled run of the
+session's workspace's hook `<name>` failed.
+
 ## YAML export / import
 
 <!-- req: export-import -->

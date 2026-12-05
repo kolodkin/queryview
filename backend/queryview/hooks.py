@@ -33,10 +33,16 @@ class Hook(SQLModel, table=True):
     updated_at: int  # unix ms
 
 
-def hook_fields_error(name: object, script: object, every: object, env: object) -> str | None:
-    """Why these fields cannot be saved as a hook, or None."""
+def hook_name_error(name: object) -> str | None:
     if not isinstance(name, str) or not re.fullmatch(_IDENT, name):
         return "hook name is letters, digits and _"
+    return None
+
+
+def hook_fields_error(name: object, script: object, every: object, env: object) -> str | None:
+    """Why these fields cannot be saved as a hook, or None."""
+    if why := hook_name_error(name):
+        return why
     if not isinstance(script, str) or not script.strip():
         return "script is required"
     if len(script) > MAX_SCRIPT:
