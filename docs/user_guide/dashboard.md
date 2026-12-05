@@ -26,9 +26,7 @@ by side, and see which connections it uses and whether each answered.
 
 ## The page (`/dashboard`)
 
-`/dashboard` is a top-level page beside Connect (`/connect`), the
-[explorer](./explorer.md) and [Scripts](./scripts.md); see
-[queryview.md](./queryview.md). It has:
+It has:
 
 <!-- req: picker -->
 - a **dropdown** of saved dashboards — selecting one sets `?name=<name>`, so the
@@ -63,9 +61,8 @@ by side, and see which connections it uses and whether each answered.
 ```
 
 <!-- req: reopen-by-name -->
-Open it from the corner nav, or by URL: `?name=<name>` jumps straight to one.
-Reopening re-fetches the dashboard and re-runs its queries, so a reloaded or
-shared link always shows live data.
+Open one from the corner nav or by URL (`?name=<name>`); a reload or a shared
+link re-runs its queries, so it always shows live data.
 
 <!-- req: new-query-draft -->
 `/dashboard?new` opens a **New query** draft: an unsaved dashboard holding one
@@ -110,24 +107,11 @@ an agent push is refused with `blocked, user editing` while you type.
 
 ## The `push_dashboard` MCP tool
 
-The MCP server at `/mcp` (see [mcp.md](./mcp.md) for arming and the
-session id) exposes:
-
-- `push_dashboard(session_id, html?, queries?, params?, name?, dir?)` — push the
-  dashboard **draft** to the browser identified by `session_id`, which navigates
-  to the dashboard view and renders it. Without `name` the draft is new:
-  **Save** asks you for its name. `name` must be a saved dashboard, which
-  the push edits; the agent cannot name a new one. Only your **Save**
-  writes it to the store. Returns
-  `{ok, pushed, message, database}`; an unknown/disarmed
-  `session_id` reports `pushed:false`, a disconnected one `not connected`
-  unless the draft is federated (below), which needs no session connection.
-- `run_dashboard` returns the rows of a draft's queries to the agent, to test
-  them before a push: see [mcp.md](../architecture/mcp.md#tools).
-
-The REST mirror `POST /api/dashboards` takes the inline fields (plus optional
-`session_id`) and drives the same persist-and-push path (used by the e2e suite).
-See [api.md](../architecture/api.md) for the full endpoint list.
+Your agent pushes a dashboard **draft** to your [armed](./mcp.md) tab with
+[`push_dashboard`](../architecture/mcp.md#tools); the tab navigates to it and
+renders it. A push without a name is a new draft, and **Save** asks for its
+name; one naming a saved dashboard edits it. Only your **Save** writes to the
+store. The agent can test a draft's queries first with `run_dashboard`.
 
 <!-- req: viewing-connection -->
 An unfederated dashboard (its queries are plain SQL strings) names no
@@ -189,9 +173,6 @@ an absolute path outside QueryView's data directory; only these three
 names are read, and none through a symlink. Inline `name` and `params` win
 over `meta.yaml`; `dir` together with `html` or `queries` is refused.
 
-The symlink check runs just before the read, so it does not hold against a
-process on the server's machine that swaps a file for a link in between.
-
 ## The `window.queries` contract for HTML authors
 
 Before the dashboard HTML runs, the page injects the results as a `window.queries`
@@ -242,11 +223,8 @@ later is filled on the next re-run.
 
 ## Widgets
 
-A `<qv-select-view>` over a federated query pages on that query's connection;
-the widget still names only the query.
-
-Dashboard HTML may use two tags anywhere in its own layout. They render in the
-frame with the rest of the page; only dashboards that use one load them.
+Dashboard HTML may use these tags anywhere in its layout; they render in the
+frame with the rest of the page.
 
 ```html
 <qv-param name="region"></qv-param>
@@ -287,18 +265,15 @@ through `/api/db/query`, is **not** in `window.queries`, and a failure shows in
 the widget, leaving the rest of the dashboard up. A name the dashboard doesn't
 declare shows `Unknown query “…”`.
 
-The widget sends the app a query name, limit, offset and order-by columns —
-**never SQL**. The app looks the name up in the dashboard's `queries` and
-posts it with the current parameter values; the backend substitutes them and
-runs it.
+The widget sends the app a query name, never SQL; on a federated query it
+pages on that query's connection.
 
 ## Dashboard parameters
 
 A dashboard can declare **selectors** whose chosen values are substituted into
-its queries, so an interactive dashboard re-queries per selection instead of
-precomputing every result it might show. They live in a `params` list on the
-dashboard (stored in `dashboards.params`, written to `meta.yaml` by
-[git sync](./gitsync.md) and to [exports](./export-import.md)):
+its queries, so it re-queries per selection instead of precomputing every
+result. They live in its `params` list (`meta.yaml` in
+[git sync](./gitsync.md) and [exports](./export-import.md)):
 
 ```yaml
 params:
@@ -312,9 +287,6 @@ params:
   - name: category
     kind: dimension
 ```
-
-A param with `options_sql` on a federated dashboard may add `connection` and
-`database`, as a query entry does.
 
 with a query referencing the placeholders:
 
@@ -501,4 +473,4 @@ stands at the current parameters. Print the file for a PDF.
 - [api.md](../architecture/api.md) — `/api/runqueries`, `/api/dashboards`, the `dashboard` SSE event.
 - [connect.md](./connect.md) — connections and their stored database.
 - [overview.md](../architecture/overview.md#isolation--security) — the sandbox the dashboard HTML runs in.
-- [designs/dashboards.md](../designs/dashboards.md) — how a dashboard's queries run.
+- [architecture/dashboards.md](../architecture/dashboards.md) — how a dashboard's queries run.

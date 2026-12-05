@@ -24,4 +24,4 @@ trust the page's, because an agent's `run_script` has no page.
 ## Related docs
 
 - [scripts.md](../user_guide/scripts.md) — the Scripts page and its statements.
-- [mcp.md](../architecture/mcp.md) — `run_script`, the agent's way in.
+- [mcp.md](./mcp.md) — `run_script`, the agent's way in.

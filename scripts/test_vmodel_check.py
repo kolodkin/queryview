@@ -95,29 +95,19 @@ def test_a_spec_in_a_subfolder_of_e2e_is_seen(tmp_path):
 def test_layer_proof_locations(tmp_path):
     assert check(repo(tmp_path / "g", {"docs/user_guide/dash.md": PAGE, "e2e/dash.spec.ts": SPEC})).errors == []
     page = "<!-- req: pool -->\nA pool.\n"
-    for layer in ("architecture", "designs"):
-        files = {f"docs/{layer}/db.md": page, "e2e/dash.spec.ts": f"// req: {layer}/db/pool\n"}
-        r = check(repo(tmp_path / layer / "e2e", files))
-        assert any("has no test in backend/ or frontend/" in e for e in r.errors)
-        files = {f"docs/{layer}/db.md": page, "backend/queryview/test_api_db.py": f"# req: {layer}/db/pool\n"}
-        r = check(repo(tmp_path / layer / "py", files))
-        assert r.errors == [] and not any("test_api_db" in g for g in r.gaps)
-        files = {f"docs/{layer}/db.md": page, "frontend/src/core/x.test.ts": f"// req: {layer}/db/pool\n"}
-        assert check(repo(tmp_path / layer / "ts", files)).errors == []
+    files = {"docs/architecture/db.md": page, "e2e/dash.spec.ts": "// req: architecture/db/pool\n"}
+    r = check(repo(tmp_path / "e2e", files))
+    assert any("has no test in backend/ or frontend/" in e for e in r.errors)
+    files = {"docs/architecture/db.md": page, "backend/queryview/test_api_db.py": "# req: architecture/db/pool\n"}
+    r = check(repo(tmp_path / "py", files))
+    assert r.errors == [] and not any("test_api_db" in g for g in r.gaps)
+    files = {"docs/architecture/db.md": page, "frontend/src/core/x.test.ts": "// req: architecture/db/pool\n"}
+    assert check(repo(tmp_path / "ts", files)).errors == []
 
 
-def test_a_designs_id_marks_an_integration_test(tmp_path):
-    files = {"docs/designs/db.md": "<!-- req: pool -->\n", "backend/queryview/test_x.py": "# req: designs/db/pool\n"}
-    assert not any("test_x.py" in g for g in check(repo(tmp_path, files)).gaps)
-
-
-def test_architecture_and_designs_ids_may_share_a_test(tmp_path):
-    files = {
-        "docs/architecture/api.md": "<!-- req: route -->\n",
-        "docs/designs/db.md": "<!-- req: pool -->\n",
-        "backend/queryview/test_x.py": "# req: architecture/api/route, designs/db/pool\n",
-    }
-    assert check(repo(tmp_path, files)).errors == []
+def test_a_retired_designs_id_is_malformed(tmp_path):
+    files = {"backend/queryview/test_x.py": "# req: designs/db/pool\n"}
+    assert any("malformed ID 'designs/db/pool'" in e for e in check(repo(tmp_path, files)).errors)
 
 
 def test_deployment_pages_need_no_id(tmp_path):

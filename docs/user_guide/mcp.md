@@ -64,7 +64,7 @@ pushes to its id are then reported as not delivered.
 
 Without a copied id the agent works in a [tab](#let-the-agent-open-its-own-tabs)
 of its own. How a push travels to the tab is in
-[designs/mcp.md](../designs/mcp.md#how-the-channel-works).
+[architecture/mcp.md](../architecture/mcp.md#the-agent-channel).
 
 ## What the agent knows and can do
 

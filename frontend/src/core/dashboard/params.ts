@@ -41,7 +41,7 @@ const WORKSPACE_PREFIX = 'workspace.'
 // A workspace param (`workspace.<name>`) is stored by the app's run when the run
 // carries it, so a value the page was merely given is left out: a page that is
 // behind then reads the newer value instead of writing its old one back. See
-// docs/designs/dashboards.md, "Workspace parameters".
+// docs/architecture/dashboards.md, "Workspace parameters".
 export function withoutUnchangedWorkspace(
   values: Record<string, string>,
   resolved: ResolvedParam[],

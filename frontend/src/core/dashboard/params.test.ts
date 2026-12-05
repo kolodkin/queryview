@@ -51,7 +51,7 @@ describe('the values posted with a run', () => {
   })
 })
 
-// req: designs/dashboards/workspace-param-host
+// req: architecture/dashboards/workspace-param-host
 describe('a workspace value posted with a run', () => {
   const given: ResolvedParam[] = [
     { name: 'workspace.watchlist', kind: 'text', options: [], value: 'a,b' },

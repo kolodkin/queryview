@@ -20,7 +20,7 @@ const base: StatementResult = {
   sql: '',
 }
 
-// req: designs/scripts/same-split
+// req: architecture/scripts/same-split
 describe('statementSpans', () => {
   type Case = { name: string; mysql: boolean; script: string; statements: string[] }
   for (const c of JSON.parse(cases) as Case[]) {

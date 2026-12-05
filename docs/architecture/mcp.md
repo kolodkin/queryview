@@ -68,8 +68,9 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   [edit](../user_guide/mcp.md#naming-and-saving): it must be one `list_dashboards`
   returns, and any other is refused. `dir` reads the draft from
   [a folder](../user_guide/dashboard.md#pushing-from-a-folder) instead of `html` and
-  `queries`. Returns
-  `{ok, pushed, message, database}`; a disconnected session fails with
+  `queries`; the symlink check runs just before the read, so it does not hold
+  against a process on the server's machine that swaps a file for a link in
+  between. Returns `{ok, pushed, message, database}`; a disconnected session fails with
   `not connected` unless the draft is [federated](#federated-drafts). See
   [dashboard.md](../user_guide/dashboard.md).
   <!-- req: run-dashboard -->
@@ -136,7 +137,27 @@ The id is stable across refreshes
 and re-arms, so the command you copy stops changing under you; equally, an id
 you have shared stays usable whenever that session is armed.
 
-How the channel carries pushes is in [designs/mcp.md](../designs/mcp.md).
+## The agent channel
+
+When armed, the browser opens an SSE stream
+(`GET /api/remote/events?session=<id>`); the backend registers an in-memory
+channel **keyed by that session's id** (see [session.md](../user_guide/session.md)).
+The push tools enqueue onto that channel; the SSE stream delivers the payload
+and the page renders it.
+
+Because the channel is named after a session, the agent's session-scoped tools
+read that session's database and workspace straight from its row — the browser
+reports nothing (see [workspace.md](../user_guide/workspace.md)).
+
+<!-- req: tab-queue -->
+A push to a [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs) nobody has opened yet lands in a channel `new_tab`
+opened in advance, which answers `queued for the tab`; arming takes that
+channel over with its pushes queued. One whose tab never comes is dropped
+after a minute.
+
+State is in-memory and per-process (like the active-connection session map): a
+backend restart drops channels; the browser reconnects while armed and gets a
+new id.
 
 ## Why a param value is matched as the page's text
 
