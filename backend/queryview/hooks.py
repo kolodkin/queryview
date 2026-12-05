@@ -8,6 +8,7 @@ import json
 import re
 from typing import Any, ClassVar
 
+import yaml
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -18,6 +19,8 @@ from .workspaces import Workspace
 
 MIN_EVERY = 60
 MAX_SCRIPT = 20_000
+# A hook's folder: an agent's draft (and, in git, hooks/{name}/).
+HOOK_FILES = ("hook.py", "meta.yaml")
 
 
 class Hook(SQLModel, table=True):
@@ -41,8 +44,11 @@ def hook_name_error(name: object) -> str | None:
 
 def hook_fields_error(name: object, script: object, every: object, env: object) -> str | None:
     """Why these fields cannot be saved as a hook, or None."""
-    if why := hook_name_error(name):
-        return why
+    return hook_name_error(name) or hook_body_error(script, every, env)
+
+
+def hook_body_error(script: object, every: object, env: object) -> str | None:
+    """Why a hook's script, interval and env names break its rules, or None."""
     if not isinstance(script, str) or not script.strip():
         return "script is required"
     if len(script) > MAX_SCRIPT:
@@ -53,6 +59,18 @@ def hook_fields_error(name: object, script: object, every: object, env: object) 
     if not isinstance(env, list) or not all(isinstance(n, str) for n in env):
         return "env must be a list of variable names"
     return None
+
+
+def hook_from_files(texts: dict[str, str]) -> dict[str, Any]:
+    """A hook from its folder's files: `hook.py` verbatim, and from an optional
+    `meta.yaml` its `name`, `every` and `env`, None where it gives none."""
+    try:
+        meta = yaml.safe_load(texts.get("meta.yaml", "")) or {}
+    except yaml.YAMLError as e:
+        raise ValueError(f"malformed meta.yaml: {e}") from None
+    if not isinstance(meta, dict):
+        raise ValueError("meta.yaml must be a mapping")
+    return {"name": meta.get("name"), "script": texts["hook.py"], "every": meta.get("every"), "env": meta.get("env")}
 
 
 def _where(name: str, workspace_id: int):

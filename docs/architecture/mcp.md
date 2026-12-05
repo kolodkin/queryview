@@ -86,8 +86,24 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   [federated](#federated-drafts) run needs a known session (else
   `unknown session`) but no session connection, adds `connections: [{name,
   database, status, queries, message?}]` and has a null `database`.
+  <!-- req: push-hook -->
+- `push_hook(session_id, script?, every?, env?, name?, dir?)` — push a
+  [hook](../user_guide/hooks.md) **draft**; the browser navigates to `/hooks`
+  and shows it unsaved. Without `name` it is an unnamed draft and needs a
+  `script`; `name` selects a saved hook to edit (one `list_hooks` returns, any
+  other is refused), and what the push leaves out keeps the saved value. `dir`
+  reads `hook.py` and an optional `meta.yaml` (`name`, `every`, `env`) from a
+  folder, under a dashboard folder's rules; inline values win, and `dir` with
+  `script` is refused. A field breaking a hook's rule refuses the push.
+  Returns `{ok, pushed, message}`; `blocked, user editing` while the user
+  types in the page.
+  <!-- req: run-hook -->
+- `run_hook(session_id, script?, env?, dir?)` — run a hook once, as **Run
+  now** does, returning `{ok, value}` or `{ok: false, message}` to the agent.
+  Nothing is stored and nothing reaches the browser.
 - `new_tab(name)` — a session of the agent's own; see [agent tabs](../user_guide/mcp.md#let-the-agent-open-its-own-tabs).
 - `list_dashboards()` — list saved dashboards: `{dashboards: [{name, updated_at}]}`.
+- `list_hooks()` — list saved hooks: `{hooks: [{name, every, updated_at}]}`.
   <!-- req: git-tools -->
 - `git_history` / `git_restore` — list and restore a saved dashboard's
   versions in [workspace git](../user_guide/gitsync.md); only the user's Save commits.

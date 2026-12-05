@@ -95,3 +95,19 @@ def test_field_rules(fields, said):
 
 def test_good_fields_pass():
     assert hooks.hook_fields_error("watchlist", OK, 60, ["WATCH_REGION"]) is None
+
+
+def test_hook_from_files_reads_the_script_and_meta():
+    assert hooks.hook_from_files({"hook.py": OK}) == {"name": None, "script": OK, "every": None, "env": None}
+    meta = "name: watchlist\nevery: 120\nenv: [WATCH_REGION]\n"
+    assert hooks.hook_from_files({"hook.py": OK, "meta.yaml": meta}) == {
+        "name": "watchlist",
+        "script": OK,
+        "every": 120,
+        "env": ["WATCH_REGION"],
+    }
+
+
+def test_hook_from_files_refuses_a_meta_that_is_not_a_mapping():
+    with pytest.raises(ValueError, match="meta.yaml must be a mapping"):
+        hooks.hook_from_files({"hook.py": OK, "meta.yaml": "- a\n"})
