@@ -481,9 +481,11 @@ export const test = base.extend<
           if (!health.scratch) throw new Error(`${backend.url} runs on the default data dir; start it with DATA_DIR set`);
         }
         // Point the default workspace at the remote CI stood up, through the
-        // same API a user would. Unset locally: git sync stays disabled.
+        // same API a user would. Unset locally: git sync stays disabled. A
+        // branch per worker, so workers never race each other's pushes.
         const remote = process.env.E2E_GIT_REMOTE;
-        if (remote) await api(`${backend.url}/api/workspaces/default`, { method: "PATCH", json: { remote } });
+        const json = { remote, branch: `e2e-${uid()}` };
+        if (remote) await api(`${backend.url}/api/workspaces/default`, { method: "PATCH", json });
         await use(backend.url);
       } finally {
         await backend.stop();
