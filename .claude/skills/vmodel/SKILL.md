@@ -21,10 +21,9 @@ The docs root is `docs/`: `user_guide/query/run-sql` is defined in
 `// req: user_guide/query/run-sql` (`#` in Python). `e2e/acceptance.spec.ts`
 holds one journey per user goal a guide page opens with.
 
-## Docs layout and size
+## Docs layout
 
-QueryView keeps the layout at stage 3 of "Grow the docs; split late", and
-merges architecture with design:
+QueryView keeps a folder per layer, and merges architecture with design:
 
 - `docs/user_guide/` stays its own folder at any size: it is published from
   `README.md`, so architecture never joins a guide page.
@@ -32,9 +31,6 @@ merges architecture with design:
   a page may mix them. `overview.md`, `api.md` and `storage.md` are the project
   scope.
 - No module keeps docs beside its source: the backend is one package.
-
-The split band is the default, 500 to 1000 lines: a page past it splits by
-topic within its folder.
 
 A browser test proves no `architecture/` statement.
 
