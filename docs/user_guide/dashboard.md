@@ -39,7 +39,7 @@ It has:
 - **Rename** and **Delete** — for a saved dashboard; Rename asks for the new
   name and keeps unsaved SQL-panel edits, Delete asks to confirm. Both are
   yours: no [MCP tool](./mcp.md#naming-and-saving) does either. A new
-  name [its git-sync folder can't hold](./gitsync.md#repository-layout) is
+  name [its git-sync folder can't hold](./workspace.md#repository-layout) is
   refused with the reason, on Save too;
 - **Edit queries** — the [SQL panel](#the-sql-panel);
 - **Snapshot** — downloads the dashboard as a [static file](#snapshot);
@@ -166,7 +166,7 @@ sales-overview/
   meta.yaml        optional: name, params
 ```
 
-The layout is a dashboard's folder in [workspace git](./gitsync.md), except
+The layout is a dashboard's folder in [workspace git](./workspace.md#git-sync--backup--restore), except
 for the name: git takes it from the folder, a draft from `meta.yaml` or the
 inline `name`. `dir` is
 an absolute path outside QueryView's data directory; only these three
@@ -273,7 +273,7 @@ pages on that query's connection.
 A dashboard can declare **selectors** whose chosen values are substituted into
 its queries, so it re-queries per selection instead of precomputing every
 result. They live in its `params` list (`meta.yaml` in
-[git sync](./gitsync.md) and [exports](./export-import.md)):
+[git sync](./workspace.md#git-sync--backup--restore) and [exports](./workspace.md#yaml-export--import)):
 
 ```yaml
 params:
@@ -397,8 +397,8 @@ SELECT name FROM items WHERE name IN splitByChar(',', {workspace.watchlist})
   its next re-run shows the newer value.
 - After `workspace.` come letters, digits and `_`, and the kind is `text`.
   Anything else is a [malformed declaration](#dashboard-parameters).
-- The value stays in this server's database. [Git sync](./gitsync.md) and
-  [exports](./export-import.md) carry the declaration only; see how a
+- The value stays in this server's database. [Git sync](./workspace.md#git-sync--backup--restore) and
+  [exports](./workspace.md#yaml-export--import) carry the declaration only; see how a
   [viewer server](./viewer_server.md#sync) shows it.
 - A QueryView or viewer server without workspace parameters fails each query
   that uses one, so upgrade every install that reads the repo first.

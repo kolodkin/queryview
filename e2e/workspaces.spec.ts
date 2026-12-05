@@ -37,7 +37,7 @@ test("switcher isolates dashboards", async ({ page, baseURL }) => {
 // remote the backend fixture points the default workspace at, so the
 // save/restore round trip (acceptance.spec.ts) runs; on an unconfigured stack
 // that test skips and Restore renders disabled.
-// req: user_guide/gitsync/restore-ui
+// req: user_guide/workspace/restore-ui
 test("git controls disabled when unconfigured", async ({ page, baseURL }) => {
   test.skip(await gitConfigured(baseURL!), "git sync is configured; disabled-state not applicable");
   await page.goto("/dashboard");

@@ -5,9 +5,9 @@ server whose one page (`/`) shows the dashboards of a git repo on database
 connections from a config file. It renders them as the app's
 [dashboard page](dashboard.md) does. Viewers pick a connection and a
 dashboard; they cannot edit, connect or run SQL of their own.
-[viewer_server_docker.md](./viewer_server_docker.md) runs it,
+[Running the viewer server](#running-the-viewer-server) runs it,
 [viewer_server_api.md](../architecture/viewer_server_api.md) lists its
-endpoints. For how dashboards reach the repo see [gitsync.md](gitsync.md).
+endpoints. For how dashboards reach the repo see [Git sync](workspace.md#git-sync--backup--restore).
 
 ```
 +-- queryview-server ------------------------------------+
@@ -58,7 +58,7 @@ connections:
     path: /data/reporting.sqlite
 ```
 
-- `git.remote` takes the [workspace remote](gitsync.md) URL form, token
+- `git.remote` takes the [workspace remote](workspace.md#git-sync--backup--restore) URL form, token
   included.
 - A connection is a `name` and `type` plus that driver's
   [connection fields](connect.md#drivers). `database` is the one database it runs
@@ -76,7 +76,7 @@ repo appears within `sync_interval`, with nothing to click.
   never merges, commits or pushes.
 - A failed fetch is logged and the last good copy keeps serving.
 - A dashboard whose files don't parse is skipped; the others still show.
-- A folder is one dashboard, [named by the folder](gitsync.md#repository-layout):
+- A folder is one dashboard, [named by the folder](workspace.md#repository-layout):
   a copied folder shows as its own dashboard, and one with a non-standard
   name is skipped and logged.
 - A page already open keeps what it loaded; a reload or a new pick shows the
@@ -100,10 +100,31 @@ repo appears within `sync_interval`, with nothing to click.
   give each connection a read-only database login without file privileges
   (see [future.md](../future.md#run_sql-server-side-file-access)).
 
+## Running the viewer server
+
+The [viewer server](#viewer-server-display-only-deployment) ships in the same package and
+[image](docker.md) as the app; pass the command `queryview-server` and mount
+its [config file](#the-config-file):
+
+```bash
+docker run -d --name queryview-server \
+  -p 127.0.0.1:8000:8000 \
+  -v ./server.yaml:/etc/queryview/server.yaml:ro \
+  ghcr.io/kolodkin/queryview:latest queryview-server
+```
+
+- **Config:** `QV_CONFIG` names the file, default `/etc/queryview/server.yaml`.
+  Mount it as a secret: it holds the passwords and the git token.
+- **Port:** `--port`, else `PORT`, else 8000.
+- **State:** none to keep. `DATA_DIR` holds only the repo's clone, made afresh
+  at every start, so replicas need no shared disk.
+- **Startup fails loudly:** a malformed config, an invalid connection or a
+  failed first clone exits non-zero, naming the connection or the git error.
+
 ## Related docs
 
 - [dashboard.md](dashboard.md) — what a dashboard is and how it renders.
-- [gitsync.md](gitsync.md) — how dashboards reach the repo, and its URL form.
+- [Git sync](workspace.md#git-sync--backup--restore) — how dashboards reach the repo, and its URL form.
 - [connect.md](connect.md) — drivers and their connection fields.
-- [viewer_server_docker.md](./viewer_server_docker.md) — running the server.
 - [viewer_server_api.md](../architecture/viewer_server_api.md) — its endpoints.
+- [docker.md](docker.md) — the image, and running the app from it.

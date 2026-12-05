@@ -52,10 +52,10 @@ Beyond those pages:
 
 - **Workspaces** group your saved dashboards, and each can sync to
   its own git remote for backup, history and restore —
-  [workspace.md](docs/user_guide/workspace.md), [gitsync.md](docs/user_guide/gitsync.md).
+  [workspace.md](docs/user_guide/workspace.md), [Git sync](docs/user_guide/workspace.md#git-sync--backup--restore).
 - **YAML export/import** moves a single query, a dashboard, or a whole
   workspace between instances with no git involved —
-  [export-import.md](docs/user_guide/export-import.md).
+  [YAML export & import](docs/user_guide/workspace.md#yaml-export--import).
 - **MCP** lets an agent query your databases and author dashboards — see
   [mcp.md](docs/user_guide/mcp.md).
 
@@ -65,7 +65,7 @@ All state lives in one data directory, `~/.queryview` on every OS, relocated
 with `DATA_DIR`. Inside are the SQLite store `db.sqlite`, the local
 password-encryption key `encryption.key`, and the workspace git-sync clones
 under `gitsync/`. Back that directory up — or give each workspace a git remote
-and let [git sync](docs/user_guide/gitsync.md) do it.
+and let [git sync](docs/user_guide/workspace.md#git-sync--backup--restore) do it.
 
 ## Documentation
 
@@ -80,13 +80,10 @@ The user guide:
 - [scripts.md](docs/user_guide/scripts.md) — the SQL scratchpad: scripts run as written.
 - [explorer.md](docs/user_guide/explorer.md) — the table navigator.
 - [dashboard.md](docs/user_guide/dashboard.md) — dashboards and how agents author them.
-- [workspace.md](docs/user_guide/workspace.md) — workspaces.
-- [gitsync.md](docs/user_guide/gitsync.md) — git backup, history and restore.
-- [export-import.md](docs/user_guide/export-import.md) — YAML export and import.
+- [workspace.md](docs/user_guide/workspace.md) — workspaces, git backup, history and restore, YAML export and import.
 - [mcp.md](docs/user_guide/mcp.md) — connecting an agent, arming a session, and who names and saves.
-- [viewer_server.md](docs/user_guide/viewer_server.md) — the display-only viewer server.
+- [viewer_server.md](docs/user_guide/viewer_server.md) — the display-only viewer server, and running it from the image.
 - [docker.md](docs/user_guide/docker.md) — running the container image and persisting its state.
-- [viewer_server_docker.md](docs/user_guide/viewer_server_docker.md) — running the viewer server from the image.
 
 ## Contributing
 

@@ -121,7 +121,7 @@ def test_a_retired_designs_id_is_malformed(tmp_path):
 
 
 def test_deployment_pages_need_no_id(tmp_path):
-    files = {"docs/user_guide/docker.md": "Run it.\n", "docs/user_guide/viewer_server_docker.md": "Run it.\n"}
+    files = {"docs/user_guide/docker.md": "Run it.\n"}
     assert check(repo(tmp_path, files)).gaps == []
 
 

@@ -632,7 +632,7 @@ async def run_queries(request: Request):
 
 
 # The user's Save: upsert a dashboard (in a synced workspace also one commit,
-# docs/user_guide/gitsync.md) and, with a session_id, push it to a live browser session.
+# docs/user_guide/workspace.md#git-sync--backup--restore) and, with a session_id, push it to a live browser session.
 @router.post("/api/dashboards")
 async def dashboards_upsert(request: Request):
     body = await _read_json(request)
@@ -681,7 +681,7 @@ async def dashboards_get(name: str, request: Request):
     return d
 
 
-# Rename / Delete: a user action, one commit in a synced workspace (docs/user_guide/gitsync.md).
+# Rename / Delete: a user action, one commit in a synced workspace (docs/user_guide/workspace.md#git-sync--backup--restore).
 # `:path`: a name may contain "/", which arrives decoded.
 @router.post("/api/dashboards/{name:path}/rename")
 async def dashboards_rename(name: str, request: Request):
@@ -704,7 +704,7 @@ async def dashboards_delete(name: str, request: Request):
     return await _gitsync_json(gitsync.delete(ws, name))
 
 
-# --- Git sync: per-entity backup/restore (see docs/user_guide/gitsync.md) -------------
+# --- Git sync: per-entity backup/restore (see docs/user_guide/workspace.md#git-sync--backup--restore) -------------
 
 
 def _gitsync_args(kind: Any, name: Any) -> tuple[str, str] | JSONResponse:
@@ -786,7 +786,7 @@ async def git_restore(request: Request):
     return await _gitsync_json(gitsync.restore(ws, kind, name, _clean_str(b.get("ref")) or None))
 
 
-# --- YAML export / import (see docs/user_guide/export-import.md) ----------------------
+# --- YAML export / import (see docs/user_guide/workspace.md#yaml-export--import) ----------------------
 
 
 # Download one entity — or the whole workspace — as a self-describing YAML

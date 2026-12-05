@@ -298,7 +298,7 @@ test("a saved dashboard shows its data as it is now", async ({ page, seeds, base
   }
 });
 
-// req: user_guide/gitsync/workspace-git, user_guide/gitsync/restore-ui, user_guide/gitsync/not-in-git
+// req: user_guide/workspace/workspace-git, user_guide/workspace/restore-ui, user_guide/workspace/not-in-git
 test("git save and restore dashboard round trip", async ({ page, baseURL, seeds, shot }) => {
   test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
   // Unique per attempt: a CI retry shares the remote, which keeps the first
@@ -344,7 +344,7 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   await expect(rows.first()).not.toHaveAttribute("aria-current");
 });
 
-// req: user_guide/export-import/yaml-export-import, user_guide/export-import/ui
+// req: user_guide/workspace/yaml-export-import, user_guide/workspace/ui
 test("dashboard export import round trip", async ({ page, baseURL, shot }, testInfo) => {
   // Download a dashboard as YAML from the UI, drift the stored copy, then
   // import the downloaded file back and verify it overwrote the drift.

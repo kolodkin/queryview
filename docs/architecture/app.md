@@ -111,7 +111,7 @@ Saved connections are shared (SQLite). See [session.md](../user_guide/session.md
 | GET    | `/api/remote/events`        | `?session=<id>`                        | SSE stream a browser opens when "remote control" is armed; the channel is keyed by that session id (`EventSource` cannot send the header). Emits a `ready` event (`{id}`) then `script`, `dashboard` and `explorer` events with pushed payloads (each emitted under the SSE event named by the payload's `type`). |
 | POST   | `/api/remote/lock`          | `{session_id, action:"acquire"\|"release"}` | The browser's [edit lock](../user_guide/query.md#co-edit--edit-lock) on a live session: acquired on editor focus with a ~10s heartbeat, released on blur. `{ok, message}`; bad action → `400`. |
 | POST   | `/api/runqueries`           | `{queries:{name:SQL or {connection, sql, database?}}, params?, values?}` | Run a dashboard's named queries on this session's connection and selected database. Fail-fast: `{ok, results:{name:{col:[…]}}, meta:{name:[{name, type}]}}` (column-oriented, values typed as the driver returns them) on full success; on any failure an HTTP error with `{ok:false, message, reason}` — `409` not connected / no database selected (not when nothing needs the database: no queries and no `options_sql`), `400` bad body / a failing query (message prefixed with the panel name). With `params` (the dashboard's declaration) the queries are templates: the server resolves each selector's options and value from `values`, substitutes, skips a query still waiting on a choice, runs one naming an `each` param once per option, and adds `params:[{name, kind, options, value}]` to the reply (also to a failing query's); `queries` may then be empty, and a bad value is a `400` (values are matched as the page's text: [why](#why-a-param-value-is-matched-as-the-pages-text)). Each malformed declaration is left out and named in `warning`. A federated body runs each query on its own connection, without the session gate, and its reply, failed or not, adds `connections:[{name, database, status, queries, message?}]`; a mixed one → `400`. A value carried for a [workspace parameter](#workspace-parameters) is stored. See [dashboards.md](#running-the-queries-apirunqueries) and [dashboard.md](../user_guide/dashboard.md#dashboard-parameters). |
-| POST   | `/api/dashboards`           | `{name, html, queries, params?, session_id?, workspace?}` | Upsert a dashboard by name within a workspace; with `session_id`, also pushes it to that live session. In a workspace with a git remote, also one commit (see [gitsync.md](../user_guide/gitsync.md#committing)); a failed push → `502`, nothing saved. `{ok, persisted, pushed, committed, message}`. Missing `name`/`html` or malformed `params` → `400`. A new name [its folder can't hold](../user_guide/gitsync.md#repository-layout): too long → `400`, a case twin → `409`. |
+| POST   | `/api/dashboards`           | `{name, html, queries, params?, session_id?, workspace?}` | Upsert a dashboard by name within a workspace; with `session_id`, also pushes it to that live session. In a workspace with a git remote, also one commit (see [Git sync](../user_guide/workspace.md#committing)); a failed push → `502`, nothing saved. `{ok, persisted, pushed, committed, message}`. Missing `name`/`html` or malformed `params` → `400`. A new name [its folder can't hold](../user_guide/workspace.md#repository-layout): too long → `400`, a case twin → `409`. |
 | GET    | `/api/dashboards`           | `?workspace=`                          | List a workspace's dashboards (no payload): `{dashboards:[{name, updated_at, commit_sha}]}`, ordered by name. |
 | GET    | `/api/dashboards/{name}`    | `?workspace=`                          | A saved dashboard `{name, html, queries, params, commit_sha}` (`queries` parsed to a dict; `commit_sha` is the git commit holding this content, `null` when unsynced or edited since), or `404 {error:"not found"}`. |
 | POST   | `/api/dashboards/{name}/rename` | `{new_name, workspace?}`           | Rename a dashboard, committing when synced. `{ok, committed, sha, imported, conflicts}`; blank or too long `new_name` → `400`, unknown → `404`, taken or a case twin → `409`. |
@@ -162,7 +162,7 @@ Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 <!-- arch: export-import -->
 Dashboards can be downloaded as self-describing YAML
 documents and imported back — one at a time or a whole workspace at once. See
-[export-import.md](../user_guide/export-import.md) for the document shapes.
+[YAML export & import](../user_guide/workspace.md#yaml-export--import) for the document shapes.
 
 | Method | Path          | Body / params                              | Description |
 | ------ | ------------- | ------------------------------------------ | ----------- |
@@ -174,15 +174,15 @@ documents and imported back — one at a time or a whole workspace at once. See
 <!-- arch: git-sync -->
 Dashboards can be backed up to (and restored from) each
 workspace's git repository, per entity. Connections are never written to the
-repo. See [gitsync.md](../user_guide/gitsync.md) for configuration, repository layout, and
+repo. See [Git sync](../user_guide/workspace.md#git-sync--backup--restore) for configuration, repository layout, and
 the UI.
 
 | Method | Path              | Body                                            | Description |
 | ------ | ----------------- | ------------------------------------------------ | ----------- |
 | GET    | `/api/git/status`  | `?workspace=`                                    | Whether the workspace has a git remote configured, and the conflicts the last sync recorded. `{configured, conflicts: [{kind, name}]}`. |
-| POST   | `/api/git/sync`    | `{workspace?}`                                   | Merge the repo in (see [gitsync.md](../user_guide/gitsync.md#merge-in)). `{ok, imported, conflicts}`; no remote → `409`. |
+| POST   | `/api/git/sync`    | `{workspace?}`                                   | Merge the repo in (see [Git sync](../user_guide/workspace.md#merge-in)). `{ok, imported, conflicts}`; no remote → `409`. |
 | GET    | `/api/git/history` | `?kind=&name=&before=&limit=10&workspace=` | The entity's revisions, newest first. `{ok, revisions: [{sha, date, message}], has_more}`. |
-| POST   | `/api/git/restore` | `{kind, name, ref?, workspace?}`                | Overwrite the local DB row with the entity's content at `ref`: a sha from history or a branch name (read as `origin/<name>`), by default the remote branch head. `{ok, restored, sha, imported, conflicts}`. Bringing back a name [its folder can't hold](../user_guide/gitsync.md#repository-layout) → `400` / `409`, as on Save. |
+| POST   | `/api/git/restore` | `{kind, name, ref?, workspace?}`                | Overwrite the local DB row with the entity's content at `ref`: a sha from history or a branch name (read as `origin/<name>`), by default the remote branch head. `{ok, restored, sha, imported, conflicts}`. Bringing back a name [its folder can't hold](../user_guide/workspace.md#repository-layout) → `400` / `409`, as on Save. |
 
 `kind` is `"dashboard"`. MCP tools `git_history` and
 `git_restore` mirror the same surface, resolving the workspace from an
@@ -574,7 +574,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 - `list_dashboards()` — list saved dashboards: `{dashboards: [{name, updated_at}]}`.
   <!-- arch: git-tools -->
 - `git_history` / `git_restore` — list and restore a saved dashboard's
-  versions in [workspace git](../user_guide/gitsync.md); only the user's Save commits.
+  versions in [workspace git](../user_guide/workspace.md#git-sync--backup--restore); only the user's Save commits.
 
 A pushed dashboard's queries run through the browser's own `/api/runqueries`
 and `/api/db/query` calls; the push layer never talks to a database.

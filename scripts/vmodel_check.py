@@ -22,8 +22,8 @@ SLUG_RE = re.compile(r"^[a-z0-9_-]+$")
 # The keyword names the statement's layer; a tag uses its statement's keyword.
 LAYER_KEYWORDS = {"user_guide": ("req",), "architecture": ("arch", "design")}
 MARKER_RE = re.compile(r"^\s*(?:<!--|//|#)\s*(req|arch|design):\s*(.*?)\s*(?:-->)?\s*$")
-# Guide pages no test here can prove (running the image); exempt from the untagged-page gap.
-UNTESTED = {"user_guide/docker.md", "user_guide/viewer_server_docker.md"}
+# The guide page no test here can prove (running the image); exempt from the untagged-page gap.
+UNTESTED = {"user_guide/docker.md"}
 
 
 @dataclass

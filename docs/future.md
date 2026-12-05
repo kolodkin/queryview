@@ -43,7 +43,7 @@ no picker and lists only what `SHOW TABLES` returns.
 - **Local vs git status.** Show, per dashboard on the dashboard page, how the
   local copy stands against the repo: in sync, local changes, behind (the
   repo's copy changed since they last agreed) or conflict. The
-  [merge-in](./user_guide/gitsync.md#merge-in) already tracks this per entity.
+  [merge-in](./user_guide/workspace.md#merge-in) already tracks this per entity.
 - **No Save while behind.** Today a Save pushes the local copy over a newer
   one in the repo. Refuse Save when the dashboard is behind, until the user
   takes the repo's copy with **Restore**.
@@ -63,7 +63,7 @@ Out of scope by design, not planned yet.
 
 - [API](./architecture/app.md#api) — backend JSON API.
 - [connect.md](./user_guide/connect.md) — connecting, storage.
-- [gitsync.md](./user_guide/gitsync.md) — git backup & restore, whose follow-ups live here.
+- [Git sync](./user_guide/workspace.md#git-sync--backup--restore) — git backup & restore, whose follow-ups live here.
 - [workspace.md](./user_guide/workspace.md) — workspaces and their git remotes.
 - [session.md](./user_guide/session.md) — sessions and what they remember.
 - [queryview.md](./user_guide/queryview.md) — the Connect page and the app's pages.
