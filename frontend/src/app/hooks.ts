@@ -1,0 +1,73 @@
+// Client for /api/hooks and the Hooks page's pure helpers. A hook is a script
+// QueryView runs on a schedule to set the workspace parameter of its name
+// (docs/user_guide/hooks.md); the page shows the workspace's hooks.
+
+import { apiFetch, postJson } from './api'
+
+export type LastRun = { at: number; value?: string; error?: string }
+
+export type Hook = {
+  name: string
+  script: string
+  every: number
+  env: string[]
+  last_run?: LastRun
+}
+
+export type HookResult = { ok: boolean; message?: string; value?: string }
+
+export const MIN_EVERY = 60
+
+export const NEW_HOOK: Hook = {
+  name: '',
+  script: 'async def hook():\n    return ""\n',
+  every: 600,
+  env: [],
+}
+
+// The names typed in the Env box: split on commas and whitespace, without
+// empties or repeats, in the order typed.
+export function parseEnv(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).filter(Boolean))]
+}
+
+// The interval typed in the Every box, or null when it is not a whole number
+// of seconds of at least MIN_EVERY.
+export function parseEvery(text: string): number | null {
+  const t = text.trim()
+  return /^\d+$/.test(t) && Number(t) >= MIN_EVERY ? Number(t) : null
+}
+
+const ws = (workspace: string) => `workspace=${encodeURIComponent(workspace)}`
+const hookPath = (name: string) => `/api/hooks/${encodeURIComponent(name)}`
+
+export async function listHooks(workspace: string): Promise<Hook[]> {
+  const r = await (await apiFetch(`/api/hooks?${ws(workspace)}`)).json()
+  return (r.hooks ?? []) as Hook[]
+}
+
+export async function getHook(workspace: string, name: string): Promise<Hook | null> {
+  const res = await apiFetch(`${hookPath(name)}?${ws(workspace)}`)
+  return res.ok ? ((await res.json()) as Hook) : null
+}
+
+export async function saveHook(workspace: string, hook: Hook): Promise<HookResult> {
+  const { name, script, every, env } = hook
+  return (await postJson('/api/hooks', { name, script, every, env, workspace })).json()
+}
+
+export async function renameHook(
+  workspace: string,
+  name: string,
+  newName: string,
+): Promise<HookResult> {
+  return (await postJson(`${hookPath(name)}/rename`, { new_name: newName, workspace })).json()
+}
+
+export async function deleteHook(workspace: string, name: string): Promise<HookResult> {
+  return (await apiFetch(`${hookPath(name)}?${ws(workspace)}`, { method: 'DELETE' })).json()
+}
+
+export async function runHook(script: string, env: string[]): Promise<HookResult> {
+  return (await postJson('/api/hooks/run', { script, env })).json()
+}

@@ -434,7 +434,8 @@ SELECT name FROM items WHERE name IN splitByChar(',', {workspace.watchlist})
 ## Pushing a workspace value
 
 <!-- req: workspace-param-push -->
-A script outside QueryView can set a workspace parameter with
+A [hook](./hooks.md) runs such a script inside QueryView, on a schedule. A
+script outside QueryView can set a workspace parameter with
 [`PUT /api/workspaces/{name}/values/{param}`](../architecture/api.md#workspaces),
 `param` being the name after `workspace.`; declare it `readonly: true` so
 nobody types over it. Every 10 minutes from cron:

@@ -29,6 +29,7 @@ import {
 import ScriptsView, { type ScriptPush } from './ScriptsView'
 import ConnectView from './ConnectView'
 import DashboardView, { type DashboardPush } from './DashboardView'
+import HooksView from './HooksView'
 import ExplorerView from './ExplorerView'
 import { Toast } from './controls/Toast'
 import { PassphrasePrompt } from './controls/PassphrasePrompt'
@@ -674,6 +675,14 @@ function Shell() {
               Scripts
             </Link>
             <Link
+              to="/hooks"
+              data-testid="nav-hooks"
+              onClick={() => setNavOpen(false)}
+              className={navLinkClass('/hooks')}
+            >
+              Hooks
+            </Link>
+            <Link
               to="/connect"
               data-testid="nav-connect"
               onClick={() => setNavOpen(false)}
@@ -743,6 +752,10 @@ function Shell() {
                 rerunNonce={rerunNonce}
               />
             }
+          />
+          <Route
+            path="/hooks"
+            element={<HooksView key={`${sessionKey}:${workspace}`} remoteId={remoteId} />}
           />
           {/* Only `/` picks a landing page. An unknown path is just a bad URL,
               not a landing question. */}
@@ -819,6 +832,7 @@ function pageTitle(path: string): string {
   if (path.startsWith('/scripts')) return 'Scripts'
   if (path.startsWith('/explorer')) return 'Explorer'
   if (path.startsWith('/dashboard')) return 'Dashboards'
+  if (path.startsWith('/hooks')) return 'Hooks'
   return 'Connect'
 }
 

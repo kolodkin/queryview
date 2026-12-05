@@ -80,6 +80,7 @@ The user guide:
 - [scripts.md](docs/user_guide/scripts.md) — the SQL scratchpad: scripts run as written.
 - [explorer.md](docs/user_guide/explorer.md) — the table navigator.
 - [dashboard.md](docs/user_guide/dashboard.md) — dashboards and how agents author them.
+- [hooks.md](docs/user_guide/hooks.md) — scripts that set a workspace parameter on a schedule.
 - [workspace.md](docs/user_guide/workspace.md) — workspaces.
 - [gitsync.md](docs/user_guide/gitsync.md) — git backup, history and restore.
 - [export-import.md](docs/user_guide/export-import.md) — YAML export and import.

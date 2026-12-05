@@ -38,7 +38,7 @@ export function ParamSelect({ name }: { name: string }) {
   }
 
   return (
-    <label className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-2 py-1 text-sm text-slate-200">
+    <label className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 px-2 py-1 text-sm text-slate-200">
       <span className="text-slate-400">{name}</span>
       {param.kind === 'text' ? (
         // Uncontrolled, keyed on the value: typing stays local until Enter or blur.
@@ -77,6 +77,16 @@ export function ParamSelect({ name }: { name: string }) {
             </option>
           ))}
         </select>
+      )}
+      {/* The parameter's hook failed: the value shown is its last good one. */}
+      {param.hook_error && (
+        <span
+          data-testid="param-hook-error"
+          role="alert"
+          className="basis-full text-xs text-red-300"
+        >
+          {param.hook_error}
+        </span>
       )}
     </label>
   )

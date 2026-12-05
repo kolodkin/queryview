@@ -449,3 +449,28 @@ test("one dashboard shows ClickHouse and Postgres side by side", async ({ page, 
     await pg.drop();
   }
 });
+
+// req: user_guide/hooks/write-hook, user_guide/hooks/hook-value
+test("a hook written on the page reaches a dashboard", async ({ page, seeds, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  await page.goto("/hooks");
+  await page.getByTestId("hook-script").fill('async def hook():\n    return "alpha,beta"\n');
+  await page.getByTestId("hook-run").click();
+  await expect(page.getByTestId("hook-run-result")).toHaveText("alpha,beta");
+  page.once("dialog", (d) => d.accept(name));
+  await page.getByTestId("hook-save").click();
+  // The schedule ticks every 5 s.
+  await expect(page.getByTestId("hook-last-run")).toContainText("alpha,beta");
+  try {
+    await connect(page, DUCK, await seeds.duckdb());
+    const frame = await openDashboard(page, baseURL, {
+      name: `hooked ${name}`,
+      html: `<qv-param name="workspace.${name}"></qv-param>`,
+      queries: {},
+      params: [{ name: `workspace.${name}`, kind: "text", readonly: true }],
+    });
+    await expect(frame.getByTestId("qv-param")).toHaveValue("alpha,beta");
+  } finally {
+    await api(`${baseURL}/api/hooks/${name}`, { method: "DELETE", ok: false });
+  }
+});
