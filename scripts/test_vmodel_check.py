@@ -20,7 +20,7 @@ def repo(tmp_path: Path, files: Mapping[str, str | bytes]) -> Path:
 def test_parse_ids():
     assert parse_ids("<!-- req: user_guide/a/x, user_guide/a/y -->") == ["user_guide/a/x", "user_guide/a/y"]
     assert parse_ids("  // req: user_guide/a/x") == ["user_guide/a/x"]
-    assert parse_ids("# req: architecture/b/z") == ["architecture/b/z"]
+    assert parse_ids("# arch: architecture/b/z") == ["architecture/b/z"]
     assert parse_ids("# required: nothing") == []
 
 
@@ -94,15 +94,25 @@ def test_a_spec_in_a_subfolder_of_e2e_is_seen(tmp_path):
 
 def test_layer_proof_locations(tmp_path):
     assert check(repo(tmp_path / "g", {"docs/user_guide/dash.md": PAGE, "e2e/dash.spec.ts": SPEC})).errors == []
-    page = "<!-- req: pool -->\nA pool.\n"
-    files = {"docs/architecture/db.md": page, "e2e/dash.spec.ts": "// req: architecture/db/pool\n"}
+    page = "<!-- arch: pool -->\nA pool.\n"
+    files = {"docs/architecture/db.md": page, "e2e/dash.spec.ts": "// arch: architecture/db/pool\n"}
     r = check(repo(tmp_path / "e2e", files))
     assert any("has no test in backend/ or frontend/" in e for e in r.errors)
-    files = {"docs/architecture/db.md": page, "backend/queryview/test_api_db.py": "# req: architecture/db/pool\n"}
+    files = {"docs/architecture/db.md": page, "backend/queryview/test_api_db.py": "# arch: architecture/db/pool\n"}
     r = check(repo(tmp_path / "py", files))
     assert r.errors == [] and not any("test_api_db" in g for g in r.gaps)
-    files = {"docs/architecture/db.md": page, "frontend/src/core/x.test.ts": "// req: architecture/db/pool\n"}
+    files = {"docs/architecture/db.md": page, "frontend/src/core/x.test.ts": "// arch: architecture/db/pool\n"}
     assert check(repo(tmp_path / "ts", files)).errors == []
+
+
+def test_keyword_names_the_layer(tmp_path):
+    files = {
+        "docs/architecture/db.md": "<!-- arch: pool -->\n",
+        "backend/queryview/test_api_db.py": "# design: architecture/db/pool\n",
+    }
+    assert any("is a `arch:` statement, tagged `design:`" in e for e in check(repo(tmp_path / "tag", files)).errors)
+    files = {"docs/user_guide/dash.md": "<!-- design: rerun -->\n"}
+    assert any("does not belong on a user_guide page" in e for e in check(repo(tmp_path / "page", files)).errors)
 
 
 def test_a_retired_designs_id_is_malformed(tmp_path):
@@ -174,4 +184,4 @@ def test_test_main_pairs_with_dunder_main(tmp_path):
 
 def test_a_decisions_page_is_an_untagged_page(tmp_path):
     gaps = check(repo(tmp_path, {"docs/architecture/decisions.md": "Why.\n"})).gaps
-    assert gaps == ["docs/architecture/decisions.md: no req: marker"]
+    assert gaps == ["docs/architecture/decisions.md: no marker"]

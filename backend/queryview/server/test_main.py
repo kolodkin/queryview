@@ -63,7 +63,7 @@ def test_health(client):
     assert r.status_code == 200 and r.json()["status"] == "ok"
 
 
-# req: architecture/viewer_server_api/names-not-sql
+# arch: architecture/viewer_server_api/names-not-sql
 def test_connections_list_names_and_types_only(client):
     assert client.get("/api/connections").json() == [
         {"name": "local", "type": "sqlite"},
@@ -75,7 +75,7 @@ def test_dashboards_list_names(client):
     assert client.get("/api/dashboards").json() == [{"name": "sales"}]
 
 
-# req: architecture/viewer_server_api/names-not-sql
+# arch: architecture/viewer_server_api/names-not-sql
 def test_a_dashboard_carries_no_sql(client):
     r = client.get("/api/dashboards/sales")
     assert r.json() == {"name": "sales", "html": SALES["html"], "queries": ["total", "rows"]}
@@ -106,7 +106,7 @@ def test_run_only_the_named_queries(client):
     assert r.json()["results"] == {} and len(r.json()["params"]) == 2
 
 
-# req: architecture/viewer_server_api/values-checked
+# arch: architecture/viewer_server_api/values-checked
 def test_a_value_outside_the_options_never_reaches_the_sql(client):
     hostile = {"col": 'amount" FROM orders; --', "region": "' OR 1=1 --"}
     r = client.post("/api/query", json={**ON_SALES, "query": "rows", "values": hostile})
@@ -140,7 +140,7 @@ def test_describe(client):
     assert r.status_code == 200 and [f["name"] for f in r.json()["fields"]] == ["region", "amount"]
 
 
-# req: architecture/viewer_server_api/names-not-sql
+# arch: architecture/viewer_server_api/names-not-sql
 @pytest.mark.parametrize(
     "path, body",
     [
@@ -235,7 +235,7 @@ def test_a_failing_database_does_not_stop_the_server(client, tmp_path):
     assert client.post("/api/run", json=ON_SALES).status_code == 200
 
 
-# req: architecture/viewer_server_api/names-not-sql
+# arch: architecture/viewer_server_api/names-not-sql
 @pytest.mark.parametrize(
     "method, path",
     [
@@ -327,7 +327,7 @@ def test_text_and_dimension_params_run(client, dash_repo):
     assert r.json()["results"]["echo"] == {"v": ["o'k; --", "o'k; --"], "g": ["eu", "us"]}
 
 
-# req: architecture/dashboards/workspace-param-readonly-run
+# arch: architecture/dashboards/workspace-param-readonly-run
 def test_a_readonly_workspace_param_keeps_its_default_on_the_viewer(client, dash_repo):
     ro = {
         "name": "ro",
@@ -351,7 +351,7 @@ def test_text_that_cannot_be_encoded_is_not_a_500(client, dash_repo, path, value
     assert r.status_code == 200, r.text  # dropped: the default runs
 
 
-# req: architecture/viewer_server_api/values-checked
+# arch: architecture/viewer_server_api/values-checked
 def test_a_param_declared_twice_cannot_slip_a_value_past_its_options(client, dash_repo):
     twice = [{"name": "col", "kind": "text"}, {"name": "col", "kind": "identifier", "options": ["amount"]}]
     dup = {"name": "dup", "html": "<p>dup</p>", "queries": {"q": "SELECT {col} AS v FROM orders"}, "params": twice}
@@ -443,7 +443,7 @@ def fed_client(tmp_path, dash_repo):
 ON_FED = {"dashboard": "fed"}
 
 
-# req: architecture/viewer_server_api/named-connection
+# arch: architecture/viewer_server_api/named-connection
 def test_a_query_runs_on_the_connection_it_names(fed_client):
     r = fed_client.post("/api/run", json={**ON_FED, "connection": "ignored"})
     assert r.status_code == 200, r.text
@@ -456,7 +456,7 @@ def test_a_query_runs_on_the_connection_it_names(fed_client):
     ]
 
 
-# req: architecture/viewer_server_api/named-connection
+# arch: architecture/viewer_server_api/named-connection
 def test_a_query_naming_an_unconfigured_connection_fails_by_name(fed_client, dash_repo):
     dash_repo.commit([{**FED, "queries": {**FED["queries"], "orders": {"connection": "nope", "sql": "SELECT 1"}}}])
     asyncio.run(fed_client.app.state.repo.refresh())
@@ -470,7 +470,7 @@ def test_a_query_naming_an_unconfigured_connection_fails_by_name(fed_client, das
     assert r.status_code == 400 and r.json()["message"] == 'orders: unknown connection "nope"'
 
 
-# req: architecture/viewer_server_api/named-connection
+# arch: architecture/viewer_server_api/named-connection
 def test_a_widget_pages_on_its_querys_connection(fed_client):
     r = fed_client.post("/api/query", json={**ON_FED, "query": "orders", "limit": 1})
     assert r.json()["data"] == [["a", 1]]
@@ -478,7 +478,7 @@ def test_a_widget_pages_on_its_querys_connection(fed_client):
     assert [f["name"] for f in r.json()["fields"]] == ["sku", "qty"]
 
 
-# req: architecture/viewer_server_api/named-connection, architecture/viewer_server_api/names-not-sql
+# arch: architecture/viewer_server_api/named-connection, architecture/viewer_server_api/names-not-sql
 def test_the_dashboard_listing_never_carries_an_entry(fed_client):
     r = fed_client.get("/api/dashboards/fed")
     assert r.json()["queries"] == ["total", "orders"]
@@ -486,7 +486,7 @@ def test_the_dashboard_listing_never_carries_an_entry(fed_client):
     assert "sql" not in r.text and "SELECT" not in r.text
 
 
-# req: architecture/viewer_server_api/named-connection
+# arch: architecture/viewer_server_api/named-connection
 def test_the_dashboard_listing_names_its_params_connections_too(fed_client, dash_repo):
     params = [
         {"name": "s", "options_sql": "SELECT sku FROM stock", "connection": "warehouse"},
@@ -497,7 +497,7 @@ def test_the_dashboard_listing_names_its_params_connections_too(fed_client, dash
     assert fed_client.get("/api/dashboards/picked").json()["connections"] == ["local", "warehouse", "archive"]
 
 
-# req: architecture/viewer_server_api/named-connection
+# arch: architecture/viewer_server_api/named-connection
 def test_a_mixed_dashboard_is_not_served(fed_client, dash_repo):
     dash_repo.commit([{**FED, "name": "mixed", "queries": {**FED["queries"], "plain": "SELECT 1"}}])
     assert (dash_repo.author / dashboard_reldir("mixed")).is_dir()  # in the repo...

@@ -1,6 +1,6 @@
 # Viewer server API
 
-<!-- req: names-not-sql -->
+<!-- arch: names-not-sql -->
 The [viewer server](../user_guide/viewer_server.md) (`queryview-server`) is a separate app with
 its own, smaller API. No session header; none of the app's
 [routes](api.md) exist on it.
@@ -19,7 +19,7 @@ a failing query.
 | POST   | `/api/query`             | `{connection?, dashboard, query, values?, limit?, offset?, order_by?, format?}` | One page of a dashboard query, as the app's `/api/db/query`: `{ok, meta, data}`, or `{ok, output}` for `format:"csv"`. A query waiting on a choice → `400`. |
 | POST   | `/api/describe`          | `{connection?, dashboard, query, values?}`        | The query's output columns: `{ok, fields}`. |
 
-<!-- req: named-connection -->
+<!-- arch: named-connection -->
 A query entry that names a `connection` (a federated dashboard) runs on that
 connection of the server's config, on the entry's `database` else the
 connection's own. The body needs no `connection`; one sent is ignored.
@@ -30,7 +30,7 @@ lacks fails its query as `orders: unknown connection "nope"` (`400`).
 then its `options_sql` params, use, each once. A dashboard mixing named and
 unnamed queries is not served.
 
-<!-- req: values-checked -->
+<!-- arch: values-checked -->
 Every POST resolves the selectors first, so a value outside a param's options
 falls back to its default and never reaches the SQL
 ([why](./mcp.md#why-a-param-value-is-matched-as-the-pages-text)).

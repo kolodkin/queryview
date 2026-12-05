@@ -1,7 +1,8 @@
-"""Tie every test to the doc statement it proves through `req:` IDs.
+"""Tie every test to the doc statement it proves through layer-keyword IDs.
 
-A doc defines an ID with `<!-- req: <slug> -->`, its page's path under `docs/`
-giving the prefix; a test names the full ID with `// req: <id>` or `# req: <id>`. The rules live in the `devpowers:vmodel`
+A doc defines an ID with `<!-- req: <slug> -->` (`arch:` or `design:` on an
+architecture page), its page's path under `docs/` giving the prefix; a test
+names the full ID with the same keyword: `// req: <id>` or `# arch: <id>`. The rules live in the `devpowers:vmodel`
 skill and its project extension, `.claude/skills/vmodel/SKILL.md`. Errors (bad, duplicate, unknown or unproven
 IDs; undocumented unit modules) always fail; gaps (untagged docs and tests)
 fail only with `--strict`, which the pre-commit hook passes. Standard library only.
@@ -18,7 +19,9 @@ from pathlib import Path
 LAYER_DIRS = {"user_guide": "acceptance", "architecture": "system/integration"}
 ID_RE = re.compile(r"^(user_guide|architecture)(/[a-z0-9_-]+)+$")
 SLUG_RE = re.compile(r"^[a-z0-9_-]+$")
-MARKER_RE = re.compile(r"^\s*(?:<!--|//|#)\s*req:\s*(.*?)\s*(?:-->)?\s*$")
+# The keyword names the statement's layer; a tag uses its statement's keyword.
+LAYER_KEYWORDS = {"user_guide": ("req",), "architecture": ("arch", "design")}
+MARKER_RE = re.compile(r"^\s*(?:<!--|//|#)\s*(req|arch|design):\s*(.*?)\s*(?:-->)?\s*$")
 # Guide pages no test here can prove (running the image); exempt from the untagged-page gap.
 UNTESTED = {"user_guide/docker.md", "user_guide/viewer_server_docker.md"}
 
@@ -30,9 +33,13 @@ class Report:
     matrix: dict[str, dict[str, list[str]]]  # layer -> ID -> test files naming it
 
 
-def parse_ids(line: str) -> list[str]:
+def parse(line: str) -> tuple[str, list[str]]:
     m = MARKER_RE.match(line)
-    return [i.strip() for i in m.group(1).split(",") if i.strip()] if m else []
+    return (m.group(1), [i.strip() for i in m.group(2).split(",") if i.strip()]) if m else ("", [])
+
+
+def parse_ids(line: str) -> list[str]:
+    return parse(line)[1]
 
 
 def _read(path: Path) -> str:
@@ -71,8 +78,9 @@ PROOF = {
 }
 
 
-def _definitions(root: Path, report: Report) -> dict[str, str]:
+def _definitions(root: Path, report: Report) -> tuple[dict[str, str], dict[str, str]]:
     defined: dict[str, str] = {}
+    keyword: dict[str, str] = {}
     for layer in LAYER_DIRS:
         for page in sorted((root / "docs" / layer).rglob("*.md")):
             rel = _rel(root, page)
@@ -81,10 +89,13 @@ def _definitions(root: Path, report: Report) -> dict[str, str]:
             for n, line in enumerate(_read(page).splitlines(), 1):
                 if line.lstrip().startswith("```"):
                     fenced = not fenced
-                for slug in [] if fenced else parse_ids(line):
+                kw, slugs = ("", []) if fenced else parse(line)
+                for slug in slugs:
                     tagged = True
                     id_ = prefix + slug  # a doc names the slug; its page gives the prefix
-                    if not SLUG_RE.match(slug):
+                    if kw not in LAYER_KEYWORDS[layer]:
+                        report.errors.append(f"{rel}:{n}: a `{kw}:` marker does not belong on a {layer} page")
+                    elif not SLUG_RE.match(slug):
                         report.errors.append(
                             f"{rel}:{n}: {slug!r} is not a kebab-case slug (the page gives the prefix)"
                         )
@@ -92,10 +103,11 @@ def _definitions(root: Path, report: Report) -> dict[str, str]:
                         report.errors.append(f"{rel}:{n}: {id_} defined twice (first in {defined[id_]})")
                     else:
                         defined[id_] = rel
+                        keyword[id_] = kw
                         report.matrix[layer][id_] = []
             if not tagged and _rel(root / "docs", page) not in UNTESTED:
-                report.gaps.append(f"{rel}: no req: marker")
-    return defined
+                report.gaps.append(f"{rel}: no marker")
+    return defined, keyword
 
 
 def _test_files(root: Path) -> list[Path]:
@@ -108,17 +120,20 @@ def _test_files(root: Path) -> list[Path]:
 
 def check(root: Path) -> Report:
     report = Report([], [], {layer: {} for layer in LAYER_DIRS})
-    defined = _definitions(root, report)
+    defined, keyword = _definitions(root, report)
     for path in _test_files(root):
         rel = _rel(root, path)
         ids, marked = [], False
         for n, line in enumerate(_read(path).splitlines(), 1):
-            for id_ in parse_ids(line):
+            kw, line_ids = parse(line)
+            for id_ in line_ids:
                 marked = True
                 if not ID_RE.match(id_):
                     report.errors.append(f"{rel}:{n}: malformed ID {id_!r}")
                 elif id_ not in defined:
                     report.errors.append(f"{rel}:{n}: no doc defines {id_}")
+                elif kw != keyword[id_]:
+                    report.errors.append(f"{rel}:{n}: {id_} is a `{keyword[id_]}:` statement, tagged `{kw}:`")
                 else:
                     ids.append(id_)
                     files = report.matrix[id_.split("/")[0]][id_]
@@ -126,7 +141,7 @@ def check(root: Path) -> Report:
                         files.append(rel)
         if rel.startswith("e2e/"):
             if not marked:
-                report.gaps.append(f"{rel}: no req: marker")
+                report.gaps.append(f"{rel}: no marker")
         elif not any(i.startswith("architecture/") for i in ids):
             module = _paired_module(path)
             if module is None:
@@ -142,7 +157,7 @@ def check(root: Path) -> Report:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Tie tests to doc statements by req: IDs.")
+    ap = argparse.ArgumentParser(description="Tie tests to doc statements by layer-keyword IDs.")
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
     ap.add_argument("--strict", action="store_true", help="fail on gaps too")
     args = ap.parse_args(argv)

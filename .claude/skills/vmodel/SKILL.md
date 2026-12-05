@@ -18,7 +18,10 @@ work into tasks, each task follows both.
 
 The docs root is `docs/`: `user_guide/query/run-sql` is defined in
 `docs/user_guide/query.md` as `<!-- req: run-sql -->`, and named by a test as
-`// req: user_guide/query/run-sql` (`#` in Python). `e2e/acceptance.spec.ts`
+`// req: user_guide/query/run-sql` (`#` in Python). An architecture page marks
+a rule `<!-- arch: <slug> -->` and a mechanism `<!-- design: <slug> -->`; its
+tests name `# arch: architecture/...` or `# design: architecture/...`.
+`e2e/acceptance.spec.ts`
 holds one journey per user goal a guide page opens with.
 
 ## Docs layout and size

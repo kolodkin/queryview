@@ -7,14 +7,14 @@ The MCP tools and the channel they push through. Connecting an agent and arming 
 Every tool acts on a browser session: a [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs) of the agent's own, or one
 you [armed](../user_guide/mcp.md#arming-a-session).
 
-<!-- req: session-info -->
+<!-- arch: session-info -->
 - `session_info(session_id)` — what the session is on: `{ok, connected,
   connection, type, database, databases, workspace, tables: [{name, …}]}`
   (`tables` lists the selected database's). The starting point for schema
   discovery. The agent may switch to any listed connection (below). On a
   [locked](../user_guide/connect.md#locked-connections) connection it returns
   only `{ok, connected, locked: true, workspace, tables: []}`.
-  <!-- req: connections -->
+  <!-- arch: connections -->
 - Connections ([access rule](../user_guide/connect.md#session-connections)):
   `list_connections(session_id)` tags each with `scope`, `created_by`,
   `active`, leaving out [locked](../user_guide/connect.md#locked-connections) ones;
@@ -30,7 +30,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   every tab picks it up on its next heartbeat, toasts "Agent switched to
   <name>", and the pill reads `<connection> · <database>` with the menu entry
   marked active and badged `agent`. Switches made in the UI never toast.
-  <!-- req: run-sql -->
+  <!-- arch: run-sql -->
 - `run_sql(session_id, sql, limit?=1000)` — run one read-only statement as
   written (so `DESCRIBE`/`SHOW`/`EXPLAIN` work; page with your own
   `LIMIT`/`OFFSET`) on the session's connection and database, returning
@@ -42,26 +42,26 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   Refuses the statements that write files
   ([scripts.md](../user_guide/scripts.md#file-writes)). ClickHouse errors name
   the `query_id` to look up in `system.query_log`.
-  <!-- req: run-script -->
+  <!-- arch: run-script -->
 - `run_script(session_id, sql)` — run a script like the [Scripts](../user_guide/scripts.md)
   page's Run all, **writes included**, returning `{ok, database, results: [{sql,
   ok, status, message, columns, types, rows, truncated, elapsed_ms}]}` to the
   agent. Stops at the first failure; `columns`/`types`/`rows` are null for a
   statement without rows.
-  <!-- req: push-script -->
+  <!-- arch: push-script -->
 - `push_script(session_id, sql, run?=false)` — replace the Scripts editor's
   text; the browser navigates there and, with `run`, runs it all (results stay
   in the browser). Returns
   `{ok, message, database}`; `ok:false` for an unknown id, a held lock
   (`"blocked, user editing"`), or a session whose Scripts page can't open yet
   (`"not connected"`, `"select a database first"`).
-  <!-- req: open-explorer -->
+  <!-- arch: open-explorer -->
 - `open_explorer(session_id, database, table?)` —
   switch the session to `database` and send the browser to its
   [Explorer](../user_guide/explorer.md), on `table` when given (refused when the database
   doesn't list it). Returns `{ok, message, database}`; past the switch, a
   failure still leaves the session on `database`.
-  <!-- req: push-dashboard -->
+  <!-- arch: push-dashboard -->
 - `push_dashboard(session_id, html?, queries?, params?, name?, dir?)` — push a
   dashboard **draft**; the browser navigates to it and renders it. Without
   `name` the push is an unnamed draft; `name` selects a saved dashboard to
@@ -73,7 +73,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   between. Returns `{ok, pushed, message, database}`; a disconnected session fails with
   `not connected` unless the draft is [federated](#federated-drafts). See
   [dashboard.md](../user_guide/dashboard.md).
-  <!-- req: run-dashboard -->
+  <!-- arch: run-dashboard -->
 - `run_dashboard(session_id, queries?, params?, values?, dir?, limit?=100)` — run
   a draft's queries with `values` substituted into their
   [placeholders](../user_guide/dashboard.md#dashboard-parameters), as the page would,
@@ -89,7 +89,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   database, status, queries, message?}]` and has a null `database`.
 - `new_tab(name)` — a session of the agent's own; see [agent tabs](../user_guide/mcp.md#let-the-agent-open-its-own-tabs).
 - `list_dashboards()` — list saved dashboards: `{dashboards: [{name, updated_at}]}`.
-  <!-- req: git-tools -->
+  <!-- arch: git-tools -->
 - `git_history` / `git_restore` — list and restore a saved dashboard's
   versions in [workspace git](../user_guide/gitsync.md); only the user's Save commits.
 
@@ -111,7 +111,7 @@ it (`orders: unknown connection "warehouse"`).
 
 ## Security
 
-<!-- req: locked-refuses-both -->
+<!-- arch: locked-refuses-both -->
 **Locked connections keep the agent out.** While a session is on a saved
 connection the user [locked](../user_guide/connect.md#locked-connections) behind a
 passphrase, the tools that query it, push to its tab, pick its database or
@@ -129,7 +129,7 @@ nowhere.
 workspace or open a tab, never on a connection, so the lock does not reach
 them.
 
-<!-- req: remote-channel -->
+<!-- arch: remote-channel -->
 **Arming is the gate, not the id.** Disarming closes the channel, and any later
 push fails with `unknown or inactive session`.
 
@@ -149,7 +149,7 @@ Because the channel is named after a session, the agent's session-scoped tools
 read that session's database and workspace straight from its row — the browser
 reports nothing (see [workspace.md](../user_guide/workspace.md)).
 
-<!-- req: tab-queue -->
+<!-- design: tab-queue -->
 A push to a [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs) nobody has opened yet lands in a channel `new_tab`
 opened in advance, which answers `queued for the tab`; arming takes that
 channel over with its pushes queued. One whose tab never comes is dropped

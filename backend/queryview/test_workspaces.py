@@ -191,12 +191,12 @@ def _values_in(workspace: str) -> dict[str, str]:
     return values
 
 
-# req: architecture/storage/workspace-values
+# arch: architecture/storage/workspace-values
 def test_an_unknown_session_reads_no_workspace_values():
     assert _run(session_values("no-such-session")) == (None, {})
 
 
-# req: architecture/storage/workspace-values
+# arch: architecture/storage/workspace-values
 def test_workspace_values_are_kept_per_workspace_and_go_with_it():
     _run(create_workspace("wv-a"))
     _run(create_workspace("wv-b"))
@@ -212,7 +212,7 @@ def test_workspace_values_are_kept_per_workspace_and_go_with_it():
     assert _sql("SELECT count(*) FROM workspace_values WHERE name='watchlist'") == 0
 
 
-# req: architecture/storage/workspace-values
+# arch: architecture/storage/workspace-values
 def test_two_first_stores_of_one_value_at_once_both_succeed():
     _run(create_workspace("wv-c"))
 

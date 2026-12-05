@@ -5,7 +5,7 @@ user sees of the split is in [scripts.md](../user_guide/scripts.md#statements).
 
 ## One split, twice
 
-<!-- req: same-split -->
+<!-- design: same-split -->
 The server and the page split a script into the same statements. The server
 runs each one; the page uses the split to find the statement under the cursor
 (**▶ Run**) and to mark the k-th statement when the k-th result failed. Both

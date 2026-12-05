@@ -6,7 +6,7 @@ and reply are in [api.md](./api.md).
 
 ## Running the queries: `/api/runqueries`
 
-<!-- req: runqueries -->
+<!-- arch: runqueries -->
 The browser POSTs `{queries, params, values}` to `/api/runqueries`: the
 dashboard's queries as written, its `params` declaration and the chosen
 values. The backend resolves each selector's options and value, substitutes
@@ -25,7 +25,7 @@ being `ok`, `failed` (a query or `options_sql` on it failed, or it has no
 database), `locked` or `unknown`. A mixed body is a `400`:
 `every query and options_sql names a connection, or none does`.
 
-<!-- req: fail-fast -->
+<!-- arch: fail-fast -->
 It is **fail-fast**: if any query fails, or the session is not connected or has
 no database selected, the whole request returns an HTTP error and the page shows a
 dashboard-level error banner instead of partial panels. On success every named
@@ -35,7 +35,7 @@ several fail, the first in the dashboard's order is the one reported.
 
 ## Which connection, which database
 
-<!-- req: named-connection -->
+<!-- arch: named-connection -->
 Each `(connection, database)` a federated run names is looked up once, before
 any query runs, on the requesting session:
 
@@ -56,7 +56,7 @@ federated query sends `connection` and `database` to `/api/db/query` and
 
 ## Workspace parameters
 
-<!-- req: workspace-param-run -->
+<!-- arch: workspace-param-run -->
 A run for a session settles each declared
 [workspace parameter](../user_guide/dashboard.md#workspace-parameters) from
 the session's workspace before the other params resolve. A run that carries a
@@ -70,13 +70,13 @@ Only the app page's `/api/runqueries` stores what it carries:
 | A widget's request | the last run's values | no |
 | The agent's `run_dashboard` tool | when the agent passes one | no |
 
-<!-- req: workspace-param-readonly-run -->
+<!-- arch: workspace-param-readonly-run -->
 A run ignores a value it carries for a read-only workspace parameter, whoever
 sends it, and takes the stored one, else the `default`: only
 [`PUT /api/workspaces/{name}/values/{param}`](./api.md#workspaces)
 writes it.
 
-<!-- req: workspace-param-host -->
+<!-- design: workspace-param-host -->
 The app's host keeps typed text and sends it with every re-run, so it leaves
 out a workspace value equal to the one the page was last given. A page that is
 behind then sends nothing for it, and the run returns the stored value. A run

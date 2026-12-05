@@ -40,10 +40,10 @@ Stated on the page that owns them:
 - How a dashboard's HTML is isolated: [below](#isolation--security).
 - The redirect onto the MCP mount: [api.md](./api.md).
 
-<!-- req: driver-contract -->
+<!-- arch: driver-contract -->
 Every registered driver answers the shared operations (parse, config round trip, tables, fields, rows, text, databases) with the same typed results or an error.
 
-<!-- req: static-spa -->
+<!-- arch: static-spa -->
 The backend serves the built SPA's files, falls back to `index.html` for client-side routes, and answers `404` for a missing file.
 
 ## Isolation & security
