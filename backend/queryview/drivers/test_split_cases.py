@@ -13,7 +13,7 @@ from queryview.drivers.base import split_statements
 CASES = json.loads((Path(__file__).parent / "split_cases.json").read_text(encoding="utf-8"))
 
 
-# req: designs/scripts/same-split
+# req: architecture/scripts/same-split
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
 def test_split_statements_matches_the_shared_cases(case):
     assert split_statements(case["script"], case["mysql"]) == case["statements"]

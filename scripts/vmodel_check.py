@@ -14,8 +14,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-LAYER_DIRS = {"user_guide": "acceptance", "architecture": "system", "designs": "integration"}
-ID_RE = re.compile(r"^(user_guide|architecture|designs)(/[a-z0-9_-]+)+$")
+# Architecture and design share one folder and one test location.
+LAYER_DIRS = {"user_guide": "acceptance", "architecture": "system/integration"}
+ID_RE = re.compile(r"^(user_guide|architecture)(/[a-z0-9_-]+)+$")
 SLUG_RE = re.compile(r"^[a-z0-9_-]+$")
 MARKER_RE = re.compile(r"^\s*(?:<!--|//|#)\s*req:\s*(.*?)\s*(?:-->)?\s*$")
 # Guide pages no test here can prove (running the image); exempt from the untagged-page gap.
@@ -64,11 +65,9 @@ def _paired_module(test: Path) -> Path | None:
 
 
 # Per layer: whether a test file proves its IDs, and where the error says to look.
-# Architecture and designs share one location, so a test may name both.
 PROOF = {
     "user_guide": (lambda t: t.startswith("e2e/"), "e2e/"),
     "architecture": (lambda t: not t.startswith("e2e/"), "backend/ or frontend/"),
-    "designs": (lambda t: not t.startswith("e2e/"), "backend/ or frontend/"),
 }
 
 
@@ -128,7 +127,7 @@ def check(root: Path) -> Report:
         if rel.startswith("e2e/"):
             if not marked:
                 report.gaps.append(f"{rel}: no req: marker")
-        elif not any(i.startswith(("architecture/", "designs/")) for i in ids):
+        elif not any(i.startswith("architecture/") for i in ids):
             module = _paired_module(path)
             if module is None:
                 report.gaps.append(f"{rel}: unit test with no module of the same name beside it")
