@@ -26,9 +26,7 @@ by side, and see which connections it uses and whether each answered.
 
 ## The page (`/dashboard`)
 
-`/dashboard` is a top-level page beside Connect (`/connect`), the
-[explorer](./explorer.md) and [Scripts](./scripts.md); see
-[queryview.md](./queryview.md). It has:
+It has:
 
 <!-- req: picker -->
 - a **dropdown** of saved dashboards — selecting one sets `?name=<name>`, so the
@@ -63,9 +61,8 @@ by side, and see which connections it uses and whether each answered.
 ```
 
 <!-- req: reopen-by-name -->
-Open it from the corner nav, or by URL: `?name=<name>` jumps straight to one.
-Reopening re-fetches the dashboard and re-runs its queries, so a reloaded or
-shared link always shows live data.
+Open one from the corner nav or by URL (`?name=<name>`); a reload or a shared
+link re-runs its queries, so it always shows live data.
 
 <!-- req: new-query-draft -->
 `/dashboard?new` opens a **New query** draft: an unsaved dashboard holding one
@@ -226,8 +223,8 @@ later is filled on the next re-run.
 
 ## Widgets
 
-Dashboard HTML may use two tags anywhere in its own layout. They render in the
-frame with the rest of the page; only dashboards that use one load them.
+Dashboard HTML may use these tags anywhere in its layout; they render in the
+frame with the rest of the page.
 
 ```html
 <qv-param name="region"></qv-param>
@@ -274,10 +271,9 @@ pages on that query's connection.
 ## Dashboard parameters
 
 A dashboard can declare **selectors** whose chosen values are substituted into
-its queries, so an interactive dashboard re-queries per selection instead of
-precomputing every result it might show. They live in a `params` list on the
-dashboard (stored in `dashboards.params`, written to `meta.yaml` by
-[git sync](./gitsync.md) and to [exports](./export-import.md)):
+its queries, so it re-queries per selection instead of precomputing every
+result. They live in its `params` list (`meta.yaml` in
+[git sync](./gitsync.md) and [exports](./export-import.md)):
 
 ```yaml
 params:
@@ -291,9 +287,6 @@ params:
   - name: category
     kind: dimension
 ```
-
-A param with `options_sql` on a federated dashboard may add `connection` and
-`database`, as a query entry does.
 
 with a query referencing the placeholders:
 
