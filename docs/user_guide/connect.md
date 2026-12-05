@@ -157,7 +157,7 @@ restarts (the session then reads as disconnected).
 - The agent may switch to any unlocked ClickHouse, Postgres or MySQL connection and
   pick the database of whichever unlocked one it is on; it may add (also
   ClickHouse, Postgres or MySQL only: DuckDB and SQLite read local files) and remove
-  only its own. See [mcp.md](../architecture/mcp.md#tools).
+  only its own. See [mcp.md](../architecture/app.md#tools).
 - This keeps a cooperating agent in its lane; it is not a security boundary.
   For one, lock the connection, and give a connection the agent may use a
   login without file privileges ([scripts.md](./scripts.md#file-writes)).
@@ -218,7 +218,7 @@ Each **session** has one active connection, so two tabs can sit on two
 different connections and databases at once. Saved connections themselves are
 shared; the *active* one is per session. See [session.md](./session.md); how
 the session's row records it is in
-[sessions.md](../architecture/sessions.md#how-it-is-stored).
+[sessions.md](../architecture/app.md#how-it-is-stored).
 
 Opening the app attaches a session and reconnects whatever connection that
 session was on:

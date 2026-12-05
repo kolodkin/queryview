@@ -64,4 +64,4 @@ A query entry is written as stored: a SQL string, or a
 - [gitsync.md](./gitsync.md) — versioned backup/restore of the same entities via git.
 - [dashboard.md](./dashboard.md) — dashboards.
 - [workspace.md](./workspace.md) — workspaces: entity ownership.
-- [api.md](../architecture/api.md) — the export and import endpoints.
+- [api.md](../architecture/app.md#api) — the export and import endpoints.

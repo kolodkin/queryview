@@ -16,7 +16,7 @@ import {
   uid,
 } from "./fixtures";
 
-// arch: architecture/mcp/connections
+// arch: architecture/app/connections
 test("agent switch names the connection and toasts", async ({ page, seeds, baseURL }) => {
   // use_connection reaches an unarmed tab by heartbeat: the pill names the
   // agent's connection, a toast says the agent switched, the menu badges it.
@@ -36,7 +36,7 @@ test("agent switch names the connection and toasts", async ({ page, seeds, baseU
   await expect(entry.getByTestId("conn-agent-badge")).toHaveText("agent");
 });
 
-// arch: architecture/mcp/open-explorer
+// arch: architecture/app/open-explorer
 test("mcp open_explorer browses the table", async ({ page, seeds, baseURL }) => {
   await seeds.testDb();
   await connect(page, CH, chDb());

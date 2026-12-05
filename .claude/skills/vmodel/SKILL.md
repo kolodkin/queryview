@@ -31,9 +31,9 @@ folder per layer, and merges architecture with design:
 
 - `docs/user_guide/` stays its own folder at any size: it is published from
   `README.md`, so architecture never joins a guide page.
-- `docs/architecture/` holds both architecture and design, one page per topic;
-  a page may mix them. `overview.md`, `api.md` and `storage.md` are the project
-  scope.
+- `docs/architecture/` holds both architecture and design: `app.md` is the
+  whole app on one page, `viewer_server_api.md` the viewer server. A page
+  mixes rules (`arch:`) and mechanisms (`design:`).
 - No module keeps docs beside its source: the backend is one package.
 
 The split band is the default, 500 to 1000 lines: a page past it splits by
@@ -67,7 +67,7 @@ exceptions: the two deployment pages (`user_guide/docker.md`,
 `user_guide/viewer_server_docker.md`), which no test here can prove, and a unit
 test file, which pairs with its module by name (`test_main.py` also with
 `__main__.py`). `docs/user_guide/creds.md` "Why" is the example of a decision
-beside its statement; `docs/architecture/mcp.md` "Why a param value is matched
+beside its statement; `docs/architecture/app.md#mcp-tools-and-channels` "Why a param value is matched
 as the page's text" is one that spans pages, on the page stating its rule.
 
 ## Writing a doc
@@ -85,7 +85,7 @@ top of it:
   instead.
 - UI labels are **bold**, exactly as the screen shows them. A page about a
   screen may open with a layout sketch; the `devpowers:ascii-sketch` skill draws it.
-- `docs/architecture/api.md` is the endpoint reference. A guide page names an
+- `docs/architecture/app.md#api` is the endpoint reference. A guide page names an
   endpoint only where you call it yourself, and links there; bodies and
   responses are not repeated.
 - Links are relative, `./page.md#anchor`. Code is named only when the reader

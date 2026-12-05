@@ -64,7 +64,7 @@ pushes to its id are then reported as not delivered.
 
 Without a copied id the agent works in a [tab](#let-the-agent-open-its-own-tabs)
 of its own. How a push travels to the tab is in
-[architecture/mcp.md](../architecture/mcp.md#the-agent-channel).
+[architecture/app.md#mcp-tools-and-channels](../architecture/app.md#the-agent-channel).
 
 ## What the agent knows and can do
 
@@ -72,7 +72,7 @@ The server publishes one skill over the MCP Skills extension,
 `skill://queryview/SKILL.md` ([source](../../backend/queryview/skills/queryview/SKILL.md)):
 the default workflow for tabs, connections, SQL and dashboards. Naming a tool
 overrides it. The tools themselves are listed in
-[architecture/mcp.md](../architecture/mcp.md#tools).
+[architecture/app.md#mcp-tools-and-channels](../architecture/app.md#tools).
 
 ## Naming and saving
 
@@ -92,4 +92,4 @@ The agent drafts and edits; you name and save. No tool saves.
 - [dashboard.md](./dashboard.md) — how agents author dashboards.
 - [query.md](./query.md) — querying: pagination, the results grid, CSV.
 - [docker.md](./docker.md) — port mapping when running the container.
-- [architecture/mcp.md](../architecture/mcp.md) — the tools and what a locked connection refuses.
+- [architecture/app.md#mcp-tools-and-channels](../architecture/app.md#mcp-tools-and-channels) — the tools and what a locked connection refuses.

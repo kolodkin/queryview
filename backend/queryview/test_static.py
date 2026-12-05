@@ -1,7 +1,7 @@
 """The SPA catch-all: real files, the index.html fallback for client routes,
 and a 404 for a missing file, so a broken build fails loudly."""
 
-# arch: architecture/overview/static-spa
+# arch: architecture/app/static-spa
 
 import asyncio
 

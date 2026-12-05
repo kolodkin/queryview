@@ -296,7 +296,7 @@ def mask_sql(sql: str, mysql: bool = False) -> str:
     `/*!…*/` is code (its `/*!` and version are blanked, so `/*!50000INTO`
     leaves `INTO`), `$` is part of a name and `"…"` takes backslash escapes.
     An unterminated quote blanks the rest. Mirrored by maskSql in the frontend
-    (docs/architecture/scripts.md, "One split, twice"); split_cases.json checks both."""
+    (docs/architecture/app.md#script-splitting, "One split, twice"); split_cases.json checks both."""
     parts: list[str] = []
     last = i = 0
     n = len(sql)

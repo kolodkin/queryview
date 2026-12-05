@@ -88,7 +88,7 @@ reaches the tab within a beat, and every view follows — the explorer reloads
 its tables, the dashboard and the query panel re-run what is on screen.
 
 How tabs claim, heartbeat and release a session is in
-[sessions.md](../architecture/sessions.md#claims-and-the-heartbeat).
+[sessions.md](../architecture/app.md#claims-and-the-heartbeat).
 
 ## The session dropdown
 

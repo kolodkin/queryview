@@ -400,7 +400,7 @@ def test_an_unfederated_run_is_unchanged():
     assert out["ok"] and here.seen == ["SELECT 1"] and "connections" not in out
 
 
-# --- In the app: named connections looked up on the session (docs/architecture/dashboards.md) ---
+# --- In the app: named connections looked up on the session (docs/architecture/app.md#dashboard-query-runs) ---
 
 
 class _WarehouseDriver(_SeenDriver):
@@ -440,7 +440,7 @@ def _warehouse(monkeypatch, owner="s-wh-owner", requires_database=False):
 ORDERS = {"orders": {"connection": "warehouse", "sql": "SELECT 2"}}
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_a_named_saved_connection_runs_from_any_session(monkeypatch):
     main = _connected(monkeypatch, "s-a")
     wh = _warehouse(monkeypatch)
@@ -450,7 +450,7 @@ def test_a_named_saved_connection_runs_from_any_session(monkeypatch):
     assert asyncio.run(run_dashboard_queries("s-a", ORDERS))["ok"]
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_all_named_queries_need_no_session(monkeypatch):
     _warehouse(monkeypatch)
     out = asyncio.run(run_dashboard("s-never-connected", ORDERS, [], {}))
@@ -458,7 +458,7 @@ def test_all_named_queries_need_no_session(monkeypatch):
     assert asyncio.run(run_dashboard_queries("s-never-connected", ORDERS))["ok"] is True
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_a_federated_dashboard_runs_on_a_locked_session(monkeypatch):
     _connected(monkeypatch, "s-locked-own")
     assert asyncio.run(connect.lock_connection("s-locked-own", "s-locked-own", "open sesame"))["ok"]
@@ -467,7 +467,7 @@ def test_a_federated_dashboard_runs_on_a_locked_session(monkeypatch):
     assert asyncio.run(run_dashboard("s-locked-own", ORDERS, [], {}))["ok"]
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_a_mixed_dashboard_is_refused(monkeypatch):
     main = _connected(monkeypatch, "s-mixed")
     wh = _warehouse(monkeypatch)
@@ -480,7 +480,7 @@ def test_a_mixed_dashboard_is_refused(monkeypatch):
     assert main.seen == [] and wh.seen == []
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_naming_the_sessions_own_connection_uses_its_selected_database(monkeypatch):
     wh = _warehouse(monkeypatch, owner="s-own-db")
     assert asyncio.run(connect.select_database("s-own-db", "today"))["ok"]
@@ -490,7 +490,7 @@ def test_naming_the_sessions_own_connection_uses_its_selected_database(monkeypat
     assert wh.databases == ["today", "yesterday"]
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_the_entrys_database_wins(monkeypatch):
     wh = _warehouse(monkeypatch, owner="s-entry-db")
     assert asyncio.run(connect.select_database("s-entry-db", "today"))["ok"]
@@ -499,7 +499,7 @@ def test_the_entrys_database_wins(monkeypatch):
     assert out["ok"] and wh.databases == ["archive"] and out["connections"][0]["database"] == "archive"
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_a_connection_that_needs_a_database_and_has_none(monkeypatch):
     _warehouse(monkeypatch, requires_database=True)
     out = asyncio.run(run_dashboard("s-no-db", ORDERS, [], {}))
@@ -517,7 +517,7 @@ class _PinnedDriver(_WarehouseDriver):
         return SimpleNamespace(**d)
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_a_connection_whose_config_pins_a_database_runs_on_it(monkeypatch):
     wh = _PinnedDriver(requires_database=True)
     monkeypatch.setitem(DRIVERS, "whfake", wh)
@@ -527,7 +527,7 @@ def test_a_connection_whose_config_pins_a_database_runs_on_it(monkeypatch):
     assert wh.databases == ["reporting"]
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_a_query_with_its_own_database_runs_under_the_sessions_timeout(monkeypatch):
     wh = _warehouse(monkeypatch)
     sid = asyncio.run(sessions.create_session()).id
@@ -547,7 +547,7 @@ def _ws_value(sid: str, name: str, sent: str | None = None, store: bool = False)
     return out["params"][0]["value"]
 
 
-# arch: architecture/dashboards/workspace-param-run
+# arch: architecture/app/workspace-param-run
 def test_a_workspace_param_reads_the_stored_value_and_only_a_storing_run_writes():
     one = asyncio.run(sessions.create_session()).id
     two = asyncio.run(sessions.create_session()).id
@@ -560,7 +560,7 @@ def test_a_workspace_param_reads_the_stored_value_and_only_a_storing_run_writes(
     assert _ws_value(one, "rw") == ""
 
 
-# arch: architecture/dashboards/workspace-param-readonly-run
+# arch: architecture/app/workspace-param-readonly-run
 def test_a_readonly_workspace_param_ignores_a_carried_value():
     sid = asyncio.run(sessions.create_session()).id
     params = [{"name": "workspace.ro", "kind": "text", "default": "a,b", "readonly": True}]
@@ -578,7 +578,7 @@ def test_a_readonly_workspace_param_ignores_a_carried_value():
     assert run({}, False) == "pushed"
 
 
-# arch: architecture/dashboards/workspace-param-run
+# arch: architecture/app/workspace-param-run
 def test_a_workspace_value_stays_in_its_workspace():
     here = asyncio.run(sessions.create_session()).id
     there = asyncio.run(sessions.create_session()).id
@@ -588,7 +588,7 @@ def test_a_workspace_value_stays_in_its_workspace():
     assert _ws_value(there, "scoped") == "a,b"
 
 
-# arch: architecture/dashboards/workspace-param-run
+# arch: architecture/app/workspace-param-run
 def test_a_query_reads_the_stored_workspace_value(monkeypatch):
     sid = asyncio.run(sessions.create_session()).id
     driver = _connected(monkeypatch, sid)

@@ -12,4 +12,4 @@ against a seeded `test` database returns its rows.
 
 ## Related docs
 
-- [storage.md](./architecture/storage.md) — the data directory and migrations.
+- [Storage](./architecture/app.md#storage) — the data directory and migrations.

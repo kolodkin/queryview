@@ -15,7 +15,7 @@ encrypted, never in the clear, with a key kept in `encryption.key` in the data
 directory (`~/.queryview` by default) or supplied as `DB_ENCRYPTION_KEY`. Keep
 that file as private as the credentials: whoever reads it can decrypt them. The
 cipher and what happens when the key changes are in
-[storage.md](../architecture/storage.md#config-encryption).
+[storage.md](../architecture/app.md#config-encryption).
 
 ## The agent never reads credentials
 
@@ -112,4 +112,4 @@ own statements can write; `ATTACH` is available there.
 
 - [connect.md](./connect.md) — creating, saving, and locking connections.
 - [mcp.md](./mcp.md) — the agent's tools and what they expose.
-- [storage.md](../architecture/storage.md#config-encryption) — how configs are encrypted.
+- [storage.md](../architecture/app.md#config-encryption) — how configs are encrypted.

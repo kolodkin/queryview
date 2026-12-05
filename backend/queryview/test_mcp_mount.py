@@ -9,7 +9,7 @@ the MCP server never serves. These tests pin the redirect so the catch-all
 can't swallow it again.
 """
 
-# arch: architecture/api/mcp-mount
+# arch: architecture/app/mcp-mount
 
 from __future__ import annotations
 

@@ -55,7 +55,7 @@ def test_hash_verifies_and_never_stores_the_passphrase():
     assert _hash_passphrase("x") != _hash_passphrase("x"), "a fresh salt per lock"
 
 
-# arch: architecture/mcp/locked-refuses-both
+# arch: architecture/app/locked-refuses-both
 def test_lock_keeps_the_locking_tab_working_and_shuts_out_everyone_else():
     c = _connected("lock-duck")
     # A space can't appear in base64, so the plaintext never hides in the hash by chance.
@@ -91,7 +91,7 @@ def test_lock_keeps_the_locking_tab_working_and_shuts_out_everyone_else():
     assert c.post("/api/db/query", json={"query": "SELECT 1"}).status_code == 403
 
 
-# arch: architecture/mcp/locked-refuses-both
+# arch: architecture/app/locked-refuses-both
 def test_mcp_tools_are_refused_on_a_locked_connection():
     c = _connected("lock-mcp-duck")
     assert c.post("/api/db/lock", json={"name": "lock-mcp-duck", "passphrase": "pw"}).json()["ok"]
@@ -116,7 +116,7 @@ def test_mcp_tools_are_refused_on_a_locked_connection():
     assert saved["pushed"] is False and saved["message"] == "connection is locked"
 
 
-# arch: architecture/mcp/locked-refuses-both
+# arch: architecture/app/locked-refuses-both
 def test_a_locked_connection_tells_the_agent_nothing_about_itself(tmp_path):
     (tmp_path / "sub").mkdir()
     (tmp_path / "a.csv").write_text("id\n1\n")
@@ -331,7 +331,7 @@ def test_list_databases_reports_a_failing_connection_without_failing_the_rest(mo
     assert out["connections"] == [{"name": "list-fail-duck", "type": "duckdb", "error": "RuntimeError: server gone"}]
 
 
-# arch: architecture/dashboards/named-connection
+# arch: architecture/app/named-connection
 def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
     _run(connect.delete_connection("", "warehouse", ""))
     owner = _connected("warehouse")
@@ -351,7 +351,7 @@ def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
         _run(connect.delete_connection("", "warehouse", "pw"))
 
 
-# arch: architecture/mcp/locked-refuses-both
+# arch: architecture/app/locked-refuses-both
 def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     sid = _run(sessions.create_session()).id
     _run(add_session_connection(sid, "lock-race-duck", DuckConfig(":memory:"), "duckdb", "agent"))

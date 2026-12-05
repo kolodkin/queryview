@@ -3,7 +3,7 @@
 <!-- arch: names-not-sql -->
 The [viewer server](../user_guide/viewer_server.md) (`queryview-server`) is a separate app with
 its own, smaller API. No session header; none of the app's
-[routes](api.md) exist on it.
+[routes](./app.md#api) exist on it.
 A body names a `dashboard` and, for an unfederated one, a `connection`,
 never SQL. Errors are `{ok:false, message}`: `404` for an unknown dashboard,
 query name or (unfederated) connection, `400` for a bad body, a bad value or
@@ -33,10 +33,10 @@ unnamed queries is not served.
 <!-- arch: values-checked -->
 Every POST resolves the selectors first, so a value outside a param's options
 falls back to its default and never reaches the SQL
-([why](./mcp.md#why-a-param-value-is-matched-as-the-pages-text)).
+([why](./app.md#why-a-param-value-is-matched-as-the-pages-text)).
 
 ## Related docs
 
 - [viewer_server.md](../user_guide/viewer_server.md) — the viewer server.
-- [api.md](api.md) — the app's API.
+- [api.md](./app.md#api) — the app's API.
 - [dashboard.md](../user_guide/dashboard.md#dashboard-parameters) — parameters and how they are substituted.

@@ -437,7 +437,7 @@ async def connection_target(
     `(type, config, database)`, or `(status, message)`. The database is
     `database`, else the session's selected one when `name` is its active
     connection, else the stored one, else the one its config pins (the only
-    one it opens). See docs/architecture/dashboards.md —
+    one it opens). See docs/architecture/app.md#dashboard-query-runs —
     "Which connection, which database"."""
     await _ensure_session(sid)  # also applies the session's settings, its query timeout among them
     found = await _resolve(sid, name)
@@ -1026,7 +1026,7 @@ def _rows_reply(s: _SessionState, r: RowsResult | Err) -> dict[str, Any]:
 
 async def execute_script(sid: str, sql: str) -> dict[str, Any]:
     """Run a script as written on this session's selected database (the Scripts
-    page): `{ok, results}`, one entry per statement run — see docs/architecture/api.md."""
+    page): `{ok, results}`, one entry per statement run — see docs/architecture/app.md#api."""
     s, err = await _gated_session(sid)
     if s is None:
         return err  # type: ignore[return-value]

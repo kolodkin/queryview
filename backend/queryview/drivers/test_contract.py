@@ -3,7 +3,7 @@ driver to the registry (with a SAMPLES entry) automatically extends these
 checks. Driver-specific behavior (dialect SQL, real-DB queries) lives in the
 per-driver test modules."""
 
-# arch: architecture/overview/driver-contract
+# arch: architecture/app/driver-contract
 
 from __future__ import annotations
 

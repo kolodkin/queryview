@@ -14,7 +14,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-# arch: architecture/storage/config-encrypted
+# arch: architecture/app/config-encrypted
 def test_save_then_load_round_trips_config_and_type():
     cfg = ChConfig("h", 8123, "u", "s3cret")
     _run(_save_active_connection("ch1", cfg, "clickhouse"))
@@ -24,7 +24,7 @@ def test_save_then_load_round_trips_config_and_type():
     assert stored.config == cfg
 
 
-# arch: architecture/storage/config-encrypted
+# arch: architecture/app/config-encrypted
 def test_password_is_not_stored_in_plaintext():
     _run(_save_active_connection("ch2", ChConfig("h", 8123, "u", "TOPSECRET"), "clickhouse"))
     con = sqlite3.connect(_db_path())

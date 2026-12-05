@@ -153,5 +153,5 @@ matches the repo but has no `commit_sha` recorded yet gets one on the next
 - [workspace.md](./workspace.md) — workspaces: per-workspace remotes.
 - [export-import.md](./export-import.md) — one-shot YAML export/import of the same entities, no git needed.
 - [dashboard.md](./dashboard.md) — dashboards.
-- [api.md](../architecture/api.md) — backend JSON API.
+- [api.md](../architecture/app.md#api) — backend JSON API.
 - [future.md](../future.md) — planned follow-ups to git sync.

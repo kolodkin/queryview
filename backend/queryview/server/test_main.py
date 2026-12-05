@@ -327,7 +327,7 @@ def test_text_and_dimension_params_run(client, dash_repo):
     assert r.json()["results"]["echo"] == {"v": ["o'k; --", "o'k; --"], "g": ["eu", "us"]}
 
 
-# arch: architecture/dashboards/workspace-param-readonly-run
+# arch: architecture/app/workspace-param-readonly-run
 def test_a_readonly_workspace_param_keeps_its_default_on_the_viewer(client, dash_repo):
     ro = {
         "name": "ro",

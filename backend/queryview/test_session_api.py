@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from queryview.conftest import app
 
 
-# design: architecture/sessions/attach
+# design: architecture/app/attach
 def test_attach_creates_a_session_and_returns_it():
     client = TestClient(app)
     r = client.post("/api/sessions/attach", json={"tab": "tab-http-1"})
@@ -18,14 +18,14 @@ def test_attach_creates_a_session_and_returns_it():
     assert body["session"]["id"]
 
 
-# design: architecture/sessions/attach
+# design: architecture/app/attach
 def test_attach_requires_a_tab_token():
     client = TestClient(app)
     r = client.post("/api/sessions/attach", json={})
     assert r.status_code == 400
 
 
-# arch: architecture/api/session-scoped-api
+# arch: architecture/app/session-scoped-api
 def test_patch_and_read_back_through_the_header():
     client = TestClient(app)
     sid = client.post("/api/sessions/attach", json={"tab": "tab-http-2"}).json()["session"]["id"]
@@ -51,7 +51,7 @@ def test_delete_refuses_a_held_session():
     assert r.status_code == 409
 
 
-# design: architecture/sessions/release-then-attach
+# design: architecture/app/release-then-attach
 def test_release_frees_the_claim_so_the_next_tab_resumes_it():
     client = TestClient(app)
     sid = client.post("/api/sessions/attach", json={"tab": "tab-http-4"}).json()["session"]["id"]
@@ -62,7 +62,7 @@ def test_release_frees_the_claim_so_the_next_tab_resumes_it():
     assert again["session"]["id"] == sid
 
 
-# design: architecture/sessions/release-then-attach
+# design: architecture/app/release-then-attach
 def test_release_applies_the_state_the_tab_had_not_flushed():
     """A reload fires pagehide inside the client's debounce window, so the
     beacon carries the pending patch and it must not be lost."""
@@ -80,7 +80,7 @@ def test_release_applies_the_state_the_tab_had_not_flushed():
     assert resumed["ui"]["explorer"]["sidebarWidth"] == 376
 
 
-# arch: architecture/sessions/lapsed-claim-409
+# arch: architecture/app/lapsed-claim-409
 def test_a_heartbeat_on_a_taken_session_is_409_and_force_takes_it_back():
     client = TestClient(app)
     sid = client.post("/api/sessions/attach", json={"tab": "tab-http-6"}).json()["session"]["id"]

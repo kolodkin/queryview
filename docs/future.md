@@ -61,7 +61,7 @@ Out of scope by design, not planned yet.
 
 ## Related docs
 
-- [api.md](./architecture/api.md) — backend JSON API.
+- [API](./architecture/app.md#api) — backend JSON API.
 - [connect.md](./user_guide/connect.md) — connecting, storage.
 - [gitsync.md](./user_guide/gitsync.md) — git backup & restore, whose follow-ups live here.
 - [workspace.md](./user_guide/workspace.md) — workspaces and their git remotes.

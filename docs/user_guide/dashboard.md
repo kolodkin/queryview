@@ -9,7 +9,7 @@ viewers is the [viewer server](./viewer_server.md).
 
 The agent never receives query results back: your **browser** runs the queries
 on your session's connection and feeds the results into the agent's HTML,
-which renders inside an [isolated iframe](../architecture/overview.md#isolation--security).
+which renders inside an [isolated iframe](../architecture/app.md#isolation--security).
 
 ## Open a dashboard
 
@@ -108,7 +108,7 @@ an agent push is refused with `blocked, user editing` while you type.
 ## The `push_dashboard` MCP tool
 
 Your agent pushes a dashboard **draft** to your [armed](./mcp.md) tab with
-[`push_dashboard`](../architecture/mcp.md#tools); the tab navigates to it and
+[`push_dashboard`](../architecture/app.md#tools); the tab navigates to it and
 renders it. A push without a name is a new draft, and **Save** asks for its
 name; one naming a saved dashboard edits it. Only your **Save** writes to the
 store. The agent can test a draft's queries first with `run_dashboard`.
@@ -407,7 +407,7 @@ SELECT name FROM items WHERE name IN splitByChar(',', {workspace.watchlist})
 
 <!-- req: workspace-param-push -->
 A script outside QueryView can set a workspace parameter with
-[`PUT /api/workspaces/{name}/values/{param}`](../architecture/api.md#workspaces),
+[`PUT /api/workspaces/{name}/values/{param}`](../architecture/app.md#workspaces),
 `param` being the name after `workspace.`; declare it `readonly: true` so
 nobody types over it. Every 10 minutes from cron:
 
@@ -470,7 +470,7 @@ stands at the current parameters. Print the file for a PDF.
 - [queryview.md](./queryview.md) — the pages and the Connect page.
 - [query.md](./query.md) — pagination, the results grid, CSV, the edit lock.
 - [mcp.md](./mcp.md) — arming a session, the session id, the MCP server.
-- [api.md](../architecture/api.md) — `/api/runqueries`, `/api/dashboards`, the `dashboard` SSE event.
+- [api.md](../architecture/app.md#api) — `/api/runqueries`, `/api/dashboards`, the `dashboard` SSE event.
 - [connect.md](./connect.md) — connections and their stored database.
-- [overview.md](../architecture/overview.md#isolation--security) — the sandbox the dashboard HTML runs in.
-- [architecture/dashboards.md](../architecture/dashboards.md) — how a dashboard's queries run.
+- [overview.md](../architecture/app.md#isolation--security) — the sandbox the dashboard HTML runs in.
+- [architecture/app.md#dashboard-query-runs](../architecture/app.md#dashboard-query-runs) — how a dashboard's queries run.

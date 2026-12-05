@@ -12,14 +12,14 @@ from queryview import sessions
 from queryview.conftest import app
 
 
-# arch: architecture/api/workspaces
+# arch: architecture/app/workspaces
 def test_list_includes_default():
     c = TestClient(app)
     names = [w["name"] for w in c.get("/api/workspaces").json()["workspaces"]]
     assert "default" in names
 
 
-# arch: architecture/api/workspaces
+# arch: architecture/app/workspaces
 def test_create_list_update_delete_round_trip():
     c = TestClient(app)
     r = c.post(
@@ -49,7 +49,7 @@ def test_create_list_update_delete_round_trip():
     assert c.delete("/api/workspaces/t6-rt2").status_code == 404
 
 
-# arch: architecture/api/workspaces
+# arch: architecture/app/workspaces
 def test_create_validation_and_conflict():
     c = TestClient(app)
     assert c.post("/api/workspaces", json={}).status_code == 400
@@ -57,7 +57,7 @@ def test_create_validation_and_conflict():
     assert c.post("/api/workspaces", json={"name": "t6-dup"}).status_code == 409
 
 
-# arch: architecture/api/workspaces
+# arch: architecture/app/workspaces
 def test_put_a_workspace_value():
     c = TestClient(app)
     url = "/api/workspaces/default/values/pushed_list"
@@ -68,7 +68,7 @@ def test_put_a_workspace_value():
     assert r.json()["params"][0]["value"] == "alpha,beta"
 
 
-# arch: architecture/api/workspaces
+# arch: architecture/app/workspaces
 def test_put_a_workspace_value_refuses_bad_input():
     c = TestClient(app)
     url = "/api/workspaces/default/values/pushed_list"
