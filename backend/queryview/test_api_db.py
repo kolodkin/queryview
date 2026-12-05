@@ -301,7 +301,7 @@ def _duck(tmp_path, sid: str) -> TestClient:
     return c
 
 
-# req: designs/dashboards/runqueries
+# req: architecture/dashboards/runqueries
 def test_runqueries_with_params_returns_resolved_params(tmp_path):
     c = _duck(tmp_path, "params-run")
     r = c.post("/api/runqueries", json={"queries": {"q": "SELECT {r} AS v"}, "params": REGION, "values": {"r": "us"}})
@@ -310,7 +310,7 @@ def test_runqueries_with_params_returns_resolved_params(tmp_path):
     assert r.json()["params"] == [{"name": "r", "kind": "value", "options": ["eu", "us"], "value": "us"}]
 
 
-# req: designs/dashboards/runqueries
+# req: architecture/dashboards/runqueries
 def test_runqueries_with_params_allows_no_queries(tmp_path):
     c = _duck(tmp_path, "params-empty")
     r = c.post("/api/runqueries", json={"queries": {}, "params": REGION})
@@ -318,7 +318,7 @@ def test_runqueries_with_params_allows_no_queries(tmp_path):
     assert r.json()["results"] == {} and r.json()["params"][0]["value"] == "eu"
 
 
-# req: designs/dashboards/runqueries
+# req: architecture/dashboards/runqueries
 def test_runqueries_without_params_is_unchanged(tmp_path):
     c = _duck(tmp_path, "params-none")
     assert c.post("/api/runqueries", json={"queries": {}}).status_code == 400
@@ -326,7 +326,7 @@ def test_runqueries_without_params_is_unchanged(tmp_path):
     assert r.json()["results"] == {"q": {"v": ["{r}"]}} and "params" not in r.json()
 
 
-# req: designs/dashboards/runqueries, designs/dashboards/fail-fast
+# req: architecture/dashboards/runqueries, architecture/dashboards/fail-fast
 def test_runqueries_bad_param_is_a_400_and_a_failing_query_keeps_the_selectors(tmp_path):
     c = _duck(tmp_path, "params-bad")
     r = c.post("/api/runqueries", json={"queries": {"q": "SELECT {r:nope}"}, "params": REGION})
@@ -335,7 +335,7 @@ def test_runqueries_bad_param_is_a_400_and_a_failing_query_keeps_the_selectors(t
     assert r.status_code == 400 and r.json()["params"][0]["value"] == "eu"
 
 
-# req: designs/dashboards/runqueries
+# req: architecture/dashboards/runqueries
 def test_runqueries_names_a_malformed_param_and_still_runs(tmp_path):
     c = _duck(tmp_path, "params-malformed")
     params = [{"name": "bad", "kind": "dropdown", "options": ["a"]}, *REGION]
@@ -353,7 +353,7 @@ def test_runqueries_names_a_malformed_param_and_still_runs(tmp_path):
     assert "params[0] 'a'" in warning and "params[1] 'b'" in warning and "kept" not in warning
 
 
-# req: designs/dashboards/workspace-param-readonly-run
+# req: architecture/dashboards/workspace-param-readonly-run
 def test_a_widget_takes_the_stored_value_of_a_readonly_workspace_param(tmp_path):
     sid = asyncio.run(sessions.create_session()).id
     c = _duck(tmp_path, sid)
@@ -406,7 +406,7 @@ def _named(tmp_path, name: str) -> TestClient:
     return TestClient(app, headers={"X-QV-Session": f"{name}-viewer"})
 
 
-# req: designs/dashboards/runqueries, designs/dashboards/named-connection
+# req: architecture/dashboards/runqueries, architecture/dashboards/named-connection
 def test_runqueries_runs_a_federated_body_on_its_connections(tmp_path):
     c = _named(tmp_path, "fed-run")
     body = {"queries": {"orders": {"connection": "fed-run", "sql": "SELECT id FROM t"}}}
@@ -418,7 +418,7 @@ def test_runqueries_runs_a_federated_body_on_its_connections(tmp_path):
     assert r.status_code == 400 and r.json()["message"] == MIXED
 
 
-# req: designs/dashboards/named-connection
+# req: architecture/dashboards/named-connection
 def test_db_query_and_describe_run_on_a_named_connection(tmp_path):
     c = _named(tmp_path, "fed-query")
     r = c.post("/api/db/query", json={"query": "SELECT id FROM t", "connection": "fed-query"})
@@ -438,7 +438,7 @@ def test_db_query_and_describe_run_on_a_named_connection(tmp_path):
         assert r.status_code == 400 and r.json() == unknown, (path, r.text)
 
 
-# req: designs/dashboards/workspace-param-run
+# req: architecture/dashboards/workspace-param-run
 def test_runqueries_stores_a_workspace_value_it_carries():
     params = [{"name": "workspace.viaapi", "kind": "text"}]
     one = TestClient(app, headers={"X-QV-Session": asyncio.run(sessions.create_session()).id})

@@ -88,12 +88,12 @@ async def hook():  # env: [WATCH_API_TOKEN]
 - It opens no file, socket or process, and stops after 10 s of CPU, 64 MB of
   memory, 100 calls or 60 s in all.
 
-The rules and limits in full are in [hooks.md](../designs/hooks.md).
+The rules and limits in full are in [hooks.md](../architecture/hooks.md).
 
 ## Related docs
 
 - [dashboard.md](./dashboard.md#workspace-parameters) — the workspace parameters a hook sets.
-- [hooks.md](../designs/hooks.md) — the schedule, the sandbox, and what a script can call.
+- [hooks.md](../architecture/hooks.md) — the schedule, the sandbox, and what a script can call.
 - [docker.md](./docker.md#hooks) — `HOOK_ENV_VARS` and `HOOK_FETCH_HOSTS`.
 - [api.md](../architecture/api.md#hooks) — the `/api/hooks` routes.
 - [gitsync.md](./gitsync.md#repository-layout) — hooks in a workspace's git repo.

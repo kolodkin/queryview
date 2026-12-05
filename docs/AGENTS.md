@@ -2,12 +2,12 @@
 
 - `docs/` is the doc of record: what the app does today. Before adding or
   editing a page, load the project `vmodel` skill.
-- One folder per layer:
+- One folder per layer; architecture and design share one:
   - `docs/user_guide/`: one page per feature, a guide to what you can see and
     do; published from `README.md`.
-  - `docs/architecture/`: topology, data model, wire contracts, security model.
-  - `docs/designs/`: how components work together inside the system.
-- A page holds one layer's content. A statement a test proves carries a
+  - `docs/architecture/`: topology, data model, wire contracts, security model,
+    and how components work together inside the system.
+- A page holds one layer's content; an architecture page may also hold design. A statement a test proves carries a
   `<!-- req: <slug> -->` comment on the line above it (the page's path gives
   the ID's prefix); the project `vmodel` skill says how.
 - The viewer server (`queryview-server`) follows the same layers. Its docs

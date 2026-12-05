@@ -387,7 +387,7 @@ async def with_workspace_values(sid: str, params: object, values: dict[str, str]
     """`values` with each workspace param settled from the session's workspace:
     one the run carries is used, and stored when `store`; one it leaves out
     takes the stored value, else stays out so its default stands. A read-only
-    one carries none: `clean_values` drops it. See docs/designs/dashboards.md,
+    one carries none: `clean_values` drops it. See docs/architecture/dashboards.md,
     "Workspace parameters"."""
     names = [p.name for p in parse_params(params) if p.name.startswith(WORKSPACE_PREFIX)]
     workspace, stored = await workspaces.session_values(sid) if names else (None, {})

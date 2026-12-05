@@ -81,7 +81,7 @@ function maskSql(text: string, mysql: boolean): string {
 }
 
 // The non-blank statements of a script as character spans — the same split as
-// the backend's split_statements (docs/designs/scripts.md, "One split, twice"),
+// the backend's split_statements (docs/architecture/scripts.md, "One split, twice"),
 // so the statement under the cursor is exactly what the server would run alone
 // and the k-th result is the k-th span.
 export function statementSpans(text: string, mysql: boolean): Span[] {

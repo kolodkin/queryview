@@ -331,7 +331,7 @@ def test_list_databases_reports_a_failing_connection_without_failing_the_rest(mo
     assert out["connections"] == [{"name": "list-fail-duck", "type": "duckdb", "error": "RuntimeError: server gone"}]
 
 
-# req: designs/dashboards/named-connection
+# req: architecture/dashboards/named-connection
 def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
     _run(connect.delete_connection("", "warehouse", ""))
     owner = _connected("warehouse")
@@ -370,7 +370,7 @@ def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     assert "locked" not in str(out)
 
 
-# req: designs/hooks/host-query
+# req: architecture/hooks/host-query
 def test_a_saved_target_of_a_locked_connection_is_refused_whoever_unlocked_it():
     c = _connected("lock-hook-duck")
     assert c.post("/api/db/lock", json={"name": "lock-hook-duck", "passphrase": "pw"}).json()["ok"]

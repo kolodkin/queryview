@@ -27,12 +27,12 @@ def fails(script, **kw):
 OK = 'async def hook():\n    return "alpha,beta"\n'
 
 
-# req: designs/hooks/value
+# req: architecture/hooks/value
 def test_returns_the_scripts_value():
     assert run(OK) == "alpha,beta"
 
 
-# req: designs/hooks/value
+# req: architecture/hooks/value
 @pytest.mark.parametrize(
     "body, said",
     [
@@ -45,13 +45,13 @@ def test_a_value_that_is_not_a_short_string_fails(body, said):
     assert said in fails("async def hook():\n" + body + "\n")
 
 
-# req: designs/hooks/value
+# req: architecture/hooks/value
 def test_a_script_without_an_async_hook_fails_in_one_line():
     for script in ("x = 1\n", 'def hook():\n    return "a"\n', "async def hook(:\n"):
         assert "\n" not in fails(script)
 
 
-# req: designs/hooks/sandbox-walls
+# req: architecture/hooks/sandbox-walls
 @pytest.mark.parametrize(
     "body",
     [
@@ -64,25 +64,25 @@ def test_the_server_is_out_of_reach(body):
     fails(f"async def hook():\n    return str({body})\n")
 
 
-# req: designs/hooks/sandbox-walls
+# req: architecture/hooks/sandbox-walls
 @pytest.mark.parametrize("module", ["socket", "subprocess", "ctypes"])
 def test_io_modules_do_not_exist(module):
     assert "ModuleNotFoundError" in fails(f"import {module}\n" + OK)
 
 
-# req: designs/hooks/limits
+# req: architecture/hooks/limits
 def test_an_endless_loop_is_stopped(monkeypatch):
     monkeypatch.setattr(hook_run, "CPU_SECONDS", 1)
     assert "TimeoutError" in fails("async def hook():\n    while True:\n        pass\n")
 
 
-# req: designs/hooks/limits
+# req: architecture/hooks/limits
 def test_a_memory_bomb_is_stopped():
     bomb = 'async def hook():\n    xs = []\n    while True:\n        xs.append("x" * 1_000_000)\n'
     assert "MemoryError" in fails(bomb)
 
 
-# req: designs/hooks/limits
+# req: architecture/hooks/limits
 def test_host_calls_are_capped(monkeypatch):
     monkeypatch.setattr(hook_run, "HOST_CALLS", 3)
 
@@ -93,7 +93,7 @@ def test_host_calls_are_capped(monkeypatch):
     assert "suspension limit" in fails(script, host={"one": one})
 
 
-# req: designs/hooks/limits
+# req: architecture/hooks/limits
 def test_a_run_that_waits_too_long_is_stopped(monkeypatch):
     monkeypatch.setattr(hook_run, "RUN_SECONDS", 1)
 
@@ -109,7 +109,7 @@ READ = (
 )
 
 
-# req: designs/hooks/env-lists
+# req: architecture/hooks/env-lists
 def test_a_variable_both_lists_name_is_read(monkeypatch):
     monkeypatch.setenv("HOOK_ENV_VARS", "WATCH_REGION, WATCH_API_TOKEN")
     monkeypatch.setenv("WATCH_REGION", "eu")
@@ -117,20 +117,20 @@ def test_a_variable_both_lists_name_is_read(monkeypatch):
     assert run(READ, env=["WATCH_REGION"]) == "['eu', None, {'WATCH_REGION': 'eu'}]"
 
 
-# req: designs/hooks/env-lists
+# req: architecture/hooks/env-lists
 def test_without_env_the_environment_is_empty(monkeypatch):
     monkeypatch.setenv("HOOK_ENV_VARS", "WATCH_REGION")
     monkeypatch.setenv("WATCH_REGION", "eu")
     assert run(READ) == "[None, None, {}]"
 
 
-# req: designs/hooks/env-lists
+# req: architecture/hooks/env-lists
 def test_a_name_the_operator_did_not_list_fails_the_run(monkeypatch):
     monkeypatch.setenv("HOOK_ENV_VARS", "WATCH_REGION")
     assert fails(OK, env=["WATCH_DB_PASSWORD"]) == "WATCH_DB_PASSWORD is not in HOOK_ENV_VARS"
 
 
-# req: designs/hooks/env-lists
+# req: architecture/hooks/env-lists
 def test_a_listed_name_the_server_does_not_set_reads_as_unset(monkeypatch):
     monkeypatch.setenv("HOOK_ENV_VARS", "WATCH_REGION")
     monkeypatch.delenv("WATCH_REGION", raising=False)
@@ -162,29 +162,29 @@ def query_script(sql, conn="warehouse"):
 Q = query_script("SELECT name FROM watch ORDER BY name")
 
 
-# req: designs/hooks/host-query
+# req: architecture/hooks/host-query
 def test_query_returns_rows_as_lists(warehouse):
     assert run(Q, host=hook_run.make_host()) == "alpha,beta"
 
 
-# req: designs/hooks/host-query
+# req: architecture/hooks/host-query
 def test_query_refuses_a_write(warehouse):
     fails(query_script("DELETE FROM watch"), host=hook_run.make_host())
     assert run(Q, host=hook_run.make_host()) == "alpha,beta"
 
 
-# req: designs/hooks/host-query
+# req: architecture/hooks/host-query
 def test_query_refuses_a_locked_connection(warehouse):
     assert warehouse.post("/api/db/lock", json={"name": "warehouse", "passphrase": "pw"}).json()["ok"]
     assert 'connection "warehouse" is locked' in fails(Q, host=hook_run.make_host())
 
 
-# req: designs/hooks/host-query
+# req: architecture/hooks/host-query
 def test_query_names_an_unknown_connection():
     assert 'unknown connection "nowhere"' in fails(query_script("SELECT 1", "nowhere"), host=hook_run.make_host())
 
 
-# req: designs/hooks/host-query
+# req: architecture/hooks/host-query
 def test_query_with_wrong_arguments_fails_the_script_only():
     said = fails("async def hook():\n    return str(await query(5, None))\n", host=hook_run.make_host())
     assert "\n" not in said
@@ -206,7 +206,7 @@ F = (
 T = 'async def hook():\n    return await fetch("https://api.example.internal/watch")\n'
 
 
-# req: designs/hooks/host-fetch
+# req: architecture/hooks/host-fetch
 def test_fetch_returns_parsed_json(monkeypatch):
     seen = {}
 
@@ -218,13 +218,13 @@ def test_fetch_returns_parsed_json(monkeypatch):
     assert seen == {"url": "https://api.example.internal/watch?n=2", "key": "k", "method": "GET"}
 
 
-# req: designs/hooks/host-fetch
+# req: architecture/hooks/host-fetch
 def test_fetch_returns_text_when_not_json(monkeypatch):
     host = fetch_host(monkeypatch, lambda r: httpx.Response(200, text="gamma,delta"))
     assert run(T, host=host) == "gamma,delta"
 
 
-# req: designs/hooks/host-fetch
+# req: architecture/hooks/host-fetch
 @pytest.mark.parametrize("hosts", ["api.example.org, other.example.internal", None])
 def test_fetch_refuses_a_host_that_is_not_listed(monkeypatch, hosts):
     calls = []
@@ -233,7 +233,7 @@ def test_fetch_refuses_a_host_that_is_not_listed(monkeypatch, hosts):
     assert calls == []
 
 
-# req: designs/hooks/host-fetch
+# req: architecture/hooks/host-fetch
 def test_fetch_does_not_follow_a_redirect(monkeypatch):
     calls = []
 
@@ -245,18 +245,18 @@ def test_fetch_does_not_follow_a_redirect(monkeypatch):
     assert len(calls) == 1
 
 
-# req: designs/hooks/host-fetch
+# req: architecture/hooks/host-fetch
 def test_fetch_fails_on_an_error_status(monkeypatch):
     assert "HTTP 404" in fails(T, host=fetch_host(monkeypatch, lambda r: httpx.Response(404, text="no")))
 
 
-# req: designs/hooks/host-fetch
+# req: architecture/hooks/host-fetch
 def test_fetch_caps_the_body(monkeypatch):
     host = fetch_host(monkeypatch, lambda r: httpx.Response(200, text="x" * 2_000_000))
     assert "larger than 1 MB" in fails(T, host=host)
 
 
-# req: designs/hooks/host-fetch
+# req: architecture/hooks/host-fetch
 @pytest.mark.parametrize("arg", ['"not a url"', "5", '"file:///etc/passwd"'])
 def test_fetch_with_a_bad_url_fails_the_script_only(monkeypatch, arg):
     host = fetch_host(monkeypatch, lambda r: httpx.Response(200, text="x"))

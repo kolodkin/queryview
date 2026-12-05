@@ -2,7 +2,7 @@
 
 How a dashboard's queries run and which connection each runs on. Building and
 using a dashboard is in [dashboard.md](../user_guide/dashboard.md); the request
-and reply are in [api.md](../architecture/api.md).
+and reply are in [api.md](./api.md).
 
 ## Running the queries: `/api/runqueries`
 
@@ -61,7 +61,7 @@ A run for a session settles each declared
 [workspace parameter](../user_guide/dashboard.md#workspace-parameters) from
 the session's workspace before the other params resolve. A run that carries a
 value for it uses that value; one that does not uses the
-[stored](../architecture/storage.md#workspace-values) one, else the `default`.
+[stored](./storage.md#workspace-values) one, else the `default`.
 Only the app page's `/api/runqueries` stores what it carries:
 
 | Caller | Sends a value | Stored |
@@ -73,7 +73,7 @@ Only the app page's `/api/runqueries` stores what it carries:
 <!-- req: workspace-param-readonly-run -->
 A run ignores a value it carries for a read-only workspace parameter, whoever
 sends it, and takes the stored one, else the `default`: only
-[`PUT /api/workspaces/{name}/values/{param}`](../architecture/api.md#workspaces)
+[`PUT /api/workspaces/{name}/values/{param}`](./api.md#workspaces)
 writes it.
 
 <!-- req: workspace-param-host -->
@@ -89,5 +89,5 @@ old text back on its next re-run of any other selector.
 ## Related docs
 
 - [dashboard.md](../user_guide/dashboard.md) — dashboards and how agents author them.
-- [api.md](../architecture/api.md) — `/api/runqueries`, `/api/db/query` and `/api/db/describe`.
-- [overview.md](../architecture/overview.md#isolation--security) — how a dashboard's HTML is isolated.
+- [api.md](./api.md) — `/api/runqueries`, `/api/db/query` and `/api/db/describe`.
+- [overview.md](./overview.md#isolation--security) — how a dashboard's HTML is isolated.

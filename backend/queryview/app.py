@@ -417,7 +417,7 @@ async def _with_params(
 
 async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple[Target, str] | JSONResponse:
     """A federated widget's query: the target its `connection` and `database`
-    name (docs/designs/dashboards.md — "Which connection, which database")
+    name (docs/architecture/dashboards.md — "Which connection, which database")
     and the SQL with any `values` substituted, or the failed response."""
     database = b.get("database")
     t = await session_lookup(request.state.sid)(b["connection"], database if isinstance(database, str) else None)
@@ -721,7 +721,7 @@ async def dashboards_delete(name: str, request: Request):
     return await _gitsync_json(gitsync.delete(ws, name))
 
 
-# --- Hooks (docs/designs/hooks.md) ----------------------------------------------
+# --- Hooks (docs/architecture/hooks.md) ----------------------------------------------
 
 
 def _with_last_run(h: dict[str, Any], workspace_id: int) -> dict[str, Any]:

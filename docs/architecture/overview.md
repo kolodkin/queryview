@@ -4,10 +4,9 @@ The components of QueryView and the contracts between them: [api.md](./api.md)
 (endpoints), [mcp.md](./mcp.md) (agent tools),
 [storage.md](./storage.md) (the data directory) and
 [viewer_server_api.md](./viewer_server_api.md) (the viewer server). How
-components work together is in the design pages:
-[sessions.md](../designs/sessions.md) (session rows and claims),
-[dashboards.md](../designs/dashboards.md) (dashboard query runs) and
-[mcp.md](../designs/mcp.md) (the agent channel).
+components work together: [sessions.md](./sessions.md) (session rows and
+claims), [dashboards.md](./dashboards.md) (dashboard query runs) and
+[scripts.md](./scripts.md) (splitting a script).
 
 ## Components
 
@@ -69,8 +68,8 @@ the session id.
 ## Related docs
 
 - [api.md](./api.md) — the HTTP endpoint reference.
-- [sessions.md](../designs/sessions.md) — how a session is stored.
-- [dashboards.md](../designs/dashboards.md) — how a dashboard's queries run.
+- [sessions.md](./sessions.md) — how a session is stored.
+- [dashboards.md](./dashboards.md) — how a dashboard's queries run.
 - [mcp.md](./mcp.md) — MCP tools and the channel behind arming.
 - [storage.md](./storage.md) — the data directory and migrations.
 - [viewer_server_api.md](./viewer_server_api.md) — the viewer server's endpoints.

@@ -12,7 +12,7 @@ working on it; [README.md](README.md) covers running it.
 ├── backend/         # Python FastAPI + SQLModel app exposing /api/* (queryview package)
 ├── frontend/        # Vite + React + TS + Tailwind v4 SPA (npm workspace)
 ├── e2e/             # Playwright (TypeScript) browser tests
-├── docs/            # Docs by V-model layer: user_guide, architecture, designs
+├── docs/            # Docs by V-model layer: user_guide, architecture (with design)
 ├── pyproject.toml   # Backend deps + console script + `test` group (uv)
 └── package.json     # npm workspace root: dev orchestration, frontend build, e2e
 ```
@@ -28,15 +28,11 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [api.md](docs/architecture/api.md) — the full HTTP endpoint reference.
 - [viewer_server_api.md](docs/architecture/viewer_server_api.md) — the viewer server's endpoints.
 - [storage.md](docs/architecture/storage.md) — the data directory, migrations, connection table, encryption.
-- [mcp.md](docs/architecture/mcp.md) — the MCP tools and what a locked connection refuses.
-
-### Designs
-
-- [sessions.md](docs/designs/sessions.md) — how a session is stored and how a tab claims one.
-- [dashboards.md](docs/designs/dashboards.md) — running a dashboard's queries, and which connection each uses.
-- [mcp.md](docs/designs/mcp.md) — the channel an MCP push travels to the tab.
-- [scripts.md](docs/designs/scripts.md) — how the Scripts page and the server split a script alike.
-- [hooks.md](docs/designs/hooks.md) — how a hook's script runs in a sandbox.
+- [mcp.md](docs/architecture/mcp.md) — the MCP tools, what a locked connection refuses, and the channel a push travels to the tab.
+- [sessions.md](docs/architecture/sessions.md) — how a session is stored and how a tab claims one.
+- [dashboards.md](docs/architecture/dashboards.md) — running a dashboard's queries, and which connection each uses.
+- [scripts.md](docs/architecture/scripts.md) — how the Scripts page and the server split a script alike.
+- [hooks.md](docs/architecture/hooks.md) — how a hook's script runs in a sandbox.
 
 ### Other
 

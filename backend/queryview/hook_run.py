@@ -5,7 +5,7 @@ The script defines `async def hook()`; a run feeds it followed by
 an environment holding only what `HOOK_ENV_VARS` and the hook's `env` both
 name, and the host functions the caller passes (`make_host`: `query` and
 `fetch`). It has no file, socket or process of the server. See
-docs/designs/hooks.md, "The sandbox" and "What a script can call".
+docs/architecture/hooks.md, "The sandbox" and "What a script can call".
 """
 
 from __future__ import annotations

@@ -13,8 +13,7 @@ work into tasks, each task follows both.
 | Doc layer | Doc of record | Test layer | Proved in |
 |---|---|---|---|
 | User | `docs/user_guide/` | Acceptance | any `e2e/*.spec.ts`, by convention `e2e/<feature>.spec.ts` |
-| Architecture | `docs/architecture/` | System | `backend/queryview/**/test_*.py`, `frontend/src/**/*.test.ts(x)` naming an `architecture/` ID |
-| Design | `docs/designs/` | Integration | the same locations, naming a `designs/` ID |
+| Architecture and design | `docs/architecture/` | System and integration | `backend/queryview/**/test_*.py`, `frontend/src/**/*.test.ts(x)` naming an `architecture/` ID |
 | Implementation | the module's docstring (Python) or leading comment (TypeScript) | Unit | the test file beside the module, named after it, no ID |
 
 The docs root is `docs/`: `user_guide/query/run-sql` is defined in
@@ -22,11 +21,18 @@ The docs root is `docs/`: `user_guide/query/run-sql` is defined in
 `// req: user_guide/query/run-sql` (`#` in Python). `e2e/acceptance.spec.ts`
 holds one journey per user goal a guide page opens with.
 
-## Tests on two layers
+## Docs layout
 
-Architecture and designs share tests: they have one "Proved in" location, so a
-test may name IDs from both. A browser test proves no architecture or design
-statement.
+QueryView keeps a folder per layer, and merges architecture with design:
+
+- `docs/user_guide/` stays its own folder at any size: it is published from
+  `README.md`, so architecture never joins a guide page.
+- `docs/architecture/` holds both architecture and design, one page per topic;
+  a page may mix them. `overview.md`, `api.md` and `storage.md` are the project
+  scope.
+- No module keeps docs beside its source: the backend is one package.
+
+A browser test proves no `architecture/` statement.
 
 ## Steps
 
@@ -44,7 +50,7 @@ statement.
   - `uv run python scripts/vmodel_check.py --strict` (also the pre-commit
     hook). It must exit 0: an untagged page or test file fails like an error.
 - **A failure that starts lower** than the browser test showing it (a driver,
-  a client-side race) is stated on its `architecture/` or `designs/` page, or
+  a client-side race) is stated on its `architecture/` page, or
   in the module's docstring or leading comment at implementation.
 
 ## Every file is tagged
