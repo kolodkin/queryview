@@ -4,12 +4,13 @@
 
 import { apiFetch } from './api'
 
-export type ExportKind = 'dashboard' | 'workspace'
+export type ExportKind = 'dashboard' | 'hook' | 'workspace'
 
 export type ImportResult = {
   ok: boolean
   kind?: ExportKind
   dashboards?: number
+  hooks?: number
   message?: string
 }
 

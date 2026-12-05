@@ -99,16 +99,18 @@ Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 <!-- req: hooks-api -->
 A [hook](../designs/hooks.md) belongs to a workspace and is scoped like a
 dashboard: `workspace` in the query string for GET and DELETE, in the body
-otherwise. `last_run` is how the hook's last scheduled run ended, `{at, value}`
+otherwise. In a workspace with a git remote, each save, rename and delete is
+one commit, as for a dashboard; a failed push → `502`, nothing changed.
+`last_run` is how the hook's last scheduled run ended, `{at, value}`
 or `{at, error}` (`at` in unix ms), absent before its first run.
 
 | Method | Path                        | Body / params                        | Description |
 | ------ | --------------------------- | ------------------------------------ | ----------- |
 | GET    | `/api/hooks`                | `?workspace=`                        | `{hooks:[{name, every, updated_at, last_run?}]}`, ordered by name. |
 | GET    | `/api/hooks/{name}`         | `?workspace=`                        | `{name, script, every, env, updated_at, last_run?}`, or `404 {error:"not found"}`. |
-| POST   | `/api/hooks`                | `{name, script, every, env?, workspace?}` | Save a hook. `{ok}`; a field breaking its [rule](../designs/hooks.md) → `400` with the reason. |
-| POST   | `/api/hooks/{name}/rename`  | `{new_name, workspace?}`             | `{ok}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
-| DELETE | `/api/hooks/{name}`         | `?workspace=`                        | `{ok}`; unknown → `404`. |
+| POST   | `/api/hooks`                | `{name, script, every, env?, workspace?}` | Save a hook. `{ok, committed, sha, imported, conflicts}`; a field breaking its [rule](../designs/hooks.md) → `400` with the reason. |
+| POST   | `/api/hooks/{name}/rename`  | `{new_name, workspace?}`             | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
+| DELETE | `/api/hooks/{name}`         | `?workspace=`                        | `{ok, committed, …}`; unknown → `404`. |
 | POST   | `/api/hooks/run`            | `{script, env?}`                     | Run a script once and store nothing: `{ok, value}`, or `{ok:false, message}` when the run fails. A `script` that is not a non-empty string, or an `env` that is not a list of strings → `400`. |
 
 <!-- req: hook-error -->
@@ -125,8 +127,8 @@ documents and imported back — one at a time or a whole workspace at once. See
 
 | Method | Path          | Body / params                              | Description |
 | ------ | ------------- | ------------------------------------------ | ----------- |
-| GET    | `/api/export` | `?kind=&name=&workspace=`                  | Download one dashboard (`kind=dashboard`, `name`) or the whole workspace (`kind=workspace`) as YAML, with a `Content-Disposition` filename (`{name}.dashboard.yaml` / `{workspace}.workspace.yaml`). `400` bad args, `404` unknown entity/workspace. |
-| POST   | `/api/import` | raw YAML body, `?workspace=`               | Import a document into a workspace, upserting by name; the document's `kind` decides what is written. `{ok, kind, dashboards}`, `dashboards` being the count upserted. `400` malformed document, missing arguments, one carrying saved queries, a dashboard mixing named and unnamed queries, or a new name that is too long; `404` unknown workspace; `409` a new name that is a case twin of a saved dashboard or of an earlier entry. |
+| GET    | `/api/export` | `?kind=&name=&workspace=`                  | Download one dashboard (`kind=dashboard`, `name`), one hook (`kind=hook`, `name`) or the whole workspace (`kind=workspace`) as YAML, with a `Content-Disposition` filename (`{name}.dashboard.yaml` / `{name}.hook.yaml` / `{workspace}.workspace.yaml`). `400` bad args, `404` unknown entity/workspace. |
+| POST   | `/api/import` | raw YAML body, `?workspace=`               | Import a document into a workspace, upserting by name; the document's `kind` decides what is written. `{ok, kind, dashboards, hooks}`, the counts upserted. `400` malformed document (a hook breaking its rules included), missing arguments, one carrying saved queries, a dashboard mixing named and unnamed queries, or a new name that is too long; `404` unknown workspace; `409` a new name that is a case twin of a saved dashboard or of an earlier entry. |
 
 ## Git sync
 

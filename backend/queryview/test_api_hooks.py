@@ -32,21 +32,21 @@ def _client() -> TestClient:
 def test_save_get_list_rename_delete():
     c = _client()
     body = {"name": "api_watch", "script": OK, "every": 600, "env": ["WATCH_REGION"]}
-    assert c.post("/api/hooks", json=body).json() == {"ok": True}
+    assert c.post("/api/hooks", json=body).json()["ok"] is True
     got = c.get("/api/hooks/api_watch").json()
     assert (got["script"], got["every"], got["env"]) == (OK, 600, ["WATCH_REGION"])
     assert "last_run" not in got
     assert [h["name"] for h in c.get("/api/hooks").json()["hooks"]] == ["api_watch"]
-    assert c.post("/api/hooks/api_watch/rename", json={"new_name": "api_watch2"}).json() == {"ok": True}
+    assert c.post("/api/hooks/api_watch/rename", json={"new_name": "api_watch2"}).json()["ok"] is True
     assert c.get("/api/hooks/api_watch").status_code == 404
-    assert c.delete("/api/hooks/api_watch2").json() == {"ok": True}
+    assert c.delete("/api/hooks/api_watch2").json()["ok"] is True
     assert c.delete("/api/hooks/api_watch2").status_code == 404
 
 
 # req: architecture/api/hooks-api
 def test_env_defaults_to_none():
     c = _client()
-    assert c.post("/api/hooks", json={"name": "api_noenv", "script": OK, "every": 60}).json() == {"ok": True}
+    assert c.post("/api/hooks", json={"name": "api_noenv", "script": OK, "every": 60}).json()["ok"] is True
     assert c.get("/api/hooks/api_noenv").json()["env"] == []
 
 

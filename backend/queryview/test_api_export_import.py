@@ -66,7 +66,7 @@ def test_dashboard_export_headers_and_round_trip(default_ws_id):
     # Drift, then import the exported text back over it.
     _run(upsert_dashboard("api yio", "<p>v2</p>", {}, workspace_id=default_ws_id))
     imp = c.post("/api/import", content=r.text.encode())
-    assert imp.json() == {"ok": True, "kind": "dashboard", "dashboards": 1}
+    assert imp.json() == {"ok": True, "kind": "dashboard", "dashboards": 1, "hooks": 0}
     d = _run(get_dashboard("api yio", default_ws_id))
     assert d is not None and d["html"] == "<p>v1</p>" and d["queries"] == {"q": "SELECT 1"}
 

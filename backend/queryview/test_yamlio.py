@@ -8,12 +8,16 @@ import asyncio
 import pytest
 import yaml
 
+from queryview import hooks
 from queryview.dashboard_entries import MIXED
 from queryview.dashboards import get_dashboard, upsert_dashboard
+from queryview.workspaces import DEFAULT_WORKSPACE
+from queryview.workspaces import resolve as resolve_ws
 from queryview.yamlio import (
     YamlIOError,
     dashboard_from_data,
     dashboard_to_data,
+    export,
     export_dashboard,
     export_workspace,
     import_text,
@@ -88,7 +92,7 @@ def test_saved_queries_are_refused_not_ignored(default_ws_id):
         assert e.value.status == 400 and "saved queries are no longer supported" in str(e.value)
     assert _run(get_dashboard("yio beside queries", default_ws_id)) is None
     # An empty `queries` list (an older export of a query-free workspace) still imports.
-    assert parse_document("kind: workspace\nqueries: []\n") == ("workspace", {"dashboards": []})
+    assert parse_document("kind: workspace\nqueries: []\n") == ("workspace", {"dashboards": [], "hooks": []})
 
 
 def test_parse_dashboard_requires_fields():
@@ -109,7 +113,7 @@ def test_parse_workspace_validates_entries():
 def test_parse_empty_workspace_bundle_is_valid():
     kind, payload = parse_document("kind: workspace\n")
     assert kind == "workspace"
-    assert payload == {"dashboards": []}
+    assert payload == {"dashboards": [], "hooks": []}
 
 
 # --- Round trips ------------------------------------------------------------
@@ -131,7 +135,7 @@ def test_dashboard_export_import_round_trip(default_ws_id):
     # Drift the stored copy, then import the export to restore it.
     _run(upsert_dashboard("yio dash", "<p>v2</p>", {}, workspace_id=default_ws_id))
     r = _run(import_text(text, default_ws_id))
-    assert r == {"kind": "dashboard", "dashboards": 1}
+    assert r == {"kind": "dashboard", "dashboards": 1, "hooks": 0}
     d = _run(get_dashboard("yio dash", default_ws_id))
     assert d is not None
     assert "v1" in d["html"] and d["queries"] == {"panel": "SELECT 1"}
@@ -207,3 +211,44 @@ def test_dashboard_from_data_entries():
         "html": "<p>",
         "queries": {"sales": "SELECT 1"},
     }
+
+
+# --- Hooks ------------------------------------------------------------------
+
+HOOK = "async def hook():\n    return 'a'\n"
+
+
+def test_hook_round_trip(default_ws_id):
+    _run(hooks.upsert_hook("yio_hook", HOOK, 120, ["A"], workspace_id=default_ws_id))
+    ws = _run(resolve_ws(DEFAULT_WORKSPACE))
+    filename, text = _run(export("hook", "yio_hook", ws))
+    assert filename == "yio_hook.hook.yaml"
+    assert yaml.safe_load(text) == {"kind": "hook", "name": "yio_hook", "script": HOOK, "every": 120, "env": ["A"]}
+    _run(hooks.upsert_hook("yio_hook", "x", 600, [], workspace_id=default_ws_id))
+    assert _run(import_text(text, default_ws_id)) == {"kind": "hook", "dashboards": 0, "hooks": 1}
+    got = _run(hooks.get_hook("yio_hook", default_ws_id)) or {}
+    assert (got.get("script"), got.get("every"), got.get("env")) == (HOOK, 120, ["A"])
+
+
+def test_export_missing_hook_404(default_ws_id):
+    with pytest.raises(YamlIOError) as e:
+        _run(export("hook", "yio_nohook", _run(resolve_ws(DEFAULT_WORKSPACE))))
+    assert e.value.status == 404
+
+
+def test_workspace_export_carries_hooks(default_ws_id):
+    _run(hooks.upsert_hook("yio_ws_hook", HOOK, 60, [], workspace_id=default_ws_id))
+    data = yaml.safe_load(_run(export_workspace(default_ws_id)))
+    assert {"name": "yio_ws_hook", "script": HOOK, "every": 60, "env": []} in data["hooks"]
+
+
+def test_import_workspace_bad_hook_writes_nothing(default_ws_id):
+    doc = (
+        "kind: workspace\ndashboards:\n  - {name: yio good dash, html: <p/>}\n"
+        "hooks:\n  - {name: yio_good, script: x, every: 60}\n  - {name: yio_bad, script: x, every: 5}\n"
+    )
+    with pytest.raises(YamlIOError) as e:
+        _run(import_text(doc, default_ws_id))
+    assert "hooks[1]" in str(e.value) and "every" in str(e.value)
+    assert _run(get_dashboard("yio good dash", default_ws_id)) is None
+    assert _run(hooks.get_hook("yio_good", default_ws_id)) is None

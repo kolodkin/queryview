@@ -774,8 +774,7 @@ async def hooks_upsert(request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    await hooks.upsert_hook(name, script, every, env, workspace_id=ws.id)  # type: ignore[arg-type]  # checked above
-    return {"ok": True}
+    return await _gitsync_json(gitsync.save_hook(ws, {"name": name, "script": script, "every": every, "env": env}))
 
 
 @router.post("/api/hooks/{name}/rename")
@@ -788,13 +787,7 @@ async def hooks_rename(name: str, request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    try:
-        await hooks.rename_hook(name, new_name, workspace_id=ws.id)  # type: ignore[arg-type]  # checked above
-    except KeyError:
-        return JSONResponse({"ok": False, "message": f"unknown hook {name!r}"}, status_code=404)
-    except ValueError as e:
-        return JSONResponse({"ok": False, "message": str(e)}, status_code=409)
-    return {"ok": True}
+    return await _gitsync_json(gitsync.rename_hook(ws, name, new_name))  # type: ignore[arg-type]  # checked above
 
 
 @router.delete("/api/hooks/{name}")
@@ -802,11 +795,7 @@ async def hooks_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    try:
-        await hooks.delete_hook(name, workspace_id=ws.id)
-    except KeyError:
-        return JSONResponse({"ok": False, "message": f"unknown hook {name!r}"}, status_code=404)
-    return {"ok": True}
+    return await _gitsync_json(gitsync.delete_hook(ws, name))
 
 
 # --- Git sync: per-entity backup/restore (see docs/user_guide/gitsync.md) -------------

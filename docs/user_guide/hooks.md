@@ -11,7 +11,7 @@ page needs no open connection.
 
 ```
 +--------------------------------------------------------------+
-|  Hooks  [watchlist      v] [Save] [Rename] [Delete]          |
+|Hooks [watchlist v] [Save] [Rename] [Delete] [Export] [Import]|
 |                                                              |
 |  Every [600] s   Env [WATCH_REGION, WATCH_API_TOKEN]         |
 |                                    [Min] [S] [M] [L] [XL]    |
@@ -51,7 +51,10 @@ it, until the next good run.
 
 <!-- req: rename-delete -->
 **Rename** and **Delete** act on the hook shown. A renamed hook sets the
-parameter of its new name; the old parameter keeps its last value.
+parameter of its new name; the old parameter keeps its last value. In a
+workspace with a git remote, Save, Rename and Delete each commit, as
+[gitsync.md](./gitsync.md#repository-layout) describes. **Export** and
+**Import** move a hook as YAML ([export-import.md](./export-import.md)).
 
 ## Agent pushes
 
@@ -93,3 +96,4 @@ The rules and limits in full are in [hooks.md](../designs/hooks.md).
 - [hooks.md](../designs/hooks.md) — the schedule, the sandbox, and what a script can call.
 - [docker.md](./docker.md#hooks) — `HOOK_ENV_VARS` and `HOOK_FETCH_HOSTS`.
 - [api.md](../architecture/api.md#hooks) — the `/api/hooks` routes.
+- [gitsync.md](./gitsync.md#repository-layout) — hooks in a workspace's git repo.

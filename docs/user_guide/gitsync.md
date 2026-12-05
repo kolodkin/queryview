@@ -61,6 +61,20 @@ warning in the server log.
 repo produces no diff. A folder mixing the two is refused with
 `malformed dashboard file: every query and options_sql names a connection, or none does`.
 
+<!-- req: hooks-in-git -->
+[Hooks](./hooks.md) sit beside dashboards, one folder each, named as the hook:
+
+```
+hooks/{name}/hook.py     # the script, verbatim
+hooks/{name}/meta.yaml   # every, env
+```
+
+**Save**, **Rename** and **Delete** on the Hooks page commit as they do for a
+dashboard. A sync imports a hook the workspace lacks, and skips a folder
+missing either file or breaking a hook's rules. A hook you have is never
+overwritten and never listed as a conflict; it has no revision list or
+**Restore**.
+
 Every QueryView on one repo, [viewer servers](./viewer_server.md)
 included, must read this layout: one that expects the name in `meta.yaml`
 skips these folders.
@@ -96,7 +110,7 @@ The merge only adds, never overwrites:
   change, not a conflict.
 
 A sync never removes a row, and ignores anything in the repo outside
-`dashboards/`. "Last agreed" is the repo object id each entity had when it
+`dashboards/` and `hooks/`. "Last agreed" is the repo object id each entity had when it
 was imported, committed, restored or found identical, kept with the conflict
 list in `{data dir}/gitsync/{workspace id}.sync.json`.
 Changing a workspace's remote or branch drops its clone and that file.
@@ -153,5 +167,6 @@ matches the repo but has no `commit_sha` recorded yet gets one on the next
 - [workspace.md](./workspace.md) — workspaces: per-workspace remotes.
 - [export-import.md](./export-import.md) — one-shot YAML export/import of the same entities, no git needed.
 - [dashboard.md](./dashboard.md) — dashboards.
+- [hooks.md](./hooks.md) — hooks, kept beside dashboards.
 - [api.md](../architecture/api.md) — backend JSON API.
 - [future.md](../future.md) — planned follow-ups to git sync.

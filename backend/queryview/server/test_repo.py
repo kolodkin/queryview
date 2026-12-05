@@ -120,3 +120,11 @@ def test_a_copied_folder_is_its_own_dashboard(dash_repo):
     _run(repo.refresh())
     assert repo.names() == ["sales", "sales_copy"] and repo.get("sales") == SALES
     assert repo.get("sales_copy") == {**SALES, "name": "sales_copy", "html": "<p>copy</p>"}
+
+
+def test_hooks_beside_the_dashboards_are_ignored(dash_repo):
+    hook = {"hooks/watch/hook.py": "async def hook():\n    return 'a'\n", "hooks/watch/meta.yaml": "every: 600\n"}
+    dash_repo.commit([SALES], raw=hook)
+    repo = _repo(dash_repo)
+    _run(repo.refresh())
+    assert repo.names() == ["sales"]

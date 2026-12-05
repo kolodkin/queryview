@@ -1,8 +1,13 @@
 // The Hooks page (docs/user_guide/hooks.md): scripts that set a workspace
 // parameter on a schedule. The schedule ticks every 5 s, inside expect's 15 s.
+import { execFile } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import type { Page } from "@playwright/test";
 
-import { DUCK, api, armRemote, connect, expect, mcpCall, openDashboard, test, uid } from "./fixtures";
+import { DUCK, api, armRemote, connect, expect, gitConfigured, mcpCall, openDashboard, test, uid } from "./fixtures";
 
 const OK = 'async def hook():\n    return "alpha,beta"\n';
 const BAD = 'async def hook():\n    raise ValueError("bad feed")\n';
@@ -105,6 +110,59 @@ test("an agent's push lands on the page as a draft", async ({ page, seeds, baseU
     await expect(page.getByTestId("hook-every")).toHaveValue("300");
     await expect(page.getByTestId("hook-script")).toHaveValue(OK);
     await expect(page.getByTestId("hook-save")).toHaveText("Save");
+  } finally {
+    await dropHook(baseURL, name);
+  }
+});
+
+/** The text of `path` on the git remote's default branch, or null without it. */
+async function remoteText(path: string): Promise<string | null> {
+  const dir = mkdtempSync(join(tmpdir(), "qv-hooks-"));
+  try {
+    await promisify(execFile)("git", ["clone", "-q", "--depth", "1", process.env.E2E_GIT_REMOTE!, dir]);
+    return readFileSync(join(dir, path), "utf8");
+  } catch {
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// req: user_guide/gitsync/hooks-in-git
+test("a synced workspace commits its hooks", async ({ page, baseURL }) => {
+  test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    expect(await remoteText(`hooks/${name}/hook.py`)).toBe(OK);
+    expect(await remoteText(`hooks/${name}/meta.yaml`)).toContain("every: 60");
+    page.once("dialog", (d) => d.accept());
+    await page.getByTestId("hook-delete").click();
+    await expect(page.getByTestId("hook-select")).toHaveValue("");
+    expect(await remoteText(`hooks/${name}/hook.py`)).toBeNull();
+  } finally {
+    await dropHook(baseURL, name);
+  }
+});
+
+// req: user_guide/export-import/hook-yaml
+test("a hook exports and imports as YAML", async ({ page, baseURL }, testInfo) => {
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("yaml-export").click()]);
+    expect(download.suggestedFilename()).toBe(`${name}.hook.yaml`);
+    const saved = testInfo.outputPath(`${name}.hook.yaml`);
+    await download.saveAs(saved);
+    expect(readFileSync(saved, "utf8")).toContain("kind: hook");
+    // Drift the saved hook, then import the export over it.
+    await page.getByTestId("hook-every").fill("300");
+    await page.getByTestId("hook-save").click();
+    await expect(page.getByTestId("hook-save")).toHaveText("Saved");
+    await page.getByTestId("yaml-import-file").setInputFiles(saved);
+    await expect(page.getByTestId("yaml-import")).toHaveText("Imported");
+    await expect(page.getByTestId("hook-every")).toHaveValue("60");
+    await expect(page.getByTestId("hook-script")).toHaveValue(OK);
   } finally {
     await dropHook(baseURL, name);
   }

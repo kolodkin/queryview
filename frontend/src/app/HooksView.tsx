@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import ExportImportControls from './controls/ExportImportControls'
 import TextareaSizes from './controls/TextareaSizes'
 import {
   NEW_HOOK,
@@ -218,6 +219,11 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
         >
           Delete
         </button>
+        <ExportImportControls
+          kind="hook"
+          name={name}
+          onImported={() => void refreshList().then(() => (name ? open(name) : undefined))}
+        />
       </div>
       <section ref={panelRef} className="glass-panel flex grow flex-col gap-3 p-6">
         <div className="flex flex-wrap items-center gap-4 text-sm text-slate-300">
