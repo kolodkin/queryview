@@ -30,6 +30,13 @@ If a push fails, reply with the SQL.
 
 Use `push_dashboard` only when the user asks for it.
 
+## Hooks
+
+A hook is an `async def hook()` returning a string that QueryView runs on a
+schedule to set `workspace.<name>`. Try it with `run_hook` until it returns
+what you want, then `push_hook` it; the user saves it on the Hooks page. A
+hook folder holds `hook.py` and optionally `meta.yaml` (`name`, `every`, `env`).
+
 ## Dashboards
 
 `push_dashboard` renders HTML fed by named queries as an unsaved draft; re-push to revise

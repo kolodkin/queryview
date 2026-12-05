@@ -12,6 +12,7 @@ import {
   runHook,
   saveHook,
   type Hook,
+  type HookPush,
   type HookResult,
   type LastRun,
 } from './hooks'
@@ -26,7 +27,13 @@ const POLL_MS = 5000
 // The Hooks page (`/hooks`, docs/user_guide/hooks.md): the workspace's hooks,
 // one shown at a time. A new hook is a draft held in page state only, until
 // Save names it.
-function HooksView({ remoteId }: { remoteId: string | null }) {
+type HooksViewProps = {
+  remoteId: string | null
+  pushed: HookPush | null
+  onPushConsumed: () => void
+}
+
+function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
   const [hooks, setHooks] = useState<Hook[]>([])
   // The saved hook shown, or null for a new draft.
   const [stored, setStored] = useState<Hook | null>(null)
@@ -94,6 +101,22 @@ function HooksView({ remoteId }: { remoteId: string | null }) {
   async function open(next: string) {
     show(next ? await getHook(workspace, next) : null)
   }
+
+  // An agent's push, applied once: the saved hook it names (or a new draft)
+  // with the pushed fields over it, unsaved until the user's Save.
+  const appliedPush = useRef<HookPush | null>(null)
+  useEffect(() => {
+    if (!pushed || appliedPush.current === pushed) return
+    appliedPush.current = pushed
+    void (async () => {
+      show(pushed.name ? await getHook(workspace, pushed.name) : null)
+      setScript(pushed.script)
+      setEveryText(String(pushed.every))
+      setEnvText(pushed.env.join(', '))
+      onPushConsumed()
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushed])
 
   async function save() {
     if (every === null) return

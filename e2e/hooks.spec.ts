@@ -2,7 +2,7 @@
 // parameter on a schedule. The schedule ticks every 5 s, inside expect's 15 s.
 import type { Page } from "@playwright/test";
 
-import { DUCK, api, connect, expect, openDashboard, test, uid } from "./fixtures";
+import { DUCK, api, armRemote, connect, expect, mcpCall, openDashboard, test, uid } from "./fixtures";
 
 const OK = 'async def hook():\n    return "alpha,beta"\n';
 const BAD = 'async def hook():\n    raise ValueError("bad feed")\n';
@@ -81,4 +81,31 @@ test("a bad interval is refused before saving", async ({ page }) => {
   await expect(page.getByTestId("hook-save")).toBeDisabled();
   await page.getByTestId("hook-every").fill("90");
   await expect(page.getByTestId("hook-save")).toBeEnabled();
+});
+
+// req: user_guide/hooks/agent-push
+test("an agent's push lands on the page as a draft", async ({ page, seeds, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  // The agent toggle shows once a connection is open.
+  await connect(page, DUCK, await seeds.duckdb());
+  const sid = await armRemote(page);
+  const pushed = await mcpCall(baseURL!, "push_hook", { session_id: sid, script: OK, every: 120 });
+  expect(pushed.ok).toBeTruthy();
+  await expect(page).toHaveURL(/\/hooks$/);
+  await expect(page.getByTestId("hook-script")).toHaveValue(OK);
+  await expect(page.getByTestId("hook-every")).toHaveValue("120");
+  await expect(page.getByTestId("hook-select")).toHaveValue("");
+  page.once("dialog", (d) => d.accept(name));
+  await page.getByTestId("hook-save").click();
+  await expect(page.getByTestId("hook-save")).toHaveText("Saved");
+  try {
+    await page.getByTestId("hook-select").selectOption("");
+    expect((await mcpCall(baseURL!, "push_hook", { session_id: sid, name, every: 300 })).ok).toBeTruthy();
+    await expect(page.getByTestId("hook-select")).toHaveValue(name);
+    await expect(page.getByTestId("hook-every")).toHaveValue("300");
+    await expect(page.getByTestId("hook-script")).toHaveValue(OK);
+    await expect(page.getByTestId("hook-save")).toHaveText("Save");
+  } finally {
+    await dropHook(baseURL, name);
+  }
 });

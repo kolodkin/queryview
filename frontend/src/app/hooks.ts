@@ -14,6 +14,9 @@ export type Hook = {
   last_run?: LastRun
 }
 
+// What an agent's push_hook sends; `name` is '' for a new draft.
+export type HookPush = { name: string; script: string; every: number; env: string[] }
+
 export type HookResult = { ok: boolean; message?: string; value?: string }
 
 export const MIN_EVERY = 60
