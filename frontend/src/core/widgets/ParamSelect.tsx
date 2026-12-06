@@ -80,22 +80,19 @@ export function ParamSelect({ name }: { name: string }) {
         </select>
       )}
       {/* The parameter's hook failed: the value shown is its last good one.
-          The error is for the hook's author, so it sits in the tooltip; the
-          link opens the Hooks page in a tab (the frame's sandbox allows it). */}
+          The error is for the hook's author, so it sits in the tooltip. No link
+          to the Hooks page: a new tab is a new session, maybe on another workspace. */}
       {param.hook_error && (
-        <a
+        <span
           data-testid="param-hook-error"
           role="alert"
-          href="/hooks"
-          target="_blank"
-          rel="noopener"
           title={param.hook_error}
-          className="basis-full text-xs text-amber-300 hover:underline"
+          className="basis-full text-xs text-amber-300"
         >
           {param.hook_value_at === undefined
             ? '⚠ Not updated; its hook is failing'
             : `⚠ Last updated ${timeAgo(param.hook_value_at)}; its hook is failing`}
-        </a>
+        </span>
       )}
     </label>
   )
