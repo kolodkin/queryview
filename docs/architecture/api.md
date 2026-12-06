@@ -116,7 +116,8 @@ or `{at, error}` (`at` in unix ms), absent before its first run.
 <!-- req: hook-error -->
 In a `/api/runqueries` reply, a resolved `workspace.<name>` parameter carries
 `hook_error`, the one-line message, while the last scheduled run of the
-session's workspace's hook `<name>` failed.
+session's workspace's hook `<name>` failed, and `hook_value_at`, when its last
+good run in this server process stored the value (unix ms; absent when none has).
 
 ## YAML export / import
 

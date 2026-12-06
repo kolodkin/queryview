@@ -77,10 +77,10 @@ def test_rename_refusals():
 # req: architecture/api/hooks-api
 def test_run_returns_the_value_and_stores_nothing(default_ws_id):
     c = _client()
+    _, before = _run(session_values(c.headers["X-QV-Session"]))
     assert c.post("/api/hooks/run", json={"script": OK}).json() == {"ok": True, "value": "alpha,beta"}
     assert _run(hooks.list_hooks(default_ws_id)) == []
-    _, values = _run(session_values(c.headers["X-QV-Session"]))
-    assert "alpha,beta" not in values.values()
+    assert _run(session_values(c.headers["X-QV-Session"]))[1] == before
 
 
 # req: architecture/api/hooks-api
@@ -118,8 +118,14 @@ def test_a_failed_hook_marks_its_workspace_parameter():
     c = _client()
     assert c.post("/api/hooks", json={"name": "api_marked", "script": BAD, "every": 60}).json()["ok"]
     _run(hook_schedule.tick())
-    assert _resolved(c)["hook_error"] == "ValueError: bad feed"
-    assert c.post("/api/hooks", json={"name": "api_marked", "script": OK, "every": 60}).json()["ok"]
-    _run(hook_schedule.tick())
     resolved = _resolved(c)
-    assert "hook_error" not in resolved and resolved["value"] == "alpha,beta"
+    assert resolved["hook_error"] == "ValueError: bad feed" and "hook_value_at" not in resolved
+    assert c.post("/api/hooks", json={"name": "api_marked", "script": OK, "every": 60}).json()["ok"]
+    _run(hook_schedule.tick(now=1000))
+    resolved = _resolved(c)
+    assert "hook_error" not in resolved and "hook_value_at" not in resolved and resolved["value"] == "alpha,beta"
+    assert c.post("/api/hooks", json={"name": "api_marked", "script": BAD, "every": 60}).json()["ok"]
+    _run(hook_schedule.tick(now=1005))
+    resolved = _resolved(c)
+    assert resolved["hook_error"] == "ValueError: bad feed" and resolved["hook_value_at"] == 1_000_000
+    assert resolved["value"] == "alpha,beta"

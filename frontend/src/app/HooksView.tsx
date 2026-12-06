@@ -20,7 +20,7 @@ import {
 import { activeWorkspace } from './session'
 import { useEditLock } from './sessionLock'
 import { textareaSizeClass } from './textareaSizes'
-import { timeAgo } from './timeAgo'
+import { timeAgo } from '../core/timeAgo'
 
 // How often a shown saved hook is re-read for the schedule's last run.
 const POLL_MS = 5000

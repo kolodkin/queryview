@@ -25,6 +25,7 @@ class _Last:
     workspace: str
     value: str | None = None
     error: str | None = None
+    good_at: float | None = None  # its last good run in this process, seconds
 
 
 _last: dict[tuple[int, str], _Last] = {}
@@ -34,11 +35,12 @@ def _due(h: dict[str, Any], last: _Last | None, now: float) -> bool:
     return last is None or last.updated_at != h["updated_at"] or now - last.at >= h["every"]
 
 
-async def _run_one(h: dict[str, Any], now: float) -> _Last:
-    last = _Last(h["updated_at"], now, h["workspace"])
+async def _run_one(h: dict[str, Any], now: float, before: _Last | None) -> _Last:
+    last = _Last(h["updated_at"], now, h["workspace"], good_at=before and before.good_at)
     try:
         last.value = await hook_run.run_script(h["script"], h["env"], hook_run.make_host())
         await workspaces.store_value(h["workspace"], h["name"], last.value)
+        last.good_at = now
     except Exception as e:  # anything one hook does must not stop the others
         last.value, last.error = None, str(e) or type(e).__name__
     return last
@@ -55,7 +57,7 @@ async def tick(now: float | None = None) -> None:
         key = (h["workspace_id"], h["name"])
         last = _last.get(key)
         if _due(h, last, now):
-            _last[key] = await _run_one(h, now)
+            _last[key] = await _run_one(h, now, last)
         elif last is not None:
             last.workspace = h["workspace"]  # follows a renamed workspace
 
@@ -69,9 +71,14 @@ def status(workspace_id: int, name: str) -> dict[str, Any] | None:
     return {"at": int(last.at * 1000), **ended}
 
 
-def errors(workspace: str) -> dict[str, str]:
-    """Hook name to error, for the workspace's hooks whose last run failed."""
-    return {name: last.error for (_, name), last in _last.items() if last.workspace == workspace and last.error}
+def errors(workspace: str) -> dict[str, dict[str, Any]]:
+    """Hook name to `{error, value_at?}` for the workspace's hooks whose last
+    run failed; `value_at` (unix ms) is their last good run in this process."""
+    return {
+        name: {"error": last.error, **({"value_at": int(last.good_at * 1000)} if last.good_at is not None else {})}
+        for (_, name), last in _last.items()
+        if last.workspace == workspace and last.error
+    }
 
 
 def forget() -> None:

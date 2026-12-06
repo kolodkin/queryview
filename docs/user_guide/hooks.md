@@ -46,8 +46,11 @@ params:
 
 <!-- req: hook-failure -->
 A run that fails keeps the last value. Its one-line error shows as the page's
-**Last run** and under the parameter's box on every dashboard that declares
-it, until the next good run.
+**Last run**. On every dashboard that declares the parameter, a line under its
+box says the value is stale, `⚠ Last updated 12 min ago; its hook is failing`,
+until the next good run. Hover it for the error; click it to open the Hooks
+page. A server restarted since the last good run can't say when that was:
+the line reads `⚠ Not updated; its hook is failing`.
 
 <!-- req: rename-delete -->
 **Rename** and **Delete** act on the hook shown. A renamed hook sets the

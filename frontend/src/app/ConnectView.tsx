@@ -22,7 +22,7 @@ import { Loading, Spinner } from './controls/Spinner'
 import { AgentBadge } from './controls/AgentBadge'
 import { CopyName } from './controls/CopyName'
 import { PassphrasePrompt } from './controls/PassphrasePrompt'
-import { timeAgo } from './timeAgo'
+import { timeAgo } from '../core/timeAgo'
 import {
   MANY_THRESHOLD,
   RECENT_COUNT,

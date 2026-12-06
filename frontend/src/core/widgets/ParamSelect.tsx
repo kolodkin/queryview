@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 
 import { MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
+import { timeAgo } from '../timeAgo'
 import { onParamsResults } from './frameChannel'
 
 type FrameWindow = Window & {
@@ -78,15 +79,23 @@ export function ParamSelect({ name }: { name: string }) {
           ))}
         </select>
       )}
-      {/* The parameter's hook failed: the value shown is its last good one. */}
+      {/* The parameter's hook failed: the value shown is its last good one.
+          The error is for the hook's author, so it sits in the tooltip; the
+          link opens the Hooks page in a tab (the frame's sandbox allows it). */}
       {param.hook_error && (
-        <span
+        <a
           data-testid="param-hook-error"
           role="alert"
-          className="basis-full text-xs text-red-300"
+          href="/hooks"
+          target="_blank"
+          rel="noopener"
+          title={param.hook_error}
+          className="basis-full text-xs text-amber-300 hover:underline"
         >
-          {param.hook_error}
-        </span>
+          {param.hook_value_at === undefined
+            ? '⚠ Not updated; its hook is failing'
+            : `⚠ Last updated ${timeAgo(param.hook_value_at)}; its hook is failing`}
+        </a>
       )}
     </label>
   )

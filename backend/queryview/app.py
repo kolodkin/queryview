@@ -638,14 +638,17 @@ async def run_queries(request: Request):
 
 
 async def _mark_hook_errors(sid: str, params: list[dict[str, Any]]) -> None:
-    """Add `hook_error` to each workspace parameter whose hook's last scheduled run failed."""
+    """Add `hook_error` (and `hook_value_at`, when known) to each workspace
+    parameter whose hook's last scheduled run failed."""
     if not any(p["name"].startswith(WORKSPACE_PREFIX) for p in params):
         return
     workspace, _ = await workspaces.session_values(sid)
     errors = hook_schedule.errors(workspace) if workspace else {}
     for p in params:
-        if p["name"].startswith(WORKSPACE_PREFIX) and (why := errors.get(p["name"].removeprefix(WORKSPACE_PREFIX))):
-            p["hook_error"] = why
+        if p["name"].startswith(WORKSPACE_PREFIX) and (failed := errors.get(p["name"].removeprefix(WORKSPACE_PREFIX))):
+            p["hook_error"] = failed["error"]
+            if "value_at" in failed:
+                p["hook_value_at"] = failed["value_at"]
 
 
 # The user's Save: upsert a dashboard (in a synced workspace also one commit,

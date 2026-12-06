@@ -57,7 +57,11 @@ test("a failing hook says why and keeps the value", async ({ page, seeds, baseUR
     await connect(page, DUCK, await seeds.duckdb());
     const frame = await openDashboard(page, baseURL, dash(name));
     await expect(frame.getByTestId("qv-param")).toHaveValue("alpha,beta");
-    await expect(frame.getByTestId("param-hook-error")).toHaveText("ValueError: bad feed");
+    // The value is stale: when it was stored, the error for its author, and a way to the hook.
+    const stale = frame.getByTestId("param-hook-error");
+    await expect(stale).toHaveText("⚠ Last updated just now; its hook is failing");
+    await expect(stale).toHaveAttribute("title", "ValueError: bad feed");
+    await expect(stale).toHaveAttribute("href", "/hooks");
     await shot("dashboard keeps the value and shows the hook error");
   } finally {
     await dropHook(baseURL, name);

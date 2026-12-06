@@ -78,14 +78,18 @@ def test_a_failed_run_keeps_the_last_value_and_says_why(default_ws_id):
     _run(hook_schedule.tick(now=1005))
     assert _value("sched_fail") == "alpha,beta"
     assert (hook_schedule.status(default_ws_id, "sched_fail") or {}).get("error") == "ValueError: bad feed"
-    assert hook_schedule.errors(DEFAULT_WORKSPACE) == {"sched_fail": "ValueError: bad feed"}
+    # The value on show is the one stored at the good run, 1000 s.
+    assert hook_schedule.errors(DEFAULT_WORKSPACE) == {
+        "sched_fail": {"error": "ValueError: bad feed", "value_at": 1_000_000}
+    }
 
 
 # req: architecture/hooks/schedule
 def test_the_next_good_run_clears_the_error(default_ws_id):
     _save("sched_clear", BAD, workspace_id=default_ws_id)
     _run(hook_schedule.tick(now=1000))
-    assert "sched_clear" in hook_schedule.errors(DEFAULT_WORKSPACE)
+    # No good run in this process: when the value was stored is unknown.
+    assert hook_schedule.errors(DEFAULT_WORKSPACE) == {"sched_clear": {"error": "ValueError: bad feed"}}
     _save("sched_clear", _returns("fixed"), workspace_id=default_ws_id)
     _run(hook_schedule.tick(now=1005))
     assert hook_schedule.errors(DEFAULT_WORKSPACE) == {}
