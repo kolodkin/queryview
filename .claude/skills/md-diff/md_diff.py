@@ -63,8 +63,10 @@ li.done::before{content:"✓";color:var(--grn);font-weight:800;margin-right:8px}
 #files li{align-items:baseline}#files li a{flex:1}
 .prog{margin:8px 0 0;color:var(--mute);font-size:14px}
 .diff td:first-child{position:relative}
-.cm{display:none;position:absolute;left:2px;top:0;width:20px;height:20px;padding:0;border:0;background:var(--ink);color:var(--bg);font:700 14px/20px Archivo,sans-serif;cursor:pointer;opacity:0}
-.can-comment .cm{display:block}.diff tr:hover .cm,.cm:focus-visible{opacity:1}
+.cm{display:none;position:absolute;left:3px;top:50%;width:22px;height:22px;margin-top:-11px;padding:0;border:0;border-radius:50%;background:var(--ink);color:var(--bg);cursor:pointer;opacity:0;transform:scale(.6);transition:opacity .12s,transform .12s;box-shadow:0 1px 4px rgb(0 0 0/.35)}
+.cm svg{display:block;width:12px;height:12px;margin:auto}
+.can-comment .cm{display:block}.diff tr.sel .cm,.cm:focus-visible{opacity:1;transform:scale(1)}.diff tr.sel .cm:hover{transform:scale(1.15)}
+.diff tr.sel td:first-child{box-shadow:inset 3px 0 var(--ink)}
 .prog button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);padding:4px 10px;margin-left:12px;cursor:pointer;min-height:32px}
 """
 
@@ -89,7 +91,14 @@ for(const b of boxes)b.addEventListener('change',()=>{
 paint();
 // A line's + opens claude.ai's comment composer on that line (absent outside claude.ai).
 if(window.claude)claude.use('comments').then(c=>{if(!c)return;document.body.classList.add('can-comment');
-  document.addEventListener('click',e=>{const b=e.target.closest('.cm');if(b)c.openComposer({element:b.closest('tr')}).catch(()=>{})})});
+  let sel=null;const pick=r=>{sel?.classList.remove('sel');sel=r;r?.classList.add('sel')};
+  // hover shows + only with a real pointer; a tap toggles it, and a click or focus anywhere else takes it off
+  const hover=matchMedia('(hover:hover)').matches;
+  if(hover)document.addEventListener('mouseover',e=>{const r=e.target.closest('.diff tr');if(r!==sel)pick(r)});
+  document.addEventListener('click',e=>{const b=e.target.closest('.cm');if(b){c.openComposer({element:b.closest('tr')}).catch(()=>{});b.blur();pick(null);return}
+    if(!hover){const r=e.target.closest('.diff tr');pick(r&&r!==sel?r:null)}});
+  document.addEventListener('focusin',e=>{if(!sel?.contains(e.target))pick(null)});
+  addEventListener('blur',()=>pick(null))});
 }"""
 
 FONTS = (
@@ -132,7 +141,7 @@ def rows(f: dict) -> str:
     out, old, new, a = [], 0, 0, anchor(f["path"])
 
     def row(cls: str, rid: str, o: object, n: object, text: str, label: str) -> str:
-        btn = f'<button class="cm" type="button" aria-label="Comment on {label}">+</button>'
+        btn = f'<button class="cm" type="button" aria-label="Comment on {label}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>'
         return f'<tr{cls} id="{a}-{rid}" data-comment-target><td>{o}{btn}</td><td>{n}</td><td>{text}</td></tr>'
 
     for line in f["lines"]:
