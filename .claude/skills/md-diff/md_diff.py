@@ -1,6 +1,9 @@
 """Write one self-contained HTML page of a branch's Markdown changes: a file
 list, then each file's diff with line numbers and a Viewed checkbox (kept in
 the viewer's localStorage per PR, and cleared for a file whose diff changes).
+Published as a claude.ai artifact declaring `comments: {composer_only: true}`,
+each line gets a + button that opens the shell's comment composer on it; a
+line's id (`<file>-n<new line>`, `<file>-o<old line>` when removed) names it.
 
     uv run python .claude/skills/md-diff/md_diff.py --pr 177 --pr-title "..." \\
         --pr-url https://github.com/OWNER/REPO/pull/177 --out .md-diff/index.html
@@ -41,7 +44,7 @@ h1{font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:800;font-stretch:
 h2{font-size:20px;font-weight:800;margin:0 0 12px;padding-top:12px;border-top:4px solid var(--rule);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}
 section{margin-top:48px}
 .scroll{overflow-x:auto;border:1px solid var(--line)}
-table.diff{border-collapse:collapse;width:100%;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace}
+table.diff{border-collapse:collapse;width:100%;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace;font-variant-ligatures:none}
 .diff td{padding:0 10px;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
 .diff td:nth-child(-n+2){width:1%;text-align:right;color:var(--mute);white-space:nowrap;user-select:none;padding:0 6px}
 .diff tr.a td:last-child{background:var(--addbg)}.diff tr.d td:last-child{background:var(--delbg)}
@@ -59,6 +62,9 @@ li.done a{color:var(--mute)!important;text-decoration:line-through}
 li.done::before{content:"✓";color:var(--grn);font-weight:800;margin-right:8px}
 #files li{align-items:baseline}#files li a{flex:1}
 .prog{margin:8px 0 0;color:var(--mute);font-size:14px}
+.diff td:first-child{position:relative}
+.cm{display:none;position:absolute;left:2px;top:0;width:20px;height:20px;padding:0;border:0;background:var(--ink);color:var(--bg);font:700 14px/20px Archivo,sans-serif;cursor:pointer;opacity:0}
+.can-comment .cm{display:block}.diff tr:hover .cm,.cm:focus-visible{opacity:1}
 .prog button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);padding:4px 10px;margin-left:12px;cursor:pointer;min-height:32px}
 """
 
@@ -81,6 +87,9 @@ for(const b of boxes)b.addEventListener('change',()=>{
   if(b.checked){const next=document.getElementById(b.dataset.f).nextElementSibling;if(next&&next.tagName==='SECTION')next.scrollIntoView({block:'start'})}
 });
 paint();
+// A line's + opens claude.ai's comment composer on that line (absent outside claude.ai).
+if(window.claude)claude.use('comments').then(c=>{if(!c)return;document.body.classList.add('can-comment');
+  document.addEventListener('click',e=>{const b=e.target.closest('.cm');if(b)c.openComposer({element:b.closest('tr')}).catch(()=>{})})});
 }"""
 
 FONTS = (
@@ -120,7 +129,12 @@ def anchor(path: str) -> str:
 
 
 def rows(f: dict) -> str:
-    out, old, new = [], 0, 0
+    out, old, new, a = [], 0, 0, anchor(f["path"])
+
+    def row(cls: str, rid: str, o: object, n: object, text: str, label: str) -> str:
+        btn = f'<button class="cm" type="button" aria-label="Comment on {label}">+</button>'
+        return f'<tr{cls} id="{a}-{rid}" data-comment-target><td>{o}{btn}</td><td>{n}</td><td>{text}</td></tr>'
+
     for line in f["lines"]:
         if line.startswith("@@"):
             m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", line)
@@ -132,13 +146,13 @@ def rows(f: dict) -> str:
         else:
             text = html.escape(line[1:]) or "&nbsp;"
             if line.startswith("+"):
-                out.append(f'<tr class="a"><td></td><td>{new}</td><td>{text}</td></tr>')
+                out.append(row(' class="a"', f"n{new}", "", new, text, f"added line {new}"))
                 new += 1
             elif line.startswith("-"):
-                out.append(f'<tr class="d"><td>{old}</td><td></td><td>{text}</td></tr>')
+                out.append(row(' class="d"', f"o{old}", old, "", text, f"removed line {old}"))
                 old += 1
             else:
-                out.append(f"<tr><td>{old}</td><td>{new}</td><td>{text}</td></tr>")
+                out.append(row("", f"n{new}", old, new, text, f"line {new}"))
                 old, new = old + 1, new + 1
     return "".join(out)
 
