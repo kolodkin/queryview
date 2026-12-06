@@ -47,11 +47,9 @@ The reviewer clicks a line's **+** (or comments in claude.ai's comment mode),
 writes, and presses **Send to Claude**. The session that published the page
 wakes with the artifact and the thread.
 
-1. `read_comments` with the thread: its anchor holds the line's row id,
-   `<file>-n<line>` (a line of the new file) or `<file>-o<line>` (a removed
-   line), where `<file>` is the path lower-cased with every other character
-   a hyphen (`docs-user-guide-hooks-md-n47` is `docs/user_guide/hooks.md`
-   line 47). The excerpt quotes the line.
+1. `read_comments` with the thread: its anchor label names the file and
+   quotes the row, old and new line numbers first (`docs/user_guide/hooks.md
+   … row "47 A hook…"` is line 47 of the new file).
 2. A request to change the doc: edit the file at HEAD, follow the repo's doc
    rules (`vmodel` and `devpowers:shortify` skills), commit and push, then
    rebuild and republish the page.
