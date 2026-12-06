@@ -41,18 +41,21 @@ const dash = (name: string) => ({
 });
 
 // req: user_guide/hooks/hook-failure
-test("a failing hook says why and keeps the value", async ({ page, seeds, baseURL }) => {
+test("a failing hook says why and keeps the value", async ({ page, seeds, baseURL, shot }) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
   await expect(page.getByTestId("hook-last-run")).toContainText("alpha,beta");
+  await shot("saved hook with its last run");
   try {
     await page.getByTestId("hook-script").fill(BAD);
     await page.getByTestId("hook-save").click();
     await expect(page.getByTestId("hook-last-run")).toContainText("ValueError: bad feed");
+    await shot("failed run shows its error");
     await connect(page, DUCK, await seeds.duckdb());
     const frame = await openDashboard(page, baseURL, dash(name));
     await expect(frame.getByTestId("qv-param")).toHaveValue("alpha,beta");
     await expect(frame.getByTestId("param-hook-error")).toHaveText("ValueError: bad feed");
+    await shot("dashboard keeps the value and shows the hook error");
   } finally {
     await dropHook(baseURL, name);
   }
@@ -89,7 +92,7 @@ test("a bad interval is refused before saving", async ({ page }) => {
 });
 
 // req: user_guide/hooks/agent-push
-test("an agent's push lands on the page as a draft", async ({ page, seeds, baseURL }) => {
+test("an agent's push lands on the page as a draft", async ({ page, seeds, baseURL, shot }) => {
   const name = `e2e_${uid(6)}`;
   // The agent toggle shows once a connection is open.
   await connect(page, DUCK, await seeds.duckdb());
@@ -100,6 +103,7 @@ test("an agent's push lands on the page as a draft", async ({ page, seeds, baseU
   await expect(page.getByTestId("hook-script")).toHaveValue(OK);
   await expect(page.getByTestId("hook-every")).toHaveValue("120");
   await expect(page.getByTestId("hook-select")).toHaveValue("");
+  await shot("agent draft on the hooks page");
   page.once("dialog", (d) => d.accept(name));
   await page.getByTestId("hook-save").click();
   await expect(page.getByTestId("hook-save")).toHaveText("Saved");
@@ -115,11 +119,13 @@ test("an agent's push lands on the page as a draft", async ({ page, seeds, baseU
   }
 });
 
-/** The text of `path` on the git remote's default branch, or null without it. */
-async function remoteText(path: string): Promise<string | null> {
+/** The text of `path` on the default workspace's git branch, or null without it. */
+async function remoteText(baseURL: string, path: string): Promise<string | null> {
+  const { workspaces } = (await api(`${baseURL}/api/workspaces`)).body as { workspaces: { name: string; branch: string }[] };
+  const branch = workspaces.find((w) => w.name === "default")!.branch;
   const dir = mkdtempSync(join(tmpdir(), "qv-hooks-"));
   try {
-    await promisify(execFile)("git", ["clone", "-q", "--depth", "1", process.env.E2E_GIT_REMOTE!, dir]);
+    await promisify(execFile)("git", ["clone", "-q", "--depth", "1", "--branch", branch, process.env.E2E_GIT_REMOTE!, dir]);
     return readFileSync(join(dir, path), "utf8");
   } catch {
     return null;
@@ -134,19 +140,19 @@ test("a synced workspace commits its hooks", async ({ page, baseURL }) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
   try {
-    expect(await remoteText(`hooks/${name}/hook.py`)).toBe(OK);
-    expect(await remoteText(`hooks/${name}/meta.yaml`)).toContain("every: 60");
+    expect(await remoteText(baseURL!, `hooks/${name}/hook.py`)).toBe(OK);
+    expect(await remoteText(baseURL!, `hooks/${name}/meta.yaml`)).toContain("every: 60");
     page.once("dialog", (d) => d.accept());
     await page.getByTestId("hook-delete").click();
     await expect(page.getByTestId("hook-select")).toHaveValue("");
-    expect(await remoteText(`hooks/${name}/hook.py`)).toBeNull();
+    expect(await remoteText(baseURL!, `hooks/${name}/hook.py`)).toBeNull();
   } finally {
     await dropHook(baseURL, name);
   }
 });
 
 // req: user_guide/export-import/hook-yaml
-test("a hook exports and imports as YAML", async ({ page, baseURL }, testInfo) => {
+test("a hook exports and imports as YAML", async ({ page, baseURL, shot }, testInfo) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
   try {
@@ -163,6 +169,7 @@ test("a hook exports and imports as YAML", async ({ page, baseURL }, testInfo) =
     await expect(page.getByTestId("yaml-import")).toHaveText("Imported");
     await expect(page.getByTestId("hook-every")).toHaveValue("60");
     await expect(page.getByTestId("hook-script")).toHaveValue(OK);
+    await shot("imported yaml restored the hook");
   } finally {
     await dropHook(baseURL, name);
   }
