@@ -882,15 +882,25 @@ def test_save_retries_when_the_remote_cannot_lock_the_ref(git_env):
     assert "store dashboard ua lock" in _remote_log(git_env)
 
 
-def test_save_outlasts_several_racing_pushes(git_env):
+def test_save_outlasts_several_racing_pushes(git_env, monkeypatch):
+    """Many instances pushing to one branch: each retry waits a random,
+    growing delay so the losers of one round do not all collide again."""
     count = Path(git_env) / "refusals"
     hook = Path(git_env) / "hooks" / "pre-receive"
     hook.write_text(
-        f"#!/bin/sh\nn=$(cat '{count}' 2>/dev/null || echo 0)\n[ \"$n\" -ge 3 ] && exit 0\n"
+        f"#!/bin/sh\nn=$(cat '{count}' 2>/dev/null || echo 0)\n[ \"$n\" -ge 6 ] && exit 0\n"
         f"echo $((n+1)) > '{count}'\necho \"error: cannot lock ref 'refs/heads/main'\" >&2\nexit 1\n"
     )
     hook.chmod(0o755)
+    waits: list[float] = []
+
+    async def no_sleep(s):
+        waits.append(s)
+
+    monkeypatch.setattr(gitsync.asyncio, "sleep", no_sleep)
     assert _run(gitsync.save(_default_ws(), _dash("ua busy", "<p>b</p>")))["committed"] is True
+    assert len(waits) == 6
+    assert all(0 <= w <= gitsync._BACKOFF_S * 2**i for i, w in enumerate(waits))
 
 
 def test_unchanged_save_ignores_a_stray_file_in_the_clone(git_env):
