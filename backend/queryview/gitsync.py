@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import os
+import random
 import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -513,7 +514,8 @@ async def sync(ws: WorkspaceRec) -> dict[str, Any]:
 # synced: one commit and push, the DB changed only after the push succeeds.
 # Unsynced workspaces only change the DB. Agent pushes never come through here.
 
-_PUSH_ATTEMPTS = 5
+_PUSH_ATTEMPTS = 8
+_BACKOFF_S = 0.05  # the first retry's delay cap; it doubles per retry (≤ 6.4 s in all)
 
 Stage = Callable[[Path, str | None], Awaitable[bool]]
 After = Callable[[Path | None, bool], Awaitable[None]]
@@ -521,13 +523,16 @@ After = Callable[[Path | None, bool], Awaitable[None]]
 
 async def _retry_if_rejected(op: Callable[[], Awaitable[Any]]) -> Any:
     """Run `op`; while its push is rejected because another instance pushed
-    between our fetch and push, run it again from the new head (bounded)."""
-    for _ in range(_PUSH_ATTEMPTS - 1):
+    between our fetch and push, run it again from the new head (bounded).
+    Each retry first waits a random, doubling delay: instances that lost the
+    same race would otherwise retry in lockstep and collide again."""
+    for i in range(_PUSH_ATTEMPTS - 1):
         try:
             return await op()
         except GitSyncError as e:
             if not e.rejected:
                 raise
+        await asyncio.sleep(random.uniform(0, _BACKOFF_S * 2**i))
     return await op()
 
 
