@@ -183,7 +183,7 @@ def page(files: list[dict], pr: str, pr_title: str, pr_url: str, key: str) -> st
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Write an HTML page of a branch's Markdown changes.")
     ap.add_argument("--pr", required=True, help="PR number, for the title and the Viewed key")
     ap.add_argument("--pr-title", required=True)
     ap.add_argument("--pr-url", required=True)
