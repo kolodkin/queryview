@@ -25,7 +25,7 @@ STYLE = """
    PICTURE: the diff tables themselves, large and readable.
    COLOUR and TYPE: white and black, signal red for removals, one green for additions; Archivo + JetBrains Mono.
    LAYOUT: strict left edge, thick top rule, file list then one section per file. */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#9a9a9a);--rule:light-dark(#111,#eee);--line:light-dark(#e6e6e6,#262626);--red:#e4002b;--addbg:light-dark(#e9f7ee,#0f2a19);--delbg:light-dark(#fde8ec,#33121a);--hbg:light-dark(#f3f3f3,#1a1a1a);--grn:light-dark(#0a7a3c,#4fd18b)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#9a9a9a);--rule:light-dark(#111,#eee);--line:light-dark(#e6e6e6,#262626);--red:#e4002b;--addbg:light-dark(#e9f7ee,#0f2a19);--delbg:light-dark(#fde8ec,#33121a);--hbg:light-dark(#f3f3f3,#1a1a1a);--grn:light-dark(#0a7a3c,#4fd18b);--selbg:light-dark(rgb(0 0 0/.07),rgb(255 255 255/.09))}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
@@ -65,8 +65,9 @@ li.done::before{content:"✓";color:var(--grn);font-weight:800;margin-right:8px}
 .diff td:first-child{position:relative}
 .cm{display:none;position:absolute;left:3px;top:50%;width:22px;height:22px;margin-top:-11px;padding:0;border:0;border-radius:50%;background:var(--ink);color:var(--bg);cursor:pointer;opacity:0;transform:scale(.6);transition:opacity .12s,transform .12s;box-shadow:0 1px 4px rgb(0 0 0/.35)}
 .cm svg{display:block;width:12px;height:12px;margin:auto}
-.can-comment .cm{display:block}.diff tr.sel .cm,.cm:focus-visible{opacity:1;transform:scale(1)}.diff tr.sel .cm:hover{transform:scale(1.15)}
-.diff tr.sel td:first-child{box-shadow:inset 3px 0 var(--ink)}
+.can-comment .cm{display:block}.can-comment tr[data-comment-target] td:nth-child(-n+2){cursor:pointer}
+.diff tr:has(td:nth-child(-n+2):hover) .cm,.cm:focus-visible{opacity:1;transform:scale(1)}
+.diff tr.sel td{background-image:linear-gradient(var(--selbg),var(--selbg))}
 .prog button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);padding:4px 10px;margin-left:12px;cursor:pointer;min-height:32px}
 """
 
@@ -89,16 +90,13 @@ for(const b of boxes)b.addEventListener('change',()=>{
   if(b.checked){const next=document.getElementById(b.dataset.f).nextElementSibling;if(next&&next.tagName==='SECTION')next.scrollIntoView({block:'start'})}
 });
 paint();
-// A line's + opens claude.ai's comment composer on that line (absent outside claude.ai).
+// A click on a line's numbers opens claude.ai's comment composer on that line and
+// highlights it until the next click (absent outside claude.ai).
 if(window.claude)claude.use('comments').then(c=>{if(!c)return;document.body.classList.add('can-comment');
-  let sel=null;const pick=r=>{sel?.classList.remove('sel');sel=r;r?.classList.add('sel')};
-  // hover shows + only with a real pointer; a tap toggles it, and a click or focus anywhere else takes it off
-  const hover=matchMedia('(hover:hover)').matches;
-  if(hover)document.addEventListener('mouseover',e=>{const r=e.target.closest('.diff tr');if(r!==sel)pick(r)});
-  document.addEventListener('click',e=>{const b=e.target.closest('.cm');if(b){c.openComposer({element:b.closest('tr')}).catch(()=>{});b.blur();pick(null);return}
-    if(!hover){const r=e.target.closest('.diff tr');pick(r&&r!==sel?r:null)}});
-  document.addEventListener('focusin',e=>{if(!sel?.contains(e.target))pick(null)});
-  addEventListener('blur',()=>pick(null))});
+  let sel=null;
+  document.addEventListener('click',e=>{const r=e.target.closest('td:nth-child(-n+2)')?.closest('tr[data-comment-target]');
+    sel?.classList.remove('sel');sel=r;if(!r)return;r.classList.add('sel');r.querySelector('.cm').blur();
+    c.openComposer({element:r}).catch(()=>{})})});
 }"""
 
 FONTS = (

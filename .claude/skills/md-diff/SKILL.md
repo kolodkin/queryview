@@ -43,7 +43,7 @@ give the same bytes.
 
 ## A comment sent to Claude
 
-The reviewer clicks a line's **+** (or comments in claude.ai's comment mode),
+The reviewer clicks a line's numbers (or comments in claude.ai's comment mode),
 writes, and presses **Send to Claude**. The session that published the page
 wakes with the artifact and the thread.
 
@@ -65,8 +65,9 @@ wakes with the artifact and the thread.
   Ticks live in the viewer's browser (`localStorage`, one key per PR). A tick
   is tied to that file's diff, so a new commit clears only the files it
   changed.
-- Each diff line has a **+** on hover, which opens claude.ai's comment
-  composer on that line; pins and threads are claude.ai's own.
+- A click on a line's numbers (a **+** shows there on hover) opens
+  claude.ai's comment composer on that line and highlights the line until
+  the next click; pins and threads are claude.ai's own.
 - The page is a snapshot of HEAD when it was built: rebuild and republish
   after new commits. A comment stays on its row id, so a pin can land on
   another line once lines above it shift.
