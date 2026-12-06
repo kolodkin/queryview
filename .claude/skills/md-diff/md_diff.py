@@ -25,7 +25,7 @@ STYLE = """
    PICTURE: the diff tables themselves, large and readable.
    COLOUR and TYPE: white and black, signal red for removals, one green for additions; Archivo + JetBrains Mono.
    LAYOUT: strict left edge, thick top rule, file list then one section per file. */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#9a9a9a);--rule:light-dark(#111,#eee);--line:light-dark(#e6e6e6,#262626);--red:#e4002b;--addbg:light-dark(#e9f7ee,#0f2a19);--delbg:light-dark(#fde8ec,#33121a);--hbg:light-dark(#f3f3f3,#1a1a1a);--grn:light-dark(#0a7a3c,#4fd18b);--selbg:light-dark(rgb(0 0 0/.07),rgb(255 255 255/.09))}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#9a9a9a);--rule:light-dark(#111,#eee);--line:light-dark(#e6e6e6,#262626);--red:#e4002b;--addbg:light-dark(#e9f7ee,#0f2a19);--delbg:light-dark(#fde8ec,#33121a);--hbg:light-dark(#f3f3f3,#1a1a1a);--grn:light-dark(#0a7a3c,#4fd18b);--selbg:light-dark(rgb(255 196 0/.35),rgb(255 196 0/.22));--selbar:light-dark(#d29b00,#f5c542)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
@@ -47,7 +47,7 @@ section{margin-top:48px}
 table.diff{border-collapse:collapse;width:100%;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace;font-variant-ligatures:none}
 .diff td{padding:0 10px;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
 .diff td:nth-child(-n+2){width:1%;text-align:right;color:var(--mute);white-space:nowrap;user-select:none;padding:0 6px}
-.diff tr.a td:last-child{background:var(--addbg)}.diff tr.d td:last-child{background:var(--delbg)}
+.diff tr.a td:last-child{background-color:var(--addbg)}.diff tr.d td:last-child{background-color:var(--delbg)}
 .diff tr.a td:nth-child(2){color:var(--grn)}.diff tr.d td:first-child{color:var(--red)}
 .diff tr.h td{background:var(--hbg);color:var(--mute);padding:4px 10px}
 .top{display:inline-block;margin-top:10px;color:var(--mute);font-size:14px;padding:12px 0}
@@ -67,7 +67,7 @@ li.done::before{content:"✓";color:var(--grn);font-weight:800;margin-right:8px}
 .cm svg{display:block;width:12px;height:12px;margin:auto}
 .can-comment .cm{display:block}.can-comment tr[data-comment-target] td:nth-child(-n+2){cursor:pointer}
 .diff tr:has(td:nth-child(-n+2):hover) .cm,.cm:focus-visible{opacity:1;transform:scale(1)}
-.diff tr.sel td{background-image:linear-gradient(var(--selbg),var(--selbg))}
+.diff tr.sel td{background-image:linear-gradient(var(--selbg),var(--selbg))}.diff tr.sel td:first-child{box-shadow:inset 3px 0 var(--selbar)}
 .prog button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);padding:4px 10px;margin-left:12px;cursor:pointer;min-height:32px}
 """
 
