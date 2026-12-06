@@ -35,7 +35,10 @@ async function dropHook(baseURL: string | undefined, name: string): Promise<void
 
 const dash = (name: string) => ({
   name: `hooked ${name}`,
-  html: `<qv-param name="workspace.${name}"></qv-param>`,
+  html: `<body style="background:#0f172a;color:#e2e8f0;font-family:sans-serif;padding:1rem">
+<h2>Watchlist</h2>
+<qv-param name="workspace.${name}"></qv-param>
+</body>`,
   queries: {},
   params: [{ name: `workspace.${name}`, kind: "text", readonly: true }],
 });
