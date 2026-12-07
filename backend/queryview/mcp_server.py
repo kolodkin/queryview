@@ -481,8 +481,8 @@ async def push_dashboard(
             name is refused.
         dir: Absolute path of a folder holding `dashboard.html`,
             `queries.yaml` (a map like `queries`) and optionally `meta.yaml`
-            (`name`, `params`), instead of `html` and `queries`. Inline
-            `name` / `params` win over meta.yaml.
+            (`params`), instead of `html` and `queries`. Inline `params` win
+            over meta.yaml; a `name` there is ignored.
 
     Returns {ok, pushed, message, database}; "not connected" if
     the session has no connection and the dashboard is not federated.
@@ -498,7 +498,6 @@ async def push_dashboard(
         except (ValueError, gitsync.GitSyncError) as e:
             return _push_failed(str(e))
         html, queries = d["html"], d["queries"]
-        name = name or d["name"]
         params = d["params"] if params is None else params
     if html is None or queries is None:
         return _push_failed("pass `html` and `queries`, or `dir`")
@@ -670,8 +669,8 @@ async def push_hook(
         env: Environment variable names the script may read.
         name: Optional name of a saved hook to edit; any other is refused.
         dir: Absolute path of a folder holding `hook.py` and optionally
-            `meta.yaml` (`name`, `every`, `env`), instead of `script`. Inline
-            values win over meta.yaml.
+            `meta.yaml` (`every`, `env`), instead of `script`. Inline values
+            win over meta.yaml; a `name` there is ignored.
 
     Returns {ok, pushed, message}.
     """
@@ -683,7 +682,6 @@ async def push_hook(
             folder = await asyncio.to_thread(_hook_from_dir, dir)
         except ValueError as e:
             return _hook_refused(str(e))
-    name = name or folder.get("name")
     saved: dict[str, Any] = {"script": None, "every": 600, "env": []}
     if name:
         found = await hooks.get_hook(name, (await _session_workspace_rec(session_id)).id)

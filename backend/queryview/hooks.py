@@ -63,14 +63,15 @@ def hook_body_error(script: object, every: object, env: object) -> str | None:
 
 def hook_from_files(texts: dict[str, str]) -> dict[str, Any]:
     """A hook from its folder's files: `hook.py` verbatim, and from an optional
-    `meta.yaml` its `name`, `every` and `env`, None where it gives none."""
+    `meta.yaml` its `every` and `env`, None where it gives none. The folder,
+    not meta.yaml, names a hook."""
     try:
         meta = yaml.safe_load(texts.get("meta.yaml", "")) or {}
     except yaml.YAMLError as e:
         raise ValueError(f"malformed meta.yaml: {e}") from None
     if not isinstance(meta, dict):
         raise ValueError("meta.yaml must be a mapping")
-    return {"name": meta.get("name"), "script": texts["hook.py"], "every": meta.get("every"), "env": meta.get("env")}
+    return {"script": texts["hook.py"], "every": meta.get("every"), "env": meta.get("env")}
 
 
 def _where(name: str, workspace_id: int):

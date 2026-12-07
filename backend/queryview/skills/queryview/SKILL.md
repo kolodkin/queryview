@@ -79,7 +79,7 @@ revision is a file edit and a short call, not the whole HTML again.
 <scratchpad>/sales-overview/
   dashboard.html   the HTML document
   queries.yaml     {query_name: SQL}
-  meta.yaml        optional: params (and name, to edit a saved dashboard)
+  meta.yaml        optional: params
 ```
 
 Two tags save hand-drawing a table or a selector; place them anywhere in the HTML:

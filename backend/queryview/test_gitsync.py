@@ -546,7 +546,7 @@ def test_an_older_meta_yaml_naming_a_connection_still_reads():
     d = dashboard_from_files(
         {"meta.yaml": "name: legacy\nconnection: reporting-db\n", "dashboard.html": "<p/>", "queries.yaml": "{}"}
     )
-    assert d == {"name": "legacy", "html": "<p/>", "queries": {}, "params": []}
+    assert d == {"name": None, "html": "<p/>", "queries": {}, "params": []}
     assert "meta.yaml" not in dashboard_to_files(d)
 
 

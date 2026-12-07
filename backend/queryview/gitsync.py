@@ -75,15 +75,15 @@ def dashboard_to_files(d: dict[str, Any]) -> dict[str, str]:
 
 
 def dashboard_from_files(files: dict[str, str], name: str | None = None) -> dict[str, Any]:
-    """Inverse of dashboard_to_files, named `name`: a repo folder's name.
-    Without one, the name is what meta.yaml gives, else None: an agent's draft
-    folder names the saved dashboard it edits there."""
+    """Inverse of dashboard_to_files, named `name`: a repo folder's name, or
+    None for an agent's folder. A `name` in meta.yaml is ignored."""
     try:
         meta = yaml.safe_load(files.get("meta.yaml", ""))
         queries = yaml.safe_load(files["queries.yaml"])
     except yaml.YAMLError as e:
         raise GitSyncError(f"malformed dashboard file: {e}") from e
     data = {**(meta if isinstance(meta, dict) else {}), "html": files["dashboard.html"], "queries": queries}
+    data.pop("name", None)
     if name is not None:
         data["name"] = name
     try:

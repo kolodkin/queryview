@@ -68,7 +68,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   [edit](../user_guide/mcp.md#naming-and-saving): it must be one `list_dashboards`
   returns, and any other is refused. `dir` reads the draft from
   [a folder](../user_guide/dashboard.md#pushing-from-a-folder) instead of `html` and
-  `queries`; the symlink check runs just before the read, so it does not hold
+  `queries`, ignoring a `name` in its `meta.yaml`; the symlink check runs just before the read, so it does not hold
   against a process on the server's machine that swaps a file for a link in
   between. Returns `{ok, pushed, message, database}`; a disconnected session fails with
   `not connected` unless the draft is [federated](#federated-drafts). See
@@ -93,8 +93,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   and shows it unsaved. Without `name` it is an unnamed draft and needs a
   `script`; `name` selects a saved hook to edit (one `list_hooks` returns, any
   other is refused), and what the push leaves out keeps the saved value. `dir`
-  reads `hook.py` and an optional `meta.yaml` (`name`, `every`, `env`) from a
-  folder, under a dashboard folder's rules; inline values win, and `dir` with
+  reads `hook.py` and an optional `meta.yaml` (`every`, `env`) from a
+  folder, under a dashboard folder's rules, a `name` there ignored; inline values win, and `dir` with
   `script` is refused. A field breaking a hook's rule refuses the push.
   Returns `{ok, pushed, message}`; `blocked, user editing` while the user
   types in the page.
