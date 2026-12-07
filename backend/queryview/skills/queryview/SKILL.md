@@ -38,7 +38,7 @@ A hook is a script QueryView runs on a schedule; the string its
 ```
 <scratchpad>/watchlist/
   hook.py      the script below
-  meta.yaml    optional: name, every (seconds, default 600), env
+  meta.yaml    optional: every (seconds, default 600), env
 ```
 
 ```python
@@ -54,7 +54,6 @@ async def hook():
 
 ```yaml
 # meta.yaml
-name: watchlist
 every: 600
 env: [WATCH_API_TOKEN]   # also needs the operator's HOOK_ENV_VARS
 ```
@@ -63,7 +62,8 @@ Nothing is passed in: no arguments, no dashboard parameters. `os.getenv` sees
 only names in `env` that the operator also lists in `HOOK_ENV_VARS`, and
 `fetch` reaches only hosts in `HOOK_FETCH_HOSTS`. Try it with
 `run_hook(dir=<folder>)` until it returns what you want, then
-`push_hook(dir=<folder>)`; the user saves it on the Hooks page.
+`push_hook(dir=<folder>)`; the user names a new hook on Save on the Hooks
+page. To edit a saved hook, pass its `name` to `push_hook`.
 
 ## Dashboards
 
