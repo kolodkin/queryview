@@ -96,15 +96,16 @@ paint();
 if(window.claude)claude.use('comments').then(async c=>{if(!c)return;document.body.classList.add('can-comment');
   let sel=null,ca=null,list=[];const pick=r=>{sel?.classList.remove('sel');sel=r;r?.classList.add('sel')};
   const find=a=>{try{return document.querySelector(a)}catch{return null}};
-  const place=()=>{if(!ca)return;const m={};for(const t of list){const el=find(t.anchor),b=el?.getBoundingClientRect();
-    m[t.id]=b&&b.height?{x:b.left+scrollX+12,y:b.top+scrollY+b.height/2}:null}ca.placed(m)};
+  // pins sit on the line numbers, not over the text
+  const pt=el=>{const b=el?.getBoundingClientRect();return b&&b.height?{x:b.left+scrollX+12,y:b.top+scrollY+b.height/2}:null};
+  const place=()=>{if(!ca)return;const m={};for(const t of list)m[t.id]=pt(find(t.anchor));ca.placed(m)};
   try{ca=await c.customAnchors({mode(){},threads(l){list=l;place()},composing(o){if(!o)pick(null)},
     reveal(id){find(list.find(t=>t.id===id)?.anchor)?.scrollIntoView({block:'center'})}})}catch{}
   new ResizeObserver(place).observe(document.body);
   const label=r=>r.closest('section').querySelector('h2 span').textContent+', '+r.querySelector('.cm').ariaLabel.replace('Comment on ','');
   const open=async r=>{if(!ca)return c.openComposer({element:r});const [a]=ca.domAnchor(r),o={label:label(r)};
     // compose over an open composer closes it first: call again to place
-    const x=await ca.compose(a,r,o);return x.opened?x:ca.compose(a,r,o)};
+    const x=await ca.compose(a,pt(r),o);return x.opened?x:ca.compose(a,pt(r),o)};
   document.addEventListener('click',e=>{const r=e.target.closest('td:nth-child(-n+2)')?.closest('tr[data-comment-target]');
     if(!r)return;pick(r);r.querySelector('.cm').blur();open(r).then(o=>{if(!o?.opened)pick(null)},()=>pick(null))})});
 }"""
