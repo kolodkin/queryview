@@ -53,8 +53,18 @@ docker run -d --name queryview \
   ghcr.io/kolodkin/queryview:latest
 ```
 
+## Hooks
+
+A [hook](./hooks.md) reads none of the container's environment and fetches
+from no host until you list them, comma-separated:
+
+```bash
+docker run ... -e HOOK_ENV_VARS=WATCH_API_TOKEN -e HOOK_FETCH_HOSTS=api.example.internal ...
+```
+
 ## Related docs
 
 - [gitsync.md](./gitsync.md) — workspace git sync, remote URLs and credentials.
 - [connect.md](./connect.md) — connections and drivers.
+- [hooks.md](./hooks.md) — scheduled scripts that read these settings.
 - [viewer_server_docker.md](./viewer_server_docker.md) — running the viewer server from this image.

@@ -11,8 +11,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
 
-from queryview import gitsync, workspaces
+from queryview import gitsync, hooks, workspaces
 from queryview.dashboards import delete_dashboard, get_dashboard, upsert_dashboard
 from queryview.gitsync import (
     _REQUIRED_FILES,
@@ -545,7 +546,7 @@ def test_an_older_meta_yaml_naming_a_connection_still_reads():
     d = dashboard_from_files(
         {"meta.yaml": "name: legacy\nconnection: reporting-db\n", "dashboard.html": "<p/>", "queries.yaml": "{}"}
     )
-    assert d == {"name": "legacy", "html": "<p/>", "queries": {}, "params": []}
+    assert d == {"name": None, "html": "<p/>", "queries": {}, "params": []}
     assert "meta.yaml" not in dashboard_to_files(d)
 
 
@@ -1051,3 +1052,95 @@ def test_restore_refuses_a_twin_of_a_saved_dashboard(git_env):
     with pytest.raises(GitSyncError) as e:
         _run(gitsync.restore(_default_ws(), "dashboard", "ft Back", ref=old))
     assert e.value.status == 409 and _html("ft Back") is None
+
+
+# --- Hooks: hooks/{name}/hook.py and meta.yaml ---------------------------------
+
+HOOK = "async def hook():\n    return 'a'\n"
+
+
+def _hook(name: str, script: str = HOOK, every: int = 600, env: list[str] | None = None) -> dict:
+    return {"name": name, "script": script, "every": every, "env": env or []}
+
+
+def _remote_text(remote, path: str) -> str:
+    return subprocess.run(["git", "show", f"main:{path}"], cwd=remote, capture_output=True, text=True).stdout
+
+
+def _local_hook(name: str, ws_id: int | None = None) -> dict | None:
+    return _run(hooks.get_hook(name, ws_id or _default_ws_id()))
+
+
+def test_save_hook_commits_its_folder(git_env):
+    r = _run(gitsync.save_hook(_default_ws(), _hook("gh_save", env=["A"])))
+    assert r["committed"] is True
+    assert "store hook gh_save" in _remote_log(git_env)
+    assert _remote_text(git_env, "hooks/gh_save/hook.py") == HOOK
+    assert yaml.safe_load(_remote_text(git_env, "hooks/gh_save/meta.yaml")) == {"every": 600, "env": ["A"]}
+    assert (_local_hook("gh_save") or {}).get("env") == ["A"]
+
+
+def test_save_hook_unconfigured_only_writes_db():
+    r = _run(gitsync.save_hook(_default_ws(), _hook("gh_local")))
+    assert r["committed"] is False and _local_hook("gh_local") is not None
+
+
+def test_rename_hook_moves_its_folder(git_env):
+    _run(gitsync.save_hook(_default_ws(), _hook("gh_old")))
+    assert _run(gitsync.rename_hook(_default_ws(), "gh_old", "gh_new"))["committed"] is True
+    files = _repo_files(git_env)
+    assert "hooks/gh_new/hook.py" in files and "hooks/gh_old/hook.py" not in files
+    assert _local_hook("gh_old") is None and _local_hook("gh_new") is not None
+
+
+def test_rename_hook_onto_existing(git_env):
+    _run(gitsync.save_hook(_default_ws(), _hook("gh_a")))
+    _run(gitsync.save_hook(_default_ws(), _hook("gh_b")))
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.rename_hook(_default_ws(), "gh_a", "gh_b"))
+    assert e.value.status == 409 and "hooks/gh_a/hook.py" in _repo_files(git_env)
+
+
+def test_delete_hook_removes_its_folder(git_env):
+    _run(gitsync.save_hook(_default_ws(), _hook("gh_del")))
+    assert _run(gitsync.delete_hook(_default_ws(), "gh_del"))["committed"] is True
+    assert not any(f.startswith("hooks/gh_del/") for f in _repo_files(git_env))
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.delete_hook(_default_ws(), "gh_del"))
+    assert e.value.status == 404
+
+
+def test_merge_imports_hook(other_instance):
+    _run(gitsync.save_hook(other_instance, _hook("gh_in", every=120)))
+    r = _run(gitsync.sync(_default_ws()))
+    assert {"kind": "hook", "name": "gh_in"} in r["imported"]
+    got = _local_hook("gh_in") or {}
+    assert (got.get("script"), got.get("every")) == (HOOK, 120)
+
+
+def test_merge_keeps_local_hook(other_instance):
+    _run(gitsync.save_hook(_default_ws(), _hook("gh_keep")))
+    _run(gitsync.save_hook(other_instance, _hook("gh_keep", every=900)))
+    r = _run(gitsync.sync(_default_ws()))
+    assert (_local_hook("gh_keep") or {}).get("every") == 600
+    assert all(e["name"] != "gh_keep" for e in r["imported"] + r["conflicts"])
+
+
+def test_merge_skips_hook_deleted_here(git_env):
+    _run(gitsync.save_hook(_default_ws(), _hook("gh_gone")))
+    _run(hooks.delete_hook("gh_gone", workspace_id=_default_ws_id()))  # outside git, as an unsynced Delete
+    _run(gitsync.sync(_default_ws()))
+    assert _local_hook("gh_gone") is None
+
+
+def test_merge_skips_invalid_hook(git_env, tmp_path):
+    def add(wd: Path) -> None:
+        for name, meta in (("gh_bad", "every: 5\n"), ("gh_half", None)):
+            (wd / "hooks" / name).mkdir(parents=True)
+            (wd / "hooks" / name / "hook.py").write_text(HOOK, encoding="utf-8")
+            if meta:
+                (wd / "hooks" / name / "meta.yaml").write_text(meta, encoding="utf-8")
+
+    _hand_edit(git_env, tmp_path, add)
+    r = _run(gitsync.sync(_default_ws()))
+    assert r["imported"] == [] and _local_hook("gh_bad") is None and _local_hook("gh_half") is None

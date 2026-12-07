@@ -82,6 +82,8 @@ The agent drafts and edits; you name and save. No tool saves.
   prompt of the dashboard's **Save**, which refuses a name already taken.
 - **The agent edits a saved dashboard by its name**, and only a saved one.
 - **A push persists nothing.** Your **Save** does.
+- **Hooks follow the same rule:** `push_hook` drafts, the
+  [Hooks page](./hooks.md)'s **Save** saves.
 - **No tool renames or deletes.** The store's names are yours: **Rename**
   and **Delete** live on the dashboard page only. An agent asked to rename
   says so; pushing the same dashboard under a new name is not a rename.

@@ -1,4 +1,4 @@
-"""Git sync: per-entity backup/restore of dashboards to each workspace's git
+"""Git sync: per-entity backup/restore of dashboards (and hooks) to each workspace's git
 remote. Operations take a resolved workspaces.WorkspaceRec;
 every workspace has its own clone and lock. Versions are git commits — a
 user's Save, Rename or Delete makes one commit per entity, restore reads objects at a ref (git show) and
@@ -18,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from . import connect
+from . import connect, hooks
 from .connect import _data_dir
 from .dashboard_entries import Entry
 from .dashboards import (
@@ -75,15 +75,15 @@ def dashboard_to_files(d: dict[str, Any]) -> dict[str, str]:
 
 
 def dashboard_from_files(files: dict[str, str], name: str | None = None) -> dict[str, Any]:
-    """Inverse of dashboard_to_files, named `name`: a repo folder's name.
-    Without one, the name is what meta.yaml gives, else None: an agent's draft
-    folder names the saved dashboard it edits there."""
+    """Inverse of dashboard_to_files, named `name`: a repo folder's name, or
+    None for an agent's folder. A `name` in meta.yaml is ignored."""
     try:
         meta = yaml.safe_load(files.get("meta.yaml", ""))
         queries = yaml.safe_load(files["queries.yaml"])
     except yaml.YAMLError as e:
         raise GitSyncError(f"malformed dashboard file: {e}") from e
     data = {**(meta if isinstance(meta, dict) else {}), "html": files["dashboard.html"], "queries": queries}
+    data.pop("name", None)
     if name is not None:
         data["name"] = name
     try:
@@ -366,6 +366,86 @@ def _empty_merge() -> dict[str, Any]:
     return {"imported": [], "conflicts": []}
 
 
+# --- Hooks ------------------------------------------------------------------
+# A hook is a folder too, hooks/{name}/ holding hook.py and meta.yaml (every,
+# env). Its name is an identifier, so the folder needs no encoding.
+# shortcut: names differing only by letter case share a folder on a
+# case-insensitive disk; refuse them as dashboards do if that bites.
+
+
+def hook_reldir(name: str) -> str:
+    return f"hooks/{name}"
+
+
+def hook_to_files(h: dict[str, Any]) -> dict[str, str]:
+    return {"hook.py": h["script"], "meta.yaml": dump_yaml({"every": h["every"], "env": h["env"]})}
+
+
+def _hook_key(name: str) -> str:
+    return f"hook/{name}"
+
+
+async def _repo_hooks(wd: Path, ref: str, path: str = "hooks") -> list[dict[str, Any]]:
+    """The hook folders under `path` at `ref` holding both files, each with
+    its name and an id that changes whenever either file does."""
+    files = await _tree_files(wd, ref, path)
+    found = []
+    for fpath in files:
+        parts = fpath.split("/")
+        hdir = f"hooks/{parts[1]}" if len(parts) == 3 else ""
+        if parts[0] == "hooks" and parts[-1] == "hook.py" and f"{hdir}/meta.yaml" in files:
+            oid = "+".join(files[f"{hdir}/{f}"] for f in hooks.HOOK_FILES)
+            found.append({"name": parts[1], "relpath": hdir, "oid": oid})
+    return found
+
+
+async def _read_repo_hook(wd: Path, ref: str, e: dict[str, Any]) -> dict[str, Any] | None:
+    """A repo hook in get_hook's shape, named by its folder; None when it
+    breaks a hook's rules (a hand edit)."""
+    texts = {f: await _git("show", f"{ref}:{e['relpath']}/{f}", cwd=wd) for f in hooks.HOOK_FILES}
+    try:
+        h = hooks.hook_from_files(texts)
+    except ValueError:
+        return None
+    h = {**h, "name": e["name"], "env": [] if h["env"] is None else h["env"]}
+    return None if hooks.hook_fields_error(h["name"], h["script"], h["every"], h["env"]) else h
+
+
+async def _merge_hooks(ws: WorkspaceRec, wd: Path, head: str, agreed: dict[str, str]) -> list[dict[str, Any]]:
+    """Import the repo's hooks the DB lacks (as _merge does dashboards);
+    returns those imported.
+    shortcut: a hook that differs from the repo's copy stays as it is and is
+    never reported as a conflict; report it once hooks have Restore."""
+    imported = []
+    for e in await _repo_hooks(wd, head):
+        key, local = _hook_key(e["name"]), await hooks.get_hook(e["name"], ws.id)
+        if local is None and agreed.get(key) == e["oid"]:
+            continue  # deleted or renamed here since we last agreed
+        repo = await _read_repo_hook(wd, head, e)
+        if repo is None:
+            continue
+        if local is None:
+            await hooks.upsert_hook(repo["name"], repo["script"], repo["every"], repo["env"], workspace_id=ws.id)
+            imported.append({"kind": "hook", "name": repo["name"]})
+        elif hook_to_files(local) != hook_to_files(repo):
+            continue
+        agreed[key] = e["oid"]
+    return imported
+
+
+async def _agree_hook(ws: WorkspaceRec, wd: Path, ref: str, name: str) -> None:
+    state = _load_state(ws)
+    for e in await _repo_hooks(wd, ref, hook_reldir(name)):
+        state["agreed"][_hook_key(name)] = e["oid"]
+    _save_state(ws, state)
+
+
+def _drop_agreed(ws: WorkspaceRec, key: str) -> None:
+    state = _load_state(ws)
+    state["agreed"].pop(key, None)
+    _save_state(ws, state)
+
+
 async def _merge(ws: WorkspaceRec, wd: Path, head: str) -> dict[str, Any]:
     """Import what the repo has and the DB lacks; record conflicts. Caller
     holds the lock and has fetched."""
@@ -399,6 +479,7 @@ async def _merge(ws: WorkspaceRec, wd: Path, head: str) -> dict[str, Any]:
             pass  # only changed here: an uncommitted local change
         else:
             found_conflicts.append(entry)
+    imported += await _merge_hooks(ws, wd, head, agreed)
     state["conflicts"] = found_conflicts
     _save_state(ws, state)
     return {"imported": imported, "conflicts": found_conflicts}
@@ -493,12 +574,12 @@ async def _user_action(ws: WorkspaceRec, stage: Stage, message: str, after: Afte
         return await _retry_if_rejected(lambda: _commit_once(ws, stage, message, after))
 
 
-async def _db_or_status(op: Awaitable[Any]) -> Any:
+async def _db_or_status(op: Awaitable[Any], kind: str = "dashboard") -> Any:
     """Map the DB layer's KeyError/ValueError to 404/409."""
     try:
         return await op
     except KeyError as e:
-        raise GitSyncError(f"dashboard {e.args[0]!r} not found", status=404) from e
+        raise GitSyncError(f"{kind} {e.args[0]!r} not found", status=404) from e
     except ValueError as e:
         raise GitSyncError(str(e), status=409) from e
 
@@ -648,6 +729,75 @@ async def delete(ws: WorkspaceRec, name: str) -> dict[str, Any]:
             _forget(ws, name)
 
     return await _user_action(ws, stage, f"delete dashboard {name}", after)
+
+
+async def _load_hook(ws: WorkspaceRec, name: str) -> None:
+    if await hooks.get_hook(name, ws.id) is None:
+        raise GitSyncError(f"hook {name!r} not found", status=404)
+
+
+async def save_hook(ws: WorkspaceRec, h: dict[str, Any]) -> dict[str, Any]:
+    """A user's Save of hook `h` ({name, script, every, env}, already checked)."""
+    name, relpath = h["name"], hook_reldir(h["name"])
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        hdir = wd / relpath
+        if hdir.exists():
+            shutil.rmtree(hdir)
+        hdir.mkdir(parents=True)
+        for fname, content in hook_to_files(h).items():
+            (hdir / fname).write_text(content, encoding="utf-8")
+        await _git("add", "-A", "--", relpath, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        await hooks.upsert_hook(name, h["script"], h["every"], h["env"], workspace_id=ws.id)
+        if wd is not None and committed:
+            await _agree_hook(ws, wd, "HEAD", name)
+
+    return await _user_action(ws, stage, f"store hook {name}", after)
+
+
+async def rename_hook(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
+    """A user's Rename of a hook: `git mv` its folder (when the repo has it)."""
+    src, dst = hook_reldir(old), hook_reldir(new)
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        await _load_hook(ws, old)
+        if await hooks.get_hook(new, ws.id) is not None or (head and await _tree_files(wd, head, dst)):
+            raise GitSyncError(f"hook {new!r} already exists", status=409)
+        if not (head and await _tree_files(wd, head, src)):
+            return False
+        await _git("mv", src, dst, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        await _db_or_status(hooks.rename_hook(old, new, workspace_id=ws.id), "hook")
+        if wd is not None:
+            _drop_agreed(ws, _hook_key(old))
+            if committed:
+                await _agree_hook(ws, wd, "HEAD", new)
+
+    return await _user_action(ws, stage, f"rename hook {old} → {new}", after)
+
+
+async def delete_hook(ws: WorkspaceRec, name: str) -> dict[str, Any]:
+    """A user's Delete of a hook: `git rm` its folder (when the repo has it)."""
+    relpath = hook_reldir(name)
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        await _load_hook(ws, name)
+        if not (head and await _tree_files(wd, head, relpath)):
+            return False
+        await _git("rm", "-r", "-q", "--", relpath, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        await _db_or_status(hooks.delete_hook(name, workspace_id=ws.id), "hook")
+        if wd is not None:
+            _drop_agreed(ws, _hook_key(name))
+
+    return await _user_action(ws, stage, f"delete hook {name}", after)
 
 
 async def history(

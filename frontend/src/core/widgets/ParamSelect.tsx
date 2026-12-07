@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 
 import { MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
+import { timeAgo } from '../timeAgo'
 import { onParamsResults } from './frameChannel'
 
 type FrameWindow = Window & {
@@ -38,7 +39,7 @@ export function ParamSelect({ name }: { name: string }) {
   }
 
   return (
-    <label className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-2 py-1 text-sm text-slate-200">
+    <label className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 px-2 py-1 text-sm text-slate-200">
       <span className="text-slate-400">{name}</span>
       {param.kind === 'text' ? (
         // Uncontrolled, keyed on the value: typing stays local until Enter or blur.
@@ -77,6 +78,21 @@ export function ParamSelect({ name }: { name: string }) {
             </option>
           ))}
         </select>
+      )}
+      {/* The parameter's hook failed: the value shown is its last good one.
+          The error is for the hook's author, so it sits in the tooltip. No link
+          to the Hooks page: a new tab is a new session, maybe on another workspace. */}
+      {param.hook_error && (
+        <span
+          data-testid="param-hook-error"
+          role="alert"
+          title={param.hook_error}
+          className="basis-full text-xs text-amber-300"
+        >
+          {param.hook_value_at === undefined
+            ? '⚠ Not updated; its hook is failing'
+            : `⚠ Last updated ${timeAgo(param.hook_value_at)}; its hook is failing`}
+        </span>
       )}
     </label>
   )

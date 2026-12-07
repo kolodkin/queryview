@@ -15,6 +15,10 @@ export type ResolvedParam = {
   value: string
   // A workspace param set only from outside: its box takes no typing.
   readonly?: boolean
+  // Why the last scheduled run of the workspace's hook of this name failed.
+  hook_error?: string
+  // When that hook's last good run stored the value (unix ms), if known.
+  hook_value_at?: number
 }
 
 // The longest text a page may send into a query.

@@ -12,7 +12,7 @@ from typing import Any
 
 from mcp.server.mcpserver import Context, MCPServer
 
-from . import dashboard_entries, dashboard_queries, gitsync, remote, sessions
+from . import dashboard_entries, dashboard_queries, gitsync, hook_run, hooks, remote, sessions
 from .connect import (
     _data_dir,
     _gated_session,
@@ -481,8 +481,8 @@ async def push_dashboard(
             name is refused.
         dir: Absolute path of a folder holding `dashboard.html`,
             `queries.yaml` (a map like `queries`) and optionally `meta.yaml`
-            (`name`, `params`), instead of `html` and `queries`. Inline
-            `name` / `params` win over meta.yaml.
+            (`params`), instead of `html` and `queries`. Inline `params` win
+            over meta.yaml; a `name` there is ignored.
 
     Returns {ok, pushed, message, database}; "not connected" if
     the session has no connection and the dashboard is not federated.
@@ -498,7 +498,6 @@ async def push_dashboard(
         except (ValueError, gitsync.GitSyncError) as e:
             return _push_failed(str(e))
         html, queries = d["html"], d["queries"]
-        name = name or d["name"]
         params = d["params"] if params is None else params
     if html is None or queries is None:
         return _push_failed("pass `html` and `queries`, or `dir`")
@@ -618,26 +617,147 @@ async def run_dashboard(
     }
 
 
+@mcp.tool()
+async def list_hooks(session_id: str | None = None) -> dict[str, Any]:
+    """List the saved hooks (names and intervals, no script): the names
+    push_hook accepts.
+
+    Args:
+        session_id: Optional armed-session id; scopes the list to that
+            session's workspace (default workspace otherwise).
+
+    Returns {"hooks": [{name, every, updated_at}]}; updated_at is unix ms.
+    """
+    ws = await _session_workspace_rec(session_id)
+    return {"hooks": await hooks.list_hooks(ws.id)}
+
+
+def _hook_from_dir(dir: str) -> dict[str, Any]:
+    return hooks.hook_from_files(_read_dir(dir, hooks.HOOK_FILES, {"meta.yaml"}))
+
+
+def _hook_refused(message: str) -> dict[str, Any]:
+    return {"ok": False, "pushed": False, "message": message}
+
+
+@mcp.tool()
+async def push_hook(
+    session_id: str,
+    script: str | None = None,
+    every: int | None = None,
+    env: list[str] | None = None,
+    name: str | None = None,
+    dir: str | None = None,
+) -> dict[str, Any]:
+    """Push a hook to a live QueryView session's Hooks page (/hooks).
+
+    A hook is a Python script QueryView runs on a schedule; what its
+    `async def hook()` returns (a string) becomes the workspace parameter
+    `workspace.<name>`. Inside it, `await query(connection, sql)` reads a saved
+    connection and `await fetch(url)` GETs an allowed host; see
+    docs/user_guide/hooks.md. Try it with run_hook first.
+
+    The hook shows as a DRAFT: nothing is saved until the user's **Save** on
+    the page. Omit `name` for a new hook: the user names it on Save. With the
+    `name` of a saved hook (see list_hooks) the push edits that one, and what
+    you leave out keeps its saved value.
+
+    Args:
+        session_id: The session id shown in the QueryView popover.
+        script: The script, defining `async def hook()`.
+        every: Seconds between runs, at least 60 (default 600).
+        env: Environment variable names the script may read.
+        name: Optional name of a saved hook to edit; any other is refused.
+        dir: Absolute path of a folder holding `hook.py` and optionally
+            `meta.yaml` (`every`, `env`), instead of `script`. Inline values
+            win over meta.yaml; a `name` there is ignored.
+
+    Returns {ok, pushed, message}.
+    """
+    folder: dict[str, Any] = {}
+    if dir:
+        if script is not None:
+            return _hook_refused("pass either `script`, or `dir`")
+        try:
+            folder = await asyncio.to_thread(_hook_from_dir, dir)
+        except ValueError as e:
+            return _hook_refused(str(e))
+    saved: dict[str, Any] = {"script": None, "every": 600, "env": []}
+    if name:
+        found = await hooks.get_hook(name, (await _session_workspace_rec(session_id)).id)
+        if found is None:
+            return _hook_refused(_NEW_NAME.format(kind="hook", name=name))
+        saved = found
+
+    def pick(key: str, inline: Any) -> Any:
+        """Inline wins over the folder, which wins over the saved hook."""
+        return next((v for v in (inline, folder.get(key), saved[key]) if v is not None), None)
+
+    draft = {"script": pick("script", script), "every": pick("every", every), "env": pick("env", env)}
+    if why := hooks.hook_body_error(draft["script"], draft["every"], draft["env"]):
+        return _hook_refused(why)
+    pushed, message = remote.push(session_id, {"type": "hook", "name": name or "", **draft})
+    return _with_url(session_id, {"ok": pushed, "pushed": pushed, "message": message})
+
+
+@mcp.tool()
+async def run_hook(
+    session_id: str, script: str | None = None, env: list[str] | None = None, dir: str | None = None
+) -> dict[str, Any]:
+    """Run a hook script once, as the Hooks page's **Run now** does, and return
+    what `hook()` returned, or why it failed. Nothing is stored and nothing
+    reaches the browser.
+
+    Args:
+        session_id: The session id shown in the QueryView popover.
+        script: The script, defining `async def hook()`.
+        env: Environment variable names the script may read.
+        dir: A folder as for push_hook, instead of `script`; an inline `env`
+            wins over its meta.yaml.
+
+    Returns {ok: true, value} or {ok: false, message}.
+    """
+    if dir:
+        if script is not None:
+            return {"ok": False, "message": "pass either `script`, or `dir`"}
+        try:
+            folder = await asyncio.to_thread(_hook_from_dir, dir)
+        except ValueError as e:
+            return {"ok": False, "message": str(e)}
+        script, env = folder["script"], folder["env"] if env is None else env
+    env = env or []
+    if why := hooks.hook_body_error(script, hooks.MIN_EVERY, env):
+        return {"ok": False, "message": why}
+    try:
+        return {"ok": True, "value": await hook_run.run_script(script, env, hook_run.make_host())}  # type: ignore[arg-type]  # checked above
+    except hook_run.HookError as e:
+        return {"ok": False, "message": str(e)}
+
+
 _DIR_FILE_MAX = 5_000_000  # bytes; far above any real dashboard
 
 
 def _read_dashboard_dir(path: str, html: bool = True) -> dict[str, Any]:
     """A dashboard (name None when meta.yaml gives none) from a folder in the
-    git-sync layout; without `html`, dashboard.html is not read. Only its three fixed names are read, never through a
-    symlink and never inside the data dir, so `dir` can't aim at an arbitrary
-    file or another workspace's clone."""
+    git-sync layout; without `html`, dashboard.html is not read."""
+    files = tuple(f for f in gitsync.DASHBOARD_FILES if html or f != "dashboard.html")
+    texts = _read_dir(path, files, {"meta.yaml"})
+    return gitsync.dashboard_from_files({"dashboard.html": "", **texts})
+
+
+def _read_dir(path: str, files: tuple[str, ...], optional: set[str]) -> dict[str, str]:
+    """The texts of an agent's folder: only `files`, never through a symlink
+    and never inside the data dir, so `dir` can't aim at an arbitrary file or
+    another workspace's clone. An `optional` file that is absent is left out."""
     root = Path(path)
     if not root.is_absolute():
         raise ValueError("`dir` must be an absolute path")
     texts: dict[str, str] = {}
-    for fname in gitsync.DASHBOARD_FILES:
-        if fname == "dashboard.html" and not html:
-            texts[fname] = ""
-            continue
+    for fname in files:
         p = root / fname
         if p.resolve().is_relative_to(_data_dir().resolve()):  # resolved: a symlink can't reach in either
             raise ValueError("`dir` may not be inside the QueryView data dir")
-        if fname == "meta.yaml" and not os.path.lexists(p):
+        if fname in optional and not os.path.lexists(p):
             continue
         # is_file also keeps a FIFO from blocking the read; errors stay vague: no filesystem oracle.
         # shortcut: checked, then read by path (a swap in between gets through), open with O_NOFOLLOW if `dir` must hold against a local racer
@@ -647,7 +767,7 @@ def _read_dashboard_dir(path: str, html: bool = True) -> dict[str, Any]:
             texts[fname] = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             raise ValueError(f"cannot read {fname} in `dir` (a UTF-8 file up to {_DIR_FILE_MAX} bytes)") from None
-    return gitsync.dashboard_from_files(texts)
+    return texts
 
 
 # Agents edit saved entities or push unnamed drafts; only the user names one.

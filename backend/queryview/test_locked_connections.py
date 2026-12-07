@@ -368,3 +368,12 @@ def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     assert out["ok"] is False and out["message"] == 'orders: unknown connection "lock-race-duck"'
     assert [c["status"] for c in out["connections"]] == ["unknown"]
     assert "locked" not in str(out)
+
+
+# req: architecture/hooks/host-query
+def test_a_saved_target_of_a_locked_connection_is_refused_whoever_unlocked_it():
+    c = _connected("lock-hook-duck")
+    assert c.post("/api/db/lock", json={"name": "lock-hook-duck", "passphrase": "pw"}).json()["ok"]
+    assert c.post("/api/db/unlock", json={"name": "lock-hook-duck", "passphrase": "pw"}).json()["ok"]
+    assert _run(connect.saved_target("lock-hook-duck", None)) == ("locked", 'connection "lock-hook-duck" is locked')
+    assert _run(connect.saved_target("lock-nowhere", None)) == ("unknown", 'unknown connection "lock-nowhere"')

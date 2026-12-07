@@ -1,5 +1,6 @@
 // "just now" / "5 min ago" / "3 h ago" / "2 d ago" / a date — the recency line
-// on a saved connection card. `now` is injectable for tests.
+// on a saved connection card, the Hooks page and a stale hook value. `now`
+// is injectable for tests.
 export function timeAgo(ms: number, now: number = Date.now()): string {
   const s = Math.max(0, Math.floor((now - ms) / 1000))
   if (s < 60) return 'just now'

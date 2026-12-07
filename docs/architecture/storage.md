@@ -83,6 +83,12 @@ value is one row of `workspace_values`: `workspace_id`, `name` (without the
 follow a renamed workspace, are deleted with it, and are not among the
 entities that keep it from being deleted.
 
+<!-- req: hooks -->
+A hook is one row of `hooks`: `workspace_id`, `name`, `script`, `every`
+(seconds), `env` (a JSON list of variable names) and `updated_at`, unique per
+workspace and name. The rows follow a renamed workspace and, like dashboards,
+keep it from being deleted.
+
 ## Related docs
 
 - [connect.md](../user_guide/connect.md) — connections, drivers and the Connect page.

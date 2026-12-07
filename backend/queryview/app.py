@@ -5,8 +5,9 @@ routes here, and the entry point (__main__.py) names the factory it wants."""
 
 from __future__ import annotations
 
+import asyncio
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
@@ -17,7 +18,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 
-from . import gitsync, remote, sessions, workspaces, yamlio
+from . import gitsync, hook_run, hook_schedule, hooks, remote, sessions, workspaces, yamlio
 from .connect import (
     _ensure_schema,
     connect_new,
@@ -42,7 +43,7 @@ from .connect import (
     unlock_connection,
 )
 from .dashboard_entries import MIXED, clean_queries, is_federated
-from .dashboard_params import MAX_TEXT_PARAM, WORKSPACE_PREFIX, workspace_name_error
+from .dashboard_params import WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
     LookupError_,
     Target,
@@ -52,9 +53,9 @@ from .dashboard_queries import (
     resolved_part,
     run_dashboard,
     run_dashboard_queries,
-    sendable,
     session_lookup,
     session_sql,
+    value_error,
     with_workspace_values,
 )
 from .dashboards import get_dashboard, list_dashboards
@@ -91,10 +92,14 @@ async def lifespan(app: FastAPI):
     # A mounted sub-app's lifespan isn't run by the parent, so run the MCP session
     # manager here. streamable_http_app() (at mount, in create_app) initializes
     # mcp.session_manager before this runs.
+    schedule = asyncio.create_task(hook_schedule.run_forever())
     async with mcp.session_manager.run():
         try:
             yield
         finally:
+            schedule.cancel()
+            with suppress(asyncio.CancelledError):
+                await schedule
             await close_client()
 
 
@@ -616,6 +621,7 @@ async def run_queries(request: Request):
     else:
         r = await run_dashboard_queries(request.state.sid, queries)
     resolved = resolved_part(r)
+    await _mark_hook_errors(request.state.sid, resolved.get("params") or [])
     if "connections" in r:
         resolved["connections"] = r["connections"]
     # Reading drops a malformed param rather than refuse the dashboard; say which, as saving would.
@@ -629,6 +635,20 @@ async def run_queries(request: Request):
             {"ok": False, "message": r["message"], "reason": r.get("reason"), **resolved}, status_code=status
         )
     return {"ok": True, "results": r["results"], **resolved}
+
+
+async def _mark_hook_errors(sid: str, params: list[dict[str, Any]]) -> None:
+    """Add `hook_error` (and `hook_value_at`, when known) to each workspace
+    parameter whose hook's last scheduled run failed."""
+    if not any(p["name"].startswith(WORKSPACE_PREFIX) for p in params):
+        return
+    workspace, _ = await workspaces.session_values(sid)
+    errors = hook_schedule.errors(workspace) if workspace else {}
+    for p in params:
+        if p["name"].startswith(WORKSPACE_PREFIX) and (failed := errors.get(p["name"].removeprefix(WORKSPACE_PREFIX))):
+            p["hook_error"] = failed["error"]
+            if "value_at" in failed:
+                p["hook_value_at"] = failed["value_at"]
 
 
 # The user's Save: upsert a dashboard (in a synced workspace also one commit,
@@ -702,6 +722,83 @@ async def dashboards_delete(name: str, request: Request):
     if isinstance(ws, JSONResponse):
         return ws
     return await _gitsync_json(gitsync.delete(ws, name))
+
+
+# --- Hooks (docs/architecture/hooks.md) ----------------------------------------------
+
+
+def _with_last_run(h: dict[str, Any], workspace_id: int) -> dict[str, Any]:
+    last = hook_schedule.status(workspace_id, h["name"])
+    return {**h, "last_run": last} if last is not None else h
+
+
+@router.get("/api/hooks")
+async def hooks_list(request: Request):
+    ws = await _resolve_workspace(request.query_params.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    return {"hooks": [_with_last_run(h, ws.id) for h in await hooks.list_hooks(ws.id)]}
+
+
+# Run now: a script being written must not overwrite a value dashboards read, so it stores nothing.
+@router.post("/api/hooks/run")
+async def hooks_run(request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    script, env = b.get("script"), b.get("env") or []
+    if not isinstance(script, str) or not script.strip():
+        return JSONResponse({"ok": False, "message": "script is required"}, status_code=400)
+    if not isinstance(env, list) or not all(isinstance(n, str) for n in env):
+        return JSONResponse({"ok": False, "message": "env must be a list of variable names"}, status_code=400)
+    try:
+        return {"ok": True, "value": await hook_run.run_script(script, env, hook_run.make_host())}
+    except hook_run.HookError as e:
+        return {"ok": False, "message": str(e)}
+
+
+@router.get("/api/hooks/{name}")
+async def hooks_get(name: str, request: Request):
+    ws = await _resolve_workspace(request.query_params.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    h = await hooks.get_hook(name, ws.id)
+    if h is None:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return _with_last_run(h, ws.id)
+
+
+@router.post("/api/hooks")
+async def hooks_upsert(request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    name, script, every, env = b.get("name"), b.get("script"), b.get("every"), b.get("env", [])
+    if why := hooks.hook_fields_error(name, script, every, env):
+        return JSONResponse({"ok": False, "message": why}, status_code=400)
+    ws = await _resolve_workspace(b.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    return await _gitsync_json(gitsync.save_hook(ws, {"name": name, "script": script, "every": every, "env": env}))
+
+
+@router.post("/api/hooks/{name}/rename")
+async def hooks_rename(name: str, request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    new_name = b.get("new_name")
+    if why := hooks.hook_name_error(new_name):
+        return JSONResponse({"ok": False, "message": why}, status_code=400)
+    ws = await _resolve_workspace(b.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    return await _gitsync_json(gitsync.rename_hook(ws, name, new_name))  # type: ignore[arg-type]  # checked above
+
+
+@router.delete("/api/hooks/{name}")
+async def hooks_delete(name: str, request: Request):
+    ws = await _resolve_workspace(request.query_params.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    return await _gitsync_json(gitsync.delete_hook(ws, name))
 
 
 # --- Git sync: per-entity backup/restore (see docs/user_guide/gitsync.md) -------------
@@ -887,8 +984,7 @@ async def workspaces_put_value(name: str, param: str, request: Request):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     b = await _read_json(request)
     value = b.get("value") if isinstance(b, dict) else None
-    if not isinstance(value, str) or len(value) > MAX_TEXT_PARAM or not sendable(value):
-        message = f"value must be a string of at most {MAX_TEXT_PARAM} characters"
+    if (message := value_error(value)) or not isinstance(value, str):
         return JSONResponse({"ok": False, "message": message}, status_code=400)
     try:
         await workspaces.resolve(name)

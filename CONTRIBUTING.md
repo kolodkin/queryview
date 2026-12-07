@@ -32,6 +32,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [sessions.md](docs/architecture/sessions.md) — how a session is stored and how a tab claims one.
 - [dashboards.md](docs/architecture/dashboards.md) — running a dashboard's queries, and which connection each uses.
 - [scripts.md](docs/architecture/scripts.md) — how the Scripts page and the server split a script alike.
+- [hooks.md](docs/architecture/hooks.md) — how a hook's script runs in a sandbox.
 
 ### Other
 

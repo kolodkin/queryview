@@ -6,7 +6,8 @@ open, with a card per saved connection and a "new connection" card per driver
 move between the other pages from the corner nav:
 `/scripts` (the SQL scratchpad, see [scripts.md](./scripts.md); redirects here
 until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
-and `/dashboard` (see [dashboard.md](./dashboard.md)). The old `/prompt` URL
+`/dashboard` (see [dashboard.md](./dashboard.md)) and `/hooks` (see
+[hooks.md](./hooks.md)). The old `/prompt` URL
 redirects here, and `/studio` to a dashboard
 [**New query**](./dashboard.md#the-page-dashboard) draft.
 

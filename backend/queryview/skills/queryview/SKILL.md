@@ -30,6 +30,64 @@ If a push fails, reply with the SQL.
 
 Use `push_dashboard` only when the user asks for it.
 
+## Hooks
+
+A hook is a script QueryView runs on a schedule; the string its
+`async def hook()` returns becomes `workspace.<name>`. A hook folder:
+
+```
+<scratchpad>/watchlist/
+  hook.py      the script below
+  meta.yaml    optional: every (seconds, default 600), env
+```
+
+```python
+# hook.py: the function is named hook and takes no arguments
+import os
+
+async def hook():
+    rows = await query("warehouse", "SELECT name FROM watch")  # a saved connection
+    feed = await fetch("https://api.example.internal/watch",
+                       headers={"Authorization": f"Bearer {os.getenv('WATCH_API_TOKEN')}"})
+    return ",".join(sorted({r[0] for r in rows} | set(feed["names"])))
+```
+
+```yaml
+# meta.yaml
+every: 600
+env: [WATCH_API_TOKEN]   # also needs the operator's HOOK_ENV_VARS
+```
+
+`query` and `fetch` are built in, no import:
+
+```python
+rows = await query("warehouse", "SELECT name FROM watch")           # [["alpha"], ["beta"]]
+rows = await query("warehouse", "SELECT name FROM watch", "sales")  # another database
+```
+
+`query(connection, sql, database=None)` runs one read-only statement on a
+saved connection (its own database unless named) and returns at most 1,000
+rows as lists; a locked connection is refused.
+
+```python
+feed = await fetch("https://api.example.internal/watch",
+                   params={"region": "eu"},                     # ?region=eu
+                   headers={"Accept": "application/json"})      # {"names": [...]}
+```
+
+`fetch(url, params=None, headers=None)` sends a GET to a host the operator
+lists in `HOOK_FETCH_HOSTS` and returns the parsed JSON, else the text. It
+follows no redirect, reads at most 1 MB and waits at most 10 s.
+
+An error in either raises in the script: uncaught, the run fails and the
+parameter keeps its last value.
+
+Nothing is passed in: no arguments, no dashboard parameters. `os.getenv` sees
+only names in `env` that the operator also lists in `HOOK_ENV_VARS`. Try it with
+`run_hook(dir=<folder>)` until it returns what you want, then
+`push_hook(dir=<folder>)`; the user names a new hook on Save on the Hooks
+page. To edit a saved hook, pass its `name` to `push_hook`.
+
 ## Dashboards
 
 `push_dashboard` renders HTML fed by named queries as an unsaved draft; re-push to revise
@@ -44,7 +102,7 @@ revision is a file edit and a short call, not the whole HTML again.
 <scratchpad>/sales-overview/
   dashboard.html   the HTML document
   queries.yaml     {query_name: SQL}
-  meta.yaml        optional: params (and name, to edit a saved dashboard)
+  meta.yaml        optional: params
 ```
 
 Two tags save hand-drawing a table or a selector; place them anywhere in the HTML:

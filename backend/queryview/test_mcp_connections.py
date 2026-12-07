@@ -86,6 +86,21 @@ def test_push_dashboard_names_no_connection():
 
 
 # req: architecture/mcp/push-dashboard
+def test_push_dashboard_ignores_a_name_in_the_folders_meta(tmp_path):
+    """Only the `name` argument edits a saved dashboard; the folder never names one."""
+    (tmp_path / "dashboard.html").write_text("<p></p>")
+    (tmp_path / "queries.yaml").write_text("q: SELECT 1\n")
+    (tmp_path / "meta.yaml").write_text("name: no such dash\n")
+    rid = remote.register(_connected_session("sc-dir"))
+    try:
+        assert _run(push_dashboard(rid, dir=str(tmp_path)))["pushed"] is True
+        msg = _run(remote.next_message(rid, 1.0))
+        assert msg is not None and msg["name"] == ""
+    finally:
+        remote.unregister(rid)
+
+
+# req: architecture/mcp/push-dashboard
 def test_push_dashboard_on_disconnected_session_fails_without_pushing():
     from queryview.mcp_server import push_dashboard
 

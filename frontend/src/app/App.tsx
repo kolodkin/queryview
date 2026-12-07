@@ -29,6 +29,8 @@ import {
 import ScriptsView, { type ScriptPush } from './ScriptsView'
 import ConnectView from './ConnectView'
 import DashboardView, { type DashboardPush } from './DashboardView'
+import HooksView from './HooksView'
+import type { HookPush } from './hooks'
 import ExplorerView from './ExplorerView'
 import { Toast } from './controls/Toast'
 import { PassphrasePrompt } from './controls/PassphrasePrompt'
@@ -213,6 +215,7 @@ function Shell() {
   const [channelOpen, setChannelOpen] = useState(false)
   const [agentOpen, setAgentOpen] = useState(false)
   const [dashboardPush, setDashboardPush] = useState<DashboardPush | null>(null)
+  const [hookPush, setHookPush] = useState<HookPush | null>(null)
   const [scriptPush, setScriptPush] = useState<ScriptPush | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [dbOpen, setDbOpen] = useState(false)
@@ -438,6 +441,11 @@ function Shell() {
       setToast('Agent updated the dashboard')
       // An unnamed draft has no `?name=`: the user names it on Save.
       navigate(payload.name ? `/dashboard?name=${encodeURIComponent(payload.name)}` : '/dashboard')
+    })
+    on<HookPush>('hook', (payload) => {
+      setHookPush(payload)
+      setToast('Agent updated the hook')
+      navigate('/hooks')
     })
     on<{ table: string | null }>('explorer', (payload) => {
       setToast('Agent opened the Explorer')
@@ -674,6 +682,14 @@ function Shell() {
               Scripts
             </Link>
             <Link
+              to="/hooks"
+              data-testid="nav-hooks"
+              onClick={() => setNavOpen(false)}
+              className={navLinkClass('/hooks')}
+            >
+              Hooks
+            </Link>
+            <Link
               to="/connect"
               data-testid="nav-connect"
               onClick={() => setNavOpen(false)}
@@ -741,6 +757,17 @@ function Shell() {
                 activeConnection={connection?.name ?? null}
                 onFederated={showFederated}
                 rerunNonce={rerunNonce}
+              />
+            }
+          />
+          <Route
+            path="/hooks"
+            element={
+              <HooksView
+                key={`${sessionKey}:${workspace}`}
+                remoteId={remoteId}
+                pushed={hookPush}
+                onPushConsumed={() => setHookPush(null)}
               />
             }
           />
@@ -819,6 +846,7 @@ function pageTitle(path: string): string {
   if (path.startsWith('/scripts')) return 'Scripts'
   if (path.startsWith('/explorer')) return 'Explorer'
   if (path.startsWith('/dashboard')) return 'Dashboards'
+  if (path.startsWith('/hooks')) return 'Hooks'
   return 'Connect'
 }
 

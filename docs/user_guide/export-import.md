@@ -1,7 +1,8 @@
 # YAML export & import
 
-Export a dashboard, or a whole workspace, as a plain YAML file and import it
-back, from the dashboard page (`/dashboard`) or the workspace manage panel.
+Export a dashboard, a [hook](./hooks.md), or a whole workspace, as a plain
+YAML file and import it back, from the dashboard page (`/dashboard`), the
+Hooks page (`/hooks`) or the workspace manage panel.
 Unlike [git sync](./gitsync.md) this needs no git remote: it is a file you
 share or use to copy dashboards between workspaces and instances. Connections
 are never exported, since their config holds credentials.
@@ -23,6 +24,10 @@ Next to the dashboard page's **Restore** button: **Export** downloads the saved 
 workspace manage panel (header dropdown → *Manage workspaces…*) has the same
 pair for the whole active workspace.
 
+<!-- req: hook-yaml -->
+The Hooks page has the same pair for the hook shown: **Export** downloads it
+as a `kind: hook` file, and **Import** overwrites the hook of the file's name.
+
 ## The file format
 
 Every exported file says what it holds in a top-level `kind`; import goes by
@@ -41,13 +46,26 @@ params: # optional selectors, see dashboard.md#dashboard-parameters
 ```
 
 ```yaml
+# kind: hook — one hook
+kind: hook
+name: watchlist
+script: |
+  async def hook():
+      return "alpha,beta"
+every: 600 # seconds, at least 60
+env: [WATCH_REGION] # optional
+```
+
+```yaml
 # kind: workspace — everything a workspace owns
 kind: workspace
 dashboards: # list of dashboard entries (as above, minus kind)
   - { name: ..., html: ..., queries: {} }
+hooks: # list of hook entries, only when the workspace has any
+  - { name: ..., script: ..., every: 600, env: [] }
 ```
 
-Import overwrites dashboards of the same name in the workspace you import into
+Import overwrites dashboards and hooks of the same name in the workspace you import into
 (as a git-sync restore does) and checks the whole file before writing
 anything, so a malformed file changes nothing. A `kind: query` file, or a
 bundle carrying a non-empty `queries` list, is refused with
@@ -62,6 +80,7 @@ A query entry is written as stored: a SQL string, or a
 ## Related docs
 
 - [gitsync.md](./gitsync.md) — versioned backup/restore of the same entities via git.
+- [hooks.md](./hooks.md) — hooks.
 - [dashboard.md](./dashboard.md) — dashboards.
 - [workspace.md](./workspace.md) — workspaces: entity ownership.
 - [api.md](../architecture/api.md) — the export and import endpoints.
