@@ -91,12 +91,15 @@ for(const b of boxes)b.addEventListener('change',()=>{
 });
 paint();
 // A click on a line's numbers opens claude.ai's comment composer on that line and
-// highlights it until the next click (absent outside claude.ai).
+// highlights it until focus moves on (absent outside claude.ai). Line text is
+// data-uncommentable, so comment mode opens nothing there.
 if(window.claude)claude.use('comments').then(c=>{if(!c)return;document.body.classList.add('can-comment');
-  let sel=null;
+  let sel=null,at=0;const pick=r=>{sel?.classList.remove('sel');sel=r;r?.classList.add('sel');at=Date.now()};
   document.addEventListener('click',e=>{const r=e.target.closest('td:nth-child(-n+2)')?.closest('tr[data-comment-target]');
-    sel?.classList.remove('sel');sel=r;if(!r)return;r.classList.add('sel');r.querySelector('.cm').blur();
-    c.openComposer({element:r}).catch(()=>{})})});
+    pick(r);if(!r)return;r.querySelector('.cm').blur();
+    c.openComposer({element:r}).then(o=>{if(!o?.opened)pick(null)},()=>pick(null))});
+  // focus leaving or coming back drops the highlight; the composer taking focus right after the click does not
+  addEventListener('blur',()=>{if(Date.now()-at>1000)pick(null)});addEventListener('focus',()=>pick(null))});
 }"""
 
 FONTS = (
@@ -140,14 +143,14 @@ def rows(f: dict) -> str:
 
     def row(cls: str, rid: str, o: object, n: object, text: str, label: str) -> str:
         btn = f'<button class="cm" type="button" aria-label="Comment on {label}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>'
-        return f'<tr{cls} id="{a}-{rid}" data-comment-target><td>{o}{btn}</td><td>{n}</td><td>{text}</td></tr>'
+        return f'<tr{cls} id="{a}-{rid}" data-comment-target><td>{o}{btn}</td><td>{n}</td><td data-uncommentable>{text}</td></tr>'
 
     for line in f["lines"]:
         if line.startswith("@@"):
             m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", line)
             assert m, line
             old, new = int(m[1]), int(m[2])
-            out.append(f'<tr class="h"><td colspan="3">{html.escape(line)}</td></tr>')
+            out.append(f'<tr class="h" data-uncommentable><td colspan="3">{html.escape(line)}</td></tr>')
         elif line.startswith("\\"):
             continue
         else:

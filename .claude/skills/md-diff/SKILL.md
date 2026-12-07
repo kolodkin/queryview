@@ -43,8 +43,7 @@ give the same bytes.
 
 ## A comment sent to Claude
 
-The reviewer clicks a line's numbers (or comments in claude.ai's comment mode),
-writes, and presses **Send to Claude**. The session that published the page
+The reviewer clicks a line's numbers, writes, and presses **Send to Claude**. The session that published the page
 wakes with the artifact and the thread.
 
 1. `read_comments` with the thread: its anchor label names the file and
@@ -67,7 +66,8 @@ wakes with the artifact and the thread.
   changed.
 - A click on a line's numbers (a **+** shows there on hover) opens
   claude.ai's comment composer on that line and highlights the line until
-  the next click; pins and threads are claude.ai's own.
+  focus moves on. Line text is `data-uncommentable`, so comment mode opens
+  nothing there. Pins and threads are claude.ai's own.
 - The page is a snapshot of HEAD when it was built: rebuild and republish
   after new commits. A comment stays on its row id, so a pin can land on
   another line once lines above it shift.
