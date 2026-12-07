@@ -58,6 +58,18 @@ every: 600
 env: [WATCH_API_TOKEN]   # also needs the operator's HOOK_ENV_VARS
 ```
 
+`query` and `fetch` are built in, no import:
+
+```python
+rows = await query("warehouse", "SELECT name FROM watch")           # [["alpha"], ["beta"]]
+rows = await query("warehouse", "SELECT name FROM watch", "sales")  # another database
+```
+
+`query(connection, sql, database=None)` runs one read-only statement on a
+saved connection (its own database unless named) and returns at most 1,000
+rows as lists; a locked connection is refused. An error raises in the
+script: uncaught, the run fails and the parameter keeps its last value.
+
 Nothing is passed in: no arguments, no dashboard parameters. `os.getenv` sees
 only names in `env` that the operator also lists in `HOOK_ENV_VARS`, and
 `fetch` reaches only hosts in `HOOK_FETCH_HOSTS`. Try it with
