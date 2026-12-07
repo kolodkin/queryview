@@ -32,13 +32,38 @@ Use `push_dashboard` only when the user asks for it.
 
 ## Hooks
 
-A hook is a script whose `async def hook()` (that name, no arguments) returns
-a string; QueryView runs it on a schedule to set `workspace.<name>`. It gets
-data with `await query(connection, sql)` and `await fetch(url, params, headers)`,
-and reads `os.getenv("NAME")` only for names in its `env` that the operator
-also allows in `HOOK_ENV_VARS`. Try it with `run_hook` until it returns what
-you want, then `push_hook` it; the user saves it on the Hooks page. A hook
-folder holds `hook.py` and optionally `meta.yaml` (`name`, `every`, `env`).
+A hook is a script QueryView runs on a schedule; the string its
+`async def hook()` returns becomes `workspace.<name>`. A hook folder:
+
+```
+<scratchpad>/watchlist/
+  hook.py      the script below
+  meta.yaml    optional: name, every (seconds, default 600), env
+```
+
+```python
+# hook.py: the function is named hook and takes no arguments
+import os
+
+async def hook():
+    rows = await query("warehouse", "SELECT name FROM watch")  # a saved connection
+    feed = await fetch("https://api.example.internal/watch",
+                       headers={"Authorization": f"Bearer {os.getenv('WATCH_API_TOKEN')}"})
+    return ",".join(sorted({r[0] for r in rows} | set(feed["names"])))
+```
+
+```yaml
+# meta.yaml
+name: watchlist
+every: 600
+env: [WATCH_API_TOKEN]   # also needs the operator's HOOK_ENV_VARS
+```
+
+Nothing is passed in: no arguments, no dashboard parameters. `os.getenv` sees
+only names in `env` that the operator also lists in `HOOK_ENV_VARS`, and
+`fetch` reaches only hosts in `HOOK_FETCH_HOSTS`. Try it with
+`run_hook(dir=<folder>)` until it returns what you want, then
+`push_hook(dir=<folder>)`; the user saves it on the Hooks page.
 
 ## Dashboards
 
