@@ -33,8 +33,9 @@ give the same bytes.
 3. Publish it with the claude-artifacts `publish_files` tool, the file
    `.md-diff/index.html` served as `index.html`:
    - first time: title `PR NUMBER docs diff`, icon `document`; then
-     `declare_capabilities` with `{"comments": {"composer_only": true}}`,
-     which turns on the per-line comment buttons;
+     `declare_capabilities` with
+     `{"comments": {"composer_only": true, "customAnchors": true}}`, which
+     turns on per-line comments;
    - again for the same PR (after new commits): pass the artifact's `slug`
      and its live `base_version`, so the link stays the same. The
      declaration carries over.
@@ -46,9 +47,9 @@ give the same bytes.
 The reviewer clicks a line's numbers, writes, and presses **Send to Claude**. The session that published the page
 wakes with the artifact and the thread.
 
-1. `read_comments` with the thread: its anchor label names the file and
-   quotes the row, old and new line numbers first (`docs/user_guide/hooks.md
-   … row "47 A hook…"` is line 47 of the new file).
+1. `read_comments` with the thread: its anchor label names the file and the
+   line (`docs/user_guide/hooks.md, added line 47`; an older thread's label
+   quotes the row, line numbers first).
 2. A request to change the doc: edit the file at HEAD, follow the repo's doc
    rules (`vmodel` and `devpowers:shortify` skills), commit and push, then
    rebuild and republish the page.
@@ -65,9 +66,9 @@ wakes with the artifact and the thread.
   is tied to that file's diff, so a new commit clears only the files it
   changed.
 - A click on a line's numbers (a **+** shows there on hover) opens
-  claude.ai's comment composer on that line and highlights the line until
-  focus moves on. Line text is `data-uncommentable`, so comment mode opens
-  nothing there. Pins and threads are claude.ai's own.
+  claude.ai's comment composer on that line and highlights the line while the
+  composer is open. The page places the pins itself, so nothing else on it
+  opens a comment; threads are claude.ai's own.
 - The page is a snapshot of HEAD when it was built: rebuild and republish
   after new commits. A comment stays on its row id, so a pin can land on
   another line once lines above it shift.

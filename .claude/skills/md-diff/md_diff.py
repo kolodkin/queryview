@@ -91,15 +91,22 @@ for(const b of boxes)b.addEventListener('change',()=>{
 });
 paint();
 // A click on a line's numbers opens claude.ai's comment composer on that line and
-// highlights it until focus moves on (absent outside claude.ai). Line text is
-// data-uncommentable, so comment mode opens nothing there.
-if(window.claude)claude.use('comments').then(c=>{if(!c)return;document.body.classList.add('can-comment');
-  let sel=null,at=0;const pick=r=>{sel?.classList.remove('sel');sel=r;r?.classList.add('sel');at=Date.now()};
+// highlights it while the composer is open (absent outside claude.ai). The page
+// anchors comments itself (customAnchors), so nothing else on it opens one.
+if(window.claude)claude.use('comments').then(async c=>{if(!c)return;document.body.classList.add('can-comment');
+  let sel=null,ca=null,list=[];const pick=r=>{sel?.classList.remove('sel');sel=r;r?.classList.add('sel')};
+  const find=a=>{try{return document.querySelector(a)}catch{return null}};
+  const place=()=>{if(!ca)return;const m={};for(const t of list){const el=find(t.anchor),b=el?.getBoundingClientRect();
+    m[t.id]=b&&b.height?{x:b.left+scrollX+12,y:b.top+scrollY+b.height/2}:null}ca.placed(m)};
+  try{ca=await c.customAnchors({mode(){},threads(l){list=l;place()},composing(o){if(!o)pick(null)},
+    reveal(id){find(list.find(t=>t.id===id)?.anchor)?.scrollIntoView({block:'center'})}})}catch{}
+  new ResizeObserver(place).observe(document.body);
+  const label=r=>r.closest('section').querySelector('h2 span').textContent+', '+r.querySelector('.cm').ariaLabel.replace('Comment on ','');
+  const open=async r=>{if(!ca)return c.openComposer({element:r});const [a]=ca.domAnchor(r),o={label:label(r)};
+    // compose over an open composer closes it first: call again to place
+    const x=await ca.compose(a,r,o);return x.opened?x:ca.compose(a,r,o)};
   document.addEventListener('click',e=>{const r=e.target.closest('td:nth-child(-n+2)')?.closest('tr[data-comment-target]');
-    pick(r);if(!r)return;r.querySelector('.cm').blur();
-    c.openComposer({element:r}).then(o=>{if(!o?.opened)pick(null)},()=>pick(null))});
-  // focus leaving or coming back drops the highlight; the composer taking focus right after the click does not
-  addEventListener('blur',()=>{if(Date.now()-at>1000)pick(null)});addEventListener('focus',()=>pick(null))});
+    if(!r)return;pick(r);r.querySelector('.cm').blur();open(r).then(o=>{if(!o?.opened)pick(null)},()=>pick(null))})});
 }"""
 
 FONTS = (
