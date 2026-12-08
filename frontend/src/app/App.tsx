@@ -583,9 +583,7 @@ function Shell() {
               aria-label="Remote control"
               aria-pressed={armed}
               title={armed ? 'Disable agent access' : 'Enable agent access and copy the prompt'}
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
-                armed ? 'glass-btn-primary' : 'glass-btn text-slate-300'
-              }`}
+              className={`glass-toggle flex h-8 w-8 shrink-0 items-center justify-center ${armed ? 'is-active' : ''}`}
             >
               <svg
                 viewBox="0 0 24 24"
