@@ -6,6 +6,8 @@ path or the connection, never a field's value."""
 
 from __future__ import annotations
 
+# vmodel-diff test: source code, expected in no view
+
 import os
 from dataclasses import dataclass
 from pathlib import Path

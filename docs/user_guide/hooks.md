@@ -45,7 +45,7 @@ params:
 ```
 
 <!-- req: hook-failure -->
-A run that fails keeps the last value. Its one-line error shows as the page's
+A run that fails keeps the last good value. Its one-line error shows as the page's
 **Last run**. On every dashboard that declares the parameter, a line under its
 box says the value is stale, `⚠ Last updated 12 min ago; its hook is failing`,
 until the next good run. Hover it for the error; fix the hook on the Hooks

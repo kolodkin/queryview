@@ -48,6 +48,7 @@ test("a failing hook says why and keeps the value", async ({ page, seeds, baseUR
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
   await expect(page.getByTestId("hook-last-run")).toContainText("alpha,beta");
+  // vmodel-diff test: an arbitrary change under a req marker
   await shot("saved hook with its last run");
   try {
     await page.getByTestId("hook-script").fill(BAD);
