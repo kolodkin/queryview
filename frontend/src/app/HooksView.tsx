@@ -260,7 +260,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
           spellCheck={false}
           className={`glass-input w-full px-3 font-mono text-sm ${textareaSizeClass(rows)}`}
         />
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col items-start gap-2">
           <button
             type="button"
             data-testid="hook-run"
@@ -275,7 +275,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
             <span
               data-testid="hook-run-result"
               data-ok={ran.ok}
-              className={`font-mono text-sm ${ran.ok ? 'text-slate-200' : 'text-red-300'}`}
+              className={`font-mono text-sm whitespace-pre-wrap ${ran.ok ? 'text-slate-200' : 'text-red-300'}`}
             >
               {ran.ok ? ran.value : ran.message}
             </span>
@@ -291,7 +291,10 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
             data-testid="hook-last-run"
             className={`text-sm ${lastRun.error ? 'text-red-300' : 'text-slate-400'}`}
           >
-            Last run {timeAgo(lastRun.at)}: {lastRun.error ?? lastRun.value}
+            Last run {timeAgo(lastRun.at)}:
+            <span className="block font-mono whitespace-pre-wrap">
+              {lastRun.error ?? lastRun.value}
+            </span>
           </p>
         )}
       </section>

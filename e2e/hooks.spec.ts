@@ -97,6 +97,17 @@ test("a bad interval is refused before saving", async ({ page }) => {
   await expect(page.getByTestId("hook-save")).toBeEnabled();
 });
 
+// req: user_guide/hooks/write-hook
+test("Run now shows a value's lines as lines", async ({ page }) => {
+  await openHooks(page);
+  await page.getByTestId("hook-script").fill('async def hook():\n    return "alpha\\nbeta"\n');
+  await page.getByTestId("hook-run").click();
+  const result = page.getByTestId("hook-run-result");
+  await expect(result).toHaveAttribute("data-ok", "true");
+  // innerText follows the CSS: a collapsed line break reads as a space.
+  expect(await result.innerText()).toBe("alpha\nbeta");
+});
+
 // req: user_guide/hooks/agent-push
 test("an agent's push lands on the page as a draft", async ({ page, seeds, baseURL, shot }) => {
   const name = `e2e_${uid(6)}`;
