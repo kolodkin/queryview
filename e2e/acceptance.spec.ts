@@ -376,9 +376,13 @@ test("dashboard export import round trip", async ({ page, baseURL, shot }, testI
 });
 
 // req: user_guide/mcp/agent-drives, user_guide/mcp/arming, user_guide/scripts/agent-push, user_guide/query/edit-lock
-test("mcp push_script fills and runs the scripts editor", async ({ page, seeds, baseURL }) => {
+test("mcp push_script fills and runs the scripts editor", async ({ page, context, seeds, baseURL }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await connect(page, DUCK, await seeds.duckdb());
   const sid = await armRemote(page);
+  // The icon click that arms also copies the agent command and says so.
+  await expect(page.getByText("Agent access enabled (prompt copied to clipboard)")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`session "${sid}"`);
 
   const script = "SELECT 1 AS a; SELECT name FROM items ORDER BY id";
   const out = await mcpCall(baseURL!, "push_script", { session_id: sid, sql: script, run: true });
@@ -401,10 +405,10 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, seeds, 
   expect(blocked).toMatchObject({ ok: false, message: "blocked, user editing" });
   await expect(textarea).toHaveValue(script + " -- mine");
 
-  // Disarm: the popover no longer exposes the session id...
+  // Disarm: a second click, and the icon no longer carries the session id...
   await page.getByTestId("agent-toggle").click();
-  await page.getByTestId("remote-arm").uncheck();
-  await expect(page.getByTestId("remote-session-id")).toHaveCount(0);
+  await expect(page.getByText("Agent access disabled")).toBeVisible();
+  await expect(page.getByTestId("agent-toggle")).not.toHaveAttribute("data-session-id");
   // ...and a push to an unknown id is reported as not delivered.
   const lost = await mcpCall(baseURL!, "push_script", { session_id: "deadbeef", sql: "SELECT 2" });
   expect(lost.ok).toBe(false);

@@ -53,8 +53,8 @@ redirects here, and `/studio` to a dashboard
   - the new-connection cards are hidden; **+ New** remains.
 - **← Connections** — on the form and the picker; back to the cards.
 - **Connection status** — the one element that persists across every page: a
-  pill in the **top-left** corner. Next to it, an **agent icon** opens the
-  remote-control popover (opt-in "Allow remote control"); see
+  pill in the **top-left** corner. Next to it, an **agent icon** arms remote control and
+  copies the agent command; see
   [mcp.md](./mcp.md). Then the [**Timeout** chip](#query-timeout). The pill has
   two forms:
   <!-- req: connection-status -->
