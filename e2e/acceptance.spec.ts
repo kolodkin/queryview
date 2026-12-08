@@ -376,12 +376,13 @@ test("dashboard export import round trip", async ({ page, baseURL, shot }, testI
 });
 
 // req: user_guide/mcp/agent-drives, user_guide/mcp/arming, user_guide/scripts/agent-push, user_guide/query/edit-lock
-test("mcp push_script fills and runs the scripts editor", async ({ page, context, seeds, baseURL }) => {
+test("mcp push_script fills and runs the scripts editor", async ({ page, context, seeds, baseURL, shot }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await connect(page, DUCK, await seeds.duckdb());
   const sid = await armRemote(page);
   // The icon click that arms also copies the agent command and says so.
   await expect(page.getByText("Agent access enabled (prompt copied to clipboard)")).toBeVisible();
+  await shot("agent access enabled");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`session "${sid}"`);
 
   const script = "SELECT 1 AS a; SELECT name FROM items ORDER BY id";
@@ -408,6 +409,7 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   // Disarm: a second click, and the icon no longer carries the session id...
   await page.getByTestId("agent-toggle").click();
   await expect(page.getByText("Agent access disabled")).toBeVisible();
+  await shot("agent access disabled");
   await expect(page.getByTestId("agent-toggle")).not.toHaveAttribute("data-session-id");
   // ...and a push to an unknown id is reported as not delivered.
   const lost = await mcpCall(baseURL!, "push_script", { session_id: "deadbeef", sql: "SELECT 2" });
