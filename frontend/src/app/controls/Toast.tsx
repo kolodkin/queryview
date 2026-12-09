@@ -13,6 +13,7 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
   return (
     <div
       data-testid="agent-toast"
+      role="status"
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       className="fixed bottom-4 right-4 flex items-center gap-3 rounded-md bg-slate-800/90 px-4 py-2 text-sm text-slate-100 shadow-lg ring-1 ring-white/10"

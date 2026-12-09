@@ -91,3 +91,14 @@ test("mcp new_tab opens a session of the agent's own at its link", async ({ page
   await page.getByTestId("nav-scripts").click();
   await expect(page.getByTestId("scripts-input")).toHaveValue("");
 });
+
+// req: user_guide/mcp/arming
+test("a blocked clipboard shows the prompt in the toast", async ({ page, seeds }) => {
+  await seeds.testDb();
+  await connect(page, CH, chDb());
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("blocked"));
+  });
+  const sid = await armRemote(page);
+  await expect(page.getByTestId("agent-toast")).toContainText(`Agent access enabled: Use the queryview mcp to connect to session "${sid}"`);
+});

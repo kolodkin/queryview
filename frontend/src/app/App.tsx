@@ -573,12 +573,18 @@ function Shell() {
               data-testid="agent-toggle"
               // The session id once the channel is open: what an agent connects to.
               data-session-id={remoteId ?? undefined}
-              onClick={() => {
-                // The id is the session's own, so the command is copyable
-                // before the channel reports ready.
-                if (!armed) void navigator.clipboard?.writeText(agentCommand)
-                setToast(armed ? 'Agent access disabled' : 'Agent access enabled (prompt copied to clipboard)')
+              onClick={async () => {
                 setArmed(!armed)
+                if (armed) return setToast('Agent access disabled')
+                // The id is the session's own, so the prompt is ready before
+                // the channel reports ready. A blocked clipboard (insecure
+                // context) shows the prompt instead, to copy by hand.
+                try {
+                  await navigator.clipboard.writeText(agentCommand)
+                  setToast('Agent access enabled (prompt copied to clipboard)')
+                } catch {
+                  setToast(`Agent access enabled: ${agentCommand}`)
+                }
               }}
               aria-label="Remote control"
               aria-pressed={armed}
