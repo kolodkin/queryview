@@ -88,6 +88,22 @@ test("rename and delete", async ({ page, baseURL }) => {
   }
 });
 
+// req: user_guide/hooks/hook-url
+test("the hook shown is in the URL", async ({ page, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    await expect(page).toHaveURL(new RegExp(`/hooks\\?name=${name}$`));
+    await page.getByTestId("hook-select").selectOption("");
+    await expect(page).toHaveURL(/\/hooks$/);
+    await page.goto(`/hooks?name=${name}`);
+    await expect(page.getByTestId("hook-select")).toHaveValue(name);
+    await expect(page.getByTestId("hook-script")).toHaveValue(OK);
+  } finally {
+    await dropHook(baseURL, name);
+  }
+});
+
 // req: user_guide/hooks/write-hook
 test("a bad interval is refused before saving", async ({ page }) => {
   await openHooks(page);
@@ -95,6 +111,17 @@ test("a bad interval is refused before saving", async ({ page }) => {
   await expect(page.getByTestId("hook-save")).toBeDisabled();
   await page.getByTestId("hook-every").fill("90");
   await expect(page.getByTestId("hook-save")).toBeEnabled();
+});
+
+// req: user_guide/hooks/write-hook
+test("Run now shows a value's lines as lines", async ({ page }) => {
+  await openHooks(page);
+  await page.getByTestId("hook-script").fill('async def hook():\n    return "alpha\\nbeta"\n');
+  await page.getByTestId("hook-run").click();
+  const result = page.getByTestId("hook-run-result");
+  await expect(result).toHaveAttribute("data-ok", "true");
+  // innerText follows the CSS: a collapsed line break reads as a space.
+  expect(await result.innerText()).toBe("alpha\nbeta");
 });
 
 // req: user_guide/hooks/agent-push

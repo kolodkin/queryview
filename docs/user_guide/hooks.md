@@ -20,19 +20,25 @@ page needs no open connection.
 | |     rows = await query("warehouse", "SELECT name ...")   | |
 | |     return ",".join(r[0] for r in rows)                  | |
 | +----------------------------------------------------------+ |
-|  [▶ Run now]  alpha,beta                                     |  <- Run now's value or error
-|  Last run 2 min ago: alpha,beta                              |  <- the schedule's last run
+|  [▶ Run now]                                                 |
+|  alpha,beta                                                  |  <- Run now's value or error
+|  Last run 2 min ago:                                         |
+|  alpha,beta                                                  |  <- the schedule's last run
 +--------------------------------------------------------------+
 ```
+
+<!-- req: hook-url -->
+The hook shown is in the URL, `/hooks?name=<name>`, so a reload or a shared
+link opens it.
 
 ## Write a hook
 
 <!-- req: write-hook -->
 Pick **New hook** in the drop-down, write `async def hook()` returning a
-string, and press **▶ Run now** to see what it returns or why it failed; Run
-now stores nothing. **Save** asks for a name (letters, digits and `_`) and is
-disabled while **Every** is not a whole number of seconds of at least 60, or
-nothing changed since the last save (**Saved**).
+string, and press **▶ Run now** to see what it returns, line breaks included,
+or why it failed; Run now stores nothing. **Save** asks for a name (letters,
+digits and `_`) and is disabled while **Every** is not a whole number of
+seconds of at least 60, or nothing changed since the last save (**Saved**).
 
 <!-- req: hook-value -->
 Once saved, the hook runs within 5 seconds and then every **Every** seconds,
