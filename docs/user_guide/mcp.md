@@ -61,7 +61,8 @@ access enabled (prompt copied to clipboard)**. The prompt names this session's
 > Use the queryview mcp to connect to session "a1b2c3" (Session 1)
 
 Where the browser blocks the clipboard (plain `http` on another host), the
-toast shows the prompt instead, to copy by hand.
+toast shows the prompt instead, to copy by hand. If the server cannot be
+reached, the toast says **Agent access failed** and the session stays unarmed.
 
 Clicking the icon again (or closing the tab) disarms the session immediately,
 with the toast **Agent access disabled** — pushes to its id are then reported

@@ -213,6 +213,8 @@ function Shell() {
   const ready = isReady(connection)
   const [armed, setArmed] = useState(false)
   const [channelOpen, setChannelOpen] = useState(false)
+  // The toast an icon click owes, shown once the channel reports ready.
+  const armToast = useRef<string | null>(null)
   const [dashboardPush, setDashboardPush] = useState<DashboardPush | null>(null)
   const [hookPush, setHookPush] = useState<HookPush | null>(null)
   const [scriptPush, setScriptPush] = useState<ScriptPush | null>(null)
@@ -418,7 +420,19 @@ function Shell() {
     const es = new EventSource(
       `/api/remote/events?session=${encodeURIComponent(sessionId() ?? '')}`,
     )
-    es.addEventListener('ready', () => setChannelOpen(true))
+    es.addEventListener('ready', () => {
+      setChannelOpen(true)
+      if (armToast.current) setToast(armToast.current)
+      armToast.current = null
+    })
+    // A channel that fails before its first ready never armed; a later drop
+    // is EventSource reconnecting.
+    es.addEventListener('error', () => {
+      if (!armToast.current) return
+      armToast.current = null
+      setArmed(false)
+      setToast('Agent access failed: no connection to the server')
+    })
     function on<T>(event: string, apply: (payload: T) => void) {
       es.addEventListener(event, (e) => {
         try {
@@ -574,17 +588,20 @@ function Shell() {
               // The session id once the channel is open: what an agent connects to.
               data-session-id={remoteId ?? undefined}
               onClick={async () => {
-                setArmed(!armed)
-                if (armed) return setToast('Agent access disabled')
-                // The id is the session's own, so the prompt is ready before
-                // the channel reports ready. A blocked clipboard (insecure
+                if (armed) {
+                  setArmed(false)
+                  return setToast('Agent access disabled')
+                }
+                // Copy inside the click (the id is the session's own); the
+                // toast waits for the channel. A blocked clipboard (insecure
                 // context) shows the prompt instead, to copy by hand.
                 try {
                   await navigator.clipboard.writeText(agentCommand)
-                  setToast('Agent access enabled (prompt copied to clipboard)')
+                  armToast.current = 'Agent access enabled (prompt copied to clipboard)'
                 } catch {
-                  setToast(`Agent access enabled: ${agentCommand}`)
+                  armToast.current = `Agent access enabled: ${agentCommand}`
                 }
+                setArmed(true)
               }}
               aria-label="Remote control"
               aria-pressed={armed}

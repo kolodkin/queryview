@@ -102,3 +102,14 @@ test("a blocked clipboard shows the prompt in the toast", async ({ page, seeds }
   const sid = await armRemote(page);
   await expect(page.getByTestId("agent-toast")).toContainText(`Agent access enabled: Use the queryview mcp to connect to session "${sid}"`);
 });
+
+// req: user_guide/mcp/arming
+test("a channel that cannot open leaves the session unarmed", async ({ page, seeds }) => {
+  await seeds.testDb();
+  await connect(page, CH, chDb());
+  await page.route("**/api/remote/events*", (route) => route.abort());
+  const toggle = page.getByTestId("agent-toggle");
+  await toggle.click();
+  await expect(page.getByTestId("agent-toast")).toContainText("Agent access failed");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+});
