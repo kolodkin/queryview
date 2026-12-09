@@ -27,6 +27,10 @@ page needs no open connection.
 +--------------------------------------------------------------+
 ```
 
+<!-- req: hook-url -->
+The hook shown is in the URL, `/hooks?name=<name>`, so a reload or a shared
+link opens it.
+
 ## Write a hook
 
 <!-- req: write-hook -->

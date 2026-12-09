@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import ExportImportControls from './controls/ExportImportControls'
 import TextareaSizes from './controls/TextareaSizes'
@@ -26,8 +27,8 @@ import { timeAgo } from '../core/timeAgo'
 const POLL_MS = 5000
 
 // The Hooks page (`/hooks`, docs/user_guide/hooks.md): the workspace's hooks,
-// one shown at a time. A new hook is a draft held in page state only, until
-// Save names it.
+// one shown at a time, named by `?name=`. A new hook is a draft held in page
+// state only, until Save names it.
 type HooksViewProps = {
   remoteId: string | null
   pushed: HookPush | null
@@ -46,6 +47,8 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rows, setRows] = useState(12)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlName = searchParams.get('name') ?? ''
   const panelRef = useRef<HTMLElement>(null)
   useEditLock(panelRef, remoteId)
 
@@ -103,6 +106,15 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
     show(next ? await getHook(workspace, next) : null)
   }
 
+  // The URL names the hook shown: a select, rename, delete or Back changes it.
+  const pick = (next: string, replace = false) =>
+    setSearchParams(next ? { name: next } : {}, { replace })
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (urlName !== name) void open(urlName)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlName])
+
   // An agent's push, applied once: the saved hook it names (or a new draft)
   // with the pushed fields over it, unsaved until the user's Save.
   const appliedPush = useRef<HookPush | null>(null)
@@ -114,6 +126,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
       setScript(pushed.script)
       setEveryText(String(pushed.every))
       setEnvText(pushed.env.join(', '))
+      pick(pushed.name, true)
       onPushConsumed()
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,6 +146,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
       async () => {
         await refreshList()
         setStored({ ...hook, last_run: lastRun ?? undefined })
+        pick(saveAs, true)
       },
     )
   }
@@ -144,7 +158,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
       () => renameHook(workspace, name, newName),
       async () => {
         await refreshList()
-        await open(newName)
+        pick(newName)
       },
     )
   }
@@ -155,7 +169,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
       () => deleteHook(workspace, name),
       async () => {
         await refreshList()
-        show(null)
+        pick('')
       },
     )
   }
@@ -182,7 +196,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
           data-testid="hook-select"
           aria-label="Hooks"
           value={name}
-          onChange={(e) => void open(e.target.value)}
+          onChange={(e) => pick(e.target.value)}
           className="glass-input min-w-48 px-3 py-2 text-sm"
         >
           <option value="">New hook</option>

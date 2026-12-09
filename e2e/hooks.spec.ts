@@ -88,6 +88,22 @@ test("rename and delete", async ({ page, baseURL }) => {
   }
 });
 
+// req: user_guide/hooks/hook-url
+test("the hook shown is in the URL", async ({ page, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    await expect(page).toHaveURL(new RegExp(`/hooks\\?name=${name}$`));
+    await page.getByTestId("hook-select").selectOption("");
+    await expect(page).toHaveURL(/\/hooks$/);
+    await page.goto(`/hooks?name=${name}`);
+    await expect(page.getByTestId("hook-select")).toHaveValue(name);
+    await expect(page.getByTestId("hook-script")).toHaveValue(OK);
+  } finally {
+    await dropHook(baseURL, name);
+  }
+});
+
 // req: user_guide/hooks/write-hook
 test("a bad interval is refused before saving", async ({ page }) => {
   await openHooks(page);
