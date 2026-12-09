@@ -54,13 +54,23 @@ at most, and every reply about a tab carries its `url`.
 <!-- req: arming -->
 Remote control is **opt-in**, per browser session, and off by default. Once a
 database is selected, an **agent icon** sits next to the connection status pill.
-Click it and toggle **Allow remote control**. The popover then shows this
-session's **id** and a copyable command, e.g.:
+Click it: the session arms, the icon lights up, and a toast confirms **Agent
+access enabled (prompt copied to clipboard)**. The prompt names this session's
+**id**, e.g.:
 
 > Use the queryview mcp to connect to session "a1b2c3" (Session 1)
 
-Turning the toggle off (or closing the tab) disarms the session immediately —
-pushes to its id are then reported as not delivered.
+Where the browser blocks the clipboard (plain `http` on another host), the
+toast shows the prompt instead, to copy by hand. If the server cannot be
+reached, the toast says **Agent access failed** and the session stays unarmed.
+
+Clicking the icon again (or closing the tab) disarms the session immediately,
+with the toast **Agent access disabled** — pushes to its id are then reported
+as not delivered.
+
+<!-- req: toast -->
+A toast sits in the bottom-right corner and is gone after 3 seconds; its **✕**
+closes it sooner, and the pointer over it holds it open.
 
 Without a copied id the agent works in a [tab](#let-the-agent-open-its-own-tabs)
 of its own. How a push travels to the tab is in

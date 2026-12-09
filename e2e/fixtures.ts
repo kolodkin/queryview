@@ -255,17 +255,13 @@ export async function executeSql(page: Page, sql: string): Promise<void> {
   await closeQueries(page);
 }
 
-/** Arm remote control via the agent popover and return the session id the
- * popover shows; leaves the popover closed. */
+/** Arm remote control with the agent icon and return the session id. */
 export async function armRemote(page: Page): Promise<string> {
-  await page.getByTestId("agent-toggle").click();
-  await page.getByTestId("remote-arm").check();
-  const sidEl = page.getByTestId("remote-session-id");
-  await expect(sidEl).toBeVisible();
-  const sessionId = (await sidEl.innerText()).trim();
-  expect(sessionId).toBeTruthy();
-  await page.getByTestId("agent-toggle").click();
-  return sessionId;
+  const toggle = page.getByTestId("agent-toggle");
+  await toggle.click();
+  // The id appears once the channel is open.
+  await expect(toggle).toHaveAttribute("data-session-id", /./);
+  return (await toggle.getAttribute("data-session-id"))!;
 }
 
 export const tableRow = (page: Page, name: string) =>
