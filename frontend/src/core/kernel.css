@@ -109,7 +109,8 @@
       filter 0.15s ease,
       transform 0.1s ease;
   }
-  .glass-btn-primary:hover:not(:disabled) {
+  .glass-btn-primary:hover:not(:disabled),
+  .glass-toggle.is-active:hover:not(:disabled) {
     filter: brightness(1.1);
   }
   .glass-btn-primary:active:not(:disabled) {

@@ -411,10 +411,16 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   await expect(page.getByText("Agent access disabled")).toBeVisible();
   await shot("agent access disabled");
   // The pointer over a toast holds it past its 3 seconds; leaving lets it go.
+  // A mocked clock skips the wait; installed here, so the toast's own timer
+  // (started on leave) is the first it drives.
   await page.getByTestId("agent-toast").hover();
-  await page.waitForTimeout(3500);
+  await page.clock.install();
+  await page.mouse.move(0, 0);
+  await page.getByTestId("agent-toast").hover();
+  await page.clock.fastForward(3500);
   await expect(page.getByTestId("agent-toast")).toBeVisible();
   await page.mouse.move(0, 0);
+  await page.clock.fastForward(3500);
   await expect(page.getByTestId("agent-toast")).toHaveCount(0);
   await page.getByTestId("agent-toggle").click();
   // The close icon dismisses a toast before its 3 seconds are up.
