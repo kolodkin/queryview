@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
-// Transient bottom-right notice. Renders nothing when message is null; auto-dismisses.
+// Transient bottom-right notice. Renders nothing when message is null; gone
+// after 3 seconds or on its close button.
 export function Toast({ message, onDone }: { message: string | null; onDone: () => void }) {
   useEffect(() => {
     if (!message) return
@@ -11,9 +12,18 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
   return (
     <div
       data-testid="agent-toast"
-      className="fixed bottom-4 right-4 rounded-md bg-slate-800/90 px-4 py-2 text-sm text-slate-100 shadow-lg ring-1 ring-white/10"
+      className="fixed bottom-4 right-4 flex items-center gap-3 rounded-md bg-slate-800/90 px-4 py-2 text-sm text-slate-100 shadow-lg ring-1 ring-white/10"
     >
       {message}
+      <button
+        type="button"
+        data-testid="toast-close"
+        aria-label="Dismiss"
+        onClick={onDone}
+        className="text-slate-400 hover:text-slate-100"
+      >
+        ✕
+      </button>
     </div>
   )
 }

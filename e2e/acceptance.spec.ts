@@ -410,6 +410,9 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   await page.getByTestId("agent-toggle").click();
   await expect(page.getByText("Agent access disabled")).toBeVisible();
   await shot("agent access disabled");
+  // The close icon dismisses a toast before its 3 seconds are up.
+  await page.getByTestId("toast-close").click();
+  await expect(page.getByTestId("agent-toast")).toHaveCount(0);
   await expect(page.getByTestId("agent-toggle")).not.toHaveAttribute("data-session-id");
   // ...and a push to an unknown id is reported as not delivered.
   const lost = await mcpCall(baseURL!, "push_script", { session_id: "deadbeef", sql: "SELECT 2" });
