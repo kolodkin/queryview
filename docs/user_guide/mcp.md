@@ -64,6 +64,10 @@ Clicking the icon again (or closing the tab) disarms the session immediately,
 with the toast **Agent access disabled** — pushes to its id are then reported
 as not delivered.
 
+<!-- req: toast -->
+A toast sits in the bottom-right corner and is gone after 3 seconds; its **✕**
+closes it sooner, and the pointer over it holds it open.
+
 Without a copied id the agent works in a [tab](#let-the-agent-open-its-own-tabs)
 of its own. How a push travels to the tab is in
 [architecture/mcp.md](../architecture/mcp.md#the-agent-channel).
