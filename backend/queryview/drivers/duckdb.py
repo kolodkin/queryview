@@ -133,6 +133,20 @@ def _leave(path: str) -> None:
         gate.notify_all()
 
 
+_ROW_STATEMENTS = {
+    duckdb.StatementType.SELECT,
+    duckdb.StatementType.PRAGMA,
+    duckdb.StatementType.EXPLAIN,
+    duckdb.StatementType.CALL,
+}
+
+
+def _is_status(stmt: str) -> bool:
+    """True for a statement that returns no rows of its own (DDL, DML, SET)."""
+    parsed = duckdb.extract_statements(stmt)
+    return bool(parsed) and parsed[0].type not in _ROW_STATEMENTS
+
+
 def _close(con: duckdb.DuckDBPyConnection) -> None:
     """Close a connection from _open, letting a waiting open of its file in."""
     try:
@@ -151,7 +165,7 @@ def _open(path: str, database: str | None, read_only: bool = True):
         con = duckdb.connect(":memory:")
         con.execute(f"SET file_search_path = {_sql_str(path)}")
         # Folder mode needs external file access for its own data files, and
-        # DuckDB 1.5.4 enforces no runtime directory scope, so this connection
+        # DuckDB 2.0.1 enforces no runtime directory scope, so this connection
         # can read any local file. The guard is operational: read-only creds.
         return con
     if database is not None:  # only folder mode selects one: the folder is gone
@@ -477,11 +491,13 @@ class DuckDBDriver:
         # in the worker thread so the event loop never blocks.
         def run_one_sync(con: duckdb.DuckDBPyConnection, stmt: str) -> StatementResult:
             try:
-                # sql() yields a relation for a row-returning statement and
-                # None for DDL/DML, which it has already run. The relation is
-                # lazy: it runs on fetch, so that stays inside the try too.
+                # sql() yields a relation; DDL/DML/SET (not RETURNING) yield one
+                # bare "Count" or "Success" column, reported as a status. The
+                # relation is lazy: it runs on fetch, so that stays inside the try.
                 rel = con.sql(stmt)
-                if rel is None:
+                if rel is None or (_is_status(stmt) and rel.columns in (["Count"], ["Success"])):
+                    if rel is not None:
+                        rel.fetchall()
                     return StatementResult(stmt, True, status="OK")
                 return StatementResult(stmt, True, rows=_rel_rows(rel.limit(SCRIPT_ROW_CAP + 1)))
             except Exception as e:  # noqa: BLE001
