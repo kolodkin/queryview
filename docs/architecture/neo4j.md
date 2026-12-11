@@ -45,8 +45,7 @@ A page without **Order by** runs the query exactly as written. The driver
 reads the result stream as far as the page's last row, drops the rows before
 the offset a thousand at a time (never holding more), and has the server
 discard the rest. A page past the last row is
-empty, with its columns. Rows keep their order between pages only when the
-query has its own `ORDER BY`.
+empty, with its columns.
 
 ## Order by
 
@@ -62,9 +61,8 @@ CALL () {
 
 - The columns are listed by name, a backtick doubled: `RETURN *` would return
   them in alphabetical order.
-- Cypher requires every column of a subquery to be aliased, so sorting a query
-  that returns `n.name` without `AS` fails with the server's own message.
-  That is why only a sorted page is wrapped.
+- Only a sorted page is wrapped: a subquery needs every column aliased
+  ([query.md](../user_guide/query.md#cypher-on-neo4j)).
 - A sort column whose name holds a backtick or a backslash is refused before
   connecting.
 - A `CYPHER 5 …` prefix stays in front of the whole query, and a final `;`
