@@ -20,6 +20,7 @@ const PALETTE = [
   '#f87171',
 ]
 const STUB = '#475569'
+const COSE_MAX_NODES = 300
 
 const STYLE: cytoscape.StylesheetJson = [
   {
@@ -126,7 +127,7 @@ export function GraphView({
     cy.on('tap', (event) => {
       onPick(event.target === cy ? null : { graph, id: event.target.id() })
     })
-    cy.one('layoutstop', () => {
+    const place = () => {
       // Fit, but never blow a small graph up past its natural size.
       cy.fit(undefined, 30)
       if (cy.zoom() > 1) {
@@ -138,17 +139,31 @@ export function GraphView({
       cy.nodes().forEach((n) => void (at[n.id()] = n.renderedPosition()))
       cy.edges().forEach((e) => void (at[e.id()] = e.renderedMidpoint()))
       el.dataset.positions = JSON.stringify(at)
+    }
+    cy.one('layoutstop', place)
+    let laidOut = false
+    // Laid out once the box has a size (a hidden one has none, and cose throws
+    // on it), and fitted again whenever that size changes.
+    const sized = new ResizeObserver(() => {
+      const area = el.clientWidth * el.clientHeight
+      if (!area) return
+      cy.resize()
+      if (laidOut) return place()
+      laidOut = true
+      // The nodes are spread over the box the layout is given: one sized to
+      // the graph (about 150px a side per node) in the panel's shape, so a few
+      // nodes are not flung to its corners and many are not packed into it.
+      const scale = Math.sqrt((graph.nodes.length * 150 * 150) / area)
+      cy.layout({
+        // cose runs on the page's own thread, and takes seconds past a few hundred nodes.
+        name: graph.nodes.length > COSE_MAX_NODES ? 'grid' : 'cose',
+        animate: false,
+        boundingBox: { x1: 0, y1: 0, w: el.clientWidth * scale, h: el.clientHeight * scale },
+      } as cytoscape.LayoutOptions).run()
     })
-    // cose spreads the nodes over the box it is given: one sized to the graph
-    // (about 150px a side per node) in the panel's shape, so a few nodes are
-    // not flung to its corners and many are not packed into it.
-    const scale = Math.sqrt((graph.nodes.length * 150 * 150) / (el.clientWidth * el.clientHeight))
-    cy.layout({
-      name: 'cose',
-      animate: false,
-      boundingBox: { x1: 0, y1: 0, w: el.clientWidth * scale, h: el.clientHeight * scale },
-    }).run()
+    sized.observe(el)
     return () => {
+      sized.disconnect()
       delete el.dataset.positions
       cy.destroy()
     }

@@ -306,6 +306,48 @@ test("a relationship without its nodes still draws, and a scalar result stays a 
   await expect(graph).toHaveAttribute("data-nodes", "3");
 });
 
+// req: user_guide/dashboard/graph-view
+test("a large graph is set out in rows", async ({ page, seeds }) => {
+  await seeds.graph();
+  await connectNeo4j(page);
+  const frame = await openNewQuery(page);
+  await frame.getByTestId("qv-limit").fill("400");
+  await frame.getByTestId("qv-limit").press("Enter");
+  // Maps shaped like nodes and relationships: a ring of 400, and nothing written.
+  await executeSql(
+    page,
+    "UNWIND range(1, 400) AS i RETURN {id: toString(i), labels: ['QvBig'], properties: {i: i}} AS n, " +
+      "{id: 'r' + toString(i), type: 'NEXT', start: toString(i), end: toString(i % 400 + 1), properties: {}} AS r",
+  );
+  const graph = frame.getByTestId("qv-graph");
+  await expect(graph).toHaveAttribute("data-nodes", "400");
+  await expect(graph).toHaveAttribute("data-positions", /./);
+  const at: Record<string, { x: number; y: number }> = JSON.parse((await graph.getAttribute("data-positions"))!);
+  // Rows: many nodes share a height. Placed by relationships, hardly any two would.
+  const heights = Array.from({ length: 400 }, (_, i) => Math.round(at[String(i + 1)].y));
+  expect(new Set(heights).size).toBeLessThan(60);
+});
+
+// req: user_guide/dashboard/graph-view
+test("a graph in a hidden part of the page is drawn when shown", async ({ page, seeds, baseURL }) => {
+  await seeds.graph();
+  await connectNeo4j(page);
+  const frame = await openDashboard(page, baseURL, {
+    name: `hidden-${uid(6)}`,
+    html:
+      "<button id='show' onclick=\"document.getElementById('pane').style.display = ''\">Show</button>" +
+      '<div id="pane" style="display: none"><qv-select-view query="g"></qv-select-view></div>',
+    queries: { g: TRIPLES },
+  });
+  const graph = frame.getByTestId("qv-graph");
+  await expect(graph).toHaveAttribute("data-nodes", "5");
+  await expect(graph).toBeHidden();
+  await frame.locator("#show").click();
+  await expect(graph.locator("canvas").first()).toBeVisible();
+  await clickElement(page, frame, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
+  await expect(frame.getByTestId("qv-details")).toContainText("Ada");
+});
+
 // req: user_guide/dashboard/graph-view, user_guide/dashboard/snapshot
 test("a snapshot keeps the graph as an image", async ({ page, seeds, baseURL, browser }) => {
   await seeds.graph();

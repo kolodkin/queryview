@@ -300,6 +300,9 @@ on the graph:
   - A relationship is an arrow labelled with its type. One whose end is not
     in the page gets a small grey node there.
   - Drag a node to move it, the background to pan; scroll to zoom.
+  - Up to 300 nodes are placed by their relationships; more are set out in
+    rows, which stays quick.
+  - A widget in a hidden part of the page draws its graph when it is shown.
 - **Table** lists what the graph draws: a row per node (its **labels**, then
   a column per property any node has) and, under it, a row per relationship
   (**type**, **from**, **to**, then its properties).

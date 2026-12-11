@@ -119,7 +119,10 @@ def to_rows(keys: list[str], records: list[Any]) -> QueryRows:
 
 
 def _quoted(name: str) -> str:
-    return "`" + name.replace("`", "``") + "`"
+    # Neo4j decodes a backslash-u escape before it reads the name, so a name
+    # holding the escape of a backtick would end itself: the backslash is
+    # written as its own escape, which is not read twice.
+    return "`" + name.replace("\\", "\\u005c").replace("`", "``") + "`"
 
 
 def browse_query(label: str) -> str:
@@ -139,13 +142,24 @@ def sorted_query(cypher: str, keys: list[str], order_by: list[dict[str, Any]], l
 # which ends other users' transactions. It can follow SHOW TRANSACTIONS or a
 # `CYPHER 5` prefix, so it is looked for anywhere outside quotes and comments.
 _TERMINATE = re.compile(r"\bTERMINATE\s+TRANSACTIONS?\b", re.IGNORECASE)
+# Nor these procedures, which end other users' connections. A procedure's name
+# can be quoted and spaced, so the word is looked for anywhere at all.
+_KILL = re.compile(r"killConnection", re.IGNORECASE)
+# A backslash-u escape, which Neo4j reads as its character before anything
+# else. A backslash that is itself escaped starts none.
+_UNICODE_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\u([0-9a-fA-F]{4})")
 
 
 def _refusal(cypher: str) -> Err | None:
+    cypher = _UNICODE_ESCAPE.sub(lambda m: m[1] + chr(int(m[2], 16)), cypher)
     if _TERMINATE.search(mask_sql(cypher, "neo4j")):
         return Err("a query cannot run TERMINATE: it ends other transactions")
+    if _KILL.search(cypher):
+        return Err("a query cannot run killConnection: it ends other connections")
     return None
 
+
+_SKIP_BATCH = 1000
 
 # The driver's update counters, as a script statement's status text when it is 1.
 _COUNTERS = {
@@ -278,7 +292,11 @@ class Neo4jDriver:
                 keys = await _explain(session, cypher, timeout)
                 cypher, offset = sorted_query(cypher, keys, order_by or [], limit, offset), 0
             result = await session.run(Query(cypher, timeout=timeout))
-            await result.fetch(offset)
+            while offset > 0:  # dropped a batch at a time: a deep page holds no more
+                batch = min(offset, _SKIP_BATCH)
+                offset -= batch
+                if len(await result.fetch(batch)) < batch:
+                    break
             records = await result.fetch(limit)
             await result.consume()  # the rest is discarded on the server, not read
             return to_rows(list(result.keys()), records)

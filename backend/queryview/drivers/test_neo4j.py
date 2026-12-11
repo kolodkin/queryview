@@ -174,6 +174,8 @@ def test_type_names():
 def test_browse_query_quotes_the_label():
     assert browse_query("Person") == "MATCH (n:`Person`) RETURN n"
     assert browse_query("My `odd` Label") == "MATCH (n:`My ``odd`` Label`) RETURN n"
+    # Neo4j reads a backslash-u escape before the name: this label would end it and run its own query.
+    assert browse_query("X\\u0060) RETURN 1 //") == "MATCH (n:`X\\u005cu0060) RETURN 1 //`) RETURN n"
 
 
 # req: architecture/neo4j/browse
@@ -234,6 +236,14 @@ def test_a_page_skips_offset_and_runs_the_query_as_written(monkeypatch):
     assert isinstance(r, RowsResult) and r.rows.data == [["b"], ["c"]]
     assert log.runs == [(NAMES, neo4j.READ_ACCESS, "neo4j", query_timeout.get())]
     assert log.fetched == [1, 2]  # the stream is read only as far as the page
+
+
+# req: architecture/neo4j/paging
+def test_a_deep_page_drops_the_skipped_rows_a_thousand_at_a_time(monkeypatch):
+    log = fake_bolt(monkeypatch, {NAMES: (["n.name"], [[i] for i in range(2600)])})
+    r = asyncio.run(DRIVER.run_query(CFG, NAMES, "neo4j", 2, 2500, None))
+    assert isinstance(r, RowsResult) and r.rows.data == [[2500], [2501]]
+    assert log.fetched == [1000, 1000, 500, 2]
 
 
 # req: architecture/neo4j/paging
@@ -321,6 +331,9 @@ READS = {
         "  // note\n terminate transactions 'x'",
         "CYPHER 5 TERMINATE TRANSACTION 'x'",
         "SHOW TRANSACTIONS YIELD transactionId AS t TERMINATE TRANSACTIONS t YIELD message RETURN message",
+        # Neo4j decodes a backslash-u escape first: the command spelled with one, and a string ended by one.
+        "\\u0054ERMINATE TRANSACTIONS 'x'",
+        "SHOW TRANSACTIONS YIELD transactionId AS t WHERE t = 'x\\u0027 TERMINATE TRANSACTIONS t RETURN t //'",
     ],
 )
 def test_terminate_is_refused_before_it_is_sent(monkeypatch, method, cypher):
@@ -331,8 +344,25 @@ def test_terminate_is_refused_before_it_is_sent(monkeypatch, method, cypher):
 
 # req: architecture/neo4j/read-only
 @pytest.mark.parametrize("method", sorted(READS))
+@pytest.mark.parametrize(
+    "cypher",
+    [
+        "CALL dbms.killConnection('bolt-1')",
+        "CALL `dbms` . `killConnections`(['bolt-1']) YIELD message RETURN message",
+        "CALL dbms.\\u006billConnection('bolt-1')",
+    ],
+)
+def test_killing_connections_is_refused_before_it_is_sent(monkeypatch, method, cypher):
+    log = fake_bolt(monkeypatch, {})
+    assert asyncio.run(READS[method](cypher)) == Err("a query cannot run killConnection: it ends other connections")
+    assert log.uri == []
+
+
+# req: architecture/neo4j/read-only
+@pytest.mark.parametrize("method", sorted(READS))
 def test_every_read_runs_in_read_access_mode(monkeypatch, method):
-    quoted = "RETURN 'TERMINATE TRANSACTIONS' AS t"  # the word inside a string is not the command
+    # The word inside a string is not the command; an escaped backslash before `u` is no escape.
+    quoted = "RETURN 'TERMINATE TRANSACTIONS', '\\\\u0027 TERMINATE TRANSACTIONS' AS t"
     reply = (["t"], [["TERMINATE TRANSACTIONS"]])
     log = fake_bolt(monkeypatch, {quoted: reply, f"EXPLAIN {quoted}": (["t"], [])})
     assert not isinstance(asyncio.run(READS[method](quoted)), Err)

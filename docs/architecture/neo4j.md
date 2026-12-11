@@ -36,14 +36,15 @@ non-null value in the page (`Node`, `Relationship`, `Path`, `String`,
 The Explorer's table list is the database's node labels, sorted. Each carries
 its node count, read from Neo4j's count store (no scan), no size, and the
 query that browses it: ``MATCH (n:`Label`) RETURN n``, a backtick in the label
-doubled. The database list leaves out `system`.
+doubled and a backslash written as its escape, so no label can end the name. The database list leaves out `system`.
 
 ## Paging
 
 <!-- req: paging -->
 A page without **Order by** runs the query exactly as written. The driver
 reads the result stream as far as the page's last row, drops the rows before
-the offset, and has the server discard the rest. A page past the last row is
+the offset a thousand at a time (never holding more), and has the server
+discard the rest. A page past the last row is
 empty, with its columns. Rows keep their order between pages only when the
 query has its own `ORDER BY`.
 
@@ -74,12 +75,21 @@ CALL () {
 A query, a CSV export, a dashboard query and the MCP `run_sql` tool all run in
 read access mode: the server refuses data writes, index and constraint
 changes and user administration (`Writing in read access mode not allowed`).
-Two things read mode still allows:
+Read mode still allows:
 
-- `TERMINATE TRANSACTIONS` ends other users' transactions. The driver refuses
-  a query holding that command anywhere outside quotes and comments (it can
-  follow `SHOW TRANSACTIONS` or a `CYPHER 5` prefix), before connecting.
-- `LOAD CSV` only reads, into a query that cannot write. It is allowed.
+- `TERMINATE TRANSACTIONS`, which ends other users' transactions. The driver
+  refuses a query holding that command anywhere outside quotes and comments
+  (it can follow `SHOW TRANSACTIONS` or a `CYPHER 5` prefix), before
+  connecting.
+- `dbms.killConnection` and `dbms.killConnections`, which end other users'
+  connections. The driver refuses a query naming either, anywhere.
+- `LOAD CSV`, which only reads, into a query that cannot write. It is allowed,
+  as are the other procedures a read may call (`db.clearQueryCaches`, the
+  `dbms.list…` family).
+
+Neo4j reads a `\uXXXX` escape as its character before anything else, so the
+driver does too before it looks: `\u0054ERMINATE` is `TERMINATE`, and an
+escaped quote ends a string.
 
 ## Scripts
 
