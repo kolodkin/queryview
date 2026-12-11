@@ -11,13 +11,14 @@ import { compileCellTemplate } from '../cells/cellTemplate'
 import { parseComplexType } from '../cells/complexCells'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { MAX_LIMIT, type WidgetReply } from '../dashboard/widgetChannel'
-import { GraphDetails, GraphView, type Picked } from '../graph/GraphView'
+import { GraphDetails, GraphView } from '../graph/GraphView'
 import {
   edgeTable,
   extractGraph,
   narrowGraph,
   nodeTable,
   type ElementTable,
+  type Graph,
 } from '../graph/graphData'
 import { FieldPickers, type Field, type OrderCol } from '../presentation/FieldPickers'
 import { shownColumnIndices } from '../presentation/presentation'
@@ -36,6 +37,9 @@ const inputClass = 'glass-input ml-1 w-20 px-2 py-1 text-sm'
 
 // How a graph result is seen. `rows` is the result as returned.
 const VIEWS = ['graph', 'table', 'both', 'rows'] as const
+
+// Remembered with the graph it was picked in: a new page or a narrowed graph clears it.
+type Picked = { graph: Graph; id: string }
 
 // A table of nodes or of relationships, a row of which can be picked.
 function ElementRows({
@@ -203,9 +207,14 @@ export function SelectView({
   const label = graph?.labels.includes(nodeType) ? nodeType : ''
   const drawn = useMemo(() => (graph ? narrowGraph(graph, label) : null), [graph, label])
   // The table lists what the graph draws.
-  const nodeRows = useMemo(() => drawn && nodeTable(drawn), [drawn])
-  const edgeRows = useMemo(() => drawn && edgeTable(drawn), [drawn])
+  const listed = drawn && (view === 'table' || view === 'both') ? drawn : null
+  const nodeRows = useMemo(() => listed && nodeTable(listed), [listed])
+  const edgeRows = useMemo(() => listed && edgeTable(listed), [listed])
   const pickedId = picked && picked.graph === drawn ? picked.id : null
+  const pick = useCallback(
+    (id: string | null) => setPicked(id && drawn ? { graph: drawn, id } : null),
+    [drawn],
+  )
 
   const columns = result ? columnNames(result) : []
   const colTypes = result ? columnTypes(result) : {}
@@ -232,19 +241,25 @@ export function SelectView({
     [result, templates],
   )
 
-  const graphPane = drawn && <GraphView graph={drawn} picked={pickedId} onPick={setPicked} />
-  const tables =
-    drawn &&
-    [['qv-nodes', nodeRows!] as const, ['qv-edges', edgeRows!] as const].map(([testid, table]) => (
+  const graphPane = drawn && <GraphView graph={drawn} picked={pickedId} onPick={pick} />
+  const tables = nodeRows && edgeRows && (
+    <>
       <ElementRows
-        key={testid}
-        table={table}
-        testid={testid}
+        table={nodeRows}
+        testid="qv-nodes"
         picked={pickedId}
-        onPick={(id) => setPicked({ graph: drawn, id })}
+        onPick={pick}
         dimmed={busy}
       />
-    ))
+      <ElementRows
+        table={edgeRows}
+        testid="qv-edges"
+        picked={pickedId}
+        onPick={pick}
+        dimmed={busy}
+      />
+    </>
+  )
 
   return (
     <section

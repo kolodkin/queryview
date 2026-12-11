@@ -95,12 +95,18 @@ export const nodeTable = (graph: Graph): ElementTable =>
   )
 
 // One row per relationship: its type, its two ends, then its properties.
-export const edgeTable = (graph: Graph): ElementTable =>
-  elementTable(graph.edges, {
+export function edgeTable(graph: Graph): ElementTable {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+  const end = (id: string) => {
+    const node = byId.get(id)
+    return (node && caption(node)) || id
+  }
+  return elementTable(graph.edges, {
     type: (e) => e.type,
-    from: (e) => called(graph, e.start),
-    to: (e) => called(graph, e.end),
+    from: (e) => end(e.start),
+    to: (e) => end(e.end),
   })
+}
 
 // A node by its caption; one without (a stand-in for a node the page lacks) by its id.
 export function called(graph: Graph, id: string): string {

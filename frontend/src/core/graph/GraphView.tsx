@@ -4,7 +4,8 @@
 import cytoscape from 'cytoscape'
 import { useEffect, useRef } from 'react'
 
-import { cellText, type Cell } from '../results/rows'
+import { renderDefaultCell } from '../cells/defaultCell'
+import { type Cell } from '../results/rows'
 import { called, caption, type Graph } from './graphData'
 
 // One color per label, by the label's place in the page's sorted list: a
@@ -71,7 +72,7 @@ function Properties({ properties }: { properties: Record<string, Cell> }) {
         {entries.map(([key, value]) => (
           <tr key={key}>
             <th className="pr-4 text-left align-top font-normal text-slate-400">{key}</th>
-            <td className="break-all text-slate-200">{cellText(value)}</td>
+            <td className="break-all text-slate-200">{renderDefaultCell(key, value, null)}</td>
           </tr>
         ))}
       </tbody>
@@ -85,9 +86,6 @@ const Badge = ({ text }: { text: string }) => (
   </span>
 )
 
-// Remembered with the graph it was picked in: a new page or a narrowed graph clears it.
-export type Picked = { graph: Graph; id: string }
-
 export function GraphView({
   graph,
   picked,
@@ -96,7 +94,8 @@ export function GraphView({
   graph: Graph
   // The id of the picked node or relationship, wherever it was picked.
   picked: string | null
-  onPick: (picked: Picked | null) => void
+  // Called with null when the background is tapped.
+  onPick: (id: string | null) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const drawing = useRef<cytoscape.Core | null>(null)
@@ -125,7 +124,7 @@ export function GraphView({
       ],
     }))
     cy.on('tap', (event) => {
-      onPick(event.target === cy ? null : { graph, id: event.target.id() })
+      onPick(event.target === cy ? null : event.target.id())
     })
     const place = () => {
       // Fit, but never blow a small graph up past its natural size.
@@ -203,7 +202,7 @@ export function GraphDetails({ graph, id }: { graph: Graph; id: string }) {
           {node.labels.map((l) => (
             <Badge key={l} text={l} />
           ))}
-          <span className="font-medium text-slate-100">{caption(node) || node.id}</span>
+          <span className="font-medium text-slate-100">{called(graph, node.id)}</span>
         </p>
       )}
       {edge && (
