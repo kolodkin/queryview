@@ -25,7 +25,7 @@ uvx queryview
 
 Then follow one of three startup guides, each ending on a saved dashboard:
 
-### 1 · By hand
+### 1 · Basic
 
 No agent involved.
 
@@ -37,7 +37,7 @@ No agent involved.
 4. **Open in Dashboard**, then **Save** it by name:
    [dashboard.md](docs/user_guide/dashboard.md).
 
-### 2 · Your session, your agent's dashboard
+### 2 · Agent dashboard via MCP
 
 You connect; the agent works in your tab.
 
