@@ -25,19 +25,13 @@ import {
 test.describe.configure({ mode: "serial" });
 
 // req: user_guide/connect/add-connection
-test("connects to Neo4j and picks the database", async ({
-  page,
-  seeds,
-  shot,
-}) => {
+test("connects to Neo4j and picks the database", async ({ page, seeds, shot }) => {
   await seeds.graph();
   await openConnect(page);
   await startNewConnection(page, "neo4j");
   await expect(page.getByTestId("neo4j-form")).toBeVisible();
   await page.getByTestId("neo-test").click();
-  await expect(page.getByTestId("neo-result")).toContainText(
-    "RETURN 1 returned 1",
-  );
+  await expect(page.getByTestId("neo-result")).toContainText("RETURN 1 returned 1");
   await shot("neo4j form tested");
 
   await page.getByTestId("neo-connect").click();
@@ -58,11 +52,7 @@ test("runs Cypher as written and pages it", async ({ page, seeds, shot }) => {
   // No alias needed: the column is named as Cypher names it.
   const output = frame.getByTestId("qv-results");
   await expect(output.locator("thead th")).toContainText(["p.name"]);
-  await expect(output.locator("tbody tr")).toContainText([
-    "Ada",
-    "Ben",
-    "Chloe",
-  ]);
+  await expect(output.locator("tbody tr")).toContainText(["Ada", "Ben", "Chloe"]);
 
   await frame.getByTestId("qv-limit").fill("2");
   await frame.getByTestId("qv-limit").press("Enter");
@@ -88,22 +78,12 @@ test("a query cannot write", async ({ page, seeds }) => {
 });
 
 // req: user_guide/explorer/neo4j-labels
-test("the Explorer lists labels with node counts", async ({
-  page,
-  seeds,
-  shot,
-}) => {
+test("the Explorer lists labels with node counts", async ({ page, seeds, shot }) => {
   await seeds.graph();
   await connectNeo4j(page);
   await page.getByTestId("nav-explorer").click();
-  for (const [label, count] of [
-    ["QvPerson", 3],
-    ["QvCompany", 2],
-    ["QvProduct", 1],
-  ] as const) {
-    await expect(
-      tableRow(page, label).getByTestId("explorer-table-meta"),
-    ).toHaveText(`${count} rows`);
+  for (const [label, count] of [["QvPerson", 3], ["QvCompany", 2], ["QvProduct", 1]] as const) {
+    await expect(tableRow(page, label).getByTestId("explorer-table-meta")).toHaveText(`${count} rows`);
   }
   await tableRow(page, "QvPerson").click();
   const output = page.getByTestId("explorer-output");
@@ -113,11 +93,7 @@ test("the Explorer lists labels with node counts", async ({
 });
 
 // req: user_guide/scripts/neo4j-script
-test("a script writes and reports what changed", async ({
-  page,
-  seeds,
-  shot,
-}) => {
+test("a script writes and reports what changed", async ({ page, seeds, shot }) => {
   await seeds.graph();
   await connectNeo4j(page);
   await page.getByTestId("nav-scripts").click();
@@ -130,54 +106,22 @@ test("a script writes and reports what changed", async ({
   await shot("neo4j script status");
 
   // Split as Cypher: the `;` in the `//` comment does not end a statement.
-  await input.fill(
-    "MATCH (n:QvTmp) DETACH DELETE n; // read; them back\nMATCH (n:QvTmp) RETURN count(n) AS c",
-  );
+  await input.fill("MATCH (n:QvTmp) DETACH DELETE n; // read; them back\nMATCH (n:QvTmp) RETURN count(n) AS c");
   await page.getByTestId("scripts-run-all").click();
   await expect(status).toContainText("2 statements · 1 row");
-  await expect(
-    page.getByTestId("scripts-output").locator("tbody tr"),
-  ).toHaveText("0");
+  await expect(page.getByTestId("scripts-output").locator("tbody tr")).toHaveText("0");
 });
 
 // req: architecture/mcp/connections
-test("the agent may add a Neo4j connection and run Cypher", async ({
-  page,
-  seeds,
-  baseURL,
-}) => {
+test("the agent may add a Neo4j connection and run Cypher", async ({ page, seeds, baseURL }) => {
   await seeds.graph();
   await connectNeo4j(page);
   const sid = await sessionId(page);
   const name = `agent-neo-${uid(6)}`;
-  const config = {
-    host: NEO_HOST,
-    port: Number(NEO_PORT),
-    username: NEO_USER,
-    password: NEO_PASSWORD,
-  };
-  expect(
-    (
-      await mcpCall(baseURL!, "add_connection", {
-        session_id: sid,
-        name,
-        type: "neo4j",
-        config,
-      })
-    ).ok,
-  ).toBeTruthy();
-  expect(
-    (
-      await mcpCall(baseURL!, "use_connection", {
-        session_id: sid,
-        name,
-        database: "neo4j",
-      })
-    ).ok,
-  ).toBeTruthy();
-  await expect(page.getByTestId("connection-status")).toContainText(
-    `${name} · neo4j`,
-  );
+  const config = { host: NEO_HOST, port: Number(NEO_PORT), username: NEO_USER, password: NEO_PASSWORD };
+  expect((await mcpCall(baseURL!, "add_connection", { session_id: sid, name, type: "neo4j", config })).ok).toBeTruthy();
+  expect((await mcpCall(baseURL!, "use_connection", { session_id: sid, name, database: "neo4j" })).ok).toBeTruthy();
+  await expect(page.getByTestId("connection-status")).toContainText(`${name} · neo4j`);
 
   const out = await mcpCall(baseURL!, "run_sql", {
     session_id: sid,
@@ -200,31 +144,17 @@ async function openGraph(page: Page, cypher: string): Promise<FrameLocator> {
 }
 
 /** Click the drawn node or relationship `cypher` returns the element id of. */
-async function clickElement(
-  page: Page,
-  frame: FrameLocator,
-  baseURL: string,
-  cypher: string,
-): Promise<void> {
-  const out = await mcpCall(baseURL, "run_sql", {
-    session_id: await sessionId(page),
-    sql: cypher,
-  });
+async function clickElement(page: Page, frame: FrameLocator, baseURL: string, cypher: string): Promise<void> {
+  const out = await mcpCall(baseURL, "run_sql", { session_id: await sessionId(page), sql: cypher });
   const graph = frame.getByTestId("qv-graph");
   await expect(graph).toHaveAttribute("data-positions", /./);
-  const at = JSON.parse((await graph.getAttribute("data-positions"))!)[
-    out.rows[0][0]
-  ];
+  const at = JSON.parse((await graph.getAttribute("data-positions"))!)[out.rows[0][0]];
   expect(at, `${cypher} is not drawn`).toBeTruthy();
   await graph.click({ position: at });
 }
 
 // req: user_guide/dashboard/graph-view
-test("a graph result opens as a graph, with the table and the rows behind the toggle", async ({
-  page,
-  seeds,
-  shot,
-}) => {
+test("a graph result opens as a graph, with the table and the rows behind the toggle", async ({ page, seeds, shot }) => {
   await seeds.graph();
   const frame = await openGraph(page, TRIPLES);
   const graph = frame.getByTestId("qv-graph");
@@ -232,10 +162,7 @@ test("a graph result opens as a graph, with the table and the rows behind the to
   await expect(graph).toHaveAttribute("data-nodes", "5");
   await expect(graph).toHaveAttribute("data-edges", "5");
   await expect(graph.locator("canvas").first()).toBeVisible();
-  await expect(frame.getByTestId("qv-view-graph")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(frame.getByTestId("qv-view-graph")).toHaveAttribute("aria-pressed", "true");
   await expect(frame.getByTestId("qv-results")).toHaveCount(0);
   await shot("neo4j graph view");
 
@@ -245,17 +172,9 @@ test("a graph result opens as a graph, with the table and the rows behind the to
   const edges = frame.getByTestId("qv-edges");
   await expect(nodes.locator("thead th")).toHaveText(["labels", "name", "age"]);
   await expect(nodes.locator("tbody tr")).toHaveCount(5);
-  await expect(edges.locator("thead th")).toHaveText([
-    /type/,
-    /from/,
-    /to/,
-    /since|role/,
-    /since|role/,
-  ]);
+  await expect(edges.locator("thead th")).toHaveText([/type/, /from/, /to/, /since|role/, /since|role/]);
   await expect(edges.locator("tbody tr")).toHaveCount(5);
-  await expect(
-    edges.locator("tbody tr").filter({ hasText: "2016" }).locator("td"),
-  ).toContainText(["KNOWS", "Ada", "Ben"]);
+  await expect(edges.locator("tbody tr").filter({ hasText: "2016" }).locator("td")).toContainText(["KNOWS", "Ada", "Ben"]);
   await expect(graph).toHaveCount(0);
   await shot("neo4j table view");
 
@@ -263,10 +182,7 @@ test("a graph result opens as a graph, with the table and the rows behind the to
   await frame.getByTestId("qv-view-both").click();
   await expect(graph).toHaveAttribute("data-nodes", "5");
   await expect(nodes.locator("tbody tr")).toHaveCount(5);
-  const [left, right] = [
-    (await graph.boundingBox())!,
-    (await nodes.boundingBox())!,
-  ];
+  const [left, right] = [(await graph.boundingBox())!, (await nodes.boundingBox())!];
   expect(right.x).toBeGreaterThan(left.x + left.width - 1);
   await shot("neo4j graph and table side by side");
 
@@ -288,19 +204,11 @@ test("a graph result opens as a graph, with the table and the rows behind the to
 });
 
 // req: user_guide/dashboard/graph-view
-test("Node type narrows the graph and the table alike", async ({
-  page,
-  seeds,
-  shot,
-}) => {
+test("Node type narrows the graph and the table alike", async ({ page, seeds, shot }) => {
   await seeds.graph();
   const frame = await openGraph(page, TRIPLES);
   const type = frame.getByTestId("qv-node-type");
-  await expect(type.locator("option")).toHaveText([
-    "All",
-    "QvCompany",
-    "QvPerson",
-  ]);
+  await expect(type.locator("option")).toHaveText(["All", "QvCompany", "QvPerson"]);
 
   await type.selectOption("QvPerson");
   const graph = frame.getByTestId("qv-graph");
@@ -312,12 +220,8 @@ test("Node type narrows the graph and the table alike", async ({
   const nodes = frame.getByTestId("qv-nodes");
   await expect(nodes.locator("thead th")).toHaveText(["labels", "name", "age"]);
   await expect(nodes.locator("tbody tr")).toHaveCount(3);
-  await expect(
-    nodes.locator("tbody tr").filter({ hasText: "Ada" }),
-  ).toContainText("34");
-  await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(
-    2,
-  );
+  await expect(nodes.locator("tbody tr").filter({ hasText: "Ada" })).toContainText("34");
+  await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
   await shot("neo4j table of one label");
 
   await type.selectOption("");
@@ -325,55 +229,30 @@ test("Node type narrows the graph and the table alike", async ({
 });
 
 // req: user_guide/dashboard/graph-view
-test("clicking a node or a relationship shows its details", async ({
-  page,
-  seeds,
-  baseURL,
-  shot,
-}) => {
+test("clicking a node or a relationship shows its details", async ({ page, seeds, baseURL, shot }) => {
   await seeds.graph();
   const frame = await openGraph(page, TRIPLES);
   const details = frame.getByTestId("qv-details");
   await expect(details).toHaveCount(0);
 
-  await clickElement(
-    page,
-    frame,
-    baseURL!,
-    "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)",
-  );
+  await clickElement(page, frame, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
   await expect(details).toContainText("QvPerson");
   await expect(details).toContainText("Ada");
-  await expect(details.locator("tr").filter({ hasText: "age" })).toContainText(
-    "34",
-  );
+  await expect(details.locator("tr").filter({ hasText: "age" })).toContainText("34");
   await shot("neo4j node details");
 
-  await clickElement(
-    page,
-    frame,
-    baseURL!,
-    "MATCH (:QvPerson {name: 'Ada'})-[r:KNOWS]->() RETURN elementId(r)",
-  );
+  await clickElement(page, frame, baseURL!, "MATCH (:QvPerson {name: 'Ada'})-[r:KNOWS]->() RETURN elementId(r)");
   await expect(details).toContainText("KNOWS");
   await expect(details).toContainText("Ada → Ben");
-  await expect(
-    details.locator("tr").filter({ hasText: "since" }),
-  ).toContainText("2016");
+  await expect(details.locator("tr").filter({ hasText: "since" })).toContainText("2016");
   await shot("neo4j relationship details");
 
   // What is picked in the graph is picked in the table, and the other way round.
   await frame.getByTestId("qv-view-table").click();
-  const knows = frame
-    .getByTestId("qv-edges")
-    .locator("tbody tr")
-    .filter({ hasText: "2016" });
+  const knows = frame.getByTestId("qv-edges").locator("tbody tr").filter({ hasText: "2016" });
   await expect(knows).toHaveAttribute("aria-current", "true");
   await expect(details).toContainText("Ada → Ben");
-  const chloe = frame
-    .getByTestId("qv-nodes")
-    .locator("tbody tr")
-    .filter({ hasText: "Chloe" });
+  const chloe = frame.getByTestId("qv-nodes").locator("tbody tr").filter({ hasText: "Chloe" });
   await chloe.click();
   await expect(chloe).toHaveAttribute("aria-current", "true");
   await expect(knows).not.toHaveAttribute("aria-current");
@@ -384,10 +263,7 @@ test("clicking a node or a relationship shows its details", async ({
   const graph = frame.getByTestId("qv-graph");
   await expect(graph).toHaveAttribute("data-picked", /./);
   await expect(details).toContainText("Chloe");
-  const ben = frame
-    .getByTestId("qv-nodes")
-    .locator("tbody tr")
-    .filter({ hasText: "Ben" });
+  const ben = frame.getByTestId("qv-nodes").locator("tbody tr").filter({ hasText: "Ben" });
   await ben.focus();
   await ben.press("Enter");
   await expect(details).toContainText("Ben");
@@ -401,33 +277,21 @@ test("clicking a node or a relationship shows its details", async ({
 });
 
 // req: user_guide/dashboard/graph-view
-test("a relationship without its nodes still draws, and a scalar result stays a table", async ({
-  page,
-  seeds,
-}) => {
+test("a relationship without its nodes still draws, and a scalar result stays a table", async ({ page, seeds }) => {
   await seeds.graph();
-  const frame = await openGraph(
-    page,
-    "MATCH (:QvPerson)-[r:KNOWS]->() RETURN r",
-  );
+  const frame = await openGraph(page, "MATCH (:QvPerson)-[r:KNOWS]->() RETURN r");
   const graph = frame.getByTestId("qv-graph");
   await expect(graph).toHaveAttribute("data-edges", "2");
   await expect(graph).toHaveAttribute("data-nodes", "3"); // stand-ins for the ends the page lacks
-  await expect(frame.getByTestId("qv-node-type").locator("option")).toHaveText([
-    "All",
-  ]);
+  await expect(frame.getByTestId("qv-node-type").locator("option")).toHaveText(["All"]);
   // The table has the relationships, and no row for a node the page lacks.
   await frame.getByTestId("qv-view-table").click();
-  await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(
-    2,
-  );
+  await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
   await expect(frame.getByTestId("qv-nodes")).toHaveCount(0);
   await frame.getByTestId("qv-view-graph").click();
 
   await executeSql(page, "MATCH (p:QvPerson) RETURN p.name, count(*) AS c");
-  await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(
-    3,
-  );
+  await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(3);
   await expect(frame.getByTestId("qv-view-graph")).toHaveCount(0);
   await expect(frame.getByTestId("qv-node-type")).toHaveCount(0);
 
@@ -458,22 +322,14 @@ test("a large graph is set out in rows", async ({ page, seeds }) => {
   const graph = frame.getByTestId("qv-graph");
   await expect(graph).toHaveAttribute("data-nodes", "400");
   await expect(graph).toHaveAttribute("data-positions", /./);
-  const at: Record<string, { x: number; y: number }> = JSON.parse(
-    (await graph.getAttribute("data-positions"))!,
-  );
+  const at: Record<string, { x: number; y: number }> = JSON.parse((await graph.getAttribute("data-positions"))!);
   // Rows: many nodes share a height. Placed by relationships, hardly any two would.
-  const heights = Array.from({ length: 400 }, (_, i) =>
-    Math.round(at[String(i + 1)].y),
-  );
+  const heights = Array.from({ length: 400 }, (_, i) => Math.round(at[String(i + 1)].y));
   expect(new Set(heights).size).toBeLessThan(60);
 });
 
 // req: user_guide/dashboard/graph-view
-test("a graph in a hidden part of the page is drawn when shown", async ({
-  page,
-  seeds,
-  baseURL,
-}) => {
+test("a graph in a hidden part of the page is drawn when shown", async ({ page, seeds, baseURL }) => {
   await seeds.graph();
   await connectNeo4j(page);
   const frame = await openDashboard(page, baseURL, {
@@ -488,22 +344,12 @@ test("a graph in a hidden part of the page is drawn when shown", async ({
   await expect(graph).toBeHidden();
   await frame.locator("#show").click();
   await expect(graph.locator("canvas").first()).toBeVisible();
-  await clickElement(
-    page,
-    frame,
-    baseURL!,
-    "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)",
-  );
+  await clickElement(page, frame, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
   await expect(frame.getByTestId("qv-details")).toContainText("Ada");
 });
 
 // req: user_guide/dashboard/graph-view, user_guide/dashboard/snapshot
-test("a snapshot keeps the graph as an image", async ({
-  page,
-  seeds,
-  baseURL,
-  browser,
-}) => {
+test("a snapshot keeps the graph as an image", async ({ page, seeds, baseURL, browser }) => {
   await seeds.graph();
   await connectNeo4j(page);
   const name = `graph-${uid(6)}`;
@@ -512,28 +358,15 @@ test("a snapshot keeps the graph as an image", async ({
     html: '<h1>People</h1><qv-select-view query="g"></qv-select-view>',
     queries: { g: TRIPLES },
   });
-  await expect(frame.getByTestId("qv-graph")).toHaveAttribute(
-    "data-nodes",
-    "5",
-  );
-  await clickElement(
-    page,
-    frame,
-    baseURL!,
-    "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)",
-  );
+  await expect(frame.getByTestId("qv-graph")).toHaveAttribute("data-nodes", "5");
+  await clickElement(page, frame, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
   await expect(frame.getByTestId("qv-details")).toContainText("Ada");
 
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByTestId("dashboard-snapshot").click(),
-  ]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("dashboard-snapshot").click()]);
   const path = test.info().outputPath("graph.html");
   await download.saveAs(path);
   // The live graph is still a canvas.
-  await expect(
-    frame.getByTestId("qv-graph").locator("canvas").first(),
-  ).toBeVisible();
+  await expect(frame.getByTestId("qv-graph").locator("canvas").first()).toBeVisible();
 
   expect(readFileSync(path, "utf-8")).not.toContain("<script");
   const context = await browser.newContext({ javaScriptEnabled: false });
