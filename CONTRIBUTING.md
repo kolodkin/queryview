@@ -33,6 +33,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [dashboards.md](docs/architecture/dashboards.md) — running a dashboard's queries, and which connection each uses.
 - [scripts.md](docs/architecture/scripts.md) — how the Scripts page and the server split a script alike.
 - [hooks.md](docs/architecture/hooks.md) — how a hook's script runs in a sandbox.
+- [neo4j.md](docs/architecture/neo4j.md) — how the Neo4j driver turns a graph into rows.
 
 ### Other
 
