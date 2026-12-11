@@ -9,7 +9,7 @@ import json
 import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, LiteralString, cast
 
 from neo4j import READ_ACCESS, WRITE_ACCESS, AsyncGraphDatabase, Query
 from neo4j.exceptions import Neo4jError
@@ -75,8 +75,9 @@ def to_cell(v: Any) -> Any:
         return {
             "id": v.element_id,
             "type": v.type,
-            "start": v.start_node.element_id,
-            "end": v.end_node.element_id,
+            # A relationship read from a result always has both ends.
+            "start": v.start_node.element_id,  # pyright: ignore[reportOptionalMemberAccess]
+            "end": v.end_node.element_id,  # pyright: ignore[reportOptionalMemberAccess]
             "properties": to_cell(dict(v.items())),
         }
     if isinstance(v, Path):
@@ -213,15 +214,21 @@ async def _session(config: Neo4jConfig, database: str | None, write: bool = Fals
         await driver.close()
 
 
+def _query(text: str, timeout: float) -> Query:
+    # The text is the user's own query: never a literal, which the driver's
+    # LiteralString hint is there to encourage.
+    return Query(cast(LiteralString, text), timeout=timeout)
+
+
 async def _fetch(session: Any, cypher: str, timeout: float, limit: int | None = None) -> tuple[list[str], list[Any]]:
     """Run one query; `timeout` also ends it on the server. All rows by default."""
-    result = await session.run(Query(cypher, timeout=timeout))
+    result = await session.run(_query(cypher, timeout))
     return list(result.keys()), await result.fetch(limit) if limit is not None else [r async for r in result]
 
 
 async def _explain(session: Any, cypher: str, timeout: float) -> list[str]:
     """A query's column names, from its plan: the query does not run."""
-    result = await session.run(Query(f"EXPLAIN {cypher}", timeout=timeout))
+    result = await session.run(_query(f"EXPLAIN {cypher}", timeout))
     await result.consume()
     return list(result.keys())
 
@@ -302,7 +309,7 @@ class Neo4jDriver:
             if sorts:
                 keys = await _explain(session, cypher, timeout)
                 cypher, offset = sorted_query(cypher, keys, order_by or [], limit, offset), 0
-            result = await session.run(Query(cypher, timeout=timeout))
+            result = await session.run(_query(cypher, timeout))
             while offset > 0:  # dropped a batch at a time: a deep page holds no more
                 batch = min(offset, _SKIP_BATCH)
                 offset -= batch
@@ -373,7 +380,7 @@ class Neo4jDriver:
 
                 async def run_one(stmt: str) -> StatementResult:
                     try:
-                        result = await session.run(Query(stmt, timeout=SCRIPT_TIMEOUT_SECONDS))
+                        result = await session.run(_query(stmt, SCRIPT_TIMEOUT_SECONDS))
                         keys = list(result.keys())
                         records = await result.fetch(SCRIPT_ROW_CAP + 1) if keys else []
                         summary = await result.consume()
