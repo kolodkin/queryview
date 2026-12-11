@@ -316,7 +316,7 @@ class MySqlDriver:
             return Err(error_message(e))
 
     async def run_sql(self, config: MySqlConfig, sql: str, database: str | None, max_rows: int) -> RowsResult | Err:
-        if _FILE_WRITE.search(mask_sql(sql, mysql=True)):
+        if _FILE_WRITE.search(mask_sql(sql, "mysql")):
             return Err("run_sql refuses INTO OUTFILE and INTO DUMPFILE: they write a file on the server")
         try:
             async with _connect(config, database, RUN_SQL_TIMEOUT_SECONDS) as conn:
@@ -363,7 +363,7 @@ class MySqlDriver:
                             SCRIPT_ROW_CAP + 1,
                             SCRIPT_TIMEOUT_SECONDS,
                             drain=True,
-                            stop=config if _KILLABLE.match(mask_sql(stmt, mysql=True)) else None,
+                            stop=config if _KILLABLE.match(mask_sql(stmt, "mysql")) else None,
                         )
                         if description is None:
                             return StatementResult(stmt, True, status=f"OK, {max(affected, 0)} rows affected")
@@ -371,7 +371,7 @@ class MySqlDriver:
                         return StatementResult(stmt, False, message=error_message(e))
                     return StatementResult(stmt, True, rows=_to_rows(description, rows))
 
-                return await run_script(sql, run_one, mysql=True)
+                return await run_script(sql, run_one, dialect="mysql")
         except Exception as e:  # noqa: BLE001
             # The connection itself failed: report it against the whole script.
             return [StatementResult(sql, False, message=error_message(e))]

@@ -287,30 +287,38 @@ _DOLLAR_TAG = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$")
 _MYSQL_CODE_COMMENT = re.compile(r"/\*!\d*")  # `/*!` and its optional version, as in `/*!50000`
 
 
-def mask_sql(sql: str, mysql: bool = False) -> str:
+def mask_sql(sql: str, dialect: str = "") -> str:
     """`sql` with every quote (single, double, backtick; a backslash escapes
     the next character in a single-quoted string, as ClickHouse and Postgres
     `E''` strings read it), `$$`/`$tag$` body and `--` or `/* */` comment
-    blanked to spaces, keeping its length, so what is left is code. `mysql`
-    reads it as MySQL does: `#` starts a comment, `--` only before whitespace,
-    `/*!…*/` is code (its `/*!` and version are blanked, so `/*!50000INTO`
-    leaves `INTO`), `$` is part of a name and `"…"` takes backslash escapes.
-    An unterminated quote blanks the rest. Mirrored by maskSql in the frontend
-    (docs/architecture/scripts.md, "One split, twice"); split_cases.json checks both."""
+    blanked to spaces, keeping its length, so what is left is code. `dialect`
+    is a driver's `type`. `"mysql"` reads it as MySQL does: `#` starts a
+    comment, `--` only before whitespace, `/*!…*/` is code (its `/*!` and
+    version are blanked, so `/*!50000INTO` leaves `INTO`), `$` is part of a
+    name and `"…"` takes backslash escapes. `"neo4j"` reads Cypher: `//` starts
+    a comment, `--` (a relationship) and `$` (a parameter) are code, and `"…"`
+    takes backslash escapes. An unterminated quote blanks the rest. Mirrored
+    by maskSql in the frontend (docs/architecture/scripts.md, "One split,
+    twice"); split_cases.json checks both."""
+    mysql, cypher = dialect == "mysql", dialect == "neo4j"
     parts: list[str] = []
     last = i = 0
     n = len(sql)
     while i < n:
         ch = sql[i]
-        if ch == "'" or (mysql and ch == '"'):
+        if ch == "'" or ((mysql or cypher) and ch == '"'):
             end = _skip_quoted(sql, i)
         elif ch in ('"', "`"):
             end = sql.find(ch, i + 1)
             end = n if end < 0 else end + 1
-        elif not mysql and (tag := _DOLLAR_TAG.match(sql, i)) is not None:
+        elif not (mysql or cypher) and (tag := _DOLLAR_TAG.match(sql, i)) is not None:
             end = sql.find(tag.group(), tag.end())
             end = n if end < 0 else end + len(tag.group())
-        elif (sql.startswith("--", i) and not (mysql and sql[i + 2 : i + 3].strip())) or (mysql and ch == "#"):
+        elif (
+            sql.startswith("//", i)
+            if cypher
+            else (sql.startswith("--", i) and not (mysql and sql[i + 2 : i + 3].strip())) or (mysql and ch == "#")
+        ):
             end = sql.find("\n", i)  # the newline itself stays code
             end = n if end < 0 else end
         elif mysql and (opener := _MYSQL_CODE_COMMENT.match(sql, i)) is not None:
@@ -327,11 +335,11 @@ def mask_sql(sql: str, mysql: bool = False) -> str:
     return "".join(parts)
 
 
-def split_statements(sql: str, mysql: bool = False) -> list[str]:
+def split_statements(sql: str, dialect: str = "") -> list[str]:
     """Split a script on the `;` that end statements, skipping those
     `mask_sql` blanks, so a broken statement reaches the database whole and
     its own parser reports it. Blank statements are dropped."""
-    ends = [m.start() for m in re.finditer(";", mask_sql(sql, mysql))]
+    ends = [m.start() for m in re.finditer(";", mask_sql(sql, dialect))]
     starts = [0] + [e + 1 for e in ends]
     return [s for s in (sql[a:b].strip() for a, b in zip(starts, ends + [len(sql)], strict=True)) if s]
 
@@ -354,14 +362,14 @@ def _skip_quoted(sql: str, i: int) -> int:
 
 
 async def run_script(
-    sql: str, run_one: Callable[[str], Awaitable[StatementResult]], mysql: bool = False
+    sql: str, run_one: Callable[[str], Awaitable[StatementResult]], dialect: str = ""
 ) -> list[StatementResult]:
-    """The script policy every driver shares: split (with MySQL's comments
-    when `mysql`), run each statement in order through `run_one`, time it, cap
+    """The script policy every driver shares: split (reading `dialect`'s
+    comments and quotes, see mask_sql), run each statement in order through `run_one`, time it, cap
     its rows, and stop at the first failure. `run_one` returns the statement's
     rows (at most SCRIPT_ROW_CAP + 1 of them), status or error; it never raises."""
     results: list[StatementResult] = []
-    for stmt in split_statements(sql, mysql):
+    for stmt in split_statements(sql, dialect):
         started = time.monotonic()
         r = await run_one(stmt)
         if r.rows is not None and len(r.rows.data) > SCRIPT_ROW_CAP:

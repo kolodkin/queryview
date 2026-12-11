@@ -67,9 +67,10 @@ strings), `"…"`, `` `…` ``, `$$…$$` and `$tag$…$tag$` bodies, `-- …` l
 comments and `/* … */` block comments; blank statements are dropped. On
 MySQL the split reads the script as MySQL does: `# …` is a line comment, `--`
 starts one only before a space, `/*! … */` is code, `$` belongs to names and
-`"…"` takes backslash escapes. An unterminated quote keeps the rest of the
-script in one statement, so
-the database reports the real syntax error.
+`"…"` takes backslash escapes. On Neo4j it reads Cypher: `// …` is the line
+comment, `--` and `$` are code and `"…"` takes backslash escapes. An
+unterminated quote keeps the rest of the script in one statement, so the
+database reports the real syntax error.
 
 <!-- req: one-connection -->
 A run opens **one connection** (one server session on ClickHouse) and runs
