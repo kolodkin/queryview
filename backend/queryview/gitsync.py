@@ -7,6 +7,7 @@ upserts the DB row; HEAD never moves. Docs: docs/user_guide/gitsync.md, docs/use
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -14,7 +15,7 @@ import random
 import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -442,10 +443,6 @@ async def _agree_folder(ws: WorkspaceRec, wd: Path, ref: str, key: str, path: st
     _save_state(ws, state)
 
 
-async def _agree_hook(ws: WorkspaceRec, wd: Path, ref: str, name: str) -> None:
-    await _agree_folder(ws, wd, ref, _hook_key(name), hook_reldir(name), hooks.HOOK_FILES)
-
-
 # --- Saved scripts ------------------------------------------------------------
 # A script is scripts/{name}/script.sql, kept like a hook.
 
@@ -479,8 +476,34 @@ async def _merge_scripts(ws: WorkspaceRec, wd: Path, head: str, agreed: dict[str
     return imported
 
 
-async def _agree_script(ws: WorkspaceRec, wd: Path, ref: str, name: str) -> None:
-    await _agree_folder(ws, wd, ref, _script_key(name), script_reldir(name), saved_scripts.SCRIPT_FILES)
+class _FolderKind(NamedTuple):
+    """A kind kept as one folder per name (hooks, scripts): its label, layout and store."""
+
+    label: str
+    reldir: Callable[[str], str]
+    key: Callable[[str], str]
+    files: tuple[str, ...]
+    get: Callable[[str, int], Awaitable[dict[str, Any] | None]]
+    rename: Callable[..., Awaitable[None]]
+    delete: Callable[..., Awaitable[None]]
+
+
+_HOOK = _FolderKind(
+    "hook", hook_reldir, _hook_key, hooks.HOOK_FILES, hooks.get_hook, hooks.rename_hook, hooks.delete_hook
+)
+_SCRIPT = _FolderKind(
+    "script",
+    script_reldir,
+    _script_key,
+    saved_scripts.SCRIPT_FILES,
+    saved_scripts.get_script,
+    saved_scripts.rename_script,
+    saved_scripts.delete_script,
+)
+
+
+async def _agree_kind(ws: WorkspaceRec, wd: Path, ref: str, k: _FolderKind, name: str) -> None:
+    await _agree_folder(ws, wd, ref, k.key(name), k.reldir(name), k.files)
 
 
 def _drop_agreed(ws: WorkspaceRec, key: str) -> None:
@@ -775,138 +798,103 @@ async def delete(ws: WorkspaceRec, name: str) -> dict[str, Any]:
     return await _user_action(ws, stage, f"delete dashboard {name}", after)
 
 
-async def _load_hook(ws: WorkspaceRec, name: str) -> None:
-    if await hooks.get_hook(name, ws.id) is None:
-        raise GitSyncError(f"hook {name!r} not found", status=404)
+async def _load_kind(ws: WorkspaceRec, k: _FolderKind, name: str) -> None:
+    if await k.get(name, ws.id) is None:
+        raise GitSyncError(f"{k.label} {name!r} not found", status=404)
+
+
+async def _save_folder(
+    ws: WorkspaceRec, k: _FolderKind, name: str, files: dict[str, str], upsert: Callable[[], Awaitable[None]]
+) -> dict[str, Any]:
+    """A user's Save of `name`, a `k` whose folder holds `files`; `upsert` writes the row."""
+    relpath = k.reldir(name)
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        fdir = wd / relpath
+        if fdir.exists():
+            shutil.rmtree(fdir)
+        fdir.mkdir(parents=True)
+        for fname, content in files.items():
+            (fdir / fname).write_text(content, encoding="utf-8")
+        await _git("add", "-A", "--", relpath, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        await upsert()
+        if wd is not None and committed:
+            await _agree_kind(ws, wd, "HEAD", k, name)
+
+    return await _user_action(ws, stage, f"store {k.label} {name}", after)
+
+
+async def _rename_folder(ws: WorkspaceRec, k: _FolderKind, old: str, new: str) -> dict[str, Any]:
+    """A user's Rename of a `k`: `git mv` its folder (when the repo has it)."""
+    src, dst = k.reldir(old), k.reldir(new)
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        await _load_kind(ws, k, old)
+        if await k.get(new, ws.id) is not None or (head and await _tree_files(wd, head, dst)):
+            raise GitSyncError(f"{k.label} {new!r} already exists", status=409)
+        if not (head and await _tree_files(wd, head, src)):
+            return False
+        await _git("mv", src, dst, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        await _db_or_status(k.rename(old, new, workspace_id=ws.id), k.label)
+        if wd is not None:
+            _drop_agreed(ws, k.key(old))
+            if committed:
+                await _agree_kind(ws, wd, "HEAD", k, new)
+
+    return await _user_action(ws, stage, f"rename {k.label} {old} → {new}", after)
+
+
+async def _delete_folder(ws: WorkspaceRec, k: _FolderKind, name: str) -> dict[str, Any]:
+    """A user's Delete of a `k`: `git rm` its folder (when the repo has it)."""
+    relpath = k.reldir(name)
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        await _load_kind(ws, k, name)
+        if not (head and await _tree_files(wd, head, relpath)):
+            return False
+        await _git("rm", "-r", "-q", "--", relpath, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        await _db_or_status(k.delete(name, workspace_id=ws.id), k.label)
+        if wd is not None:
+            _drop_agreed(ws, k.key(name))
+
+    return await _user_action(ws, stage, f"delete {k.label} {name}", after)
 
 
 async def save_hook(ws: WorkspaceRec, h: dict[str, Any]) -> dict[str, Any]:
     """A user's Save of hook `h` ({name, script, every, env}, already checked)."""
-    name, relpath = h["name"], hook_reldir(h["name"])
-
-    async def stage(wd: Path, head: str | None) -> bool:
-        hdir = wd / relpath
-        if hdir.exists():
-            shutil.rmtree(hdir)
-        hdir.mkdir(parents=True)
-        for fname, content in hook_to_files(h).items():
-            (hdir / fname).write_text(content, encoding="utf-8")
-        await _git("add", "-A", "--", relpath, cwd=wd)
-        return True
-
-    async def after(wd: Path | None, committed: bool) -> None:
-        await hooks.upsert_hook(name, h["script"], h["every"], h["env"], workspace_id=ws.id)
-        if wd is not None and committed:
-            await _agree_hook(ws, wd, "HEAD", name)
-
-    return await _user_action(ws, stage, f"store hook {name}", after)
+    upsert = functools.partial(hooks.upsert_hook, h["name"], h["script"], h["every"], h["env"], workspace_id=ws.id)
+    return await _save_folder(ws, _HOOK, h["name"], hook_to_files(h), upsert)
 
 
 async def rename_hook(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
-    """A user's Rename of a hook: `git mv` its folder (when the repo has it)."""
-    src, dst = hook_reldir(old), hook_reldir(new)
-
-    async def stage(wd: Path, head: str | None) -> bool:
-        await _load_hook(ws, old)
-        if await hooks.get_hook(new, ws.id) is not None or (head and await _tree_files(wd, head, dst)):
-            raise GitSyncError(f"hook {new!r} already exists", status=409)
-        if not (head and await _tree_files(wd, head, src)):
-            return False
-        await _git("mv", src, dst, cwd=wd)
-        return True
-
-    async def after(wd: Path | None, committed: bool) -> None:
-        await _db_or_status(hooks.rename_hook(old, new, workspace_id=ws.id), "hook")
-        if wd is not None:
-            _drop_agreed(ws, _hook_key(old))
-            if committed:
-                await _agree_hook(ws, wd, "HEAD", new)
-
-    return await _user_action(ws, stage, f"rename hook {old} → {new}", after)
+    return await _rename_folder(ws, _HOOK, old, new)
 
 
 async def delete_hook(ws: WorkspaceRec, name: str) -> dict[str, Any]:
-    """A user's Delete of a hook: `git rm` its folder (when the repo has it)."""
-    relpath = hook_reldir(name)
-
-    async def stage(wd: Path, head: str | None) -> bool:
-        await _load_hook(ws, name)
-        if not (head and await _tree_files(wd, head, relpath)):
-            return False
-        await _git("rm", "-r", "-q", "--", relpath, cwd=wd)
-        return True
-
-    async def after(wd: Path | None, committed: bool) -> None:
-        await _db_or_status(hooks.delete_hook(name, workspace_id=ws.id), "hook")
-        if wd is not None:
-            _drop_agreed(ws, _hook_key(name))
-
-    return await _user_action(ws, stage, f"delete hook {name}", after)
-
-
-async def _load_script(ws: WorkspaceRec, name: str) -> None:
-    if await saved_scripts.get_script(name, ws.id) is None:
-        raise GitSyncError(f"script {name!r} not found", status=404)
+    return await _delete_folder(ws, _HOOK, name)
 
 
 async def save_script(ws: WorkspaceRec, s: dict[str, Any]) -> dict[str, Any]:
     """A user's Save of script `s` ({name, sql}, already checked)."""
-    name, relpath = s["name"], script_reldir(s["name"])
-
-    async def stage(wd: Path, head: str | None) -> bool:
-        (wd / relpath).mkdir(parents=True, exist_ok=True)
-        (wd / relpath / "script.sql").write_text(s["sql"], encoding="utf-8")
-        await _git("add", "-A", "--", relpath, cwd=wd)
-        return True
-
-    async def after(wd: Path | None, committed: bool) -> None:
-        await saved_scripts.upsert_script(name, s["sql"], workspace_id=ws.id)
-        if wd is not None and committed:
-            await _agree_script(ws, wd, "HEAD", name)
-
-    return await _user_action(ws, stage, f"store script {name}", after)
+    upsert = functools.partial(saved_scripts.upsert_script, s["name"], s["sql"], workspace_id=ws.id)
+    return await _save_folder(ws, _SCRIPT, s["name"], {"script.sql": s["sql"]}, upsert)
 
 
 async def rename_script(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
-    """A user's Rename of a script: `git mv` its folder (when the repo has it)."""
-    src, dst = script_reldir(old), script_reldir(new)
-
-    async def stage(wd: Path, head: str | None) -> bool:
-        await _load_script(ws, old)
-        if await saved_scripts.get_script(new, ws.id) is not None or (head and await _tree_files(wd, head, dst)):
-            raise GitSyncError(f"script {new!r} already exists", status=409)
-        if not (head and await _tree_files(wd, head, src)):
-            return False
-        await _git("mv", src, dst, cwd=wd)
-        return True
-
-    async def after(wd: Path | None, committed: bool) -> None:
-        await _db_or_status(saved_scripts.rename_script(old, new, workspace_id=ws.id), "script")
-        if wd is not None:
-            _drop_agreed(ws, _script_key(old))
-            if committed:
-                await _agree_script(ws, wd, "HEAD", new)
-
-    return await _user_action(ws, stage, f"rename script {old} → {new}", after)
+    return await _rename_folder(ws, _SCRIPT, old, new)
 
 
 async def delete_script(ws: WorkspaceRec, name: str) -> dict[str, Any]:
-    """A user's Delete of a script: `git rm` its folder (when the repo has it)."""
-    relpath = script_reldir(name)
-
-    async def stage(wd: Path, head: str | None) -> bool:
-        await _load_script(ws, name)
-        if not (head and await _tree_files(wd, head, relpath)):
-            return False
-        await _git("rm", "-r", "-q", "--", relpath, cwd=wd)
-        return True
-
-    async def after(wd: Path | None, committed: bool) -> None:
-        await _db_or_status(saved_scripts.delete_script(name, workspace_id=ws.id), "script")
-        if wd is not None:
-            _drop_agreed(ws, _script_key(name))
-
-    return await _user_action(ws, stage, f"delete script {name}", after)
+    return await _delete_folder(ws, _SCRIPT, name)
 
 
 async def history(

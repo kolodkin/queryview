@@ -123,7 +123,7 @@ A saved script is scoped and committed like a hook, as
 | ------ | ----------------------------- | ----------------------------- | ----------- |
 | GET    | `/api/scripts`                | `?workspace=`                 | `{scripts:[{name, updated_at}]}`, ordered by name. |
 | GET    | `/api/scripts/{name}`         | `?workspace=`                 | `{name, sql, updated_at}`, or `404 {error:"not found"}`. |
-| POST   | `/api/scripts`                | `{name, sql, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a name not of letters, digits and `_`, or a `sql` that is blank or over 100 000 characters → `400` with the reason. |
+| POST   | `/api/scripts`                | `{name, sql, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a name not of letters, digits and `_`, or a `sql` that is blank or over 100,000 characters → `400` with the reason. |
 | POST   | `/api/scripts/{name}/rename`  | `{new_name, workspace?}`      | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
 | DELETE | `/api/scripts/{name}`         | `?workspace=`                 | `{ok, committed, …}`; unknown → `404`. |
 
