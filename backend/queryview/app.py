@@ -18,7 +18,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 
-from . import gitsync, hook_run, hook_schedule, hooks, remote, sessions, workspaces, yamlio
+from . import gitsync, hook_run, hook_schedule, hooks, remote, saved_scripts, sessions, workspaces, yamlio
 from .connect import (
     _ensure_schema,
     connect_new,
@@ -799,6 +799,62 @@ async def hooks_delete(name: str, request: Request):
     if isinstance(ws, JSONResponse):
         return ws
     return await _gitsync_json(gitsync.delete_hook(ws, name))
+
+
+# --- Saved scripts (docs/architecture/api.md#saved-scripts) ---------------------------
+
+
+@router.get("/api/scripts")
+async def scripts_list(request: Request):
+    ws = await _resolve_workspace(request.query_params.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    return {"scripts": await saved_scripts.list_scripts(ws.id)}
+
+
+@router.get("/api/scripts/{name}")
+async def scripts_get(name: str, request: Request):
+    ws = await _resolve_workspace(request.query_params.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    s = await saved_scripts.get_script(name, ws.id)
+    if s is None:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return s
+
+
+@router.post("/api/scripts")
+async def scripts_upsert(request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    name, sql = b.get("name"), b.get("sql")
+    if why := saved_scripts.script_fields_error(name, sql):
+        return JSONResponse({"ok": False, "message": why}, status_code=400)
+    ws = await _resolve_workspace(b.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "sql": sql}))
+
+
+@router.post("/api/scripts/{name}/rename")
+async def scripts_rename(name: str, request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    new_name = b.get("new_name")
+    if why := saved_scripts.script_name_error(new_name):
+        return JSONResponse({"ok": False, "message": why}, status_code=400)
+    ws = await _resolve_workspace(b.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    return await _gitsync_json(gitsync.rename_script(ws, name, new_name))  # type: ignore[arg-type]  # checked above
+
+
+@router.delete("/api/scripts/{name}")
+async def scripts_delete(name: str, request: Request):
+    ws = await _resolve_workspace(request.query_params.get("workspace"))
+    if isinstance(ws, JSONResponse):
+        return ws
+    return await _gitsync_json(gitsync.delete_script(ws, name))
 
 
 # --- Git sync: per-entity backup/restore (see docs/user_guide/gitsync.md) -------------

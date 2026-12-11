@@ -113,6 +113,20 @@ or `{at, error}` (`at` in unix ms), absent before its first run.
 | DELETE | `/api/hooks/{name}`         | `?workspace=`                        | `{ok, committed, …}`; unknown → `404`. |
 | POST   | `/api/hooks/run`            | `{script, env?}`                     | Run a script once and store nothing: `{ok, value}`, or `{ok:false, message}` when the run fails. A `script` that is not a non-empty string, or an `env` that is not a list of strings → `400`. |
 
+## Saved scripts
+
+<!-- req: scripts-api -->
+A saved script is scoped and committed like a hook, as
+`scripts/{name}/script.sql`; a sync imports a script the workspace lacks.
+
+| Method | Path                          | Body / params                 | Description |
+| ------ | ----------------------------- | ----------------------------- | ----------- |
+| GET    | `/api/scripts`                | `?workspace=`                 | `{scripts:[{name, updated_at}]}`, ordered by name. |
+| GET    | `/api/scripts/{name}`         | `?workspace=`                 | `{name, sql, updated_at}`, or `404 {error:"not found"}`. |
+| POST   | `/api/scripts`                | `{name, sql, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a name not of letters, digits and `_`, or a `sql` that is blank or over 100 000 characters → `400` with the reason. |
+| POST   | `/api/scripts/{name}/rename`  | `{new_name, workspace?}`      | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
+| DELETE | `/api/scripts/{name}`         | `?workspace=`                 | `{ok, committed, …}`; unknown → `404`. |
+
 <!-- req: hook-error -->
 In a `/api/runqueries` reply, a resolved `workspace.<name>` parameter carries
 `hook_error`, the one-line message, while the last scheduled run of the

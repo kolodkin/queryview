@@ -1,4 +1,4 @@
-"""Git sync: per-entity backup/restore of dashboards (and hooks) to each workspace's git
+"""Git sync: per-entity backup/restore of dashboards (and hooks, saved scripts) to each workspace's git
 remote. Operations take a resolved workspaces.WorkspaceRec;
 every workspace has its own clone and lock. Versions are git commits — a
 user's Save, Rename or Delete makes one commit per entity, restore reads objects at a ref (git show) and
@@ -18,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from . import connect, hooks
+from . import connect, hooks, saved_scripts
 from .connect import _data_dir
 from .dashboard_entries import Entry
 from .dashboards import (
@@ -385,17 +385,19 @@ def _hook_key(name: str) -> str:
     return f"hook/{name}"
 
 
-async def _repo_hooks(wd: Path, ref: str, path: str = "hooks") -> list[dict[str, Any]]:
-    """The hook folders under `path` at `ref` holding both files, each with
-    its name and an id that changes whenever either file does."""
+async def _repo_folders(wd: Path, ref: str, path: str, names: tuple[str, ...]) -> list[dict[str, Any]]:
+    """The folders `top/{name}/` under `path` at `ref` (`top` its first part)
+    holding every file in `names`, each with its name and an id that changes
+    whenever any of them does: hooks' and scripts' folders."""
+    top = path.partition("/")[0]
     files = await _tree_files(wd, ref, path)
     found = []
     for fpath in files:
         parts = fpath.split("/")
-        hdir = f"hooks/{parts[1]}" if len(parts) == 3 else ""
-        if parts[0] == "hooks" and parts[-1] == "hook.py" and f"{hdir}/meta.yaml" in files:
-            oid = "+".join(files[f"{hdir}/{f}"] for f in hooks.HOOK_FILES)
-            found.append({"name": parts[1], "relpath": hdir, "oid": oid})
+        fdir = f"{top}/{parts[1]}" if len(parts) == 3 else ""
+        if parts[0] == top and parts[-1] == names[0] and all(f"{fdir}/{f}" in files for f in names):
+            oid = "+".join(files[f"{fdir}/{f}"] for f in names)
+            found.append({"name": parts[1], "relpath": fdir, "oid": oid})
     return found
 
 
@@ -417,7 +419,7 @@ async def _merge_hooks(ws: WorkspaceRec, wd: Path, head: str, agreed: dict[str, 
     shortcut: a hook that differs from the repo's copy stays as it is and is
     never reported as a conflict; report it once hooks have Restore."""
     imported = []
-    for e in await _repo_hooks(wd, head):
+    for e in await _repo_folders(wd, head, "hooks", hooks.HOOK_FILES):
         key, local = _hook_key(e["name"]), await hooks.get_hook(e["name"], ws.id)
         if local is None and agreed.get(key) == e["oid"]:
             continue  # deleted or renamed here since we last agreed
@@ -433,11 +435,52 @@ async def _merge_hooks(ws: WorkspaceRec, wd: Path, head: str, agreed: dict[str, 
     return imported
 
 
-async def _agree_hook(ws: WorkspaceRec, wd: Path, ref: str, name: str) -> None:
+async def _agree_folder(ws: WorkspaceRec, wd: Path, ref: str, key: str, path: str, names: tuple[str, ...]) -> None:
     state = _load_state(ws)
-    for e in await _repo_hooks(wd, ref, hook_reldir(name)):
-        state["agreed"][_hook_key(name)] = e["oid"]
+    for e in await _repo_folders(wd, ref, path, names):
+        state["agreed"][key] = e["oid"]
     _save_state(ws, state)
+
+
+async def _agree_hook(ws: WorkspaceRec, wd: Path, ref: str, name: str) -> None:
+    await _agree_folder(ws, wd, ref, _hook_key(name), hook_reldir(name), hooks.HOOK_FILES)
+
+
+# --- Saved scripts ------------------------------------------------------------
+# A script is scripts/{name}/script.sql, kept like a hook.
+
+
+def script_reldir(name: str) -> str:
+    return f"scripts/{name}"
+
+
+def _script_key(name: str) -> str:
+    return f"script/{name}"
+
+
+async def _merge_scripts(ws: WorkspaceRec, wd: Path, head: str, agreed: dict[str, str]) -> list[dict[str, Any]]:
+    """Import the repo's scripts the DB lacks, as _merge_hooks does hooks.
+    shortcut: a script that differs from the repo's copy stays as it is and
+    is never reported as a conflict; report it once scripts have Restore."""
+    imported = []
+    for e in await _repo_folders(wd, head, "scripts", saved_scripts.SCRIPT_FILES):
+        key, local = _script_key(e["name"]), await saved_scripts.get_script(e["name"], ws.id)
+        if local is None and agreed.get(key) == e["oid"]:
+            continue  # deleted or renamed here since we last agreed
+        sql = await _git("show", f"{head}:{e['relpath']}/script.sql", cwd=wd)
+        if saved_scripts.script_fields_error(e["name"], sql):
+            continue
+        if local is None:
+            await saved_scripts.upsert_script(e["name"], sql, workspace_id=ws.id)
+            imported.append({"kind": "script", "name": e["name"]})
+        elif local["sql"] != sql:
+            continue
+        agreed[key] = e["oid"]
+    return imported
+
+
+async def _agree_script(ws: WorkspaceRec, wd: Path, ref: str, name: str) -> None:
+    await _agree_folder(ws, wd, ref, _script_key(name), script_reldir(name), saved_scripts.SCRIPT_FILES)
 
 
 def _drop_agreed(ws: WorkspaceRec, key: str) -> None:
@@ -480,6 +523,7 @@ async def _merge(ws: WorkspaceRec, wd: Path, head: str) -> dict[str, Any]:
         else:
             found_conflicts.append(entry)
     imported += await _merge_hooks(ws, wd, head, agreed)
+    imported += await _merge_scripts(ws, wd, head, agreed)
     state["conflicts"] = found_conflicts
     _save_state(ws, state)
     return {"imported": imported, "conflicts": found_conflicts}
@@ -798,6 +842,71 @@ async def delete_hook(ws: WorkspaceRec, name: str) -> dict[str, Any]:
             _drop_agreed(ws, _hook_key(name))
 
     return await _user_action(ws, stage, f"delete hook {name}", after)
+
+
+async def _load_script(ws: WorkspaceRec, name: str) -> None:
+    if await saved_scripts.get_script(name, ws.id) is None:
+        raise GitSyncError(f"script {name!r} not found", status=404)
+
+
+async def save_script(ws: WorkspaceRec, s: dict[str, Any]) -> dict[str, Any]:
+    """A user's Save of script `s` ({name, sql}, already checked)."""
+    name, relpath = s["name"], script_reldir(s["name"])
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        (wd / relpath).mkdir(parents=True, exist_ok=True)
+        (wd / relpath / "script.sql").write_text(s["sql"], encoding="utf-8")
+        await _git("add", "-A", "--", relpath, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        await saved_scripts.upsert_script(name, s["sql"], workspace_id=ws.id)
+        if wd is not None and committed:
+            await _agree_script(ws, wd, "HEAD", name)
+
+    return await _user_action(ws, stage, f"store script {name}", after)
+
+
+async def rename_script(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
+    """A user's Rename of a script: `git mv` its folder (when the repo has it)."""
+    src, dst = script_reldir(old), script_reldir(new)
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        await _load_script(ws, old)
+        if await saved_scripts.get_script(new, ws.id) is not None or (head and await _tree_files(wd, head, dst)):
+            raise GitSyncError(f"script {new!r} already exists", status=409)
+        if not (head and await _tree_files(wd, head, src)):
+            return False
+        await _git("mv", src, dst, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        await _db_or_status(saved_scripts.rename_script(old, new, workspace_id=ws.id), "script")
+        if wd is not None:
+            _drop_agreed(ws, _script_key(old))
+            if committed:
+                await _agree_script(ws, wd, "HEAD", new)
+
+    return await _user_action(ws, stage, f"rename script {old} → {new}", after)
+
+
+async def delete_script(ws: WorkspaceRec, name: str) -> dict[str, Any]:
+    """A user's Delete of a script: `git rm` its folder (when the repo has it)."""
+    relpath = script_reldir(name)
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        await _load_script(ws, name)
+        if not (head and await _tree_files(wd, head, relpath)):
+            return False
+        await _git("rm", "-r", "-q", "--", relpath, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        await _db_or_status(saved_scripts.delete_script(name, workspace_id=ws.id), "script")
+        if wd is not None:
+            _drop_agreed(ws, _script_key(name))
+
+    return await _user_action(ws, stage, f"delete script {name}", after)
 
 
 async def history(
