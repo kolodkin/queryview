@@ -112,7 +112,7 @@ be added later without changing the layout.
   | `GET /api/scripts` | names and `updated_at` |
   | `GET /api/scripts/{name}` | one script, 404 when missing |
   | `POST /api/scripts` | Save `{name, sql}` |
-  | `POST /api/scripts/{name}/rename` | Rename `{name}` |
+  | `POST /api/scripts/{name}/rename` | Rename `{new_name}` |
   | `DELETE /api/scripts/{name}` | Delete |
 
 ### Git
