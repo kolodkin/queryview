@@ -1,8 +1,9 @@
-# Startup guide, MCP first. Record with demo/record.sh startup <record_demo.py>.
+# Startup guide 3: the agent works in a tab of its own, you watch.
+# Record with demo/record.sh 3-agent-tab <record_demo.py>.
 # Terminal scenes are scripted (output copied from real runs; the agent's
 # prompt is a mock); the browser scene reacts to real MCP calls.
 title: QueryView
-subtitle: "Startup guide: install it, then ask your agent"
+subtitle: "Startup guide 3: the agent does it all, you watch"
 viewport: [1280, 720]
 scenes:
   - type: terminal
@@ -34,7 +35,7 @@ scenes:
         delay: 28
         pause: 0.2
         output: ""
-      - run: "and show me which cuisines rate best"
+      - run: "show which cuisines rate best, and build a dashboard of it"
         delay: 28
         line_delay: 0.45
         output: |
@@ -44,6 +45,7 @@ scenes:
           ● queryview · use_connection(name: "recipes", database: "recipes")
           ● queryview · open_explorer(table: "recipes")
           ● queryview · push_script(sql: "SELECT c.name AS cuisine, …", run: true)
+          ● queryview · push_dashboard(dir: "~/scratch/recipes-by-cuisine")
       - wait: 1.5
   - type: browser
     url: ${QV_URL}
@@ -72,6 +74,12 @@ scenes:
         pause: 0
       - caption: "4 · and runs the SQL in your browser"
       - wait_for: 'text="Middle Eastern"'
-      - wait: 4
+      - wait: 3
+      - run: >-
+          demo/mcp.sh push_dashboard '{"session_id":"${QV_SID}","dir":"${QV_DEMO}/dashboard"}'
+        pause: 0
+      - caption: "5 · and drafts a dashboard, yours to save"
+      - wait_for: '[data-testid="dashboard-frame"]'
+      - wait: 5
 outro: uvx queryview
 outro_subtitle: github.com/kolodkin/queryview

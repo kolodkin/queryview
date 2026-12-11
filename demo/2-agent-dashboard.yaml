@@ -1,0 +1,76 @@
+# Startup guide 2: your session, opened to your agent, which builds a dashboard.
+# Record with demo/record.sh 2-agent-dashboard <record_demo.py>.
+# The terminal output is scripted, copied from real runs; the asks are captions
+# and the browser reacts to real MCP calls (demo/mcp.sh) pushing demo/dashboard/.
+title: QueryView
+subtitle: "Startup guide 2: ask your agent for a dashboard"
+viewport: [1280, 720]
+scenes:
+  - type: terminal
+    window_title: terminal
+    steps:
+      - caption: "1 · Start QueryView"
+      - run: "uvx queryview"
+        line_delay: 0.25
+        output: |
+          INFO:     Started server process [1497]
+          INFO:     Waiting for application startup.
+          INFO:     Application startup complete.
+          INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+      - wait: 1.2
+      - clear
+      - caption: "2 · Register its MCP server with your agent"
+      - run: "claude mcp add --scope user --transport http queryview http://localhost:8000/mcp/"
+        delay: 28
+        output: |
+          Added HTTP MCP server queryview with URL: http://localhost:8000/mcp to user config
+          File modified: ~/.claude.json
+      - wait: 1.5
+  - type: browser
+    url: http://127.0.0.1:8000/
+    wait_until: load
+    steps:
+      - wait_for: '[data-testid="new-conn-postgres"]'
+      - caption: "3 · Connect with read-only credentials"
+      - click: '[data-testid="new-conn-postgres"]'
+      - type: {selector: '[data-testid="pg-name"]', text: "recipes", delay: 30}
+      - type: {selector: '[data-testid="pg-username"]', text: "recipes_ro", delay: 30}
+      - type: {selector: '[data-testid="pg-password"]', text: "recipes", delay: 30}
+      - click: '[data-testid="pg-connect"]'
+      - wait_for: '[data-testid="db-picker"]'
+      - click: '[data-db="recipes"]'
+      - wait_for: '[data-testid="explorer-tables"]'
+      - caption: "4 · Open this session to your agent: the prompt is copied"
+      - click: '[data-testid="agent-toggle"]'
+      - wait_for: '[data-testid="agent-toast"]'
+      - wait: 3
+      - caption: "5 · Paste it and ask: “build a dashboard of recipes by cuisine”"
+      - wait: 3
+      - run: >-
+          demo/mcp.sh push_dashboard '{"session_id":"@session","dir":"${QV_DEMO}/dashboard"}'
+        pause: 0
+      - wait_for: '[data-testid="dashboard-frame"]'
+      - wait: 3
+      - caption: "The draft runs live in your tab: selectors re-run its queries"
+      - select: {selector: '[data-testid="dashboard-frame"] >> internal:control=enter-frame >> qv-param select', value: starter}
+      - wait: 2.5
+      - caption: "6 · The agent drafts, you name and save"
+      - dialog: Recipes by cuisine
+      - click: '[data-testid="dashboard-save"]'
+      - wait: 3
+      - caption: "Also ask: “open the ratings table”"
+      - wait: 1.5
+      - run: >-
+          demo/mcp.sh open_explorer '{"session_id":"@session","database":"recipes","table":"ratings"}'
+        pause: 0
+      - wait_for: '[data-testid="explorer-output"]'
+      - wait: 2.5
+      - caption: "or: “write a script for the best-rated recipes”"
+      - wait: 1.5
+      - run: >-
+          demo/mcp.sh push_script '{"session_id":"@session","run":true,"sql":"SELECT r.name, round(avg(g.stars), 2) AS avg_stars\nFROM recipes r JOIN ratings g ON g.recipe_id = r.id\nGROUP BY r.name ORDER BY 2 DESC LIMIT 5"}'
+        pause: 0
+      - wait_for: '[data-testid="scripts-input"]'
+      - wait: 4
+outro: uvx queryview
+outro_subtitle: github.com/kolodkin/queryview

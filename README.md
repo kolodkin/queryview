@@ -23,14 +23,50 @@ uvx queryview
 
 `--port` (or the `PORT` env var) picks the listen port, default 8000: `uvx queryview --port 9000`.
 
-Then register the MCP server with Claude Code:
+Then follow one of three startup guides, each ending on a saved dashboard:
 
-```bash
-claude mcp add --scope user --transport http queryview http://localhost:8000/mcp/
-```
+### 1 · By hand
 
-`--scope user` is recommended: QueryView is one local server, so registering it
-once makes it available in every project instead of only the current one.
+No agent involved.
+
+1. Open http://localhost:8000 and create a connection on the **Connect** page:
+   [connect.md](docs/user_guide/connect.md).
+2. Pick a database, and browse its tables in the **Explorer**:
+   [explorer.md](docs/user_guide/explorer.md).
+3. Run SQL in **Scripts**: [scripts.md](docs/user_guide/scripts.md).
+4. **Open in Dashboard**, then **Save** it by name:
+   [dashboard.md](docs/user_guide/dashboard.md).
+
+### 2 · Your session, your agent's dashboard
+
+You connect; the agent works in your tab.
+
+1. Register the MCP server with Claude Code, once:
+
+   ```bash
+   claude mcp add --scope user --transport http queryview http://localhost:8000/mcp/
+   ```
+
+   `--scope user` makes the one local server available in every project.
+2. Connect and pick a database, as in guide 1.
+3. Click the **agent icon** beside the connection pill: the session opens to
+   your agent and a prompt naming it is copied.
+4. Paste the prompt and ask: *build a dashboard of daily signups and revenue*.
+   The draft appears in your tab; **Save** names it.
+5. Ask for more in the same tab: *open the orders table*, *write a script
+   that…*.
+
+### 3 · The agent's own tab
+
+The agent does it all; you watch.
+
+1. Register the MCP server, as in guide 2.
+2. Ask: *Use queryview to connect to Postgres on db.example.internal as the
+   readonly user and build a dashboard of daily signups*.
+3. The agent opens a tab of its own, connects, queries and drafts the
+   dashboard there; **Save** is still yours.
+
+[mcp.md](docs/user_guide/mcp.md) covers both agent guides.
 
 Prefer Docker? See [docker.md](docs/user_guide/docker.md).
 

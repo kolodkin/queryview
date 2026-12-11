@@ -1,0 +1,67 @@
+# Startup guide 1: by hand, no agent. Record with demo/record.sh 1-basic <record_demo.py>.
+# The terminal output is scripted, copied from a real run.
+title: QueryView
+subtitle: "Startup guide 1: connect, run SQL, save a dashboard"
+viewport: [1280, 720]
+scenes:
+  - type: terminal
+    window_title: terminal
+    steps:
+      - caption: "1 · Start QueryView"
+      - run: "uvx queryview"
+        line_delay: 0.25
+        output: |
+          INFO:     Started server process [1497]
+          INFO:     Waiting for application startup.
+          INFO:     Application startup complete.
+          INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+      - wait: 1.5
+  - type: browser
+    url: http://127.0.0.1:8000/
+    wait_until: load
+    steps:
+      - wait_for: '[data-testid="new-conn-postgres"]'
+      - caption: "2 · Open localhost:8000 and create a connection"
+      - wait: 1.5
+      - click: '[data-testid="new-conn-postgres"]'
+      - type: {selector: '[data-testid="pg-name"]', text: "recipes"}
+      - caption: "Use read-only, least-privilege credentials"
+      - type: {selector: '[data-testid="pg-username"]', text: "recipes_ro"}
+      - type: {selector: '[data-testid="pg-password"]', text: "recipes"}
+      - click: '[data-testid="pg-connect"]'
+      - wait_for: '[data-testid="db-picker"]'
+      - caption: "3 · Pick a database"
+      - wait: 1
+      - click: '[data-db="recipes"]'
+      - wait_for: '[data-testid="explorer-tables"]'
+      - caption: "4 · Browse tables in the Explorer"
+      - wait: 1
+      - click: '[data-testid="explorer-table"][data-table="recipes"]'
+      - wait_for: '[data-testid="explorer-output"]'
+      - wait: 2
+      - click: '[data-testid="nav-scripts"]'
+      - caption: "5 · Run SQL in Scripts"
+      - click: '[data-testid="scripts-size-s"]'
+      - type:
+          selector: '[data-testid="scripts-input"]'
+          delay: 20
+          text: |-
+            SELECT c.name AS cuisine, count(DISTINCT r.id) AS recipes, round(avg(g.stars), 2) AS avg_stars
+            FROM cuisines c
+            JOIN recipes r ON r.cuisine_id = c.id
+            JOIN ratings g ON g.recipe_id = r.id
+            GROUP BY 1 ORDER BY 3 DESC
+      - click: '[data-testid="scripts-run-current"]'
+      - wait_for: 'text="Middle Eastern"'
+      - wait: 2.5
+      - caption: "6 · Open it as a dashboard query"
+      - click: '[data-testid="scripts-open-dashboard"]'
+      - wait_for: '[data-testid="dash-sql-panel"]'
+      - wait: 2.5
+      - click: '[data-testid="dash-sql-close"]'
+      - caption: "7 · Save it by name: it re-runs live each time you open it"
+      - dialog: Cuisines by rating
+      - click: '[data-testid="dashboard-save"]'
+      - wait: 3.5
+outro: uvx queryview
+outro_subtitle: github.com/kolodkin/queryview
