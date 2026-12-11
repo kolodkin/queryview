@@ -35,10 +35,11 @@ KINDS = ("value", "identifier", "dimension", "text", "each")
 CASTS = ("literal", "identifier")
 # `{name}` substitutes per the param's kind; `{name:literal}` / `{name:identifier}`
 # override it for that one spot: a table is an identifier in `FROM {table}` but
-# a string in `WHERE table = {table:literal}`.
+# a string in `WHERE table = {table:literal}`. Any other `{a:b}` is no
+# placeholder: in Cypher it is a map.
 _IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
 WORKSPACE_PREFIX = "workspace."
-_PLACEHOLDER = re.compile(rf"\{{((?:workspace\.)?{_IDENT})(?::([A-Za-z_]+))?\}}")
+_PLACEHOLDER = re.compile(rf"\{{((?:workspace\.)?{_IDENT})(?::({'|'.join(CASTS)}))?\}}")
 
 
 class ParamError(ValueError):
@@ -215,8 +216,6 @@ def substitute(sql: str, params: list[Param], values: dict[str, str], dialect: D
         p = by_name.get(name)
         if p is None:
             return m.group(0)
-        if cast and cast not in CASTS:
-            raise ParamError(f"unknown cast for {{{name}}}: {cast}")
         raw = values.get(name)
         if p.kind == "dimension":
             # Unchecked: an empty literal keeps the query's shape; the column

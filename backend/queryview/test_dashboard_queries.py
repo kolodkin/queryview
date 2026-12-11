@@ -120,8 +120,9 @@ def test_run_dashboard_holds_back_a_query_waiting_on_a_choice(monkeypatch):
 
 def test_run_dashboard_reports_a_bad_value(monkeypatch):
     _connected(monkeypatch, "s-p3")
-    out = asyncio.run(run_dashboard("s-p3", {"q": "SELECT {r:nope}"}, [{"name": "r", "options": ["eu"]}], {}))
-    assert out == {"ok": False, "reason": "params", "message": "unknown cast for {r}: nope"}
+    params = [{"name": "r", "kind": "text"}]
+    out = asyncio.run(run_dashboard("s-p3", {"q": "SELECT {r:identifier}"}, params, {}))
+    assert out == {"ok": False, "reason": "params", "message": "{r} is text: it cannot be an identifier"}
 
 
 def test_run_dashboard_reports_a_failing_options_sql(monkeypatch):

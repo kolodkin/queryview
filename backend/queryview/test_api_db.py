@@ -329,8 +329,9 @@ def test_runqueries_without_params_is_unchanged(tmp_path):
 # req: architecture/dashboards/runqueries, architecture/dashboards/fail-fast
 def test_runqueries_bad_param_is_a_400_and_a_failing_query_keeps_the_selectors(tmp_path):
     c = _duck(tmp_path, "params-bad")
-    r = c.post("/api/runqueries", json={"queries": {"q": "SELECT {r:nope}"}, "params": REGION})
-    assert r.status_code == 400 and r.json()["message"] == "unknown cast for {r}: nope"
+    text = [{"name": "t", "kind": "text"}]
+    r = c.post("/api/runqueries", json={"queries": {"q": "SELECT {t:identifier}"}, "params": text})
+    assert r.status_code == 400 and r.json()["message"] == "{t} is text: it cannot be an identifier"
     r = c.post("/api/runqueries", json={"queries": {"q": "SELECT nope_col, {r}"}, "params": REGION})
     assert r.status_code == 400 and r.json()["params"][0]["value"] == "eu"
 

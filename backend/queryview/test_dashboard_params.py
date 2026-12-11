@@ -178,9 +178,9 @@ def test_casts_override_the_kind_in_one_spot():
     assert _sub("SELECT {region:identifier}", PARAMS, {"region": "eu"}) == "SELECT `eu`"
 
 
-def test_rejects_an_unknown_cast():
-    with pytest.raises(ParamError, match="^unknown cast for {field}: sql$"):
-        _sub("SELECT {field:sql}", PARAMS, {"field": "city"})
+def test_leaves_a_cypher_map_untouched():
+    assert _sub("RETURN {field:field}, {field}", PARAMS, {"field": "city"}) == "RETURN {field:field}, `city`"
+    assert placeholders_in("RETURN {field:field}") == []
 
 
 def test_leaves_an_unknown_placeholder_untouched():

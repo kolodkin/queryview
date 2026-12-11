@@ -382,3 +382,16 @@ test("a snapshot keeps the graph as an image", async ({ page, seeds, baseURL, br
   await expect(still.getByTestId("qv-details")).toContainText("Ada");
   await context.close();
 });
+
+// req: user_guide/dashboard/param-casts
+test("a Cypher map is not taken for a cast", async ({ page, seeds, baseURL }) => {
+  await seeds.graph();
+  await connectNeo4j(page);
+  const frame = await openDashboard(page, baseURL, {
+    name: `map-${uid(6)}`,
+    html: '<qv-select-view query="q"></qv-select-view>',
+    queries: { q: "WITH {name} AS name RETURN {name:name}.name AS n" },
+    params: [{ name: "name", options: ["Ada"] }],
+  });
+  await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveText(["Ada"]);
+});
