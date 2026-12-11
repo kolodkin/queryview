@@ -80,8 +80,13 @@ chosen one is where queries run.
 A named **Database** narrows the picker to that one and opens on it.
 Neo4j takes the same fields and speaks Bolt (port 7687 by default), without
 TLS; a blank username connects to a server with authentication off. Its picker
-lists the server's databases but `system`. It needs Neo4j 5.23 or later, and
-its queries are Cypher ([query.md](./query.md#cypher-on-neo4j)).
+lists the server's databases but `system`. Its queries are Cypher
+([query.md](./query.md#cypher-on-neo4j)).
+
+QueryView supports the Neo4j versions that still get hotfixes, as listed on
+[Neo4j Supported Versions](https://support.neo4j.com/s/article/115013134648-Neo4j-Supported-Versions):
+today 5.26 LTS (until June 2028) and the latest calendar release (2026.11).
+
 DuckDB takes a **path** (or `:memory:`) and has no network. A `.duckdb` file
 has **no picker** — connecting goes straight to the explorer; schema-qualify
 tables in SQL as needed. A **folder** gets the folder picker instead: its
