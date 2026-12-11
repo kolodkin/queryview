@@ -71,6 +71,11 @@ Tests and evaluation run against the latest Neo4j Community release.
     query early.
 - The NVL library from Neo4j may only be used with Aura or Neo4j's commercial
   products, so it cannot draw graphs for Community.
+- Cytoscape.js 3.35.1 was run in the real dashboard frame with a throwaway
+  widget before this design was approved: it bundles into the IIFE, draws
+  inside the widget's shadow root under the frame's sandbox, takes clicks on
+  nodes and edges and a node drag, and a Snapshot reproduces the graph as
+  three stacked images. `widgets.js` grows from 85 to 224 kB gzipped.
 
 ## Approaches
 
