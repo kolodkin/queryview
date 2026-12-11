@@ -1,5 +1,5 @@
 # Startup guide 3: the agent works in a tab of its own, you watch.
-# Record with demo/record.sh 3-agent-tab <record_demo.py>.
+# Record with demo/record.sh 3-agent-tab <record_demo.js>.
 # Terminal scenes are scripted (output copied from real runs; the agent's
 # prompt is a mock); the browser scene reacts to real MCP calls.
 title: QueryView

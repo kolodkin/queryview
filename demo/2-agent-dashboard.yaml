@@ -1,5 +1,5 @@
 # Startup guide 2: your session, opened to your agent, which builds a dashboard.
-# Record with demo/record.sh 2-agent-dashboard <record_demo.py>.
+# Record with demo/record.sh 2-agent-dashboard <record_demo.js>.
 # The terminal output is scripted, copied from real runs; the asks are captions
 # and the browser reacts to real MCP calls (demo/mcp.sh) pushing demo/dashboard/.
 title: QueryView

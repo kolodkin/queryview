@@ -1,4 +1,4 @@
-# Startup guide 1: by hand, no agent. Record with demo/record.sh 1-basic <record_demo.py>.
+# Startup guide 1: by hand, no agent. Record with demo/record.sh 1-basic <record_demo.js>.
 # The terminal output is scripted, copied from a real run.
 title: QueryView
 subtitle: "Startup guide 1: connect, run SQL, save a dashboard"
