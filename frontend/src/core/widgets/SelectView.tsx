@@ -1,6 +1,8 @@
 // `<qv-select-view query>`: a paged results table over one of the dashboard's
-// queries, with field and order-by pickers and CSV. It never holds SQL: every
-// run asks the host by query name. See docs/user_guide/dashboard.md, "Widgets".
+// queries, with field and order-by pickers and CSV. A page holding graph
+// values (Neo4j nodes, relationships, paths) can also be seen as a graph. It
+// never holds SQL: every run asks the host by query name. See
+// docs/user_guide/dashboard.md, "Widgets".
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -8,6 +10,8 @@ import { compileCellTemplate } from '../cells/cellTemplate'
 import { parseComplexType } from '../cells/complexCells'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { MAX_LIMIT, type WidgetReply } from '../dashboard/widgetChannel'
+import { GraphView } from '../graph/GraphView'
+import { extractGraph, narrowGraph, nodeTable } from '../graph/graphData'
 import { FieldPickers, type Field, type OrderCol } from '../presentation/FieldPickers'
 import { shownColumnIndices } from '../presentation/presentation'
 import { ResultsTable } from '../results/ResultsTable'
@@ -88,6 +92,9 @@ export function SelectView({
   const [busy, setBusy] = useState(true)
   const [fields, setFields] = useState<Field[]>([])
   const [visibleCols, setVisibleCols] = useState<string[]>([])
+  // Which view a graph result is in, and its Node type: kept across pages.
+  const [view, setView] = useState<'graph' | 'table'>('graph')
+  const [nodeType, setNodeType] = useState('')
   // Only the newest run lands: a slow reply must not overwrite a later page.
   const runSeq = useRef(0)
   const firstResult = useRef(true)
@@ -150,6 +157,14 @@ export function SelectView({
     setFields(reply.fields)
   }
 
+  // null for rows that hold no node or relationship: the plain table, no new controls.
+  const graph = useMemo(() => (result ? extractGraph(result) : null), [result])
+  // A label this page lacks falls back to All.
+  const label = graph?.labels.includes(nodeType) ? nodeType : ''
+  const drawn = useMemo(() => (graph ? narrowGraph(graph, label) : null), [graph, label])
+  // In the table, a label shows its nodes, one column per property.
+  const labelRows = useMemo(() => (graph && label ? nodeTable(graph, label) : null), [graph, label])
+
   const columns = result ? columnNames(result) : []
   const colTypes = result ? columnTypes(result) : {}
   // Per-render work kept out of the per-cell path: a page holds up to
@@ -184,6 +199,42 @@ export function SelectView({
       className="flex max-h-[36rem] flex-col gap-2 rounded-xl bg-slate-950 p-3 text-sm text-slate-200"
     >
       <div data-qv-chrome className="flex flex-wrap items-center gap-2">
+        {graph && (
+          <>
+            <span className="flex">
+              {(['graph', 'table'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => setView(v)}
+                  data-testid={`qv-view-${v}`}
+                  className={`px-3 py-1 text-sm font-medium capitalize ${
+                    view === v ? 'glass-btn-primary' : 'glass-btn'
+                  } ${v === 'graph' ? 'rounded-r-none' : 'rounded-l-none'}`}
+                >
+                  {v}
+                </button>
+              ))}
+            </span>
+            <label className="text-slate-300">
+              Node type
+              <select
+                value={label}
+                onChange={(e) => setNodeType(e.target.value)}
+                data-testid="qv-node-type"
+                className="glass-input ml-1 px-2 py-1 text-sm"
+              >
+                <option value="">All</option>
+                {graph.labels.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
         <button
           type="button"
           onClick={() => void describe()}
@@ -270,7 +321,18 @@ export function SelectView({
           {error}
         </p>
       )}
-      {result && (
+      {drawn && view === 'graph' && <GraphView graph={drawn} />}
+      {labelRows && view === 'table' && (
+        <ResultsTable
+          columns={columnNames(labelRows)}
+          rows={labelRows.data}
+          shownIdx={labelRows.meta.map((_, i) => i)}
+          testid="qv-results"
+          dimmed={busy}
+          renderCell={(col, value) => renderDefaultCell(col, value, null)}
+        />
+      )}
+      {result && !(graph && (view === 'graph' || labelRows)) && (
         <ResultsTable
           columns={columns}
           types={colTypes}

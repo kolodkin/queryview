@@ -267,6 +267,54 @@ declare shows `Unknown query “…”`.
 The widget sends the app a query name, never SQL; on a federated query it
 pages on that query's connection.
 
+### Graph results
+
+<!-- req: graph-view -->
+When the page of rows holds a node, a relationship or a path (a
+[Neo4j](./query.md#cypher-on-neo4j) result), the widget can show it as a graph
+or as a table, and opens on the graph:
+
+```
++----------------------------------------------------------------------+
+| [Graph|Table]  Node type [All v]  Fields  Limit  Offset  < >  CSV    |
++----------------------------------------------------------------------+
+|                                                                      |
+|        (Ada) ---KNOWS---> (Ben)                                      |
+|          |                  |                                        |
+|       WORKS_AT           WORKS_AT                                    |
+|          |                  |                                        |
+|          +--> (Northwind Labs) <--+                                  |
+|                                                                      |
++----------------------------------------------------------------------+
+| QvPerson  Ada                                                        |
+| name  Ada                                                            |
+| age   34                                                             |
++----------------------------------------------------------------------+
+```
+
+- **Graph** draws every distinct node and relationship of the page once,
+  wherever it sits: in a cell, a list or a path.
+  - A node is a circle colored by its first label and captioned with its
+    `name`, else its `title`, else its first property, else its label.
+  - A relationship is an arrow labelled with its type. One whose end is not
+    in the page gets a small grey node there.
+  - Drag a node to move it, the background to pan; scroll to zoom.
+- **Click** a node or a relationship to outline it and list its labels (or
+  type and two ends) and properties under the graph. Click the background to
+  clear.
+- **Node type** lists **All** and each label in the page.
+  - In **Graph**, a label keeps the nodes with it and the relationships
+    between them.
+  - In **Table**, **All** is the rows as returned; a label is one row per
+    node with it, one column per property any of them has.
+- The view and the label last across pages; a label the next page lacks falls
+  back to **All**.
+- **Limit**, **Offset**, **Previous** and **Next** page the query as ever: the
+  graph is the current page. **Fields**, **Order by** and **Download CSV** act
+  on the rows as returned, in both views.
+- Rows without a node or relationship get the table alone: no toggle, no
+  **Node type**.
+
 ## Dashboard parameters
 
 A dashboard can declare **selectors** whose chosen values are substituted into
@@ -457,6 +505,8 @@ stands at the current parameters. Print the file for a PDF.
   under a caption of its row count, limit, offset and order. Raise its
   **Limit** first for more rows.
 - A canvas chart becomes an image; a dropdown, its chosen value.
+- A [graph](#graph-results) becomes an image as it was drawn; the details of
+  what was clicked stay under it.
 - Refused while the dashboard or a widget is still loading.
 - The file runs no script and redirects nowhere, whatever the dashboard's
   HTML contains. Stylesheets, fonts and images from elsewhere are still
