@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 
 import {
   DashboardFrame,
@@ -309,13 +309,10 @@ function DashboardView({
     )
   }
 
-  // `/dashboard?new` opens a New query draft: where /studio redirects, and how
-  // the Scripts page hands over its last statement (as router state).
-  const location = useLocation()
+  // `/dashboard?new` opens a New query draft: where /studio redirects.
   useEffect(() => {
     if (!searchParams.has('new')) return
-    const sql = (location.state as { sql?: unknown } | null)?.sql
-    newQuery(typeof sql === 'string' ? sql : '', true)
+    newQuery('', true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 

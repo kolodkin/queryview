@@ -281,6 +281,17 @@ export async function switchWorkspace(page: Page, ws: string): Promise<void> {
   await expect(page.getByTestId("workspace-switcher")).toContainText(ws);
 }
 
+/** Save the Scripts page's text under a new `name`, answering Save's prompt. */
+export async function saveScriptAs(page: Page, name: string): Promise<void> {
+  page.once("dialog", (d) => d.accept(name));
+  await page.getByTestId("script-save").click();
+  await expect(page.getByTestId("script-save")).toHaveText("Saved");
+}
+
+export async function dropScript(baseURL: string | undefined, name: string): Promise<void> {
+  await api(`${baseURL}/api/scripts/${name}`, { method: "DELETE", ok: false });
+}
+
 export const sessionId = (page: Page): Promise<string> =>
   page.evaluate(() => sessionStorage.getItem("qv_session")!);
 
