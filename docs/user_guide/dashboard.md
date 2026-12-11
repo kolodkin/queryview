@@ -301,7 +301,7 @@ on the graph:
     in the page gets a small grey node there.
   - Drag a node to move it, the background to pan; scroll to zoom.
   - Up to 300 nodes are placed by their relationships; more are set out in
-    rows, which stays quick.
+    rows.
   - A widget in a hidden part of the page draws its graph when it is shown.
 - **Table** lists what the graph draws: a row per node (its **labels**, then
   a column per property any node has) and, under it, a row per relationship
@@ -317,7 +317,7 @@ on the graph:
   table.
 - The view and the label last across pages; a label the next page lacks falls
   back to **All**.
-- **Limit**, **Offset**, **Previous** and **Next** page the query as ever: the
+- **Limit**, **Offset**, **Previous** and **Next** page the query: the
   graph is the current page. **Order by** and **Download CSV** act on the rows
   as returned, in every view; **Fields** picks the columns of **Rows**.
 - Rows without a node or relationship get the table alone: no toggle, no
