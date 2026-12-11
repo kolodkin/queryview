@@ -55,28 +55,28 @@ scenes:
       - caption: "The agent opens a tab of its own"
       - wait: 2
       - run: >-
-          demo/mcp.sh add_connection '{"session_id":"${QV_SID}","name":"recipes","type":"postgres","config":{"host":"localhost","port":5432,"username":"recipes_ro","password":"recipes"}}'
+          demo/mcp.sh add_connection '{"session_id":"@session","name":"recipes","type":"postgres","config":{"host":"localhost","port":5432,"username":"recipes_ro","password":"recipes"}}'
         pause: 0
       - run: >-
-          demo/mcp.sh use_connection '{"session_id":"${QV_SID}","name":"recipes","database":"recipes"}'
+          demo/mcp.sh use_connection '{"session_id":"@session","name":"recipes","database":"recipes"}'
         pause: 0
       - caption: "connects with the read-only credentials"
       - wait_for: '[data-testid="connection-status"]:has-text("recipes")'
       - wait: 2.5
       - run: >-
-          demo/mcp.sh open_explorer '{"session_id":"${QV_SID}","database":"recipes","table":"recipes"}'
+          demo/mcp.sh open_explorer '{"session_id":"@session","database":"recipes","table":"recipes"}'
         pause: 0
       - caption: "browses the tables"
       - wait_for: '[data-testid="explorer-output"]'
       - wait: 3
       - run: >-
-          demo/mcp.sh push_script '{"session_id":"${QV_SID}","run":true,"sql":"SELECT c.name AS cuisine, count(DISTINCT r.id) AS recipes, round(avg(g.stars), 2) AS avg_stars\nFROM cuisines c\nJOIN recipes r ON r.cuisine_id = c.id\nJOIN ratings g ON g.recipe_id = r.id\nGROUP BY 1 ORDER BY 3 DESC"}'
+          demo/mcp.sh push_script '{"session_id":"@session","run":true,"sql":"SELECT c.name AS cuisine, count(DISTINCT r.id) AS recipes, round(avg(g.stars), 2) AS avg_stars\nFROM cuisines c\nJOIN recipes r ON r.cuisine_id = c.id\nJOIN ratings g ON g.recipe_id = r.id\nGROUP BY 1 ORDER BY 3 DESC"}'
         pause: 0
       - caption: "4 · and runs the SQL in your browser"
       - wait_for: 'text="Middle Eastern"'
       - wait: 3
       - run: >-
-          demo/mcp.sh push_dashboard '{"session_id":"${QV_SID}","dir":"${QV_DEMO}/dashboard"}'
+          demo/mcp.sh push_dashboard '{"session_id":"@session","dir":"${QV_DEMO}/dashboard"}'
         pause: 0
       - caption: "5 · and drafts a dashboard, yours to save"
       - wait_for: '[data-testid="dashboard-frame"]'

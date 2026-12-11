@@ -1,7 +1,8 @@
 -- Seed for the startup-guide demo: a made-up `recipes` Postgres database and
 -- a read-only `recipes_ro` role. Re-run to reset:
 --   psql -h localhost -U postgres -f demo/recipes.sql
-DROP DATABASE IF EXISTS recipes;
+\set ON_ERROR_STOP on
+DROP DATABASE IF EXISTS recipes WITH (FORCE);
 CREATE DATABASE recipes;
 \c recipes
 
