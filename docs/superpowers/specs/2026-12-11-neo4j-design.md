@@ -18,10 +18,10 @@ Tests and evaluation run against the latest Neo4j Community release.
   server.
 - The select view (`<qv-select-view>`) shows a result that holds graph values
   as a **Graph** or a **Table**, with a **Node type** drop-down.
-  *(Decided by the user.)*
+  *(Requested by the user.)*
 - Clicking a node or a relationship in the graph shows its details.
-  *(Decided by the user.)*
-- The graph is drawn with Cytoscape.js. *(Decided by the user, see
+  *(Requested by the user.)*
+- The graph is drawn with Cytoscape.js. *(Approved by the user, see
   Approaches.)*
 - CI and the cloud container run a real Neo4j Community server for the
   browser suite.
@@ -95,7 +95,7 @@ Tests and evaluation run against the latest Neo4j Community release.
 
 **Drawing the graph**
 
-1. **Cytoscape.js.** *(Decided by the user.)* MIT, no dependencies, canvas 2D
+1. **Cytoscape.js.** *(Approved by the user.)* MIT, no dependencies, canvas 2D
    (which Snapshot already captures), click, selection, pan, zoom, drag,
    arrows and edge labels built in. Adds about 139 kB gzipped to
    `widgets.js`.
