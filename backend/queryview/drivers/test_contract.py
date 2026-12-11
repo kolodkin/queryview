@@ -75,6 +75,7 @@ def test_protocol_type_and_requires_database(type_):
     assert isinstance(d, Driver)
     assert d.type == type_
     assert d.requires_database is SAMPLES[type_].requires_database
+    assert isinstance(d.doubles_quotes, bool)
 
 
 @pytest.mark.parametrize("type_", ALL)

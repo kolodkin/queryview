@@ -26,6 +26,7 @@ from queryview.dashboard_params import (
 
 CH = Dialect(quote="`", backslash_escapes=True)
 PG = Dialect(quote='"', backslash_escapes=False)
+CYPHER = Dialect(quote="`", backslash_escapes=True, doubles_quotes=False)
 
 
 def _sub(sql, params, values):
@@ -140,6 +141,12 @@ def test_escapes_backslashes_only_where_the_dialect_does():
     user = parse_params([{"name": "user", "options": ["CORP\\alice"]}])
     assert _sub("WHERE u = {user}", user, {"user": "CORP\\alice"}) == "WHERE u = 'CORP\\\\alice'"
     assert substitute("WHERE u = {user}", user, {"user": "CORP\\alice"}, PG) == "WHERE u = 'CORP\\alice'"
+
+
+def test_cypher_escapes_a_quote_with_a_backslash():
+    user = parse_params([{"name": "user", "options": ["it's a\\b"]}])
+    assert substitute("WHERE n.name = {user}", user, {"user": "it's a\\b"}, CYPHER) == "WHERE n.name = 'it\\'s a\\\\b'"
+    assert _sub("WHERE u = {user}", user, {"user": "it's a\\b"}) == "WHERE u = 'it''s a\\\\b'"  # unchanged
 
 
 def test_rejects_a_backslash_in_an_identifier_only_where_the_dialect_escapes():

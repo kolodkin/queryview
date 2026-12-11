@@ -32,6 +32,7 @@ class _RowsDriver:
     requires_database = False
     ident_quote = '"'
     backslash_escapes = False
+    doubles_quotes = True
 
     def parse_config(self, body):
         return {"v": 1}, None
@@ -283,6 +284,7 @@ def test_values_past_a_full_cap_are_not_waited_for(monkeypatch):
 class _BacktickDriver(_SeenDriver):
     ident_quote = "`"
     backslash_escapes = True
+    doubles_quotes = True
 
 
 def _target(driver, config, database):

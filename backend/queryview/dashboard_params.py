@@ -47,10 +47,12 @@ class ParamError(ValueError):
 
 @dataclass(frozen=True)
 class Dialect:
-    """How a connection quotes: its identifier quote, and whether backslash escapes."""
+    """How a connection quotes: its identifier quote, whether backslash escapes,
+    and whether a quote inside a string is doubled (else backslash-escaped)."""
 
     quote: str
     backslash_escapes: bool
+    doubles_quotes: bool = True
 
 
 @dataclass(frozen=True)
@@ -184,10 +186,10 @@ def placeholders_in(sql: str) -> list[str]:
 
 
 def _quote_literal(value: str, dialect: Dialect) -> str:
-    """A quoted SQL string literal: single quotes doubled, and backslashes too
-    where the dialect reads them as escapes."""
+    """A quoted string literal: backslashes doubled where the dialect reads them
+    as escapes, single quotes doubled or (Cypher) backslash-escaped."""
     v = value.replace("\\", "\\\\") if dialect.backslash_escapes else value
-    return "'" + v.replace("'", "''") + "'"
+    return "'" + v.replace("'", "''" if dialect.doubles_quotes else "\\'") + "'"
 
 
 def _quote_identifier(name: str, param: str, dialect: Dialect) -> str:
