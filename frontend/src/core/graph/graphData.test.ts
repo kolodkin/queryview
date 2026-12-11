@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Cell, QueryRows } from '../results/rows'
-import { caption, extractGraph, narrowGraph, nodeTable } from './graphData'
+import { caption, edgeTable, extractGraph, narrowGraph, nodeTable } from './graphData'
 
 const ada = { id: 'n1', labels: ['Person'], properties: { name: 'Ada', age: 34 } }
 const ben = { id: 'n2', labels: ['Person'], properties: { name: 'Ben', city: 'Oslo' } }
@@ -92,10 +92,10 @@ describe('extractGraph', () => {
     // A node without a `toString` property has none: not Object's own method.
     const bare = { id: 'n8', labels: ['__proto__'], properties: {} }
     const both = extractGraph(rows({ a: 'Node' }, [odd], [bare]))!
-    expect(nodeTable(both, '__proto__')).toEqual({
-      meta: [{ name: 'toString', type: '' }],
-      data: [['x'], [null]],
-    })
+    expect(nodeTable(narrowGraph(both, '__proto__')).data).toEqual([
+      ['__proto__', 'x'],
+      ['__proto__', null],
+    ])
     expect(caption({ id: 'x', labels: ['L'], properties: {} })).toBe('L')
   })
 })
@@ -121,31 +121,53 @@ describe('narrowGraph', () => {
 })
 
 describe('nodeTable', () => {
-  test('tables a label with the union of its properties', () => {
-    expect(nodeTable(whole(), 'Person')).toEqual({
-      meta: [
-        { name: 'name', type: '' },
-        { name: 'age', type: '' },
-        { name: 'city', type: '' },
-      ],
+  test('tables the nodes: their labels, then the union of their properties', () => {
+    expect(nodeTable(whole())).toEqual({
+      meta: ['labels', 'name', 'age', 'city'].map((name) => ({ name, type: '' })),
       data: [
-        ['Ada', 34, null],
-        ['Ben', null, 'Oslo'],
+        ['Person', 'Ada', 34, null],
+        ['Person', 'Ben', null, 'Oslo'],
+        ['Company', 'Northwind Labs', null, null],
       ],
+      ids: ['n1', 'n2', 'n3'],
     })
   })
 
-  test('tables a label whose name holds a backtick or a space', () => {
-    const odd = { id: 'n7', labels: ['My `odd` Label'], properties: { 'a b': 1 } }
-    const g = extractGraph(rows({ a: 'Node' }, [odd]))!
-    expect(nodeTable(g, 'My `odd` Label')).toEqual({
-      meta: [{ name: 'a b', type: '' }],
-      data: [[1]],
+  test('tables a narrowed graph, and a label or property holding a backtick or a space', () => {
+    expect(nodeTable(narrowGraph(whole(), 'Company')).data).toEqual([['Company', 'Northwind Labs']])
+    const odd = { id: 'n7', labels: ['My `odd` Label', 'B'], properties: { 'a b': 1 } }
+    expect(nodeTable(extractGraph(rows({ a: 'Node' }, [odd]))!)).toEqual({
+      meta: [
+        { name: 'labels', type: '' },
+        { name: 'a b', type: '' },
+      ],
+      data: [['My `odd` Label, B', 1]],
+      ids: ['n7'],
     })
   })
 
-  test('is empty for a label no node carries', () => {
-    expect(nodeTable(whole(), 'Nobody')).toEqual({ meta: [], data: [] })
+  test('leaves out the stand-in for a node the page lacks', () => {
+    const g = extractGraph(rows({ r: 'Relationship' }, [knows]))!
+    expect(nodeTable(g)).toEqual({ meta: [], data: [], ids: [] })
+  })
+})
+
+describe('edgeTable', () => {
+  test('tables the relationships: type, the two ends by caption, then properties', () => {
+    expect(edgeTable(whole())).toEqual({
+      meta: ['type', 'from', 'to', 'since'].map((name) => ({ name, type: '' })),
+      data: [
+        ['KNOWS', 'Ada', 'Ben', 2016],
+        ['WORKS_AT', 'Ada', 'Northwind Labs', null],
+      ],
+      ids: ['r1', 'r2'],
+    })
+  })
+
+  test('names an end the page lacks by its id, and is empty without relationships', () => {
+    const g = extractGraph(rows({ a: 'Node', r: 'Relationship' }, [ada, knows]))!
+    expect(edgeTable(g).data).toEqual([['KNOWS', 'Ada', 'n2', 2016]])
+    expect(edgeTable(narrowGraph(whole(), 'Company'))).toEqual({ meta: [], data: [], ids: [] })
   })
 })
 

@@ -154,7 +154,7 @@ async function clickElement(page: Page, frame: FrameLocator, baseURL: string, cy
 }
 
 // req: user_guide/dashboard/graph-view
-test("a graph result opens as a graph, with a table behind the toggle", async ({ page, seeds, shot }) => {
+test("a graph result opens as a graph, with the table and the rows behind the toggle", async ({ page, seeds, shot }) => {
   await seeds.graph();
   const frame = await openGraph(page, TRIPLES);
   const graph = frame.getByTestId("qv-graph");
@@ -166,12 +166,33 @@ test("a graph result opens as a graph, with a table behind the toggle", async ({
   await expect(frame.getByTestId("qv-results")).toHaveCount(0);
   await shot("neo4j graph view");
 
+  // Table: the same five nodes and five relationships, a row each.
   await frame.getByTestId("qv-view-table").click();
+  const nodes = frame.getByTestId("qv-nodes");
+  const edges = frame.getByTestId("qv-edges");
+  await expect(nodes.locator("thead th")).toHaveText(["labels", "name", "age"]);
+  await expect(nodes.locator("tbody tr")).toHaveCount(5);
+  await expect(edges.locator("thead th")).toHaveText([/type/, /from/, /to/, /since|role/, /since|role/]);
+  await expect(edges.locator("tbody tr")).toHaveCount(5);
+  await expect(edges.locator("tbody tr").filter({ hasText: "2016" }).locator("td")).toContainText(["KNOWS", "Ada", "Ben"]);
+  await expect(graph).toHaveCount(0);
+  await shot("neo4j table view");
+
+  // Both: side by side.
+  await frame.getByTestId("qv-view-both").click();
+  await expect(graph).toHaveAttribute("data-nodes", "5");
+  await expect(nodes.locator("tbody tr")).toHaveCount(5);
+  const [left, right] = [(await graph.boundingBox())!, (await nodes.boundingBox())!];
+  expect(right.x).toBeGreaterThan(left.x + left.width - 1);
+  await shot("neo4j graph and table side by side");
+
+  // Rows: the result as returned.
+  await frame.getByTestId("qv-view-rows").click();
   const output = frame.getByTestId("qv-results");
   await expect(output.locator("thead th")).toContainText(["a", "r", "b"]);
   await expect(output.locator("tbody tr")).toHaveCount(5);
   await expect(graph).toHaveCount(0);
-  await shot("neo4j table view");
+  await expect(nodes).toHaveCount(0);
 
   await frame.getByTestId("qv-view-graph").click();
   await expect(graph).toHaveAttribute("data-nodes", "5");
@@ -183,7 +204,7 @@ test("a graph result opens as a graph, with a table behind the toggle", async ({
 });
 
 // req: user_guide/dashboard/graph-view
-test("Node type narrows the graph and tables a label's nodes", async ({ page, seeds, shot }) => {
+test("Node type narrows the graph and the table alike", async ({ page, seeds, shot }) => {
   await seeds.graph();
   const frame = await openGraph(page, TRIPLES);
   const type = frame.getByTestId("qv-node-type");
@@ -196,15 +217,15 @@ test("Node type narrows the graph and tables a label's nodes", async ({ page, se
   await shot("neo4j graph narrowed to a label");
 
   await frame.getByTestId("qv-view-table").click();
-  const output = frame.getByTestId("qv-results");
-  await expect(output.locator("thead th")).toHaveText(["name", "age"]);
-  await expect(output.locator("tbody tr")).toHaveCount(3);
-  await expect(output.locator("tbody tr").filter({ hasText: "Ada" })).toContainText("34");
+  const nodes = frame.getByTestId("qv-nodes");
+  await expect(nodes.locator("thead th")).toHaveText(["labels", "name", "age"]);
+  await expect(nodes.locator("tbody tr")).toHaveCount(3);
+  await expect(nodes.locator("tbody tr").filter({ hasText: "Ada" })).toContainText("34");
+  await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
   await shot("neo4j table of one label");
 
-  // All in Table is the result as returned.
   await type.selectOption("");
-  await expect(output.locator("thead th")).toContainText(["a", "r", "b"]);
+  await expect(nodes.locator("tbody tr")).toHaveCount(5);
 });
 
 // req: user_guide/dashboard/graph-view
@@ -226,9 +247,33 @@ test("clicking a node or a relationship shows its details", async ({ page, seeds
   await expect(details.locator("tr").filter({ hasText: "since" })).toContainText("2016");
   await shot("neo4j relationship details");
 
-  // The background clears it.
-  await frame.getByTestId("qv-graph").click({ position: { x: 3, y: 3 } });
+  // What is picked in the graph is picked in the table, and the other way round.
+  await frame.getByTestId("qv-view-table").click();
+  const knows = frame.getByTestId("qv-edges").locator("tbody tr").filter({ hasText: "2016" });
+  await expect(knows).toHaveAttribute("aria-selected", "true");
+  await expect(details).toContainText("Ada → Ben");
+  const chloe = frame.getByTestId("qv-nodes").locator("tbody tr").filter({ hasText: "Chloe" });
+  await chloe.click();
+  await expect(chloe).toHaveAttribute("aria-selected", "true");
+  await expect(knows).toHaveAttribute("aria-selected", "false");
+  await expect(details).toContainText("Chloe");
+  await shot("neo4j table row picked");
+
+  await frame.getByTestId("qv-view-both").click();
+  const graph = frame.getByTestId("qv-graph");
+  await expect(graph).toHaveAttribute("data-picked", /./);
+  await expect(details).toContainText("Chloe");
+  const ben = frame.getByTestId("qv-nodes").locator("tbody tr").filter({ hasText: "Ben" });
+  await ben.focus();
+  await ben.press("Enter");
+  await expect(details).toContainText("Ben");
+  await shot("neo4j picked side by side");
+
+  // The background clears it, in the table too.
+  await expect(graph).toHaveAttribute("data-positions", /./);
+  await graph.click({ position: { x: 3, y: 3 } });
   await expect(details).toHaveCount(0);
+  await expect(ben).toHaveAttribute("aria-selected", "false");
 });
 
 // req: user_guide/dashboard/graph-view
@@ -239,6 +284,11 @@ test("a relationship without its nodes still draws, and a scalar result stays a 
   await expect(graph).toHaveAttribute("data-edges", "2");
   await expect(graph).toHaveAttribute("data-nodes", "3"); // stand-ins for the ends the page lacks
   await expect(frame.getByTestId("qv-node-type").locator("option")).toHaveText(["All"]);
+  // The table has the relationships, and no row for a node the page lacks.
+  await frame.getByTestId("qv-view-table").click();
+  await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
+  await expect(frame.getByTestId("qv-nodes")).toHaveCount(0);
+  await frame.getByTestId("qv-view-graph").click();
 
   await executeSql(page, "MATCH (p:QvPerson) RETURN p.name, count(*) AS c");
   await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(3);

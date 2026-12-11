@@ -1,6 +1,7 @@
 // `<qv-select-view query>`: a paged results table over one of the dashboard's
 // queries, with field and order-by pickers and CSV. A page holding graph
-// values (Neo4j nodes, relationships, paths) can also be seen as a graph. It
+// values (Neo4j nodes, relationships, paths) is also a graph, and a table of
+// its nodes and relationships, with one pick shared by the two. It
 // never holds SQL: every run asks the host by query name. See
 // docs/user_guide/dashboard.md, "Widgets".
 
@@ -10,8 +11,14 @@ import { compileCellTemplate } from '../cells/cellTemplate'
 import { parseComplexType } from '../cells/complexCells'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { MAX_LIMIT, type WidgetReply } from '../dashboard/widgetChannel'
-import { GraphView } from '../graph/GraphView'
-import { extractGraph, narrowGraph, nodeTable } from '../graph/graphData'
+import { GraphDetails, GraphView, type Picked } from '../graph/GraphView'
+import {
+  edgeTable,
+  extractGraph,
+  narrowGraph,
+  nodeTable,
+  type ElementTable,
+} from '../graph/graphData'
 import { FieldPickers, type Field, type OrderCol } from '../presentation/FieldPickers'
 import { shownColumnIndices } from '../presentation/presentation'
 import { ResultsTable } from '../results/ResultsTable'
@@ -26,6 +33,38 @@ function pageMessage(type: 'widget-query' | 'widget-csv', query: string, p: Page
 }
 
 const inputClass = 'glass-input ml-1 w-20 px-2 py-1 text-sm'
+
+// How a graph result is seen. `rows` is the result as returned.
+const VIEWS = ['graph', 'table', 'both', 'rows'] as const
+
+// A table of nodes or of relationships, a row of which can be picked.
+function ElementRows({
+  table,
+  testid,
+  picked,
+  onPick,
+  dimmed,
+}: {
+  table: ElementTable
+  testid: string
+  picked: string | null
+  onPick: (id: string) => void
+  dimmed: boolean
+}) {
+  if (!table.ids.length) return null
+  return (
+    <ResultsTable
+      columns={columnNames(table)}
+      rows={table.data}
+      shownIdx={table.meta.map((_, i) => i)}
+      testid={testid}
+      dimmed={dimmed}
+      selectedRow={picked === null ? -1 : table.ids.indexOf(picked)}
+      onRowClick={(i) => onPick(table.ids[i])}
+      renderCell={(col, value) => renderDefaultCell(col, value, null)}
+    />
+  )
+}
 
 // A whole number applied on Enter or on leaving the box, not per keystroke:
 // each change is a query. Keyed by its value, so paging resets the text.
@@ -93,8 +132,9 @@ export function SelectView({
   const [fields, setFields] = useState<Field[]>([])
   const [visibleCols, setVisibleCols] = useState<string[]>([])
   // Which view a graph result is in, and its Node type: kept across pages.
-  const [view, setView] = useState<'graph' | 'table'>('graph')
+  const [view, setView] = useState<(typeof VIEWS)[number]>('graph')
   const [nodeType, setNodeType] = useState('')
+  const [picked, setPicked] = useState<Picked | null>(null)
   // Only the newest run lands: a slow reply must not overwrite a later page.
   const runSeq = useRef(0)
   const firstResult = useRef(true)
@@ -162,8 +202,10 @@ export function SelectView({
   // A label this page lacks falls back to All.
   const label = graph?.labels.includes(nodeType) ? nodeType : ''
   const drawn = useMemo(() => (graph ? narrowGraph(graph, label) : null), [graph, label])
-  // In the table, a label shows its nodes, one column per property.
-  const labelRows = useMemo(() => (graph && label ? nodeTable(graph, label) : null), [graph, label])
+  // The table lists what the graph draws.
+  const nodeRows = useMemo(() => drawn && nodeTable(drawn), [drawn])
+  const edgeRows = useMemo(() => drawn && edgeTable(drawn), [drawn])
+  const pickedId = picked && picked.graph === drawn ? picked.id : null
 
   const columns = result ? columnNames(result) : []
   const colTypes = result ? columnTypes(result) : {}
@@ -190,19 +232,33 @@ export function SelectView({
     [result, templates],
   )
 
+  const graphPane = drawn && <GraphView graph={drawn} picked={pickedId} onPick={setPicked} />
+  const tables =
+    drawn &&
+    [['qv-nodes', nodeRows!] as const, ['qv-edges', edgeRows!] as const].map(([testid, table]) => (
+      <ElementRows
+        key={testid}
+        table={table}
+        testid={testid}
+        picked={pickedId}
+        onPick={(id) => setPicked({ graph: drawn, id })}
+        dimmed={busy}
+      />
+    ))
+
   return (
     <section
       data-testid="qv-select-view"
       data-qv-scroll
       // A snapshot waits for the rows (../dashboard/srcDoc.ts).
       data-qv-busy={busy || undefined}
-      className="flex max-h-[36rem] flex-col gap-2 rounded-xl bg-slate-950 p-3 text-sm text-slate-200"
+      className="flex max-h-[36rem] flex-col gap-2 overflow-y-auto rounded-xl bg-slate-950 p-3 text-sm text-slate-200"
     >
       <div data-qv-chrome className="flex flex-wrap items-center gap-2">
         {graph && (
           <>
             <span className="flex">
-              {(['graph', 'table'] as const).map((v) => (
+              {VIEWS.map((v, i) => (
                 <button
                   key={v}
                   type="button"
@@ -211,7 +267,7 @@ export function SelectView({
                   data-testid={`qv-view-${v}`}
                   className={`px-3 py-1 text-sm font-medium capitalize ${
                     view === v ? 'glass-btn-primary' : 'glass-btn'
-                  } ${v === 'graph' ? 'rounded-r-none' : 'rounded-l-none'}`}
+                  } ${i > 0 ? 'rounded-l-none' : ''} ${i < VIEWS.length - 1 ? 'rounded-r-none' : ''}`}
                 >
                   {v}
                 </button>
@@ -321,18 +377,16 @@ export function SelectView({
           {error}
         </p>
       )}
-      {drawn && view === 'graph' && <GraphView graph={drawn} />}
-      {labelRows && view === 'table' && (
-        <ResultsTable
-          columns={columnNames(labelRows)}
-          rows={labelRows.data}
-          shownIdx={labelRows.meta.map((_, i) => i)}
-          testid="qv-results"
-          dimmed={busy}
-          renderCell={(col, value) => renderDefaultCell(col, value, null)}
-        />
+      {drawn && view === 'graph' && graphPane}
+      {drawn && view === 'table' && tables}
+      {drawn && view === 'both' && (
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <div className="min-w-[18rem] flex-1">{graphPane}</div>
+          <div className="flex h-96 min-w-[18rem] flex-1 flex-col gap-2">{tables}</div>
+        </div>
       )}
-      {result && !(graph && (view === 'graph' || labelRows)) && (
+      {drawn && view !== 'rows' && pickedId && <GraphDetails graph={drawn} id={pickedId} />}
+      {result && (!drawn || view === 'rows') && (
         <ResultsTable
           columns={columns}
           types={colTypes}

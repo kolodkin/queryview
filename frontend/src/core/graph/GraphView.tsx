@@ -1,11 +1,11 @@
-// A graph drawn with Cytoscape.js, and under it the details of the node or
-// relationship last clicked. See docs/user_guide/dashboard.md, "Graph results".
+// A graph drawn with Cytoscape.js, and the details of the node or relationship
+// picked in it. See docs/user_guide/dashboard.md, "Graph results".
 
 import cytoscape from 'cytoscape'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { cellText, type Cell } from '../results/rows'
-import { caption, type Graph, type GraphNode } from './graphData'
+import { called, caption, type Graph } from './graphData'
 
 // One color per label, by the label's place in the page's sorted list: a
 // label keeps its color while Node type narrows the graph.
@@ -84,18 +84,25 @@ const Badge = ({ text }: { text: string }) => (
   </span>
 )
 
-// A node by its caption; one without (a stand-in for a node the page lacks) by its id.
-const called = (node: GraphNode | undefined, id: string) => (node && caption(node)) || id
+// Remembered with the graph it was picked in: a new page or a narrowed graph clears it.
+export type Picked = { graph: Graph; id: string }
 
-export function GraphView({ graph }: { graph: Graph }) {
+export function GraphView({
+  graph,
+  picked,
+  onPick,
+}: {
+  graph: Graph
+  // The id of the picked node or relationship, wherever it was picked.
+  picked: string | null
+  onPick: (picked: Picked | null) => void
+}) {
   const box = useRef<HTMLDivElement>(null)
-  // Remembered with the graph it was picked in: a new page or a narrowed graph clears it.
-  const [picked, setPicked] = useState<{ graph: Graph; id: string } | null>(null)
-  const pickedId = picked?.graph === graph ? picked.id : null
+  const drawing = useRef<cytoscape.Core | null>(null)
 
   useEffect(() => {
     const el = box.current!
-    const cy = cytoscape({
+    const cy = (drawing.current = cytoscape({
       container: el,
       style: STYLE,
       minZoom: 0.1,
@@ -115,9 +122,9 @@ export function GraphView({ graph }: { graph: Graph }) {
           data: { id: e.id, source: e.start, target: e.end, label: e.type },
         })),
       ],
-    })
+    }))
     cy.on('tap', (event) => {
-      setPicked(event.target === cy ? null : { graph, id: event.target.id() })
+      onPick(event.target === cy ? null : { graph, id: event.target.id() })
     })
     cy.one('layoutstop', () => {
       // Fit, but never blow a small graph up past its natural size.
@@ -145,45 +152,54 @@ export function GraphView({ graph }: { graph: Graph }) {
       delete el.dataset.positions
       cy.destroy()
     }
-  }, [graph])
+  }, [graph, onPick])
 
-  const node = graph.nodes.find((n) => n.id === pickedId)
-  const edge = graph.edges.find((e) => e.id === pickedId)
-  const byId = (id: string) => graph.nodes.find((n) => n.id === id)
+  // Outline what is picked, also when it was picked in the table.
+  useEffect(() => {
+    const cy = drawing.current!
+    cy.elements().unselect()
+    if (picked) cy.getElementById(picked).select()
+  }, [graph, picked])
 
   return (
-    <>
-      <div
-        ref={box}
-        data-testid="qv-graph"
-        data-nodes={graph.nodes.length}
-        data-edges={graph.edges.length}
-        className="h-96 w-full shrink-0 rounded-xl border border-white/10"
-      />
-      {(node || edge) && (
-        <div
-          data-testid="qv-details"
-          className="space-y-1 rounded-xl border border-white/10 p-2 text-sm"
-        >
-          {node && (
-            <p className="flex flex-wrap items-center gap-1.5">
-              {node.labels.map((l) => (
-                <Badge key={l} text={l} />
-              ))}
-              <span className="font-medium text-slate-100">{called(node, node.id)}</span>
-            </p>
-          )}
-          {edge && (
-            <p className="flex flex-wrap items-center gap-1.5">
-              <Badge text={edge.type} />
-              <span className="font-medium text-slate-100">
-                {called(byId(edge.start), edge.start)} → {called(byId(edge.end), edge.end)}
-              </span>
-            </p>
-          )}
-          <Properties properties={(node ?? edge)!.properties} />
-        </div>
+    <div
+      ref={box}
+      data-testid="qv-graph"
+      data-nodes={graph.nodes.length}
+      data-edges={graph.edges.length}
+      data-picked={picked ?? undefined}
+      className="h-96 w-full shrink-0 rounded-xl border border-white/10"
+    />
+  )
+}
+
+// The labels (or type and two ends) and properties of the node or relationship `id`.
+export function GraphDetails({ graph, id }: { graph: Graph; id: string }) {
+  const node = graph.nodes.find((n) => n.id === id)
+  const edge = graph.edges.find((e) => e.id === id)
+  if (!node && !edge) return null
+  return (
+    <div
+      data-testid="qv-details"
+      className="shrink-0 space-y-1 rounded-xl border border-white/10 p-2 text-sm"
+    >
+      {node && (
+        <p className="flex flex-wrap items-center gap-1.5">
+          {node.labels.map((l) => (
+            <Badge key={l} text={l} />
+          ))}
+          <span className="font-medium text-slate-100">{caption(node) || node.id}</span>
+        </p>
       )}
-    </>
+      {edge && (
+        <p className="flex flex-wrap items-center gap-1.5">
+          <Badge text={edge.type} />
+          <span className="font-medium text-slate-100">
+            {called(graph, edge.start)} → {called(graph, edge.end)}
+          </span>
+        </p>
+      )}
+      <Properties properties={(node ?? edge)!.properties} />
+    </div>
   )
 }

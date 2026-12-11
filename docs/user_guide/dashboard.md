@@ -271,21 +271,22 @@ pages on that query's connection.
 
 <!-- req: graph-view -->
 When the page of rows holds a node, a relationship or a path (a
-[Neo4j](./query.md#cypher-on-neo4j) result), the widget can show it as a graph
-or as a table, and opens on the graph:
+[Neo4j](./query.md#cypher-on-neo4j) result), the widget shows the same nodes
+and relationships as a graph, as a table, or as both side by side, and opens
+on the graph:
 
 ```
 +----------------------------------------------------------------------+
-| [Graph|Table]  Node type [All v]  Fields  Limit  Offset  < >  CSV    |
-+----------------------------------------------------------------------+
-|                                                                      |
-|        (Ada) ---KNOWS---> (Ben)                                      |
-|          |                  |                                        |
-|       WORKS_AT           WORKS_AT                                    |
-|          |                  |                                        |
-|          +--> (Northwind Labs) <--+                                  |
-|                                                                      |
-+----------------------------------------------------------------------+
+| [Graph|Table|Both|Rows]  Node type [All v]  Fields  Limit  < >  CSV  |
++-----------------------------------+----------------------------------+
+|                                   | labels    name            age    |
+|   (Ada) ---KNOWS---> (Ben)        | QvPerson  Ada             34     |
+|     |                  |          | QvPerson  Ben             41     |
+|  WORKS_AT           WORKS_AT      | QvCompany Northwind Labs         |
+|     |                  |          +----------------------------------+
+|     +> (Northwind Labs) <+        | type      from  to               |
+|                                   | KNOWS     Ada   Ben              |
++-----------------------------------+----------------------------------+
 | QvPerson  Ada                                                        |
 | name  Ada                                                            |
 | age   34                                                             |
@@ -299,19 +300,23 @@ or as a table, and opens on the graph:
   - A relationship is an arrow labelled with its type. One whose end is not
     in the page gets a small grey node there.
   - Drag a node to move it, the background to pan; scroll to zoom.
-- **Click** a node or a relationship to outline it and list its labels (or
-  type and two ends) and properties under the graph. Click the background to
-  clear.
-- **Node type** lists **All** and each label in the page.
-  - In **Graph**, a label keeps the nodes with it and the relationships
-    between them.
-  - In **Table**, **All** is the rows as returned; a label is one row per
-    node with it, one column per property any of them has.
+- **Table** lists what the graph draws: a row per node (its **labels**, then
+  a column per property any node has) and, under it, a row per relationship
+  (**type**, **from**, **to**, then its properties).
+- **Both** puts the graph and the table side by side.
+- **Rows** is the result as returned, a column per `RETURN` item.
+- **Click** a node or a relationship, drawn or as a table row, to pick it: it
+  is outlined in the graph, highlighted in the table, and its labels (or type
+  and two ends) and properties are listed underneath. It stays picked when you
+  change view; click the graph's background to clear.
+- **Node type** lists **All** and each label in the page. A label keeps the
+  nodes with it and the relationships between them, in the graph and in the
+  table.
 - The view and the label last across pages; a label the next page lacks falls
   back to **All**.
 - **Limit**, **Offset**, **Previous** and **Next** page the query as ever: the
-  graph is the current page. **Fields**, **Order by** and **Download CSV** act
-  on the rows as returned, in both views.
+  graph is the current page. **Order by** and **Download CSV** act on the rows
+  as returned, in every view; **Fields** picks the columns of **Rows**.
 - Rows without a node or relationship get the table alone: no toggle, no
   **Node type**.
 
