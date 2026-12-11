@@ -55,7 +55,7 @@ Saved connections are shared (SQLite). See [session.md](../user_guide/session.md
 | DELETE | `/api/dashboards/{name}`    | `?workspace=`                          | Delete a dashboard, committing when synced. `{ok, committed, sha, imported, conflicts}`; unknown → `404`. |
 
 **Connecting:** `test`/`connect` resolve the driver from `type` and validate per driver
-(ClickHouse/Postgres/MySQL require `host` + `port` `1..65535`, `database` optional;
+(ClickHouse/Postgres/MySQL/Neo4j require `host` + `port` `1..65535`, `database` optional;
 DuckDB takes an optional `path`, SQLite a required file path); validation errors
 return `400`. ClickHouse queries run over the HTTP interface with HTTP Basic auth,
 within the session's [query timeout](../user_guide/queryview.md#query-timeout).

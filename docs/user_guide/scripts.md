@@ -127,6 +127,11 @@ same JSON shape as every other result
 - **SQLite** — the run opens the file read-write in autocommit mode; every
   other page opens it read-only. Each statement persists as it runs, and a
   script's own `BEGIN`/`COMMIT` works.
+<!-- req: neo4j-script -->
+- **Neo4j** — statements are Cypher, each its own auto-commit transaction on
+  the run's connection, in write mode. A statement that returns columns shows
+  its rows; any other reports what it changed
+  (`2 nodes created, 1 relationship created`), or `OK`.
 
 ## Session
 

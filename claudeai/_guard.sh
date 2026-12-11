@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sourced by every claudeai/*.sh script. These scripts install and run the e2e
-# backing services (ClickHouse, Postgres) inside the Claude Code web (cloud)
+# backing services (ClickHouse, Postgres, MySQL, Neo4j) inside the Claude Code web (cloud)
 # container, where they are root and own the whole machine. Refuse to run
 # anywhere else unless the caller opts in with CLAUDEAI_ALLOW_LOCAL=1.
 #

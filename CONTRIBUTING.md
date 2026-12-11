@@ -125,9 +125,11 @@ runs on one worker. That server must run with `DATA_DIR` set to a scratch
 folder: the suite writes dashboards, connections and sessions, and refuses a
 backend on the default `~/.queryview`.
 
-The suite needs a real ClickHouse (`:8123`), Postgres (`:5432`) and MySQL (`:3306`), the way CI
+The suite needs a real ClickHouse (`:8123`), Postgres (`:5432`), MySQL (`:3306`) and Neo4j
+(Bolt on `:7687`, authentication off), the way CI
 has them. The scripts under `claudeai/` install and run them locally (standalone
-ClickHouse binary, a Postgres cluster and a MySQL 8.4 tarball under `.cache/`); they are written for
+ClickHouse binary, a Postgres cluster, a MySQL 8.4 tarball and a Neo4j Community tarball, which
+needs Java 21, under `.cache/`); they are written for
 the Claude Code web container and refuse to run elsewhere unless you opt in:
 
 ```bash

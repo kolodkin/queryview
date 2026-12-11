@@ -10,7 +10,7 @@ import { test as base, expect, type FrameLocator, type Page } from "@playwright/
 export { expect };
 
 // The backend's virtualenv (`uv sync`): its server, and the Python that seeds
-// DuckDB/SQLite/Postgres/MySQL with the drivers the backend already depends on. In
+// DuckDB/SQLite/Postgres/MySQL/Neo4j with the drivers the backend already depends on. In
 // the release gate the installed wheel's server is what lives there.
 const VENV_BIN = resolve(import.meta.dirname, "..", ".venv", "bin");
 
@@ -27,6 +27,11 @@ const MY_HOST = process.env.MYSQL_HOST ?? "localhost";
 const MY_PORT = process.env.MYSQL_PORT ?? "3306";
 const MY_USER = process.env.MYSQL_USER ?? "root";
 const MY_PASSWORD = process.env.MYSQL_PASSWORD ?? "";
+// Neo4j as CI and claudeai/setup_neo4j.sh run it: authentication off, so no login.
+export const NEO_HOST = process.env.NEO4J_HOST ?? "localhost";
+export const NEO_PORT = process.env.NEO4J_PORT ?? "7687";
+export const NEO_USER = process.env.NEO4J_USER ?? "";
+export const NEO_PASSWORD = process.env.NEO4J_PASSWORD ?? "";
 
 // Not `test`: a name that generic may already hold someone's data, and the
 // seeding drops it. Each worker seeds (and drops) its own database, so one
@@ -118,6 +123,13 @@ elif kind == "mysql":
         for s in stmts:
             cur.execute(s)
     c.close()
+elif kind == "neo4j":
+    import os, neo4j
+    auth = (os.environ["NEO_USER"], os.environ["NEO_PASSWORD"]) if os.environ["NEO_USER"] else None
+    with neo4j.GraphDatabase.driver(f"bolt://{os.environ['NEO_HOST']}:{os.environ['NEO_PORT']}", auth=auth) as d:
+        with d.session(database=target) as s:
+            for stmt in stmts:
+                s.run(stmt).consume()
 else:
     import duckdb, sqlite3
     con = (duckdb if kind == "duckdb" else sqlite3).connect(target)
@@ -127,15 +139,33 @@ else:
     con.close()
 `;
 
-/** Run statements on Postgres/MySQL database `target` ("" for none), or a DuckDB/SQLite file. */
-export async function dbExec(kind: "postgres" | "mysql" | "duckdb" | "sqlite", target: string, ...stmts: string[]): Promise<void> {
+/** Run statements on Postgres/MySQL/Neo4j database `target` ("" for none), or a DuckDB/SQLite file. */
+export async function dbExec(
+  kind: "postgres" | "mysql" | "neo4j" | "duckdb" | "sqlite",
+  target: string,
+  ...stmts: string[]
+): Promise<void> {
   await promisify(execFile)(join(VENV_BIN, "python"), ["-c", PY_EXEC, kind, target, ...stmts], {
-    env: { ...process.env, PG_HOST, PG_PORT, PG_USER, PG_PASSWORD, MY_HOST, MY_PORT, MY_USER, MY_PASSWORD },
+    env: {
+      ...process.env,
+      ...{ PG_HOST, PG_PORT, PG_USER, PG_PASSWORD, MY_HOST, MY_PORT, MY_USER, MY_PASSWORD },
+      ...{ NEO_HOST, NEO_PORT, NEO_USER, NEO_PASSWORD },
+    },
   });
 }
 
 const ITEMS_DDL = (t: string) => `CREATE TABLE ${t} (id INTEGER, name TEXT)`;
 const ITEMS_ROWS = (t: string) => `INSERT INTO ${t} VALUES (1,'alpha'),(2,'beta'),(3,'gamma')`;
+
+// Neo4j Community has one user database, shared by every run: the suite owns
+// only the nodes under these labels, and neo4j.spec.ts runs serially.
+const GRAPH_DROP = "MATCH (n) WHERE n:QvPerson OR n:QvCompany OR n:QvProduct OR n:QvTmp DETACH DELETE n";
+const GRAPH = `CREATE
+  (ada:QvPerson {name: 'Ada', age: 34}), (ben:QvPerson {name: 'Ben', age: 41}), (chloe:QvPerson {name: 'Chloe', age: 29}),
+  (labs:QvCompany {name: 'Northwind Labs'}), (harbor:QvCompany {name: 'Blue Harbor'}), (atlas:QvProduct {name: 'Atlas'}),
+  (ada)-[:KNOWS {since: 2016}]->(ben), (ben)-[:KNOWS {since: 2021}]->(chloe),
+  (ada)-[:WORKS_AT {role: 'engineer'}]->(labs), (ben)-[:WORKS_AT {role: 'designer'}]->(labs),
+  (chloe)-[:WORKS_AT {role: 'analyst'}]->(harbor), (labs)-[:MAKES]->(atlas)`;
 
 // --- Navigation helpers ----------------------------------------------------
 
@@ -158,6 +188,7 @@ export async function startNewConnection(page: Page, driver: string): Promise<vo
     clickhouse: { "ch-host": CH_HOST, "ch-port": CH_PORT, "ch-username": CH_USER, "ch-password": CH_PASSWORD },
     postgres: { "pg-host": PG_HOST, "pg-port": PG_PORT, "pg-username": PG_USER, "pg-password": PG_PASSWORD },
     mysql: { "my-host": MY_HOST, "my-port": MY_PORT, "my-username": MY_USER, "my-password": MY_PASSWORD },
+    neo4j: { "neo-host": NEO_HOST, "neo-port": NEO_PORT, "neo-username": NEO_USER, "neo-password": NEO_PASSWORD },
   };
   for (const [id, value] of Object.entries(servers[driver] ?? {})) await page.getByTestId(id).fill(value);
 }
@@ -327,6 +358,19 @@ export async function connect(page: Page, c: DriverCase, seed: string): Promise<
   await expect(page.getByTestId("connection-status")).toContainText(c.pathField ? c.id : `· ${chDb()}`);
 }
 
+/** Connect to Neo4j and pick its `neo4j` database. Not a `CASES` entry: those
+ * run SQL against an `items` table. */
+export async function connectNeo4j(page: Page): Promise<void> {
+  await openConnect(page);
+  await startNewConnection(page, "neo4j");
+  const form = page.getByTestId("neo4j-form");
+  await expect(form).toBeVisible();
+  await page.getByTestId("neo-connect").click();
+  await expect(form).toHaveCount(0);
+  await page.getByTestId("db-picker").locator('[data-db="neo4j"]').click();
+  await expect(page.getByTestId("connection-status")).toContainText("· neo4j");
+}
+
 /** Start a server (`queryview`, `queryview-server`) on a free port and
  * a throwaway DATA_DIR, with `env(dataDir)` added to its environment. */
 async function startServer(
@@ -443,6 +487,9 @@ type Seeds = {
   pgDb(): Promise<string>;
   /** MySQL database `chDb()` with an `items` table; returns its name. */
   myDb(): Promise<string>;
+  /** The Neo4j database `neo4j` with a small graph: three `QvPerson`, two
+   * `QvCompany`, one `QvProduct`, six relationships. Returns the database name. */
+  graph(): Promise<string>;
   /** A DuckDB file with an `items` table; returns its path. */
   duckdb(): Promise<string>;
   /** A SQLite file with the same `items` table. */
@@ -536,6 +583,10 @@ export const test = base.extend<
           await dbExec("mysql", db, ITEMS_DDL("items"), ITEMS_ROWS("items"));
           return db;
         }),
+        graph: once("graph", async () => {
+          await dbExec("neo4j", "neo4j", GRAPH_DROP, GRAPH);
+          return "neo4j";
+        }),
         duckdb: once("duckdb", () => duck("qv", "items")),
         sqlite: once("sqlite", async () => {
           const path = join(tmp, "qv.sqlite");
@@ -569,6 +620,7 @@ export const test = base.extend<
       if (memo.has("testDb")) await chExec(`DROP DATABASE IF EXISTS ${db}`);
       if (memo.has("pgDb")) await dbExec("postgres", "postgres", `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
       if (memo.has("myDb")) await dbExec("mysql", "", `DROP DATABASE IF EXISTS ${db}`);
+      if (memo.has("graph")) await dbExec("neo4j", "neo4j", GRAPH_DROP);
       rmSync(tmp, { recursive: true, force: true });
     },
     { scope: "worker" },

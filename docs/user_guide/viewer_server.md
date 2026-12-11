@@ -62,7 +62,7 @@ connections:
   included.
 - A connection is a `name` and `type` plus that driver's
   [connection fields](connect.md#drivers). `database` is the one database it runs
-  on, required for ClickHouse, Postgres and MySQL: there is no picker.
+  on, required for ClickHouse, Postgres, MySQL and Neo4j: there is no picker.
 - A DuckDB connection whose `path` is a folder is refused: its SQL could read
   any file on the server, this config included.
 
