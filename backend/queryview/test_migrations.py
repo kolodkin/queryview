@@ -28,6 +28,7 @@ def test_fresh_db_is_migrated_to_head():
             "workspaces",
             "workspace_values",
             "hooks",
+            "scripts",
             "alembic_version",
         } <= names, f"missing tables, got {sorted(names)}"
 
