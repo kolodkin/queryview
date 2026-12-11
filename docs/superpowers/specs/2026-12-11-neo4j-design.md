@@ -69,8 +69,6 @@ Tests and evaluation run against the latest Neo4j Community release.
     still runs `TERMINATE TRANSACTIONS` and `LOAD CSV`.
   - Results stream: reading a few rows and discarding the rest stops the
     query early.
-- The NVL library from Neo4j may only be used with Aura or Neo4j's commercial
-  products, so it cannot draw graphs for Community.
 - Cytoscape.js 3.35.1 was run in the real dashboard frame with a throwaway
   widget before this design was approved: it bundles into the IIFE, draws
   inside the widget's shadow root under the frame's sandbox, takes clicks on
@@ -95,16 +93,14 @@ Tests and evaluation run against the latest Neo4j Community release.
 
 **Drawing the graph**
 
-1. **Cytoscape.js.** *(Approved by the user.)* MIT, no dependencies, canvas 2D
-   (which Snapshot already captures), click, selection, pan, zoom, drag,
-   arrows and edge labels built in. Adds about 139 kB gzipped to
-   `widgets.js`.
-2. d3-force with our own SVG. 6 kB, but the renderer, pan, zoom, drag, edge
-   hit areas and click-versus-drag are ours to write and keep (118 lines
-   against 30 in the side-by-side demo).
-3. Sigma.js, vis-network, force-graph, NVL: WebGL risks a blank snapshot and
-   targets far larger graphs; more open issues; hand-drawn labels; a license
-   that excludes Community.
+**Cytoscape.js.** *(Approved by the user.)* Why:
+
+- MIT with no dependencies, actively maintained (11k stars, 16 open issues,
+  released December 2026).
+- It draws on a 2D canvas, which Snapshot already turns into an image.
+- Click, selection, pan, zoom, drag, arrows and edge labels are built in, so
+  the graph view is about 30 lines of our own code in the side-by-side demo.
+- Cost: about 139 kB gzipped added to `widgets.js`.
 
 **When the graph view appears**
 
