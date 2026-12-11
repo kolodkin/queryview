@@ -267,7 +267,7 @@ declare shows `Unknown query “…”`.
 The widget sends the app a query name, never SQL; on a federated query it
 pages on that query's connection.
 
-### Graph results
+## Graph results
 
 <!-- req: graph-view -->
 When the page of rows holds a node, a relationship or a path (a
