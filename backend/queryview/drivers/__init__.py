@@ -6,9 +6,11 @@ from .base import Driver
 from .clickhouse import ClickHouseDriver
 from .duckdb import DuckDBDriver
 from .mysql import MySqlDriver
+from .neo4j import Neo4jDriver
 from .postgres import PostgresDriver
 from .sqlite import SqliteDriver
 
 DRIVERS: dict[str, Driver] = {
-    d.type: d for d in (ClickHouseDriver(), PostgresDriver(), MySqlDriver(), DuckDBDriver(), SqliteDriver())
+    d.type: d
+    for d in (ClickHouseDriver(), PostgresDriver(), MySqlDriver(), Neo4jDriver(), DuckDBDriver(), SqliteDriver())
 }

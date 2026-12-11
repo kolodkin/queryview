@@ -5,25 +5,39 @@ and paths come back as plain JSON (docs/architecture/neo4j.md)."""
 
 from __future__ import annotations
 
+import json
+import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from typing import Any
 
 from neo4j import READ_ACCESS, WRITE_ACCESS, AsyncGraphDatabase, Query
+from neo4j.exceptions import Neo4jError
 from neo4j.graph import Node, Path, Relationship
 from neo4j.spatial import Point
 from neo4j.time import Date, DateTime, Duration, Time
 
 from .base import (
     DEFAULT_LIST_LIMIT,
+    RUN_SQL_TIMEOUT_SECONDS,
+    SCRIPT_ROW_CAP,
+    SCRIPT_TIMEOUT_SECONDS,
     Column,
     DatabasesResult,
     Err,
+    FieldsResult,
     QueryRows,
+    RowsResult,
+    StatementResult,
     TablesResult,
+    TextResult,
+    build_order_by,
     error_message,
+    mask_sql,
     parse_host_port_config,
     query_timeout,
+    run_script,
+    to_csv,
     to_json_value,
 )
 
@@ -42,6 +56,14 @@ def parse_neo4j_config(body: Any) -> tuple[Neo4jConfig | None, str | None]:
     if err or fields is None:
         return None, err
     return Neo4jConfig(**fields), None
+
+
+def _message(e: BaseException) -> str:
+    """A failure as `Type: message`. A server error gives its plain message:
+    str() of one is the driver's `{neo4j_code: …} {message: …} {gql_status: …}`."""
+    if isinstance(e, Neo4jError) and e.message:
+        return f"{type(e).__name__}: {e.message}"
+    return error_message(e)
 
 
 def to_cell(v: Any) -> Any:
@@ -105,6 +127,49 @@ def browse_query(label: str) -> str:
     return f"MATCH (n:{_quoted(label)}) RETURN n"
 
 
+def sorted_query(cypher: str, keys: list[str], order_by: list[dict[str, Any]], limit: int, offset: int) -> str:
+    """`cypher` as a subquery, sorted and paged by the server. The columns are
+    named one by one: `RETURN *` would return them in alphabetical order."""
+    columns = ", ".join(_quoted(k) for k in keys)
+    order = build_order_by(order_by, "`", backslash_escapes=True)
+    return f"CALL () {{\n{cypher.rstrip().rstrip(';')}\n}} RETURN {columns} {order} SKIP {offset} LIMIT {limit}"
+
+
+# Read access mode refuses writes and schema changes, but not this command,
+# which ends other users' transactions. It can follow SHOW TRANSACTIONS or a
+# `CYPHER 5` prefix, so it is looked for anywhere outside quotes and comments.
+_TERMINATE = re.compile(r"\bTERMINATE\s+TRANSACTIONS?\b", re.IGNORECASE)
+
+
+def _refusal(cypher: str) -> Err | None:
+    if _TERMINATE.search(mask_sql(cypher, "neo4j")):
+        return Err("a query cannot run TERMINATE: it ends other transactions")
+    return None
+
+
+# The driver's update counters, as a script statement's status text when it is 1.
+_COUNTERS = {
+    "nodes_created": "node created",
+    "nodes_deleted": "node deleted",
+    "relationships_created": "relationship created",
+    "relationships_deleted": "relationship deleted",
+    "properties_set": "property set",
+    "labels_added": "label added",
+    "labels_removed": "label removed",
+    "indexes_added": "index added",
+    "indexes_removed": "index removed",
+    "constraints_added": "constraint added",
+    "constraints_removed": "constraint removed",
+    "system_updates": "system update",
+}
+
+
+def status_text(counters: Any) -> str:
+    """What a statement without rows changed: `2 nodes created, 1 property set`; `OK` for nothing."""
+    counts = [(getattr(counters, field, 0), field, one) for field, one in _COUNTERS.items()]
+    return ", ".join(f"{n} {one if n == 1 else field.replace('_', ' ')}" for n, field, one in counts if n) or "OK"
+
+
 @asynccontextmanager
 async def _session(config: Neo4jConfig, database: str | None, write: bool = False):
     """A session on `database` (blank: the server's default), read-only unless
@@ -127,6 +192,13 @@ async def _fetch(session: Any, cypher: str, timeout: float, limit: int | None = 
     """Run one query; `timeout` also ends it on the server. All rows by default."""
     result = await session.run(Query(cypher, timeout=timeout))
     return list(result.keys()), await result.fetch(limit) if limit is not None else [r async for r in result]
+
+
+async def _explain(session: Any, cypher: str, timeout: float) -> list[str]:
+    """A query's column names, from its plan: the query does not run."""
+    result = await session.run(Query(f"EXPLAIN {cypher}", timeout=timeout))
+    await result.consume()
+    return list(result.keys())
 
 
 class Neo4jDriver:
@@ -152,7 +224,7 @@ class Neo4jDriver:
                 _, rows = await _fetch(session, "RETURN 1", query_timeout.get())
                 return {"ok": True, "message": f"Connected — RETURN 1 returned {rows[0][0]}"}
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "message": error_message(e)}
+            return {"ok": False, "message": _message(e)}
 
     async def list_databases(
         self, config: Neo4jConfig, limit: int = DEFAULT_LIST_LIMIT, current: str | None = None
@@ -170,7 +242,7 @@ class Neo4jDriver:
                 )
                 return DatabasesResult([r[0] for r in rows])
         except Exception as e:  # noqa: BLE001
-            return Err(error_message(e))
+            return Err(_message(e))
 
     async def list_tables(
         self, config: Neo4jConfig, database: str | None, union: bool = False, limit: int = DEFAULT_LIST_LIMIT
@@ -185,4 +257,104 @@ class Neo4jDriver:
                     tables.append({"name": name, "rows": count[0][0], "bytes": None, "query": browse_query(name)})
                 return TablesResult(tables)
         except Exception as e:  # noqa: BLE001
-            return Err(error_message(e))
+            return Err(_message(e))
+
+    async def _fetch_page(
+        self,
+        config: Neo4jConfig,
+        cypher: str,
+        database: str | None,
+        limit: int,
+        offset: int,
+        order_by: list[dict[str, Any]] | None,
+    ) -> QueryRows:
+        """One page. Unsorted, the query runs as written and the stream is read
+        only as far as the page's last row. Sorted, the server pages it, in a
+        subquery: that needs every column aliased, so it is not the default."""
+        sorts = bool(build_order_by(order_by, "`", backslash_escapes=True))  # refused before connecting
+        async with _session(config, database) as session:
+            timeout = query_timeout.get()
+            if sorts:
+                keys = await _explain(session, cypher, timeout)
+                cypher, offset = sorted_query(cypher, keys, order_by or [], limit, offset), 0
+            result = await session.run(Query(cypher, timeout=timeout))
+            await result.fetch(offset)
+            records = await result.fetch(limit)
+            await result.consume()  # the rest is discarded on the server, not read
+            return to_rows(list(result.keys()), records)
+
+    async def run_query(
+        self,
+        config: Neo4jConfig,
+        sql: str,
+        database: str | None,
+        limit: int,
+        offset: int,
+        order_by: list[dict[str, Any]] | None,
+    ) -> RowsResult | Err:
+        try:
+            return _refusal(sql) or RowsResult(await self._fetch_page(config, sql, database, limit, offset, order_by))
+        except Exception as e:  # noqa: BLE001
+            return Err(_message(e))
+
+    async def run_sql(self, config: Neo4jConfig, sql: str, database: str | None, max_rows: int) -> RowsResult | Err:
+        try:
+            if refusal := _refusal(sql):
+                return refusal
+            async with _session(config, database) as session:
+                return RowsResult(to_rows(*await _fetch(session, sql, RUN_SQL_TIMEOUT_SECONDS, max_rows)))
+        except Exception as e:  # noqa: BLE001
+            return Err(_message(e))
+
+    async def export_csv(
+        self,
+        config: Neo4jConfig,
+        sql: str,
+        database: str | None,
+        limit: int,
+        offset: int,
+        order_by: list[dict[str, Any]] | None,
+    ) -> TextResult | Err:
+        try:
+            if refusal := _refusal(sql):
+                return refusal
+            rows = await self._fetch_page(config, sql, database, limit, offset, order_by)
+        except Exception as e:  # noqa: BLE001
+            return Err(_message(e))
+        # A node, list or map is written as its JSON text.
+        cells = [
+            [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in r] for r in rows.data
+        ]
+        return TextResult(to_csv([c.name for c in rows.meta], cells))
+
+    async def describe_query(self, config: Neo4jConfig, sql: str, database: str | None) -> FieldsResult | Err:
+        # Cypher columns have names but no declared types.
+        try:
+            if refusal := _refusal(sql):
+                return refusal
+            async with _session(config, database) as session:
+                keys = await _explain(session, sql, query_timeout.get())
+                return FieldsResult([{"name": k, "type": ""} for k in keys])
+        except Exception as e:  # noqa: BLE001
+            return Err(_message(e))
+
+    async def execute_script(self, config: Neo4jConfig, sql: str, database: str | None) -> list[StatementResult]:
+        try:
+            async with _session(config, database, write=True) as session:
+
+                async def run_one(stmt: str) -> StatementResult:
+                    try:
+                        result = await session.run(Query(stmt, timeout=SCRIPT_TIMEOUT_SECONDS))
+                        keys = list(result.keys())
+                        records = await result.fetch(SCRIPT_ROW_CAP + 1) if keys else []
+                        summary = await result.consume()
+                    except Exception as e:  # noqa: BLE001
+                        return StatementResult(stmt, False, message=_message(e))
+                    if keys:
+                        return StatementResult(stmt, True, rows=to_rows(keys, records))
+                    return StatementResult(stmt, True, status=status_text(summary.counters))
+
+                return await run_script(sql, run_one, dialect="neo4j")
+        except Exception as e:  # noqa: BLE001
+            # The session itself failed: report it against the whole script.
+            return [StatementResult(sql, False, message=_message(e))]

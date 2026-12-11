@@ -37,3 +37,61 @@ The Explorer's table list is the database's node labels, sorted. Each carries
 its node count, read from Neo4j's count store (no scan), no size, and the
 query that browses it: ``MATCH (n:`Label`) RETURN n``, a backtick in the label
 doubled. The database list leaves out `system`.
+
+## Paging
+
+<!-- req: paging -->
+A page without **Order by** runs the query exactly as written. The driver
+reads the result stream as far as the page's last row, drops the rows before
+the offset, and has the server discard the rest. A page past the last row is
+empty, with its columns. Rows keep their order between pages only when the
+query has its own `ORDER BY`.
+
+## Order by
+
+<!-- req: order-by -->
+A sorted page is paged by the server. The driver takes the column names from
+`EXPLAIN <query>`, which does not run it, then sends:
+
+```cypher
+CALL () {
+<the query>
+} RETURN `name`, `age` ORDER BY `age` DESC SKIP 100 LIMIT 50
+```
+
+- The columns are listed by name, a backtick doubled: `RETURN *` would return
+  them in alphabetical order.
+- Cypher requires every column of a subquery to be aliased, so sorting a query
+  that returns `n.name` without `AS` fails with the server's own message.
+  That is why only a sorted page is wrapped.
+- A sort column whose name holds a backtick or a backslash is refused before
+  connecting.
+- `CALL () { … }` needs Neo4j 5.23 or later.
+
+## Read-only
+
+<!-- req: read-only -->
+A query, a CSV export, a dashboard query and the MCP `run_sql` tool all run in
+read access mode: the server refuses data writes, index and constraint
+changes and user administration (`Writing in read access mode not allowed`).
+Two things read mode still allows:
+
+- `TERMINATE TRANSACTIONS` ends other users' transactions. The driver refuses
+  a query holding that command anywhere outside quotes and comments (it can
+  follow `SHOW TRANSACTIONS` or a `CYPHER 5` prefix), before connecting.
+- `LOAD CSV` only reads, into a query that cannot write. It is allowed.
+
+## Scripts
+
+<!-- req: script -->
+A script is split as Cypher ([scripts.md](./scripts.md)) and runs in one
+write-mode session, each statement its own auto-commit transaction, so
+`CALL { … } IN TRANSACTIONS` works. A statement that returns columns shows its
+rows; any other shows what it changed, from the server's counters
+(`2 nodes created, 1 relationship created`), or `OK`.
+
+## Errors
+
+A server error is shown as its type and plain message
+(``CypherSyntaxError: Variable `x` not defined``), not the driver's
+`{neo4j_code: …} {gql_status: …}` rendering.
