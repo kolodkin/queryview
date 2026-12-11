@@ -130,7 +130,7 @@ export function ResultsTable({
           {rows.map((row, i) => (
             <tr
               key={i}
-              aria-selected={onRowClick ? i === selectedRow : undefined}
+              aria-current={onRowClick && i === selectedRow ? true : undefined}
               tabIndex={onRowClick ? 0 : undefined}
               onClick={onRowClick && (() => onRowClick(i))}
               onKeyDown={onRowClick && ((e) => void (e.key === 'Enter' && onRowClick(i)))}
