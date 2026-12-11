@@ -352,7 +352,7 @@ FROM {table} GROUP BY value, category
 
 | kind | substitutes as | example |
 | --- | --- | --- |
-| `value` (default) | quoted string literal, single quotes doubled (and backslashes on ClickHouse); on Neo4j a quote is backslash-escaped | `{region}` → `'eu'` |
+| `value` (default) | quoted string literal: on ClickHouse, MySQL and Neo4j a quote or backslash is backslash-escaped; elsewhere a quote is doubled | `{region}` → `'eu'` |
 | `identifier` | a quoted table/column, in the connection's own quoting | `{field}` → `"city"` (`` `city` `` on ClickHouse) |
 | `dimension` | a checkbox: its own column when checked, `''` when not | `{category}` → `"category"` / `''` |
 | `text` | whatever was typed, as a quoted string literal | `{note}` → `'o''k'` |

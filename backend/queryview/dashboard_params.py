@@ -52,7 +52,6 @@ class Dialect:
 
     quote: str
     backslash_escapes: bool
-    doubles_quotes: bool = True
 
 
 @dataclass(frozen=True)
@@ -186,10 +185,12 @@ def placeholders_in(sql: str) -> list[str]:
 
 
 def _quote_literal(value: str, dialect: Dialect) -> str:
-    """A quoted string literal: backslashes doubled where the dialect reads them
-    as escapes, single quotes doubled or (Cypher) backslash-escaped."""
-    v = value.replace("\\", "\\\\") if dialect.backslash_escapes else value
-    return "'" + v.replace("'", "''" if dialect.doubles_quotes else "\\'") + "'"
+    """A quoted string literal. Where the dialect reads backslash escapes
+    (ClickHouse, MySQL, Cypher) a backslash and a quote are escaped with one;
+    elsewhere a quote is doubled. Cypher does not read a doubled quote."""
+    if dialect.backslash_escapes:
+        return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    return "'" + value.replace("'", "''") + "'"
 
 
 def _quote_identifier(name: str, param: str, dialect: Dialect) -> str:

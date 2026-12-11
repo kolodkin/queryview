@@ -238,7 +238,6 @@ class Neo4jDriver:
     requires_database: bool = True
     ident_quote: str = "`"
     backslash_escapes: bool = True
-    doubles_quotes: bool = False  # Cypher escapes a quote in a string with a backslash
 
     def parse_config(self, body: Any) -> tuple[Neo4jConfig | None, str | None]:
         return parse_neo4j_config(body)

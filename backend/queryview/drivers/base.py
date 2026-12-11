@@ -145,9 +145,6 @@ class Driver(Protocol):
     # Whether backslash is an escape inside string literals and quoted
     # identifiers (ClickHouse); dashboard params escape or reject it then.
     backslash_escapes: bool
-    # Whether a quote inside a string literal is written doubled (`''`), as SQL
-    # does; False (Cypher) backslash-escapes it.
-    doubles_quotes: bool
 
     def parse_config(self, body: Any) -> tuple[DriverConfig | None, str | None]: ...
     def config_to_dict(self, config: DriverConfig) -> dict[str, Any]: ...

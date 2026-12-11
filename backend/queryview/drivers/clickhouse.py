@@ -227,7 +227,6 @@ class ClickHouseDriver:
     requires_database: bool = True
     ident_quote: str = "`"
     backslash_escapes: bool = True
-    doubles_quotes: bool = True
 
     def parse_config(self, body: Any) -> tuple[ChConfig | None, str | None]:
         return parse_ch_config(body)

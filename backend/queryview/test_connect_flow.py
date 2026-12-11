@@ -37,7 +37,6 @@ class _FakeDriver:
     requires_database = False  # no picker
     ident_quote = '"'
     backslash_escapes = False
-    doubles_quotes = True
 
     def parse_config(self, body):
         return {"v": 1}, None
