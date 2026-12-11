@@ -270,6 +270,18 @@ def test_order_by_wraps_with_the_columns_in_their_own_order():
 
 
 # req: architecture/neo4j/order-by
+def test_order_by_keeps_a_cypher_prefix_outside_and_drops_a_final_semicolon_before_a_comment():
+    order = [{"name": "n"}]
+    assert sorted_query("CYPHER 5 runtime=slotted RETURN 1 AS n; // one", ["n"], order, 1, 0) == (
+        "CYPHER 5 runtime=slotted CALL () {\nRETURN 1 AS n // one\n} RETURN `n` ORDER BY `n` ASC SKIP 0 LIMIT 1"
+    )
+    # A `;` inside a string or a comment stays.
+    assert sorted_query("RETURN ';' AS n // a; b", ["n"], order, 1, 0).startswith(
+        "CALL () {\nRETURN ';' AS n // a; b\n}"
+    )
+
+
+# req: architecture/neo4j/order-by
 def test_a_sorted_page_takes_its_columns_from_explain(monkeypatch):
     cypher = "MATCH (a) RETURN a.name AS name, a.age AS age"
     wrapped = sorted_query(cypher, ["name", "age"], [{"name": "age", "dir": "ASC"}], 2, 4)

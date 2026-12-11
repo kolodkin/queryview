@@ -67,6 +67,8 @@ CALL () {
   That is why only a sorted page is wrapped.
 - A sort column whose name holds a backtick or a backslash is refused before
   connecting.
+- A `CYPHER 5 …` prefix stays in front of the whole query, and a final `;`
+  is dropped, also before a trailing comment.
 - `CALL () { … }` needs Neo4j 5.23 or later.
 
 ## Read-only

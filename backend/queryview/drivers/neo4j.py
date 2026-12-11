@@ -135,7 +135,18 @@ def sorted_query(cypher: str, keys: list[str], order_by: list[dict[str, Any]], l
     named one by one: `RETURN *` would return them in alphabetical order."""
     columns = ", ".join(_quoted(k) for k in keys)
     order = build_order_by(order_by, "`", backslash_escapes=True)
-    return f"CALL () {{\n{cypher.rstrip().rstrip(';')}\n}} RETURN {columns} {order} SKIP {offset} LIMIT {limit}"
+    # A `CYPHER 5 …` prefix must open the whole query, and a final `;` (before
+    # any comment) cannot sit inside the subquery.
+    prefix = _CYPHER_PREFIX.match(cypher)
+    head, body = (cypher[: prefix.end()], cypher[prefix.end() :]) if prefix else ("", cypher)
+    code = mask_sql(body, "neo4j").rstrip()
+    if code.endswith(";"):
+        body = body[: len(code) - 1] + body[len(code) :]
+    return f"{head}CALL () {{\n{body.strip()}\n}} RETURN {columns} {order} SKIP {offset} LIMIT {limit}"
+
+
+# `CYPHER`, then a version and `option=value` pairs: the query's options.
+_CYPHER_PREFIX = re.compile(r"\s*CYPHER(?:\s+(?:\d+|\w+\s*=\s*\w+))*\s+", re.IGNORECASE)
 
 
 # Read access mode refuses writes and schema changes, but not this command,
