@@ -1,6 +1,6 @@
-"""YAML export/import of dashboards and hooks — one at a time or a whole
+"""YAML export/import of dashboards, hooks and scripts — one at a time or a whole
 workspace as a single bundle. Every exported document is self-describing via
-a top-level `kind` (dashboard | hook | workspace), so
+a top-level `kind` (dashboard | hook | script | workspace), so
 import dispatches on file content, never on the filename. Import validates the
 whole document before writing anything, then upserts (same overwrite semantics
 as gitsync restore). This module also owns the entity <-> plain-mapping codec
@@ -17,6 +17,7 @@ import yaml
 from .dashboard_entries import is_federated, queries_error
 from .dashboards import get_dashboard, list_dashboards, list_dashboards_full, upsert_dashboards
 from .hooks import all_hooks, get_hook, hook_fields_error, upsert_hook
+from .saved_scripts import all_scripts, get_script, script_fields_error, upsert_script
 from .validation import dashboard_params_error
 from .workspaces import WorkspaceRec
 
@@ -164,6 +165,20 @@ def hook_from_data(data: Any, where: str) -> dict[str, Any]:
     return h
 
 
+def script_to_data(sc: dict[str, Any]) -> dict[str, Any]:
+    return {"name": sc["name"], "sql": sc["sql"]}
+
+
+def script_from_data(data: Any, where: str) -> dict[str, Any]:
+    """Validate a script mapping to upsert_script's fields."""
+    if not isinstance(data, dict):
+        raise YamlIOError(f"malformed {where}: expected a mapping")
+    sc = {"name": data.get("name"), "sql": data.get("sql")}
+    if err := script_fields_error(sc["name"], sc["sql"]):
+        raise YamlIOError(f"malformed {where}: {err}")
+    return sc
+
+
 # --- Import documents -------------------------------------------------------
 
 
@@ -173,8 +188,8 @@ _NO_QUERIES = "saved queries are no longer supported"
 
 def parse_document(text: str) -> tuple[str, Any]:
     """Parse + validate an import document. Returns (kind, payload): for
-    kind 'dashboard' or 'hook' the payload is one parsed entry; for
-    'workspace' {'dashboards': [...], 'hooks': [...]} lists of them."""
+    kind 'dashboard', 'hook' or 'script' the payload is one parsed entry; for
+    'workspace' {'dashboards': [...], 'hooks': [...], 'scripts': [...]} lists of them."""
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as e:
@@ -188,18 +203,22 @@ def parse_document(text: str) -> tuple[str, Any]:
         return "dashboard", dashboard_from_data(data, "dashboard document")
     if kind == "hook":
         return "hook", hook_from_data(data, "hook document")
+    if kind == "script":
+        return "script", script_from_data(data, "script document")
     if kind == "workspace":
         if data.get("queries"):
             raise YamlIOError(f"{_NO_QUERIES}: remove `queries` from the workspace document")
         raw_dashboards = data.get("dashboards") or []
         raw_hooks = data.get("hooks") or []
-        if not isinstance(raw_dashboards, list) or not isinstance(raw_hooks, list):
-            raise YamlIOError("malformed workspace document: dashboards and hooks must be lists")
+        raw_scripts = data.get("scripts") or []
+        if not all(isinstance(x, list) for x in (raw_dashboards, raw_hooks, raw_scripts)):
+            raise YamlIOError("malformed workspace document: dashboards, hooks and scripts must be lists")
         return "workspace", {
             "dashboards": [dashboard_from_data(d, f"workspace dashboards[{i}]") for i, d in enumerate(raw_dashboards)],
             "hooks": [hook_from_data(h, f"workspace hooks[{i}]") for i, h in enumerate(raw_hooks)],
+            "scripts": [script_from_data(sc, f"workspace scripts[{i}]") for i, sc in enumerate(raw_scripts)],
         }
-    raise YamlIOError("malformed document: kind must be 'dashboard', 'hook' or 'workspace'")
+    raise YamlIOError("malformed document: kind must be 'dashboard', 'hook', 'script' or 'workspace'")
 
 
 # --- Services ---------------------------------------------------------------
@@ -211,8 +230,8 @@ async def export(kind: str, name: str, ws: WorkspaceRec) -> tuple[str, str]:
     download-filename convention. Returns (filename, text)."""
     if kind == "query":
         raise YamlIOError(_NO_QUERIES)
-    if kind not in ("dashboard", "hook", "workspace") or (kind != "workspace" and not name):
-        raise YamlIOError("kind ('dashboard'|'hook'|'workspace') and (but for a workspace) name are required")
+    if kind not in ("dashboard", "hook", "script", "workspace") or (kind != "workspace" and not name):
+        raise YamlIOError("kind ('dashboard'|'hook'|'script'|'workspace') and (but for a workspace) name are required")
     if kind == "dashboard":
         return f"{slug(name)}.dashboard.yaml", await export_dashboard(name, ws.id)
     if kind == "hook":
@@ -220,6 +239,11 @@ async def export(kind: str, name: str, ws: WorkspaceRec) -> tuple[str, str]:
         if h is None:
             raise YamlIOError(f"hook {name!r} not found", status=404)
         return f"{name}.hook.yaml", dump_yaml({"kind": "hook", **hook_to_data(h)})
+    if kind == "script":
+        sc = await get_script(name, ws.id)
+        if sc is None:
+            raise YamlIOError(f"script {name!r} not found", status=404)
+        return f"{name}.script.yaml", dump_yaml({"kind": "script", **script_to_data(sc)})
     return f"{slug(ws.name)}.workspace.yaml", await export_workspace(ws.id)
 
 
@@ -231,15 +255,17 @@ async def export_dashboard(name: str, workspace_id: int) -> str:
 
 
 async def export_workspace(workspace_id: int) -> str:
-    """The whole workspace (every dashboard and, when it has any, its hooks)
+    """The whole workspace (every dashboard and, when it has any, its hooks and scripts)
     as one bundle. Empty workspaces export a valid, importable empty bundle."""
     dashboards = await list_dashboards_full(workspace_id)
     hooks = [hook_to_data(h) for h in await all_hooks() if h["workspace_id"] == workspace_id]
+    scripts = [script_to_data(sc) for sc in await all_scripts() if sc["workspace_id"] == workspace_id]
     return dump_yaml(
         {
             "kind": "workspace",
             "dashboards": [dashboard_to_data(d) for d in dashboards],
             **({"hooks": hooks} if hooks else {}),
+            **({"scripts": scripts} if scripts else {}),
         }
     )
 
@@ -249,11 +275,12 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
     document is validated before the first write, so a malformed file changes
     nothing; the dashboards then write in a single transaction. A name new
     to the workspace must pass `name_error`, against the entries before it
-    too. Hooks of the same name are overwritten. Returns {'kind',
-    'dashboards', 'hooks'}, the last two counts."""
+    too. Hooks and scripts of the same name are overwritten. Returns
+    {'kind', 'dashboards', 'hooks', 'scripts'}, the last three counts."""
     kind, payload = parse_document(text)
     dashboards = payload["dashboards"] if kind == "workspace" else [payload] if kind == "dashboard" else []
     hooks = payload["hooks"] if kind == "workspace" else [payload] if kind == "hook" else []
+    scripts = payload["scripts"] if kind == "workspace" else [payload] if kind == "script" else []
     names = [d["name"] for d in await list_dashboards(workspace_id)]
     for d in dashboards:
         err = name_error(d["name"], names)
@@ -266,4 +293,6 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
     # a crash between leaves part of the file; share one transaction if that bites.
     for h in hooks:
         await upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=workspace_id)
-    return {"kind": kind, "dashboards": len(dashboards), "hooks": len(hooks)}
+    for sc in scripts:
+        await upsert_script(sc["name"], sc["sql"], workspace_id=workspace_id)
+    return {"kind": kind, "dashboards": len(dashboards), "hooks": len(hooks), "scripts": len(scripts)}

@@ -142,8 +142,8 @@ documents and imported back — one at a time or a whole workspace at once. See
 
 | Method | Path          | Body / params                              | Description |
 | ------ | ------------- | ------------------------------------------ | ----------- |
-| GET    | `/api/export` | `?kind=&name=&workspace=`                  | Download one dashboard (`kind=dashboard`, `name`), one hook (`kind=hook`, `name`) or the whole workspace (`kind=workspace`) as YAML, with a `Content-Disposition` filename (`{name}.dashboard.yaml` / `{name}.hook.yaml` / `{workspace}.workspace.yaml`). `400` bad args, `404` unknown entity/workspace. |
-| POST   | `/api/import` | raw YAML body, `?workspace=`               | Import a document into a workspace, upserting by name; the document's `kind` decides what is written. `{ok, kind, dashboards, hooks}`, the counts upserted. `400` malformed document (a hook breaking its rules included), missing arguments, one carrying saved queries, a dashboard mixing named and unnamed queries, or a new name that is too long; `404` unknown workspace; `409` a new name that is a case twin of a saved dashboard or of an earlier entry. |
+| GET    | `/api/export` | `?kind=&name=&workspace=`                  | Download one dashboard (`kind=dashboard`, `name`), one hook (`kind=hook`, `name`), one saved script (`kind=script`, `name`) or the whole workspace (`kind=workspace`) as YAML, with a `Content-Disposition` filename (`{name}.dashboard.yaml` / `{name}.hook.yaml` / `{name}.script.yaml` / `{workspace}.workspace.yaml`). `400` bad args, `404` unknown entity/workspace. |
+| POST   | `/api/import` | raw YAML body, `?workspace=`               | Import a document into a workspace, upserting by name; the document's `kind` decides what is written. `{ok, kind, dashboards, hooks, scripts}`, the counts upserted. `400` malformed document (a hook or script breaking its rules included), missing arguments, one carrying saved queries, a dashboard mixing named and unnamed queries, or a new name that is too long; `404` unknown workspace; `409` a new name that is a case twin of a saved dashboard or of an earlier entry. |
 
 ## Git sync
 

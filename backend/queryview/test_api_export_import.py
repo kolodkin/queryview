@@ -8,6 +8,7 @@ import asyncio
 import yaml
 from fastapi.testclient import TestClient
 
+from queryview import saved_scripts
 from queryview.conftest import app
 
 
@@ -66,7 +67,7 @@ def test_dashboard_export_headers_and_round_trip(default_ws_id):
     # Drift, then import the exported text back over it.
     _run(upsert_dashboard("api yio", "<p>v2</p>", {}, workspace_id=default_ws_id))
     imp = c.post("/api/import", content=r.text.encode())
-    assert imp.json() == {"ok": True, "kind": "dashboard", "dashboards": 1, "hooks": 0}
+    assert imp.json() == {"ok": True, "kind": "dashboard", "dashboards": 1, "hooks": 0, "scripts": 0}
     d = _run(get_dashboard("api yio", default_ws_id))
     assert d is not None and d["html"] == "<p>v1</p>" and d["queries"] == {"q": "SELECT 1"}
 
@@ -93,3 +94,31 @@ def test_workspace_export_import_between_workspaces(default_ws_id, wipe_workspac
 
         wipe_workspace_entities(_run(resolve("api yio target")).id)
         assert c.delete("/api/workspaces/api yio target").json()["ok"] is True
+
+
+# req: architecture/api/export-import
+def test_script_export_import_over_api(default_ws_id):
+    c = TestClient(app)
+    _run(saved_scripts.upsert_script("api_load", "SELECT 1", workspace_id=default_ws_id))
+    r = c.get("/api/export", params={"kind": "script", "name": "api_load"})
+    assert r.headers["content-disposition"] == 'attachment; filename="api_load.script.yaml"'
+    assert "kind: script" in r.text
+    _run(saved_scripts.upsert_script("api_load", "SELECT 2", workspace_id=default_ws_id))
+    assert c.post("/api/import", content=r.text.encode()).json() == {
+        "ok": True,
+        "kind": "script",
+        "dashboards": 0,
+        "hooks": 0,
+        "scripts": 1,
+    }
+    assert (_run(saved_scripts.get_script("api_load", default_ws_id)) or {})["sql"] == "SELECT 1"
+    assert c.get("/api/export", params={"kind": "script", "name": "api_never"}).status_code == 404
+
+
+# req: architecture/api/export-import
+def test_import_refuses_bad_script_over_api():
+    c = TestClient(app)
+    r = c.post("/api/import", content=b"kind: script\nname: a b\nsql: SELECT 1\n")
+    assert r.status_code == 400 and "script name is letters, digits and _" in r.json()["message"]
+    r = c.post("/api/import", content=b"kind: widget\n")
+    assert r.status_code == 400 and "'dashboard', 'hook', 'script' or 'workspace'" in r.json()["message"]
