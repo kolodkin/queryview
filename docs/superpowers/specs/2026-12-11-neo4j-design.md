@@ -64,7 +64,9 @@ Tests and evaluation run against the latest Neo4j Community release.
     `/* */`.
   - `EXPLAIN <query>` returns the column names without running the query.
   - A session in read access mode refuses writes on the server
-    (`Writing in read access mode not allowed`).
+    (`Writing in read access mode not allowed`): data, indexes and
+    constraints, users, write procedures, `CALL { … } IN TRANSACTIONS`. It
+    still runs `TERMINATE TRANSACTIONS` and `LOAD CSV`.
   - Results stream: reading a few rows and discarding the rest stops the
     query early.
 - The NVL library from Neo4j may only be used with Aura or Neo4j's commercial
@@ -121,6 +123,9 @@ Tests and evaluation run against the latest Neo4j Community release.
   required before a query, as for ClickHouse, Postgres and MySQL.
 - The agent may add, use and remove Neo4j connections, as for the other
   network drivers.
+- Neo4j 5.23 or later *(my call)*: the Order-by wrapper's `CALL () { … }`
+  needs it, and nothing branches on the server version. Only the latest
+  Community release is tested.
 
 ### Running a query
 
@@ -129,6 +134,10 @@ agent's `run_sql`.
 
 - Runs in read access mode with the session's query timeout as the
   transaction timeout (`run_sql`: its own 60 s).
+- A statement that begins with `TERMINATE` is refused by the driver before it
+  reaches the server *(my call)*: read access mode lets it through, and it
+  ends other people's queries. This follows Postgres refusing `COPY`/`DO` and
+  MySQL `INTO OUTFILE`. `LOAD CSV` stays allowed: it only reads.
 - **Paging.** The query runs as written; the driver skips `offset` rows and
   returns the next `limit`. Stable pages need the query's own `ORDER BY`, as
   with SQL.
@@ -206,8 +215,11 @@ their current output.
 
 - **When.** The toggle and the drop-down appear when the current page holds a
   node, a relationship or a path, at any depth: a cell, inside a list, inside
-  a path. A value counts by its shape (the keys in the table above).
-  Otherwise the view is exactly today's.
+  a path. A value counts by its shape (the keys in the table above), and only
+  in a column whose result type is `Node`, `Relationship`, `Path`, `List` or
+  `Map` *(my call)*: only the Neo4j driver gives those names, so a SQL JSON
+  cell that happens to look like a node stays a table cell. Otherwise the
+  view is exactly today's.
 - **Graph** is the view it opens on. Every distinct node and relationship in
   the page is drawn once, by `id`.
   - A node is a circle colored by its first label (sorted), captioned with
