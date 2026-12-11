@@ -1,0 +1,70 @@
+# Startup-guide demo, recorded with the devpowers `demo-recorder` skill:
+#   python3 <skill>/scripts/record_demo.py demo/startup.yaml -o startup.mp4
+# Needs: the recipes seed loaded (demo/recipes.sql) and a fresh instance on
+# :8000 (`npm run build`, then `DATA_DIR=$(mktemp -d) uv run queryview`).
+# Terminal output is scripted, copied from real runs.
+title: QueryView
+subtitle: From install to your first query
+viewport: [1280, 720]
+scenes:
+  - type: terminal
+    window_title: terminal
+    steps:
+      - caption: "1 · Start QueryView"
+      - run: "uvx queryview"
+        line_delay: 0.25
+        output: |
+          INFO:     Started server process [1497]
+          INFO:     Waiting for application startup.
+          INFO:     Application startup complete.
+          INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+      - wait: 1.5
+      - clear
+      - caption: "2 · Register its MCP server with your agent"
+      - run: "claude mcp add --scope user --transport http queryview http://localhost:8000/mcp/"
+        delay: 30
+        output: |
+          Added HTTP MCP server queryview with URL: http://localhost:8000/mcp to user config
+          File modified: ~/.claude.json
+      - wait: 2
+  - type: browser
+    url: http://127.0.0.1:8000/
+    wait_until: load
+    steps:
+      - wait_for: '[data-testid="new-conn-postgres"]'
+      - caption: "3 · Open localhost:8000 and create a connection"
+      - wait: 1.5
+      - click: '[data-testid="new-conn-postgres"]'
+      - type: {selector: '[data-testid="pg-name"]', text: "recipes"}
+      - caption: "Use read-only, least-privilege credentials"
+      - type: {selector: '[data-testid="pg-username"]', text: "recipes_ro"}
+      - type: {selector: '[data-testid="pg-password"]', text: "recipes"}
+      - click: '[data-testid="pg-connect"]'
+      - wait_for: '[data-testid="db-picker"]'
+      - caption: "4 · Pick a database"
+      - wait: 1
+      - click: '[data-db="recipes"]'
+      - wait_for: '[data-testid="explorer-tables"]'
+      - caption: "5 · Browse tables in the Explorer"
+      - wait: 1
+      - click: '[data-testid="explorer-table"][data-table="recipes"]'
+      - wait_for: '[data-testid="explorer-output"]'
+      - wait: 2
+      - click: '[data-testid="nav-scripts"]'
+      - caption: "6 · Run SQL in Scripts"
+      - click: '[data-testid="scripts-size-s"]'
+      - type:
+          selector: '[data-testid="scripts-input"]'
+          delay: 22
+          text: |-
+            SELECT c.name AS cuisine, count(DISTINCT r.id) AS recipes, round(avg(g.stars), 2) AS avg_stars
+            FROM cuisines c
+            JOIN recipes r ON r.cuisine_id = c.id
+            JOIN ratings g ON g.recipe_id = r.id
+            GROUP BY 1 ORDER BY 3 DESC
+      - click: '[data-testid="scripts-run-current"]'
+      - wait: 1
+      - caption: "Your first result — or ask your agent to run it for you"
+      - wait: 3.5
+outro: uvx queryview
+outro_subtitle: github.com/kolodkin/queryview
