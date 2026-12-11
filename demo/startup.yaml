@@ -1,10 +1,8 @@
-# Startup-guide demo, recorded with the devpowers `demo-recorder` skill:
-#   python3 <skill>/scripts/record_demo.py demo/startup.yaml -o startup.mp4
-# Needs: the recipes seed loaded (demo/recipes.sql) and a fresh instance on
-# :8000 (`npm run build`, then `DATA_DIR=$(mktemp -d) uv run queryview`).
-# Terminal output is scripted, copied from real runs.
+# Startup guide, MCP first. Record with demo/record.sh startup <record_demo.py>.
+# Terminal scenes are scripted (output copied from real runs; the agent's
+# prompt is a mock); the browser scene reacts to real MCP calls.
 title: QueryView
-subtitle: From install to your first query
+subtitle: "Startup guide: install it, then ask your agent"
 viewport: [1280, 720]
 scenes:
   - type: terminal
@@ -18,53 +16,62 @@ scenes:
           INFO:     Waiting for application startup.
           INFO:     Application startup complete.
           INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
-      - wait: 1.5
+      - wait: 1.2
       - clear
       - caption: "2 · Register its MCP server with your agent"
       - run: "claude mcp add --scope user --transport http queryview http://localhost:8000/mcp/"
-        delay: 30
+        delay: 28
         output: |
           Added HTTP MCP server queryview with URL: http://localhost:8000/mcp to user config
           File modified: ~/.claude.json
-      - wait: 2
+      - wait: 1.5
+  - type: terminal
+    window_title: claude
+    prompt: "\e[1;35m>\e[0m "
+    steps:
+      - caption: "3 · Ask your agent"
+      - run: "Use queryview to connect to Postgres on localhost as the read-only recipes_ro user"
+        delay: 28
+        pause: 0.2
+        output: ""
+      - run: "and show me which cuisines rate best"
+        delay: 28
+        line_delay: 0.45
+        output: |
+
+          ● queryview · new_tab(name: "recipes")
+          ● queryview · add_connection(name: "recipes", type: "postgres", …)
+          ● queryview · use_connection(name: "recipes", database: "recipes")
+          ● queryview · open_explorer(table: "recipes")
+          ● queryview · push_script(sql: "SELECT c.name AS cuisine, …", run: true)
+      - wait: 1.5
   - type: browser
-    url: http://127.0.0.1:8000/
+    url: ${QV_URL}
     wait_until: load
     steps:
-      - wait_for: '[data-testid="new-conn-postgres"]'
-      - caption: "3 · Open localhost:8000 and create a connection"
-      - wait: 1.5
-      - click: '[data-testid="new-conn-postgres"]'
-      - type: {selector: '[data-testid="pg-name"]', text: "recipes"}
-      - caption: "Use read-only, least-privilege credentials"
-      - type: {selector: '[data-testid="pg-username"]', text: "recipes_ro"}
-      - type: {selector: '[data-testid="pg-password"]', text: "recipes"}
-      - click: '[data-testid="pg-connect"]'
-      - wait_for: '[data-testid="db-picker"]'
-      - caption: "4 · Pick a database"
-      - wait: 1
-      - click: '[data-db="recipes"]'
-      - wait_for: '[data-testid="explorer-tables"]'
-      - caption: "5 · Browse tables in the Explorer"
-      - wait: 1
-      - click: '[data-testid="explorer-table"][data-table="recipes"]'
-      - wait_for: '[data-testid="explorer-output"]'
+      - wait_for: '[data-testid="nav-connect"]'
+      - caption: "The agent opens a tab of its own"
       - wait: 2
-      - click: '[data-testid="nav-scripts"]'
-      - caption: "6 · Run SQL in Scripts"
-      - click: '[data-testid="scripts-size-s"]'
-      - type:
-          selector: '[data-testid="scripts-input"]'
-          delay: 22
-          text: |-
-            SELECT c.name AS cuisine, count(DISTINCT r.id) AS recipes, round(avg(g.stars), 2) AS avg_stars
-            FROM cuisines c
-            JOIN recipes r ON r.cuisine_id = c.id
-            JOIN ratings g ON g.recipe_id = r.id
-            GROUP BY 1 ORDER BY 3 DESC
-      - click: '[data-testid="scripts-run-current"]'
-      - wait: 1
-      - caption: "Your first result — or ask your agent to run it for you"
-      - wait: 3.5
+      - run: >-
+          demo/mcp.sh add_connection '{"session_id":"${QV_SID}","name":"recipes","type":"postgres","config":{"host":"localhost","port":5432,"username":"recipes_ro","password":"recipes"}}'
+        pause: 0
+      - run: >-
+          demo/mcp.sh use_connection '{"session_id":"${QV_SID}","name":"recipes","database":"recipes"}'
+        pause: 0
+      - caption: "connects with the read-only credentials"
+      - wait_for: '[data-testid="connection-status"]:has-text("recipes")'
+      - wait: 2.5
+      - run: >-
+          demo/mcp.sh open_explorer '{"session_id":"${QV_SID}","database":"recipes","table":"recipes"}'
+        pause: 0
+      - caption: "browses the tables"
+      - wait_for: '[data-testid="explorer-output"]'
+      - wait: 3
+      - run: >-
+          demo/mcp.sh push_script '{"session_id":"${QV_SID}","run":true,"sql":"SELECT c.name AS cuisine, count(DISTINCT r.id) AS recipes, round(avg(g.stars), 2) AS avg_stars\nFROM cuisines c\nJOIN recipes r ON r.cuisine_id = c.id\nJOIN ratings g ON g.recipe_id = r.id\nGROUP BY 1 ORDER BY 3 DESC"}'
+        pause: 0
+      - caption: "4 · and runs the SQL in your browser"
+      - wait_for: 'text="Middle Eastern"'
+      - wait: 4
 outro: uvx queryview
 outro_subtitle: github.com/kolodkin/queryview

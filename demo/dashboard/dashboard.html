@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  body { margin: 0; padding: 20px 24px; font: 15px system-ui, sans-serif; color: #e8eaf2; background: #12152a; }
+  h1 { margin: 0 0 14px; font-size: 22px; }
+  .row { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+  .chip { padding: 10px 16px; border-radius: 12px; background: #1d2240; color: #a9b0cf; }
+  .chip b { display: block; font-size: 24px; color: #fff; }
+  .cols { display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px; align-items: start; }
+  h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #a9b0cf; }
+  .bar { display: grid; grid-template-columns: 120px 1fr 44px; gap: 8px; align-items: center; margin: 7px 0; }
+  .bar i { height: 16px; border-radius: 5px; background: linear-gradient(90deg, #6366f1, #a78bfa); }
+</style>
+</head>
+<body>
+  <h1>Recipes by cuisine</h1>
+  <div class="row">
+    <span class="chip">Recipes <b data-qv-query="totals" data-qv-column="recipes"></b></span>
+    <span class="chip">Cuisines <b data-qv-query="totals" data-qv-column="cuisines"></b></span>
+    <span class="chip">Ratings <b data-qv-query="totals" data-qv-column="ratings"></b></span>
+    <span class="chip">Average stars <b data-qv-query="totals" data-qv-column="avg_stars"></b></span>
+    <span style="margin-left:auto"><qv-param name="course"></qv-param></span>
+  </div>
+  <div class="cols">
+    <div>
+      <h2>Average stars</h2>
+      <div id="bars"></div>
+    </div>
+    <div>
+      <h2>Recipes</h2>
+      <qv-select-view query="recipes" limit="8" order-by="avg_stars desc">
+        <template column="avg_stars"><strong>{cell}</strong></template>
+      </qv-select-view>
+    </div>
+  </div>
+  <script>
+    const draw = () => {
+      const { cuisine = [], avg_stars = [] } = window.queries.by_cuisine || {}
+      document.getElementById('bars').innerHTML = cuisine.map((c, i) =>
+        `<div class="bar"><span>${c}</span><i style="width:${avg_stars[i] / 5 * 100}%"></i><span>${avg_stars[i]}</span></div>`).join('')
+    }
+    window.onQueryResults = draw  // a re-run keeps the frame, so redraw
+    draw()
+  </script>
+</body>
+</html>
