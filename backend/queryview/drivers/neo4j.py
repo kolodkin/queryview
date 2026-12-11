@@ -131,11 +131,11 @@ def browse_query(label: str) -> str:
     return f"MATCH (n:{_quoted(label)}) RETURN n"
 
 
-def sorted_query(cypher: str, keys: list[str], order_by: list[dict[str, Any]], limit: int, offset: int) -> str:
-    """`cypher` as a subquery, sorted and paged by the server. The columns are
-    named one by one: `RETURN *` would return them in alphabetical order."""
+def sorted_query(cypher: str, keys: list[str], order: str, limit: int, offset: int) -> str:
+    """`cypher` as a subquery, sorted by the `ORDER BY` clause `order` and paged
+    by the server. The columns are named one by one: `RETURN *` would return
+    them in alphabetical order."""
     columns = ", ".join(_quoted(k) for k in keys)
-    order = build_order_by(order_by, "`", backslash_escapes=True)
     # A `CYPHER 5 …` prefix must open the whole query, and a final `;` (before
     # any comment) cannot sit inside the subquery.
     prefix = _CYPHER_PREFIX.match(cypher)
@@ -303,12 +303,12 @@ class Neo4jDriver:
         """One page. Unsorted, the query runs as written and the stream is read
         only as far as the page's last row. Sorted, the server pages it, in a
         subquery: that needs every column aliased, so it is not the default."""
-        sorts = bool(build_order_by(order_by, "`", backslash_escapes=True))  # refused before connecting
+        order = build_order_by(order_by, "`", backslash_escapes=True)  # refused before connecting
         async with _session(config, database) as session:
             timeout = query_timeout.get()
-            if sorts:
+            if order:
                 keys = await _explain(session, cypher, timeout)
-                cypher, offset = sorted_query(cypher, keys, order_by or [], limit, offset), 0
+                cypher, offset = sorted_query(cypher, keys, order, limit, offset), 0
             result = await session.run(_query(cypher, timeout))
             while offset > 0:  # dropped a batch at a time: a deep page holds no more
                 batch = min(offset, _SKIP_BATCH)

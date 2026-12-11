@@ -262,16 +262,16 @@ def test_a_query_with_no_columns_is_an_empty_result(monkeypatch):
 
 # req: architecture/neo4j/order-by
 def test_order_by_wraps_with_the_columns_in_their_own_order():
-    order = [{"name": "name", "dir": "desc"}]
+    order = "ORDER BY `name` DESC"
     assert sorted_query("MATCH (a) RETURN a.name AS name, a;", ["name", "a"], order, 5, 10) == (
         "CALL () {\nMATCH (a) RETURN a.name AS name, a\n} RETURN `name`, `a` ORDER BY `name` DESC SKIP 10 LIMIT 5"
     )
-    assert "RETURN `odd ``key```, `b` ORDER" in sorted_query("RETURN 1", ["odd `key`", "b"], [{"name": "b"}], 1, 0)
+    assert "RETURN `odd ``key```, `b` ORDER" in sorted_query("RETURN 1", ["odd `key`", "b"], "ORDER BY `b` ASC", 1, 0)
 
 
 # req: architecture/neo4j/order-by
 def test_order_by_keeps_a_cypher_prefix_outside_and_drops_a_final_semicolon_before_a_comment():
-    order = [{"name": "n"}]
+    order = "ORDER BY `n` ASC"
     assert sorted_query("CYPHER 5 runtime=slotted RETURN 1 AS n; // one", ["n"], order, 1, 0) == (
         "CYPHER 5 runtime=slotted CALL () {\nRETURN 1 AS n // one\n} RETURN `n` ORDER BY `n` ASC SKIP 0 LIMIT 1"
     )
@@ -284,7 +284,7 @@ def test_order_by_keeps_a_cypher_prefix_outside_and_drops_a_final_semicolon_befo
 # req: architecture/neo4j/order-by
 def test_a_sorted_page_takes_its_columns_from_explain(monkeypatch):
     cypher = "MATCH (a) RETURN a.name AS name, a.age AS age"
-    wrapped = sorted_query(cypher, ["name", "age"], [{"name": "age", "dir": "ASC"}], 2, 4)
+    wrapped = sorted_query(cypher, ["name", "age"], "ORDER BY `age` ASC", 2, 4)
     log = fake_bolt(
         monkeypatch,
         {f"EXPLAIN {cypher}": (["name", "age"], []), wrapped: (["name", "age"], [["Ada", 34], ["Ben", 41]])},
@@ -297,7 +297,7 @@ def test_a_sorted_page_takes_its_columns_from_explain(monkeypatch):
 # req: architecture/neo4j/order-by
 def test_order_by_reports_the_servers_alias_error(monkeypatch):
     cypher = "MATCH (a) RETURN a.name"
-    wrapped = sorted_query(cypher, ["a.name"], [{"name": "a.name"}], 10, 0)
+    wrapped = sorted_query(cypher, ["a.name"], "ORDER BY `a.name` ASC", 10, 0)
     refusal = syntax_error("Expression in CALL { RETURN ... } must be aliased (use AS)")
     fake_bolt(monkeypatch, {f"EXPLAIN {cypher}": (["a.name"], []), wrapped: refusal})
     r = asyncio.run(DRIVER.run_query(CFG, cypher, "neo4j", 10, 0, [{"name": "a.name"}]))
