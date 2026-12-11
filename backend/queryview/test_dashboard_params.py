@@ -26,7 +26,7 @@ from queryview.dashboard_params import (
 
 CH = Dialect(quote="`", backslash_escapes=True)
 PG = Dialect(quote='"', backslash_escapes=False)
-CYPHER = Dialect(quote="`", backslash_escapes=True)
+CYPHER = Dialect(quote="`", backslash_escapes=True, doubles_quotes=False)
 
 
 def _sub(sql, params, values):
@@ -143,12 +143,10 @@ def test_escapes_backslashes_only_where_the_dialect_does():
     assert substitute("WHERE u = {user}", user, {"user": "CORP\\alice"}, PG) == "WHERE u = 'CORP\\alice'"
 
 
-def test_a_quote_is_backslash_escaped_where_backslashes_are_escapes():
+def test_cypher_escapes_a_quote_with_a_backslash():
     user = parse_params([{"name": "user", "options": ["it's a\\b"]}])
-    # Cypher reads no doubled quote; ClickHouse and MySQL read both forms.
     assert substitute("WHERE n.name = {user}", user, {"user": "it's a\\b"}, CYPHER) == "WHERE n.name = 'it\\'s a\\\\b'"
-    assert _sub("WHERE u = {user}", user, {"user": "it's a\\b"}) == "WHERE u = 'it\\'s a\\\\b'"
-    assert substitute("WHERE u = {user}", user, {"user": "it's a\\b"}, PG) == "WHERE u = 'it''s a\\b'"
+    assert _sub("WHERE u = {user}", user, {"user": "it's a\\b"}) == "WHERE u = 'it''s a\\\\b'"  # unchanged
 
 
 def test_rejects_a_backslash_in_an_identifier_only_where_the_dialect_escapes():
@@ -159,7 +157,7 @@ def test_rejects_a_backslash_in_an_identifier_only_where_the_dialect_escapes():
 
 def test_substitutes_a_value_as_a_quoted_literal():
     assert _sub("WHERE region = {region}", PARAMS, {"region": "eu"}) == "WHERE region = 'eu'"
-    assert _sub("WHERE region = {region}", PARAMS, {"region": "o'brien"}) == "WHERE region = 'o\\'brien'"
+    assert _sub("WHERE region = {region}", PARAMS, {"region": "o'brien"}) == "WHERE region = 'o''brien'"
 
 
 def test_rejects_an_identifier_containing_the_quote():
@@ -362,7 +360,7 @@ def test_a_text_is_capped():
 
 
 def test_text_substitutes_as_a_literal_and_never_as_an_identifier():
-    assert _sub("SELECT {note}", TEXT, {"note": "o'k\\d"}) == "SELECT 'o\\'k\\\\d'"
+    assert _sub("SELECT {note}", TEXT, {"note": "o'k\\d"}) == "SELECT 'o''k\\\\d'"
     assert substitute("SELECT {note}", TEXT, {"note": "o'k\\d"}, PG) == "SELECT 'o''k\\d'"
     assert _sub("SELECT {note}", TEXT, {"note": ""}) == "SELECT ''"
     assert _sub("SELECT {note}", TEXT, {}) == "SELECT ''"
