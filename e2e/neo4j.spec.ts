@@ -388,7 +388,7 @@ test("a relationship without its nodes still draws, and a scalar result stays a 
 });
 
 // req: user_guide/graph/travel
-test("a large page draws 300 nodes, and a click travels", async ({ page, seeds }) => {
+test("a large page draws 300 nodes, and a click travels", async ({ page, seeds, shot }) => {
   await seeds.graph();
   await connectNeo4j(page);
   const frame = await openNewQuery(page);
@@ -406,6 +406,7 @@ test("a large page draws 300 nodes, and a click travels", async ({ page, seeds }
   await expect(frame.getByTestId("qv-travel-note")).toContainText("QvBig 300 of 400");
   await frame.getByTestId("qv-view-both").click();
   await expect(frame.getByTestId("qv-nodes").locator("tbody tr")).toHaveCount(400);
+  await shot("neo4j large page: 300 of 400 drawn");
 
   // Clicking the last node drawn brings in its neighbour past the cap.
   await expect(graph).toHaveAttribute("data-positions", /./);
@@ -418,11 +419,13 @@ test("a large page draws 300 nodes, and a click travels", async ({ page, seeds }
   const placed: Record<string, { x: number; y: number }> = JSON.parse((await graph.getAttribute("data-positions"))!);
   const heights = Array.from({ length: 301 }, (_, i) => Math.round(placed[String(i + 1)].y));
   expect(new Set(heights).size).toBeLessThan(60);
+  await shot("neo4j large page: a click adds a neighbour, set out in rows");
 
   // A row past the 300 drawn is drawn too when picked in the table.
   await frame.getByTestId("qv-nodes").locator("tbody tr").nth(349).click();
   await expect(graph).toHaveAttribute("data-picked", "350");
   await expect(graph).toHaveAttribute("data-nodes", "302");
+  await shot("neo4j large page: a picked row is drawn too");
 });
 
 // req: user_guide/graph/graph-view
