@@ -84,9 +84,13 @@ async def list_scripts(workspace_id: int) -> list[dict[str, Any]]:
     await _ensure_schema()
     async with AsyncSession(_engine_for_db()) as s:
         rows = (
-            await s.exec(select(SavedScript).where(SavedScript.workspace_id == workspace_id).order_by(SavedScript.name))
+            await s.exec(
+                select(SavedScript.name, SavedScript.updated_at)
+                .where(SavedScript.workspace_id == workspace_id)
+                .order_by(SavedScript.name)
+            )
         ).all()
-    return [{"name": r.name, "updated_at": r.updated_at} for r in rows]
+    return [{"name": name, "updated_at": updated_at} for name, updated_at in rows]
 
 
 async def all_scripts() -> list[dict[str, Any]]:

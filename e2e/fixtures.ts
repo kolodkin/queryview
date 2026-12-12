@@ -303,8 +303,8 @@ export async function saveScriptAs(page: Page, name: string): Promise<void> {
   await expect(page.getByTestId("script-save")).toHaveText("Saved");
 }
 
-export async function dropScript(baseURL: string | undefined, name: string): Promise<void> {
-  await api(`${baseURL}/api/scripts/${name}`, { method: "DELETE", ok: false });
+export async function dropScript(baseURL: string | undefined, name: string, workspace = "default"): Promise<void> {
+  await api(`${baseURL}/api/scripts/${name}?workspace=${workspace}`, { method: "DELETE", ok: false });
 }
 
 export const sessionId = (page: Page): Promise<string> =>

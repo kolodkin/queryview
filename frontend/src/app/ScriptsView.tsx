@@ -151,7 +151,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
       if (r.ok) await then()
       else setScriptError(r.message ?? 'request failed')
     } catch (e) {
-      setScriptError(e instanceof Error ? e.message : 'request failed')
+      loadError(e)
     } finally {
       setActing(false)
     }

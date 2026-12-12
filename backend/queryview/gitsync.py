@@ -436,13 +436,6 @@ async def _merge_hooks(ws: WorkspaceRec, wd: Path, head: str, agreed: dict[str, 
     return imported
 
 
-async def _agree_folder(ws: WorkspaceRec, wd: Path, ref: str, key: str, path: str, names: tuple[str, ...]) -> None:
-    state = _load_state(ws)
-    for e in await _repo_folders(wd, ref, path, names):
-        state["agreed"][key] = e["oid"]
-    _save_state(ws, state)
-
-
 # --- Saved scripts ------------------------------------------------------------
 # A script is scripts/{name}/script.sql, kept like a hook.
 
@@ -503,7 +496,10 @@ _SCRIPT = _FolderKind(
 
 
 async def _agree_kind(ws: WorkspaceRec, wd: Path, ref: str, k: _FolderKind, name: str) -> None:
-    await _agree_folder(ws, wd, ref, k.key(name), k.reldir(name), k.files)
+    state = _load_state(ws)
+    for e in await _repo_folders(wd, ref, k.reldir(name), k.files):
+        state["agreed"][k.key(name)] = e["oid"]
+    _save_state(ws, state)
 
 
 def _drop_agreed(ws: WorkspaceRec, key: str) -> None:

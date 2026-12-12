@@ -485,7 +485,7 @@ test("a workspace switch moves the text to the scratchpad", async ({ page, seeds
     if (sid) await api(`${baseURL}/api/sessions/${sid}`, { method: "PATCH", json: { workspace: "default" } });
     await dropScript(baseURL, name);
     for (const n of [name, other])
-      await api(`${baseURL}/api/scripts/${n}?workspace=${ws}`, { method: "DELETE", ok: false });
+      await dropScript(baseURL, n, ws);
     await api(`${baseURL}/api/workspaces/${ws}`, { method: "DELETE", ok: false });
   }
 });
