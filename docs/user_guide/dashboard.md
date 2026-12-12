@@ -276,7 +276,7 @@ on the graph:
 
 ```
 +----------------------------------------------------------------------+
-| [Graph|Table|Both|Rows]  Node type [All v]  Fields  Limit  < >  CSV  |
+| [Graph|Table|Side by side|Rows] Node type [All v] Fields Limit <> CSV|
 +-----------------------------------+----------------------------------+
 |                                   | labels    name            age    |
 |   (Ada) ---KNOWS---> (Ben)        | QvPerson  Ada             34     |
@@ -305,7 +305,7 @@ on the graph:
 - **Table** lists what the graph draws: a row per node (its **labels**, then
   a column per property any node has) and, under it, a row per relationship
   (**type**, **from**, **to**, then its properties).
-- **Both** puts the graph and the table side by side.
+- **Side by side** puts the graph and the table next to each other.
 - **Rows** is the result as returned, a column per `RETURN` item.
 - **Click** a node or a relationship, drawn or as a table row, to pick it: it
   is outlined in the graph, highlighted in the table, and its labels (or type

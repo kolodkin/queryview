@@ -86,10 +86,52 @@ test("the Explorer lists labels with node counts", async ({ page, seeds, shot })
     await expect(tableRow(page, label).getByTestId("explorer-table-meta")).toHaveText(`${count} rows`);
   }
   await tableRow(page, "QvPerson").click();
-  const output = page.getByTestId("explorer-output");
-  await expect(output.locator("tbody tr")).toHaveCount(3);
-  await expect(output).toContainText("Ada");
+  const nodes = page.getByTestId("qv-nodes");
+  await expect(nodes.locator("tbody tr")).toHaveCount(3);
+  await expect(nodes).toContainText("Ada");
   await shot("neo4j explorer label");
+});
+
+// req: user_guide/explorer/neo4j-graph
+test("the Explorer shows a label's nodes as a graph beside their table", async ({ page, seeds, shot }) => {
+  await seeds.graph();
+  await connectNeo4j(page);
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "QvPerson").click();
+  const [graph, nodes] = [page.getByTestId("qv-graph"), page.getByTestId("qv-nodes")];
+  await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await expect(nodes.locator("tbody tr")).toHaveCount(3);
+  await expect(page.getByTestId("explorer-output")).toHaveCount(0);
+  await shot("neo4j explorer side by side");
+  // Picking a row outlines the node in the graph and lists its properties.
+  await nodes.locator("tbody tr", { hasText: "Ada" }).click();
+  await expect(page.getByTestId("qv-details")).toContainText("Ada");
+  await expect(graph).toHaveAttribute("data-picked", /./);
+
+  await page.getByTestId("qv-view-table").click();
+  await expect(graph).toHaveCount(0);
+  await expect(nodes.locator("tbody tr")).toHaveCount(3);
+  await page.getByTestId("qv-view-graph").click();
+  await expect(nodes).toHaveCount(0);
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+});
+
+// req: user_guide/scripts/neo4j-graph
+test("a script's nodes and relationships show as a graph beside their table", async ({ page, seeds, shot }) => {
+  await seeds.graph();
+  await connectNeo4j(page);
+  await page.getByTestId("nav-scripts").click();
+  await page.getByTestId("scripts-input").fill("MATCH (p:QvPerson)-[r:KNOWS]->(q) RETURN p, r, q");
+  await page.getByTestId("scripts-run-all").click();
+  await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("qv-graph")).toHaveAttribute("data-edges", "2");
+  await expect(page.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
+  await shot("neo4j script side by side");
+  await page.getByTestId("qv-view-graph").click();
+  await expect(page.getByTestId("qv-edges")).toHaveCount(0);
+  await page.getByTestId("qv-view-table").click();
+  await expect(page.getByTestId("qv-graph")).toHaveCount(0);
 });
 
 // req: user_guide/scripts/neo4j-script
@@ -178,7 +220,7 @@ test("a graph result opens as a graph, with the table and the rows behind the to
   await expect(graph).toHaveCount(0);
   await shot("neo4j table view");
 
-  // Both: side by side.
+  // Side by side.
   await frame.getByTestId("qv-view-both").click();
   await expect(graph).toHaveAttribute("data-nodes", "5");
   await expect(nodes.locator("tbody tr")).toHaveCount(5);

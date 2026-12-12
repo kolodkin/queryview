@@ -121,9 +121,15 @@ is a 409.
 
 <!-- req: neo4j-labels -->
 On a Neo4j connection the sidebar lists the database's node labels, each with
-its node count. Opening a label browses its nodes, one per row, with
+its node count. Opening a label browses its nodes with
 ``MATCH (n:`Label`) RETURN n``. Relationship types are not listed; query them
 on the [Dashboard page](./query.md#cypher-on-neo4j).
+
+<!-- req: neo4j-graph -->
+A page holding nodes or relationships opens with the graph and its table
+side by side; **Table**, **Graph** and **Side by side** switch between them,
+and clicking a node or a relationship picks it in both
+([Graph results](./dashboard.md#graph-results)).
 
 ## DuckDB folder mode
 

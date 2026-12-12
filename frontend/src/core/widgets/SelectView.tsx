@@ -11,15 +11,8 @@ import { compileCellTemplate } from '../cells/cellTemplate'
 import { parseComplexType } from '../cells/complexCells'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { MAX_LIMIT, type WidgetReply } from '../dashboard/widgetChannel'
-import { GraphDetails, GraphView } from '../graph/GraphView'
-import {
-  edgeTable,
-  extractGraph,
-  narrowGraph,
-  nodeTable,
-  type ElementTable,
-  type Graph,
-} from '../graph/graphData'
+import { GraphResult, ViewButtons } from '../graph/GraphResult'
+import { extractGraph, narrowGraph } from '../graph/graphData'
 import { FieldPickers, type Field, type OrderCol } from '../presentation/FieldPickers'
 import { shownColumnIndices } from '../presentation/presentation'
 import { ResultsTable } from '../results/ResultsTable'
@@ -37,38 +30,6 @@ const inputClass = 'glass-input ml-1 w-20 px-2 py-1 text-sm'
 
 // How a graph result is seen. `rows` is the result as returned.
 const VIEWS = ['graph', 'table', 'both', 'rows'] as const
-
-// Remembered with the graph it was picked in: a new page or a narrowed graph clears it.
-type Picked = { graph: Graph; id: string }
-
-// A table of nodes or of relationships, a row of which can be picked.
-function ElementRows({
-  table,
-  testid,
-  picked,
-  onPick,
-  dimmed,
-}: {
-  table: ElementTable
-  testid: string
-  picked: string | null
-  onPick: (id: string) => void
-  dimmed: boolean
-}) {
-  if (!table.ids.length) return null
-  return (
-    <ResultsTable
-      columns={columnNames(table)}
-      rows={table.data}
-      shownIdx={table.meta.map((_, i) => i)}
-      testid={testid}
-      dimmed={dimmed}
-      selectedRow={picked === null ? -1 : table.ids.indexOf(picked)}
-      onRowClick={(i) => onPick(table.ids[i])}
-      renderCell={(col, value) => renderDefaultCell(col, value, null)}
-    />
-  )
-}
 
 // A whole number applied on Enter or on leaving the box, not per keystroke:
 // each change is a query. Keyed by its value, so paging resets the text.
@@ -138,7 +99,6 @@ export function SelectView({
   // Which view a graph result is in, and its Node type: kept across pages.
   const [view, setView] = useState<(typeof VIEWS)[number]>('graph')
   const [nodeType, setNodeType] = useState('')
-  const [picked, setPicked] = useState<Picked | null>(null)
   // Only the newest run lands: a slow reply must not overwrite a later page.
   const runSeq = useRef(0)
   const firstResult = useRef(true)
@@ -206,15 +166,6 @@ export function SelectView({
   // A label this page lacks falls back to All.
   const label = graph?.labels.includes(nodeType) ? nodeType : ''
   const drawn = useMemo(() => (graph ? narrowGraph(graph, label) : null), [graph, label])
-  // The table lists what the graph draws.
-  const listed = drawn && (view === 'table' || view === 'both') ? drawn : null
-  const nodeRows = useMemo(() => listed && nodeTable(listed), [listed])
-  const edgeRows = useMemo(() => listed && edgeTable(listed), [listed])
-  const pickedId = picked && picked.graph === drawn ? picked.id : null
-  const pick = useCallback(
-    (id: string | null) => setPicked(id && drawn ? { graph: drawn, id } : null),
-    [drawn],
-  )
 
   const columns = result ? columnNames(result) : []
   const colTypes = result ? columnTypes(result) : {}
@@ -241,26 +192,6 @@ export function SelectView({
     [result, templates],
   )
 
-  const graphPane = drawn && <GraphView graph={drawn} picked={pickedId} onPick={pick} />
-  const tables = nodeRows && edgeRows && (
-    <>
-      <ElementRows
-        table={nodeRows}
-        testid="qv-nodes"
-        picked={pickedId}
-        onPick={pick}
-        dimmed={busy}
-      />
-      <ElementRows
-        table={edgeRows}
-        testid="qv-edges"
-        picked={pickedId}
-        onPick={pick}
-        dimmed={busy}
-      />
-    </>
-  )
-
   return (
     <section
       data-testid="qv-select-view"
@@ -272,22 +203,7 @@ export function SelectView({
       <div data-qv-chrome className="flex flex-wrap items-center gap-2">
         {graph && (
           <>
-            <span className="flex">
-              {VIEWS.map((v, i) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={view === v}
-                  onClick={() => setView(v)}
-                  data-testid={`qv-view-${v}`}
-                  className={`px-3 py-1 text-sm font-medium capitalize ${
-                    view === v ? 'glass-btn-primary' : 'glass-btn'
-                  } ${i > 0 ? 'rounded-l-none' : ''} ${i < VIEWS.length - 1 ? 'rounded-r-none' : ''}`}
-                >
-                  {v}
-                </button>
-              ))}
-            </span>
+            <ViewButtons views={VIEWS} view={view} onChange={setView} />
             <label className="text-slate-300">
               Node type
               <select
@@ -392,15 +308,7 @@ export function SelectView({
           {error}
         </p>
       )}
-      {drawn && view === 'graph' && graphPane}
-      {drawn && view === 'table' && tables}
-      {drawn && view === 'both' && (
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <div className="min-w-[18rem] flex-1">{graphPane}</div>
-          <div className="flex h-96 min-w-[18rem] flex-1 flex-col gap-2">{tables}</div>
-        </div>
-      )}
-      {drawn && view !== 'rows' && pickedId && <GraphDetails graph={drawn} id={pickedId} />}
+      {drawn && view !== 'rows' && <GraphResult graph={drawn} view={view} dimmed={busy} />}
       {result && (!drawn || view === 'rows') && (
         <ResultsTable
           columns={columns}
