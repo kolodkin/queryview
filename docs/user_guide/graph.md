@@ -110,7 +110,8 @@ graph starts empty and is drawn around the nodes you pick:
   other end, fetched from Neo4j: up to 300 relationships, and with 300 the
   note says there may be more.
 - **Clicking a drawn node**, or picking another row, adds that node's
-  relationships the same way.
+  relationships the same way. The drawing itself has no cap: past 300 nodes
+  they are set out in rows, as in [Graph results](#graph-results).
 - The drawing clears when the label, the page or the connection changes.
 - A fetch that fails shows its error under the graph; the table stays usable.
 

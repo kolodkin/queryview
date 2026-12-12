@@ -68,13 +68,18 @@ const AROUND_LIMIT = 300
 const AROUND_QUERY =
   'MATCH (n) WHERE elementId(n) = {id:literal} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m'
 
-// What has been fetched around the page `of`: a new page forgets it.
-type Fetched = { of: QueryRows; rows: QueryRows | null; note: Around['note'] }
+// What has been fetched around the page `of`: a new page forgets it. `capped`
+// stays once any node hit the limit; `error` is the last fetch's failure.
+type Fetched = { of: QueryRows; rows: QueryRows | null; capped: boolean; error: string | null }
+
+const size = (g: ReturnType<typeof extractGraph> | null) =>
+  g ? g.nodes.length + g.edges.length : 0
 
 function useAround(page: QueryRows | null): Around {
   const [fetched, setFetched] = useState<Fetched | null>(null)
   const current = fetched && fetched.of === page ? fetched : null
-  const graph = useMemo(() => (current?.rows ? extractGraph(current.rows) : null), [current?.rows])
+  const rows = current?.rows ?? null
+  const graph = useMemo(() => (rows ? extractGraph(rows) : null), [rows])
   const latest = useRef(page)
   const asked = useRef<{ of: QueryRows | null; ids: Set<string> }>({ of: null, ids: new Set() })
   useEffect(() => {
@@ -90,7 +95,13 @@ function useAround(page: QueryRows | null): Around {
       asked.current.ids.add(id)
       const land = (f: (prev: Fetched) => Fetched) =>
         latest.current === of &&
-        setFetched((prev) => f(prev && prev.of === of ? prev : { of, rows: null, note: null }))
+        setFetched((prev) =>
+          f(prev && prev.of === of ? prev : { of, rows: null, capped: false, error: null }),
+        )
+      const fail = (message: string) => {
+        asked.current.ids.delete(id)
+        land((p) => ({ ...p, error: message }))
+      }
       try {
         const res = await postJson('/api/db/query', {
           query: AROUND_QUERY,
@@ -100,31 +111,35 @@ function useAround(page: QueryRows | null): Around {
           values: { id },
         })
         const data = await res.json()
-        if (!data.ok) {
-          asked.current.ids.delete(id)
-          land((p) => ({ ...p, note: { text: data.message ?? 'query failed', error: true } }))
-          return
-        }
+        if (!data.ok) return fail(data.message ?? 'query failed')
         const more: unknown[][] = data.data ?? []
-        land((p) => ({
-          of,
-          rows: { meta: data.meta ?? [], data: [...(p.rows?.data ?? []), ...more] } as QueryRows,
-          note:
-            more.length >= AROUND_LIMIT
-              ? { text: `${AROUND_LIMIT} relationships shown; there may be more`, error: false }
-              : null,
-        }))
+        land((p) => {
+          // A column of nulls (a node with no relationships) comes back
+          // untyped: keep the type an earlier answer gave it.
+          const meta = ((data.meta ?? []) as QueryRows['meta']).map((c, i) =>
+            c.type ? c : (p.rows?.meta[i] ?? c),
+          )
+          const rows = { meta, data: [...(p.rows?.data ?? []), ...more] } as QueryRows
+          const capped = p.capped || more.length >= AROUND_LIMIT
+          // Nothing new to draw: keep the same rows, so the layout stays.
+          const same = p.rows && size(extractGraph(rows)) === size(extractGraph(p.rows))
+          return { of, rows: same ? p.rows : rows, capped, error: null }
+        })
       } catch (err) {
-        asked.current.ids.delete(id)
-        land((p) => ({
-          ...p,
-          note: { text: err instanceof Error ? err.message : 'request failed', error: true },
-        }))
+        fail(err instanceof Error ? err.message : 'request failed')
       }
     },
     [page],
   )
-  return { graph, onExplore, note: current?.note ?? null }
+  const note = current?.error
+    ? { text: current.error, error: true }
+    : current?.capped
+      ? {
+          text: `A node reached the ${AROUND_LIMIT}-relationship limit; there may be more`,
+          error: false,
+        }
+      : null
+  return { graph, onExplore, note }
 }
 
 function ExplorerView({ connection }: { connection: Connection | null }) {

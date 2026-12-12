@@ -138,20 +138,59 @@ test("the Explorer draws a picked node's neighbourhood", async ({ page, seeds, b
 });
 
 // req: user_guide/graph/neighbourhood
-test("a node without relationships is drawn alone", async ({ page, seeds }) => {
+test("picks on one label page add up, keep the cap note, and show a failed fetch", async ({ page, seeds, baseURL }) => {
   await seeds.graph(); // also drops any QvTmp left from before
   await connectNeo4j(page);
   await page.getByTestId("nav-scripts").click();
-  await page.getByTestId("scripts-input").fill("CREATE (:QvTmp {name: 'Loner'})");
+  await page.getByTestId("scripts-input").fill(
+    "CREATE (:QvTmp {name: 'Loner'}), (:QvTmp {name: 'Linked'})-[:KNOWS]->(:QvTmp {name: 'Friend'});\n" +
+      "CREATE (h:QvTmp {name: 'Hub'}) WITH h UNWIND range(1, 301) AS i CREATE (h)-[:KNOWS]->(:QvTmp {name: 'Spoke ' + i})",
+  );
   await page.getByTestId("scripts-run-all").click();
   await expect(page.getByTestId("scripts-error")).toHaveCount(0);
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvTmp").click();
-  await page.getByTestId("qv-nodes").locator("tbody tr", { hasText: "Loner" }).click();
-  const graph = page.getByTestId("qv-graph");
-  await expect(graph).toHaveAttribute("data-nodes", "1");
-  await expect(graph).toHaveAttribute("data-edges", "0");
+  const [graph, rows] = [page.getByTestId("qv-graph"), page.getByTestId("qv-nodes").locator("tbody tr")];
+  const note = page.getByTestId("qv-travel-note");
+
+  await rows.filter({ hasText: "Linked" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+  await expect(graph).toHaveAttribute("data-edges", "1");
+
+  // Friend's one relationship is drawn already: the drawing stays as it is.
+  await graph.locator("canvas").first().evaluate((c) => (c.dataset.kept = "yes"));
+  const answered = page.waitForResponse((r) => r.request().postData()?.includes("elementId") ?? false);
+  await clickElement(page, page, baseURL!, "MATCH (p:QvTmp {name: 'Friend'}) RETURN elementId(p)");
+  await answered;
+  await expect(page.getByTestId("qv-details")).toContainText("Friend");
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(graph.locator("canvas[data-kept]")).toHaveCount(1);
+
+  // A node without relationships adds itself, and keeps what is drawn.
+  await rows.filter({ hasText: "Loner" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await expect(graph).toHaveAttribute("data-edges", "1");
+
+  // 301 relationships: the first 300 are drawn, and the note says so.
+  await rows.filter({ hasText: "Hub" }).click();
+  await expect(graph).toHaveAttribute("data-edges", "301");
+  await expect(note).toContainText("there may be more");
+
+  // A failed fetch shows its error; the table stays.
+  await page.route("**/api/db/query", async (route) => {
+    if (route.request().postData()?.includes("elementId")) await route.fulfill({ json: { ok: false, message: "Neo4j is away" } });
+    else await route.continue();
+  });
+  const spokes = rows.filter({ hasText: "Spoke" });
+  await spokes.nth(0).click();
+  await expect(page.getByTestId("qv-around-error")).toContainText("Neo4j is away");
+  await expect(rows.filter({ hasText: "Hub" })).toBeVisible();
+  await page.unroute("**/api/db/query");
+
+  // The next fetch clears the error; the cap note stays, the Hub's drawing is still cut.
+  await spokes.nth(1).click();
   await expect(page.getByTestId("qv-around-error")).toHaveCount(0);
+  await expect(note).toContainText("there may be more");
 });
 
 // req: user_guide/scripts/neo4j-graph
