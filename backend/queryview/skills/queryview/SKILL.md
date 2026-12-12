@@ -14,8 +14,9 @@ reused when revising it.
 
 ## Connections
 
-`use_connection` any ClickHouse/Postgres/MySQL connection `list_connections` shows, or
-`add_connection` your own. A locked connection (see `session_info`) refuses every push and
+`use_connection` any ClickHouse/Postgres/MySQL/Neo4j connection `list_connections` shows, or
+`add_connection` your own. A Neo4j connection takes Cypher wherever a tool says SQL;
+a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. A locked connection (see `session_info`) refuses every push and
 query with "connection is locked"; use another one.
 
 ## Running SQL

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 
 import {
   FieldPickers,
+  GraphPanel,
   ResultsTable,
   columnNames,
   columnTypes,
@@ -580,14 +581,16 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               <Loading label="Loading rows…" testid="explorer-rows-loading" />
             )}
             {result !== null && (
-              <ResultsTable
-                columns={columns}
-                rows={rows}
-                types={types}
-                shownIdx={shownIdx}
-                testid="explorer-output"
-                dimmed={busy}
-              />
+              <GraphPanel rows={result} dimmed={busy}>
+                <ResultsTable
+                  columns={columns}
+                  rows={rows}
+                  types={types}
+                  shownIdx={shownIdx}
+                  testid="explorer-output"
+                  dimmed={busy}
+                />
+              </GraphPanel>
             )}
             {error && (
               <p data-testid="explorer-error" className="text-sm text-red-300">

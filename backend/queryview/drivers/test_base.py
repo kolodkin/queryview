@@ -106,10 +106,10 @@ def test_rows_to_columns_is_column_oriented_and_ordered():
 def test_mask_sql_blanks_quotes_and_comments_keeping_offsets():
     sql = "SELECT 'a', \"b\" -- c\nFROM t /* d */ # e"
     assert mask_sql(sql) == "SELECT    ,     " + " " * 4 + "\nFROM t " + " " * 7 + " # e"
-    assert mask_sql(sql, mysql=True).endswith("FROM t " + " " * 7 + "    ")
+    assert mask_sql(sql, "mysql").endswith("FROM t " + " " * 7 + "    ")
     # MySQL runs `/*! … */`: only its opener and version are blanked.
-    assert mask_sql("SELECT /*! INTO */ 1", mysql=True) == "SELECT " + " " * 3 + " INTO */ 1"
-    assert mask_sql("SELECT 1 /*!50000INTO x*/", mysql=True) == "SELECT 1 " + " " * 8 + "INTO x*/"
+    assert mask_sql("SELECT /*! INTO */ 1", "mysql") == "SELECT " + " " * 3 + " INTO */ 1"
+    assert mask_sql("SELECT 1 /*!50000INTO x*/", "mysql") == "SELECT 1 " + " " * 8 + "INTO x*/"
 
 
 def test_result_classes_are_frozen_named_payloads():

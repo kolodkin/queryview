@@ -15,6 +15,7 @@ export {
   type QueryRows,
 } from './results/rows'
 export { ResultsTable } from './results/ResultsTable'
+export { GraphPanel } from './graph/GraphResult'
 export { renderDefaultCell } from './cells/defaultCell'
 export { escapeHtml } from './cells/cellView'
 export {

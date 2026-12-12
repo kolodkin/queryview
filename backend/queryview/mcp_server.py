@@ -55,7 +55,8 @@ async def run_sql(session_id: str, sql: str, limit: int = 1000) -> dict[str, Any
     database, returning the rows to the agent (a push only fills the browser).
     Use it to explore schema and data before a push. Runs as written
     (SELECT, DESCRIBE, SHOW, EXPLAIN...): page with your own LIMIT/OFFSET.
-    Stops after a minute.
+    Stops after a minute. On a Neo4j connection the statement is Cypher
+    (page with SKIP/LIMIT); nodes and relationships come back as objects.
 
     Returns {"ok": True, "database", "columns", "types", "rows": [[...]],
     "truncated"} — values typed as the driver returns them (64-bit integers and
@@ -243,7 +244,7 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
 
 
 # Network drivers only: DuckDB's and SQLite's SQL read any file the backend can.
-_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql")
+_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j")
 _FILE_REFUSED = f"the agent may switch only to {', '.join(_AGENT_DRIVERS)} connections"
 
 
@@ -256,7 +257,7 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     Args:
         session_id: The session id shown in the QueryView popover.
         name: A name no saved or session connection uses yet.
-        type: "clickhouse", "postgres" or "mysql" (DuckDB and SQLite are refused: they read local files).
+        type: "clickhouse", "postgres", "mysql" or "neo4j" (DuckDB and SQLite are refused: they read local files).
         config: {host, port, username, password}, plus an optional `database` to
             list and open only that one.
 

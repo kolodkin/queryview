@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start (or stop) the e2e backing services: ClickHouse on :8123, Postgres on
-# :5432, MySQL on :3306 and a loopback git daemon on :9418 serving a fresh bare
-# repo for the git-sync e2e. Each claudeai/setup_<svc>.sh reuses a server
+# :5432, MySQL on :3306, Neo4j (Bolt) on :7687 and a loopback git daemon on
+# :9418 serving a fresh bare repo for the git-sync e2e. Each claudeai/setup_<svc>.sh reuses a server
 # already listening, installs under .cache/ when missing, then starts it.
 # Binaries and data under .cache/ survive a container suspend/resume; the
 # processes don't, so run this at the start of each session.
@@ -14,7 +14,7 @@
 #   claudeai/run.sh stop [--<svc> ...] # stop all, or only these (reverse order)
 #
 # Env overrides: CLICKHOUSE_PORT (8123), PGPORT (5432), PGUSER (postgres), MYSQL_PORT (3306),
-# GIT_DAEMON_PORT (9418). Run the e2e suite with
+# NEO4J_PORT (7687), GIT_DAEMON_PORT (9418). Run the e2e suite with
 # E2E_GIT_REMOTE=git://127.0.0.1:9418/queryview.git.
 set -euo pipefail
 
@@ -22,7 +22,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT/claudeai/_guard.sh"
 
 # One entry per claudeai/setup_<svc>.sh; stopped in reverse order.
-SERVICES=(clickhouse postgres mysql git_daemon)
+SERVICES=(clickhouse postgres mysql neo4j git_daemon)
 
 log() { printf '\033[32m[run]\033[0m %s\n' "$*"; }
 
@@ -32,6 +32,7 @@ usage: $0 --<svc> ...  |  $0 stop [--<svc> ...]   (stop without flags stops all)
   --clickhouse   :${CLICKHOUSE_PORT:-8123}   e2e ClickHouse connections
   --postgres     :${PGPORT:-5432}   e2e Postgres connections
   --mysql        :${MYSQL_PORT:-3306}   e2e MySQL connections
+  --neo4j        :7687   e2e Neo4j connections (Bolt)
   --git-daemon   :${GIT_DAEMON_PORT:-9418}   git-sync e2e (E2E_GIT_REMOTE)
 EOF
   exit 2

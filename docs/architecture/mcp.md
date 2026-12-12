@@ -21,8 +21,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   `list_databases(session_id, connection?)` lists the databases of each listed
   connection, or of `connection` only.
   `add_connection(session_id, name, type, config)` adds a ClickHouse,
-  Postgres or MySQL session connection; `use_connection(session_id, name, database?)`
-  works on any unlocked ClickHouse, Postgres or MySQL one (not DuckDB or SQLite: they
+  Postgres, MySQL or Neo4j session connection; `use_connection(session_id, name, database?)`
+  works on any unlocked one of those four (not DuckDB or SQLite: they
   read local files), `select_database(session_id, database)` on any unlocked
   active one; `remove_connection(session_id, name)` only on the agent's own.
   In the browser, an add/remove refreshes an armed tab's connection lists

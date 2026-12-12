@@ -78,6 +78,8 @@ export function ResultsTable({
   dimmed = false,
   types = {},
   className = 'flex-[1_1_12rem]',
+  selectedRow,
+  onRowClick,
 }: {
   columns: string[]
   rows: Cell[][]
@@ -91,6 +93,9 @@ export function ResultsTable({
   dimmed?: boolean
   // Sizing in the parent; the default fills a height-bounded flex column.
   className?: string
+  // Rows that can be picked, by click or Enter, and the one that is.
+  selectedRow?: number
+  onRowClick?: (row: number) => void
 }) {
   const [open, setOpen] = useState<Opened | null>(null)
   return (
@@ -123,7 +128,16 @@ export function ResultsTable({
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} className="odd:bg-transparent even:bg-white/[0.03]">
+            <tr
+              key={i}
+              aria-current={onRowClick && i === selectedRow ? true : undefined}
+              tabIndex={onRowClick ? 0 : undefined}
+              onClick={onRowClick && (() => onRowClick(i))}
+              onKeyDown={onRowClick && ((e) => void (e.key === 'Enter' && onRowClick(i)))}
+              className={`${i === selectedRow ? 'bg-white/15' : 'odd:bg-transparent even:bg-white/[0.03]'} ${
+                onRowClick ? 'cursor-pointer hover:bg-white/10' : ''
+              }`}
+            >
               {shownIdx.map((j) => (
                 <BodyCell
                   key={j}

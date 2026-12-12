@@ -1,7 +1,7 @@
 [
   {
     "name": "plain and blank statements",
-    "mysql": false,
+    "dialect": "",
     "script": "SELECT 1; SELECT 2;\n\n;  ",
     "statements": [
       "SELECT 1",
@@ -10,7 +10,7 @@
   },
   {
     "name": "quotes and comments",
-    "mysql": false,
+    "dialect": "",
     "script": "INSERT INTO t VALUES ('a;b', \"c;d\", `e;f`); -- trailing; comment\n/* block; comment */ SELECT 'it''s; here';\nSELECT $$dollar; quoted$$",
     "statements": [
       "INSERT INTO t VALUES ('a;b', \"c;d\", `e;f`)",
@@ -20,7 +20,7 @@
   },
   {
     "name": "tagged dollar quotes and backslash escapes",
-    "mysql": false,
+    "dialect": "",
     "script": "CREATE FUNCTION f() AS $body$ BEGIN RETURN 1; END $body$ LANGUAGE plpgsql; SELECT E'it\\'s; here'; SELECT 2",
     "statements": [
       "CREATE FUNCTION f() AS $body$ BEGIN RETURN 1; END $body$ LANGUAGE plpgsql",
@@ -30,7 +30,7 @@
   },
   {
     "name": "an unterminated quote keeps the rest",
-    "mysql": false,
+    "dialect": "",
     "script": "SELECT 'open; SELECT 2",
     "statements": [
       "SELECT 'open; SELECT 2"
@@ -38,7 +38,7 @@
   },
   {
     "name": "hash is code off MySQL",
-    "mysql": false,
+    "dialect": "",
     "script": "SELECT 1 # 2; SELECT '/*!'; SELECT 3",
     "statements": [
       "SELECT 1 # 2",
@@ -48,7 +48,7 @@
   },
   {
     "name": "MySQL hash comments",
-    "mysql": true,
+    "dialect": "mysql",
     "script": "# don't; stop\nSELECT 1; SELECT 2",
     "statements": [
       "# don't; stop\nSELECT 1",
@@ -57,7 +57,7 @@
   },
   {
     "name": "MySQL runs /*! */ as code",
-    "mysql": true,
+    "dialect": "mysql",
     "script": "SELECT 1 /*!50000 ; */; SELECT 2",
     "statements": [
       "SELECT 1 /*!50000",
@@ -67,13 +67,42 @@
   },
   {
     "name": "MySQL names, strings and dashes",
-    "mysql": true,
+    "dialect": "mysql",
     "script": "SELECT a$b$c FROM t; SELECT \"x\\\";y\"; SELECT 1--1; SELECT 2 -- c;\nFROM dual",
     "statements": [
       "SELECT a$b$c FROM t",
       "SELECT \"x\\\";y\"",
       "SELECT 1--1",
       "SELECT 2 -- c;\nFROM dual"
+    ]
+  },
+  {
+    "name": "Cypher: a relationship arrow is not a comment",
+    "dialect": "neo4j",
+    "script": "MATCH (a)-->(b) RETURN a; MATCH (n)--(m) RETURN n",
+    "statements": [
+      "MATCH (a)-->(b) RETURN a",
+      "MATCH (n)--(m) RETURN n"
+    ]
+  },
+  {
+    "name": "Cypher: comments and quotes",
+    "dialect": "neo4j",
+    "script": "RETURN 'a;b' AS x; // c; d\nRETURN \"it\\\"s; q\" AS y; /* b; c */ RETURN 1 AS `a;b`",
+    "statements": [
+      "RETURN 'a;b' AS x",
+      "// c; d\nRETURN \"it\\\"s; q\" AS y",
+      "/* b; c */ RETURN 1 AS `a;b`"
+    ]
+  },
+  {
+    "name": "Cypher: hash and a backslash-escaped quote",
+    "dialect": "neo4j",
+    "script": "RETURN 'it\\'s; here' AS v; RETURN 1 # 2; RETURN 3",
+    "statements": [
+      "RETURN 'it\\'s; here' AS v",
+      "RETURN 1 # 2",
+      "RETURN 3"
     ]
   }
 ]

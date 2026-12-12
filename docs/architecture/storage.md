@@ -37,7 +37,7 @@ Connection details are stored via SQLModel in the SQLite database (see
 CREATE TABLE connections (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   name           TEXT NOT NULL UNIQUE,
-  type           TEXT NOT NULL,   -- selects the driver (clickhouse | postgres | mysql | duckdb | sqlite)
+  type           TEXT NOT NULL,   -- selects the driver (clickhouse | postgres | mysql | neo4j | duckdb | sqlite)
   config         TEXT NOT NULL,   -- base64(AES-GCM(json.dumps(driver config)))
   database       TEXT,            -- last selected database (nullable)
   last_active_at INTEGER NOT NULL -- unix ms; when it was last opened
@@ -48,7 +48,7 @@ CREATE TABLE connections (
 - **Selecting a database** updates `database` for that row.
 - `last_active_at` orders the saved cards, most recent first.
 
-Driver-specific fields (host/port/user/pass for ClickHouse, Postgres and MySQL, a file
+Driver-specific fields (host/port/user/pass for ClickHouse, Postgres, MySQL and Neo4j, a file
 path for DuckDB) are not columns — each driver serializes its own config to a
 dict that is JSON-encoded and stored encrypted in `config`. Adding a future
 driver needs no schema change.

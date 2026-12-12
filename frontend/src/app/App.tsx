@@ -701,7 +701,7 @@ function Shell() {
                 pushed={scriptPush}
                 onPushConsumed={() => setScriptPush(null)}
                 remoteId={remoteId}
-                mysql={connection?.type === 'mysql'}
+                dialect={connection?.type ?? ''}
               />,
             )}
           />

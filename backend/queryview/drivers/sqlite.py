@@ -116,6 +116,7 @@ class SqliteDriver:
     requires_database: bool = False
     ident_quote: str = '"'
     backslash_escapes: bool = False
+    doubles_quotes: bool = True
 
     def parse_config(self, body: Any) -> tuple[SqliteConfig | None, str | None]:
         return parse_sqlite_config(body)
