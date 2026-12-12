@@ -59,6 +59,22 @@ def test_list_tables_names_seeded_table_with_estimates(duck_path):
     assert isinstance(t["bytes"], int) and t["bytes"] > 0
 
 
+def test_execute_script_reports_status_statements_without_rows(duck_path):
+    # DuckDB 2 returns a bare Count/Success column for DML and SET; RETURNING
+    # and a query that names its column Count still carry rows.
+    d = DuckDBDriver()
+    sql = (
+        "SET threads = 1; UPDATE items SET id = id + 10; "
+        "INSERT INTO items VALUES (4, 'delta') RETURNING id; SELECT count(*) AS Count FROM items"
+    )
+    results = _run(d.execute_script(DuckConfig(duck_path), sql, None))
+    assert [(r.status, r.rows is None) for r in results[:2]] == [("OK", True), ("OK", True)]
+    assert results[2].rows is not None and results[2].rows.data == [[4]]
+    assert results[3].rows is not None and results[3].rows.data == [[4]]
+    # The UPDATE ran once.
+    assert duckdb.connect(duck_path).execute("SELECT sum(id) FROM items").fetchall() == [(40,)]
+
+
 def test_execute_script_reports_a_runtime_error_as_a_failed_statement(duck_path):
     # A relation binds lazily: the cast only fails when the rows are fetched.
     d = DuckDBDriver()

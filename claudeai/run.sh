@@ -6,9 +6,11 @@
 # Binaries and data under .cache/ survive a container suspend/resume; the
 # processes don't, so run this at the start of each session.
 #
+# Every service is opt-in: start only what the task needs. No flags prints
+# the service table.
+#
 # Usage:
-#   claudeai/run.sh                    # start all
-#   claudeai/run.sh --<svc> ...        # start only these, e.g. --clickhouse --git-daemon
+#   claudeai/run.sh --<svc> ...        # e.g. --clickhouse --git-daemon
 #   claudeai/run.sh stop [--<svc> ...] # stop all, or only these (reverse order)
 #
 # Env overrides: CLICKHOUSE_PORT (8123), PGPORT (5432), PGUSER (postgres), MYSQL_PORT (3306),
@@ -24,7 +26,17 @@ SERVICES=(clickhouse postgres mysql neo4j git_daemon)
 
 log() { printf '\033[32m[run]\033[0m %s\n' "$*"; }
 
-usage() { echo "usage: $0 [start|stop] [--<svc> ...]; svc: ${SERVICES[*]//_/-}" >&2; exit 2; }
+usage() {
+  cat >&2 <<EOF
+usage: $0 --<svc> ...  |  $0 stop [--<svc> ...]   (stop without flags stops all)
+  --clickhouse   :${CLICKHOUSE_PORT:-8123}   e2e ClickHouse connections
+  --postgres     :${PGPORT:-5432}   e2e Postgres connections
+  --mysql        :${MYSQL_PORT:-3306}   e2e MySQL connections
+  --neo4j        :7687   e2e Neo4j connections (Bolt)
+  --git-daemon   :${GIT_DAEMON_PORT:-9418}   git-sync e2e (E2E_GIT_REMOTE)
+EOF
+  exit 2
+}
 
 action=start picked=()
 for arg in "$@"; do
@@ -36,6 +48,8 @@ for arg in "$@"; do
     *) usage ;;
   esac
 done
+# Start needs a pick; stop without one stops all.
+[ "$action" = stop ] || ((${#picked[@]})) || usage
 # Flags pick services; SERVICES keeps its order whatever the flag order.
 if ((${#picked[@]})); then
   all=("${SERVICES[@]}") SERVICES=()
