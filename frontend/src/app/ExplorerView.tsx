@@ -5,7 +5,6 @@ import {
   FieldPickers,
   GraphPanel,
   ResultsTable,
-  extractGraph,
   columnNames,
   columnTypes,
   filterNames,
@@ -82,8 +81,6 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
   const [result, setResult] = useState<QueryRows | null>(null)
-  // A Neo4j page of nodes or relationships: shown as a graph and its table.
-  const graph = useMemo(() => (result ? extractGraph(result) : null), [result])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The limit the current output was fetched with, so a no-op blur of the
@@ -583,16 +580,17 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
             {result === null && busy && (
               <Loading label="Loading rows…" testid="explorer-rows-loading" />
             )}
-            {graph && <GraphPanel graph={graph} dimmed={busy} />}
-            {result !== null && !graph && (
-              <ResultsTable
-                columns={columns}
-                rows={rows}
-                types={types}
-                shownIdx={shownIdx}
-                testid="explorer-output"
-                dimmed={busy}
-              />
+            {result !== null && (
+              <GraphPanel rows={result} dimmed={busy}>
+                <ResultsTable
+                  columns={columns}
+                  rows={rows}
+                  types={types}
+                  shownIdx={shownIdx}
+                  testid="explorer-output"
+                  dimmed={busy}
+                />
+              </GraphPanel>
             )}
             {error && (
               <p data-testid="explorer-error" className="text-sm text-red-300">

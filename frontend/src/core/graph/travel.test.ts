@@ -129,6 +129,15 @@ describe('travel', () => {
     expect(ids(t.drawn)).toEqual(['p2', 'c1', 'c3'])
   })
 
+  test('a picked node or relationship past the cap is drawn too', () => {
+    expect(ids(travel(star(), 'label:Company', new Set(), 1, 'c3').drawn)).toEqual(['c1', 'c3'])
+    expect(ids(travel(star(), 'label:Company', new Set(), 1, 'e5').drawn)).toEqual([
+      'p2',
+      'c1',
+      'c3',
+    ])
+  })
+
   test('an expanded stub or unknown id adds nothing', () => {
     const ends = extractGraph(rows({ r: 'Relationship' }, [rel('r1', 'KNOWS', 'a', 'b')]))!
     const before = ids(travel(ends, 'type:KNOWS', new Set()).drawn)
@@ -168,7 +177,11 @@ describe('travelNote', () => {
     expect(travelNote(person, travel(star(), 'label:Person', new Set(), 5))).toBe(
       'Person 3 · neighbours 2 of 3',
     )
-    expect(travelNote(person, travel(star(), 'label:Person', new Set(), 2))).toBe('Person 2 of 3')
+    expect(travelNote(person, travel(star(), 'label:Person', new Set(), 2))).toBe(
+      'Person 2 of 3 nodes',
+    )
+    const at = chips(star()).find((c) => c.key === 'type:AT')!
+    expect(travelNote(at, travel(star(), 'type:AT', new Set(), 2))).toBe('AT 2 of 6 nodes')
     expect(travelNote(all, travel(star(), 'all', new Set()))).toBe('All 11')
   })
 })

@@ -413,6 +413,16 @@ test("a large page draws 300 nodes, and a click travels", async ({ page, seeds }
   await graph.click({ position: at });
   await expect(graph).toHaveAttribute("data-picked", "300");
   await expect(graph).toHaveAttribute("data-nodes", "301");
+  // Past 300 nodes, rows: many nodes share a height. Placed by relationships, hardly any two would.
+  await expect(graph).toHaveAttribute("data-positions", /"301"/);
+  const placed: Record<string, { x: number; y: number }> = JSON.parse((await graph.getAttribute("data-positions"))!);
+  const heights = Array.from({ length: 301 }, (_, i) => Math.round(placed[String(i + 1)].y));
+  expect(new Set(heights).size).toBeLessThan(60);
+
+  // A row past the 300 drawn is drawn too when picked in the table.
+  await frame.getByTestId("qv-nodes").locator("tbody tr").nth(349).click();
+  await expect(graph).toHaveAttribute("data-picked", "350");
+  await expect(graph).toHaveAttribute("data-nodes", "302");
 });
 
 // req: user_guide/graph/graph-view

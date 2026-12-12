@@ -3,14 +3,14 @@
 // Explorer and the Scripts page all show a graph result this way. See
 // docs/user_guide/graph.md, "Graph results".
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 
 import { renderDefaultCell } from '../cells/defaultCell'
 import { ResultsTable } from '../results/ResultsTable'
-import { columnNames } from '../results/rows'
+import { columnNames, type QueryRows } from '../results/rows'
 import { GraphDetails, GraphView } from './GraphView'
-import { type ElementTable, type Graph } from './graphData'
-import { chips, chipTables, openingChip, travel, travelNote, type Chip } from './travel'
+import { extractGraph, type ElementTable, type Graph } from './graphData'
+import { chips, chipTables, GRAPH_CAP, openingChip, travel, travelNote, type Chip } from './travel'
 
 type GraphMode = 'graph' | 'table' | 'both'
 
@@ -138,7 +138,10 @@ export function GraphResult({
   const [all, opening] = useMemo(() => [chips(graph), openingChip(graph)], [graph])
   // The chip picked lasts across pages; one the page lacks gives way to the opening chip.
   const chip = all.find((c) => c.key === chosen) ?? all.find((c) => c.key === opening)!
-  const shown = useMemo(() => travel(graph, chip.key, clicked), [graph, chip.key, clicked])
+  const shown = useMemo(
+    () => travel(graph, chip.key, clicked, GRAPH_CAP, pickedId),
+    [graph, chip.key, clicked, pickedId],
+  )
   // A click that brings in nothing new keeps the drawing, and where its nodes were laid out.
   const [drawn, setDrawn] = useState(shown.drawn)
   if (drawn !== shown.drawn && !sameElements(drawn, shown.drawn)) setDrawn(shown.drawn)
@@ -210,9 +213,21 @@ export function GraphResult({
 
 const PAGE_VIEWS = ['table', 'graph', 'both'] as const
 
-// The Explorer's and the Scripts page's graph result: it opens side by side.
-export function GraphPanel({ graph, dimmed }: { graph: Graph; dimmed: boolean }) {
+// The Explorer's and the Scripts page's result: a page of nodes or relationships
+// opens as a graph beside its table; any other page shows `children`.
+export function GraphPanel({
+  rows,
+  dimmed,
+  children,
+}: {
+  rows: QueryRows
+  dimmed: boolean
+  children: ReactNode
+}) {
+  // Keyed to the rows alone, so a run starting does not redraw the graph.
+  const graph = useMemo(() => extractGraph(rows), [rows])
   const [view, setView] = useState<GraphMode>('both')
+  if (!graph) return children
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
       <ViewButtons views={PAGE_VIEWS} view={view} onChange={setView} />

@@ -1,13 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import {
-  GraphPanel,
-  ResultsTable,
-  columnNames,
-  columnTypes,
-  extractGraph,
-  type QueryRows,
-} from '../core'
+import { GraphPanel, ResultsTable, columnNames, columnTypes, type QueryRows } from '../core'
 import { postJson } from './api'
 import ExportImportControls from './controls/ExportImportControls'
 import { Spinner } from './controls/Spinner'
@@ -283,23 +276,23 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     [last],
   )
   // Memoized so typing in the textbox doesn't re-render the grid.
-  // A Neo4j statement's nodes or relationships: shown as a graph and its table.
-  // Built from the rows alone, so a run starting does not redraw it.
-  const graph = useMemo(() => (lastRows ? extractGraph(lastRows) : null), [lastRows])
-  const table = useMemo(() => {
-    if (!lastRows) return null
-    if (graph) return <GraphPanel graph={graph} dimmed={busy} />
-    return (
-      <ResultsTable
-        columns={columnNames(lastRows)}
-        rows={lastRows.data}
-        types={columnTypes(lastRows)}
-        shownIdx={lastRows.meta.map((_, i) => i)}
-        testid="scripts-output"
-        dimmed={busy}
-      />
-    )
-  }, [lastRows, graph, busy])
+  // A Neo4j statement's nodes or relationships show as a graph beside its table.
+  const table = useMemo(
+    () =>
+      lastRows && (
+        <GraphPanel rows={lastRows} dimmed={busy}>
+          <ResultsTable
+            columns={columnNames(lastRows)}
+            rows={lastRows.data}
+            types={columnTypes(lastRows)}
+            shownIdx={lastRows.meta.map((_, i) => i)}
+            testid="scripts-output"
+            dimmed={busy}
+          />
+        </GraphPanel>
+      ),
+    [lastRows, busy],
+  )
   const mark = failed && failed.script === sql && rows > 0 ? failed.span : null
 
   return (

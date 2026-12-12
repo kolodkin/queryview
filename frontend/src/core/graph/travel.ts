@@ -59,6 +59,7 @@ export function travel(
   chip: string,
   expanded: ReadonlySet<string>,
   cap = GRAPH_CAP,
+  picked: string | null = null,
 ): Travel {
   const core = coreOf(graph, chip)
   const shownCore = core.slice(0, cap)
@@ -92,6 +93,10 @@ export function travel(
   const clicked = [...expanded].filter((id) => byId.has(id) && !byId.get(id)!.stub)
   clicked.forEach((id) => drawn.add(id))
   for (const id of clicked) for (const other of linked.get(id) ?? []) drawn.add(other)
+  // What is picked in the table is drawn too: a node, or a relationship's two ends.
+  const edge = graph.edges.find((e) => e.id === picked)
+  if (edge) [edge.start, edge.end].forEach((id) => drawn.add(id))
+  else if (picked && byId.has(picked)) drawn.add(picked)
   return {
     drawn: {
       nodes: graph.nodes.filter((n) => drawn.has(n.id)),
@@ -126,7 +131,7 @@ export function chipTables(
 export function travelNote(chip: Chip, t: Travel): string {
   const what =
     t.core.shown < t.core.total
-      ? `${chip.name} ${t.core.shown.toLocaleString()} of ${t.core.total.toLocaleString()}`
+      ? `${chip.name} ${t.core.shown.toLocaleString()} of ${t.core.total.toLocaleString()} nodes`
       : `${chip.name} ${chip.count.toLocaleString()}`
   const { shown, total } = t.neighbours
   return total
