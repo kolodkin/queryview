@@ -100,6 +100,7 @@ test("the Explorer shows a label's nodes as a graph beside their table", async (
   await tableRow(page, "QvPerson").click();
   const [graph, nodes] = [page.getByTestId("qv-graph"), page.getByTestId("qv-nodes")];
   await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("qv-chip-all")).toHaveAttribute("aria-pressed", "true"); // three nodes fit
   await expect(graph).toHaveAttribute("data-nodes", "3");
   await expect(nodes.locator("tbody tr")).toHaveCount(3);
   await expect(page.getByTestId("explorer-output")).toHaveCount(0);
@@ -173,7 +174,7 @@ test("the agent may add a Neo4j connection and run Cypher", async ({ page, seeds
   expect(JSON.stringify(out)).toContain("3");
 });
 
-// --- The select view's graph (docs/user_guide/dashboard.md, "Graph results") ---
+// --- The select view's graph (docs/user_guide/graph.md, "Graph results") ---
 
 const TRIPLES = "MATCH (a:QvPerson)-[r]->(b) RETURN a, r, b";
 
@@ -195,7 +196,7 @@ async function clickElement(page: Page, frame: FrameLocator, baseURL: string, cy
   await graph.click({ position: at });
 }
 
-// req: user_guide/dashboard/graph-view
+// req: user_guide/graph/graph-view
 test("a graph result opens as a graph, with the table and the rows behind the toggle", async ({ page, seeds, shot }) => {
   await seeds.graph();
   const frame = await openGraph(page, TRIPLES);
@@ -245,32 +246,36 @@ test("a graph result opens as a graph, with the table and the rows behind the to
   await expect(graph).toHaveAttribute("data-edges", "1");
 });
 
-// req: user_guide/dashboard/graph-view
-test("Node type narrows the graph and the table alike", async ({ page, seeds, shot }) => {
+// req: user_guide/graph/travel
+test("a chip picks what the graph and the table show", async ({ page, seeds, shot }) => {
   await seeds.graph();
   const frame = await openGraph(page, TRIPLES);
-  const type = frame.getByTestId("qv-node-type");
-  await expect(type.locator("option")).toHaveText(["All", "QvCompany", "QvPerson"]);
+  const chips = frame.getByTestId("qv-chips").getByRole("button");
+  // MATCH order is not fixed: compare the chips sorted.
+  await expect(chips).toHaveCount(5);
+  expect((await chips.allTextContents()).sort()).toEqual(["All 9", "KNOWS 2", "QvCompany 2", "QvPerson 3", "WORKS_AT 2"]);
+  await expect(frame.getByTestId("qv-chip-all")).toHaveAttribute("aria-pressed", "true");
 
-  await type.selectOption("QvPerson");
+  await frame.getByTestId("qv-chip-label-QvPerson").click();
   const graph = frame.getByTestId("qv-graph");
-  await expect(graph).toHaveAttribute("data-nodes", "3");
-  await expect(graph).toHaveAttribute("data-edges", "2"); // the two KNOWS; WORKS_AT leaves with the companies
-  await shot("neo4j graph narrowed to a label");
+  await expect(graph).toHaveAttribute("data-nodes", "5"); // three people, and the two companies they work at
+  await expect(frame.getByTestId("qv-travel-note")).toContainText("QvPerson 3 · neighbours 2 of 2");
+  await shot("neo4j graph of one label and its neighbours");
 
   await frame.getByTestId("qv-view-table").click();
   const nodes = frame.getByTestId("qv-nodes");
   await expect(nodes.locator("thead th")).toHaveText(["labels", "name", "age"]);
   await expect(nodes.locator("tbody tr")).toHaveCount(3);
   await expect(nodes.locator("tbody tr").filter({ hasText: "Ada" })).toContainText("34");
-  await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
+  await expect(frame.getByTestId("qv-edges")).toHaveCount(0);
   await shot("neo4j table of one label");
 
-  await type.selectOption("");
-  await expect(nodes.locator("tbody tr")).toHaveCount(5);
+  await frame.getByTestId("qv-chip-type-KNOWS").click();
+  await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
+  await expect(nodes).toHaveCount(0);
 });
 
-// req: user_guide/dashboard/graph-view
+// req: user_guide/graph/graph-view
 test("clicking a node or a relationship shows its details", async ({ page, seeds, baseURL, shot }) => {
   await seeds.graph();
   const frame = await openGraph(page, TRIPLES);
@@ -318,14 +323,14 @@ test("clicking a node or a relationship shows its details", async ({ page, seeds
   await expect(ben).not.toHaveAttribute("aria-current");
 });
 
-// req: user_guide/dashboard/graph-view
+// req: user_guide/graph/graph-view
 test("a relationship without its nodes still draws, and a scalar result stays a table", async ({ page, seeds }) => {
   await seeds.graph();
   const frame = await openGraph(page, "MATCH (:QvPerson)-[r:KNOWS]->() RETURN r");
   const graph = frame.getByTestId("qv-graph");
   await expect(graph).toHaveAttribute("data-edges", "2");
   await expect(graph).toHaveAttribute("data-nodes", "3"); // stand-ins for the ends the page lacks
-  await expect(frame.getByTestId("qv-node-type").locator("option")).toHaveText(["All"]);
+  await expect(frame.getByTestId("qv-chips").getByRole("button")).toHaveText(["All 2", "KNOWS 2"]);
   // The table has the relationships, and no row for a node the page lacks.
   await frame.getByTestId("qv-view-table").click();
   await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
@@ -335,7 +340,7 @@ test("a relationship without its nodes still draws, and a scalar result stays a 
   await executeSql(page, "MATCH (p:QvPerson) RETURN p.name, count(*) AS c");
   await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(3);
   await expect(frame.getByTestId("qv-view-graph")).toHaveCount(0);
-  await expect(frame.getByTestId("qv-node-type")).toHaveCount(0);
+  await expect(frame.getByTestId("qv-chips")).toHaveCount(0);
 
   // A page past the last node holds no graph: the plain, empty table.
   await executeSql(page, "MATCH (p:QvPerson) RETURN p");
@@ -348,8 +353,8 @@ test("a relationship without its nodes still draws, and a scalar result stays a 
   await expect(graph).toHaveAttribute("data-nodes", "3");
 });
 
-// req: user_guide/dashboard/graph-view
-test("a large graph is set out in rows", async ({ page, seeds }) => {
+// req: user_guide/graph/travel
+test("a large page draws 300 nodes, and a click travels", async ({ page, seeds }) => {
   await seeds.graph();
   await connectNeo4j(page);
   const frame = await openNewQuery(page);
@@ -361,16 +366,22 @@ test("a large graph is set out in rows", async ({ page, seeds }) => {
     "UNWIND range(1, 400) AS i RETURN {id: toString(i), labels: ['QvBig'], properties: {i: i}} AS n, " +
       "{id: 'r' + toString(i), type: 'NEXT', start: toString(i), end: toString(i % 400 + 1), properties: {}} AS r",
   );
+  await expect(frame.getByTestId("qv-chip-label-QvBig")).toHaveAttribute("aria-pressed", "true");
   const graph = frame.getByTestId("qv-graph");
-  await expect(graph).toHaveAttribute("data-nodes", "400");
+  await expect(graph).toHaveAttribute("data-nodes", "300");
+  await expect(frame.getByTestId("qv-travel-note")).toContainText("QvBig 300 of 400");
+  await frame.getByTestId("qv-view-both").click();
+  await expect(frame.getByTestId("qv-nodes").locator("tbody tr")).toHaveCount(400);
+
+  // Clicking the last node drawn brings in its neighbour past the cap.
   await expect(graph).toHaveAttribute("data-positions", /./);
-  const at: Record<string, { x: number; y: number }> = JSON.parse((await graph.getAttribute("data-positions"))!);
-  // Rows: many nodes share a height. Placed by relationships, hardly any two would.
-  const heights = Array.from({ length: 400 }, (_, i) => Math.round(at[String(i + 1)].y));
-  expect(new Set(heights).size).toBeLessThan(60);
+  const at = JSON.parse((await graph.getAttribute("data-positions"))!)["300"];
+  await graph.click({ position: at });
+  await expect(graph).toHaveAttribute("data-picked", "300");
+  await expect(graph).toHaveAttribute("data-nodes", "301");
 });
 
-// req: user_guide/dashboard/graph-view
+// req: user_guide/graph/graph-view
 test("a graph in a hidden part of the page is drawn when shown", async ({ page, seeds, baseURL }) => {
   await seeds.graph();
   await connectNeo4j(page);
@@ -390,7 +401,7 @@ test("a graph in a hidden part of the page is drawn when shown", async ({ page, 
   await expect(frame.getByTestId("qv-details")).toContainText("Ada");
 });
 
-// req: user_guide/dashboard/graph-view, user_guide/dashboard/snapshot
+// req: user_guide/graph/graph-view, user_guide/dashboard/snapshot
 test("a snapshot keeps the graph as an image", async ({ page, seeds, baseURL, browser }) => {
   await seeds.graph();
   await connectNeo4j(page);
@@ -418,9 +429,9 @@ test("a snapshot keeps the graph as an image", async ({ page, seeds, baseURL, br
   await expect(drawn.locator("img").first()).toBeVisible();
   await expect(drawn.locator("canvas")).toHaveCount(0);
   expect((await drawn.boundingBox())!.height).toBeGreaterThan(200);
-  // The toggle and the drop-down are controls; what was picked stays.
+  // The toggle and the chips are controls; what was picked stays.
   await expect(still.getByTestId("qv-view-graph")).toBeHidden();
-  await expect(still.getByTestId("qv-node-type")).toBeHidden();
+  await expect(still.getByTestId("qv-chips")).toBeHidden();
   await expect(still.getByTestId("qv-details")).toContainText("Ada");
   await context.close();
 });

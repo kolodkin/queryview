@@ -1,5 +1,5 @@
 // A graph drawn with Cytoscape.js, and the details of the node or relationship
-// picked in it. See docs/user_guide/dashboard.md, "Graph results".
+// picked in it. See docs/user_guide/graph.md, "Graph results".
 
 import cytoscape from 'cytoscape'
 import { useEffect, useRef } from 'react'

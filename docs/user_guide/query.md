@@ -52,7 +52,7 @@ On a Neo4j connection the query is Cypher, and it runs exactly as written:
 - A node, relationship or path arrives as a structured value, shown by the
   [default views](#default-views-for-complex-types); dates, times, durations
   and points arrive as text. A page holding any opens as a
-  [graph](./dashboard.md#graph-results), with the table behind a toggle.
+  [graph](./graph.md), with the table behind a toggle.
 - Column types are named after the values (`Node`, `String`, `Integer`, …),
   blank for a column of nulls.
 

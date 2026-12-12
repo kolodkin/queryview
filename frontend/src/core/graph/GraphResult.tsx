@@ -1,7 +1,7 @@
 // A page's nodes and relationships drawn as a graph, listed as a table, or the
 // two side by side, with one pick shared by both. The select view widget, the
 // Explorer and the Scripts page all show a graph result this way. See
-// docs/user_guide/dashboard.md, "Graph results".
+// docs/user_guide/graph.md, "Graph results".
 
 import { useCallback, useMemo, useState } from 'react'
 

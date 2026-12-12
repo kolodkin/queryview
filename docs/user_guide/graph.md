@@ -1,0 +1,104 @@
+# Graph results — Neo4j nodes and relationships
+
+A Neo4j page holding nodes, relationships or paths is shown as a graph and a
+table of its nodes and relationships, in the [dashboard](./dashboard.md)
+widget, the [Explorer](./explorer.md#neo4j-labels) and
+[Scripts](./scripts.md). How the query runs is in
+[query.md](./query.md#cypher-on-neo4j).
+
+## Graph results
+
+<!-- req: graph-view -->
+When the page of rows holds a node, a relationship or a path (a
+[Neo4j](./query.md#cypher-on-neo4j) result), the dashboard widget shows the
+same nodes and relationships as a graph, as a table, or as both side by side,
+and opens on the graph:
+
+```
++----------------------------------------------------------------------+
+| [Graph|Table|Side by side|Rows]  Fields  Limit  < >  CSV             |
+| [All 9] [QvPerson 3] [QvCompany 2] [KNOWS 2] [WORKS_AT 2]            |
++-----------------------------------+----------------------------------+
+|                                   | labels    name            age    |
+|   (Ada) ---KNOWS---> (Ben)        | QvPerson  Ada             34     |
+|     |                  |          | QvPerson  Ben             41     |
+|  WORKS_AT           WORKS_AT      | QvCompany Northwind Labs         |
+|     |                  |          +----------------------------------+
+|     +> (Northwind Labs) <+        | type      from  to               |
+|                                   | KNOWS     Ada   Ben              |
++-----------------------------------+----------------------------------+
+| QvPerson  Ada                                                        |
+| name  Ada                                                            |
+| age   34                                                             |
++----------------------------------------------------------------------+
+```
+
+- **Graph** draws every distinct node and relationship of the page once,
+  wherever it sits: in a cell, a list or a path.
+  - A node is a circle colored by its first label and captioned with its
+    `name`, else its `title`, else its first property, else its label.
+  - A relationship is an arrow labelled with its type. One whose end is not
+    in the page gets a small grey node there.
+  - Drag a node to move it, the background to pan; scroll to zoom.
+  - At most 300 nodes are drawn and placed by their relationships; past
+    that, as when clicks add more, they are set out in rows.
+  - A widget in a hidden part of the page draws its graph when it is shown.
+- **Table** lists the picked chip: a row per node (its **labels**, then
+  a column per property those nodes have) or a row per relationship
+  (**type**, **from**, **to**, then its properties); **All** lists both.
+- **Side by side** puts the graph and the table next to each other.
+- **Rows** is the result as returned, a column per `RETURN` item.
+- **Click** a node or a relationship, drawn or as a table row, to pick it: it
+  is outlined in the graph, highlighted in the table, and its labels (or type
+  and two ends) and properties are listed underneath. It stays picked when you
+  change view; click the graph's background to clear.
+- The chips above the panes pick what both show; see
+  [Travelling the graph](#travelling-the-graph).
+- The view and the chip last across pages; a chip the next page lacks falls
+  back to the opening chip.
+- **Limit**, **Offset**, **Previous** and **Next** page the query: the
+  graph is the current page. **Order by** and **Download CSV** act on the rows
+  as returned, in every view; **Fields** picks the columns of **Rows**.
+- Rows without a node or relationship get the table alone: no toggle, no
+  chips.
+
+The Explorer and Scripts show a graph page the same way, opening
+**Side by side**, with **Table**, **Graph** and **Side by side** and no
+**Rows**.
+
+## Travelling the graph
+
+<!-- req: travel -->
+A page can hold a thousand nodes. The graph and the table show one part of it
+at a time, the same part, and clicking moves through the rest:
+
+- **Chips** above the panes: **All**, then each label, then each relationship
+  type, in the order the page first holds them, each with its count. **All**
+  counts every node and relationship.
+- The page opens on **All** when its nodes fit under 300, otherwise on its
+  first label (its first relationship type when it holds no label).
+- The **table** lists only the picked chip's nodes or relationships, with
+  their own columns.
+- The **graph** draws the picked chip first: a label's nodes, or a
+  relationship type's relationships and their two ends. It then adds their
+  neighbours on the page, those linked to the most picked nodes first, up to
+  300 nodes, and draws every relationship between the nodes drawn. A chip
+  with more than 300 nodes draws its first 300 and no neighbours.
+- A **note** under the graph says what is shown:
+  `QvPerson 412 · neighbours 88 of 1,950`, or `QvPerson 300 of 412`.
+- **Clicking a node** in the graph adds its neighbours on the page, past
+  300, and switches the chip to the node's first label (from **All** it
+  stays on **All**). Clicked nodes stay until you pick a chip or the page
+  changes. A grey node, an end the page lacks, adds nothing.
+
+**Why:** everything comes from the page already fetched, so it works for any
+Cypher and costs the server nothing; past the page, page or change the query.
+300 is where placing nodes by their relationships stops being quick.
+
+## Related docs
+
+- [dashboard.md](./dashboard.md) — the widget a dashboard shows a graph in.
+- [explorer.md](./explorer.md) — browsing a label.
+- [scripts.md](./scripts.md) — a script's last statement.
+- [query.md](./query.md) — Cypher, paging and the default views.
+- [neo4j.md](../architecture/neo4j.md) — how graph values arrive in the rows.

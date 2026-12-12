@@ -153,9 +153,8 @@ Values arrive in the same JSON shape as every other result
   its rows; any other reports what it changed
   (`2 nodes created, 1 relationship created`), or `OK`.
 <!-- req: neo4j-graph -->
-- A Neo4j statement whose rows hold nodes or relationships shows them as in
-  the [Explorer](./explorer.md#neo4j-labels): graph and table side by side,
-  with **Table**, **Graph** and **Side by side**.
+- A Neo4j statement whose rows hold nodes or relationships shows them as a
+  graph beside its table ([graph.md](./graph.md)).
 
 ## Session
 
