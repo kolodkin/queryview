@@ -3,8 +3,7 @@
 QueryView is an agent-first data viewer for data and backend engineers. Your
 agent queries, explores and builds views; you watch and steer in the same tab.
 
-A local SQL workbench for **ClickHouse**, **Postgres**, **MySQL**, **DuckDB** and **SQLite** — and a
-place to let an AI agent do the querying for you.
+A local SQL workbench for **ClickHouse**, **Postgres**, **MySQL**, **DuckDB** and **SQLite**.
 
 Ask an agent over the built-in MCP server, or click through yourself: run SQL
 and scripts, browse tables, build live dashboards. Saved work lives in
