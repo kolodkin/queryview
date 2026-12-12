@@ -3,7 +3,9 @@
 The **Scripts** page (`/scripts`) is a flat SQL textbox: whatever you type runs
 **as written** against the session's selected database — `CREATE`, `INSERT`,
 `ALTER`, `DROP` included — with no pagination wrapper and no column pickers.
-A dashboard's [**New query**](./dashboard.md#the-page-dashboard) wraps a single `SELECT` for paging, saving and presentation; the MCP `run_sql` tool stays read-only (see
+A dashboard's [**New query**](./dashboard.md#the-page-dashboard) wraps a
+single `SELECT` for paging, saving and presentation; the MCP `run_sql` tool
+stays read-only (see
 [Agent pushes](#agent-pushes) for the script tools). Before a
 database is selected the page redirects to Connect.
 
@@ -64,9 +66,10 @@ The header keeps scripts by name, per workspace; every connection lists them.
   the status line and table; it never runs the script. When the text shown is
   unsaved and not empty, a confirm comes first. A script deleted elsewhere
   keeps the text and says it no longer exists.
-- **Save** — stores the text; it reads **Saved** while the text equals the
-  stored one. On the scratchpad (**New script**) it asks for a name — letters,
-  digits and `_`, up to 100 characters — and refuses one already taken.
+- **Save** — stores the text, up to 100,000 characters and not blank; it
+  reads **Saved** while the text equals the stored one. On the scratchpad
+  (**New script**) it asks for a name — letters, digits and `_`, up to 100
+  characters — and refuses one already taken.
 - **Rename** — renames the script shown.
 - **Delete** — deletes it; its text stays on the scratchpad.
 - **Export** / **Import** — the script as YAML ([export-import.md](./export-import.md)).

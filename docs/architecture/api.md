@@ -116,14 +116,14 @@ or `{at, error}` (`at` in unix ms), absent before its first run.
 ## Saved scripts
 
 <!-- req: scripts-api -->
-A saved script is scoped and committed like a hook, as
-`scripts/{name}/script.sql`; a sync imports a script the workspace lacks.
+A [saved script](../user_guide/scripts.md#save-a-script) is scoped like a
+hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
 
 | Method | Path                          | Body / params                 | Description |
 | ------ | ----------------------------- | ----------------------------- | ----------- |
 | GET    | `/api/scripts`                | `?workspace=`                 | `{scripts:[{name, updated_at}]}`, ordered by name. |
 | GET    | `/api/scripts/{name}`         | `?workspace=`                 | `{name, sql, updated_at}`, or `404 {error:"not found"}`. |
-| POST   | `/api/scripts`                | `{name, sql, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a name not of letters, digits and `_` or over 100 characters, or a `sql` that is blank or over 100,000 characters → `400` with the reason. |
+| POST   | `/api/scripts`                | `{name, sql, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a field breaking its [rule](../user_guide/scripts.md#save-a-script) → `400` with the reason. |
 | POST   | `/api/scripts/{name}/rename`  | `{new_name, workspace?}`      | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
 | DELETE | `/api/scripts/{name}`         | `?workspace=`                 | `{ok, committed, …}`; unknown → `404`. |
 
