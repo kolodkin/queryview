@@ -34,8 +34,8 @@ No agent involved.
 2. Pick a database, and browse its tables in the **Explorer**:
    [explorer.md](docs/user_guide/explorer.md).
 3. Run SQL in **Scripts**: [scripts.md](docs/user_guide/scripts.md).
-4. **Open in Dashboard**, then **Save** it by name:
-   [dashboard.md](docs/user_guide/dashboard.md).
+4. Paste its `SELECT` into a **New query** on **Dashboards**, then **Save** it
+   by name: [dashboard.md](docs/user_guide/dashboard.md).
 
 ### 2 · Agent dashboard via MCP
 
