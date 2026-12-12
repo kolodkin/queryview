@@ -283,10 +283,11 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     [last],
   )
   // Memoized so typing in the textbox doesn't re-render the grid.
+  // A Neo4j statement's nodes or relationships: shown as a graph and its table.
+  // Built from the rows alone, so a run starting does not redraw it.
+  const graph = useMemo(() => (lastRows ? extractGraph(lastRows) : null), [lastRows])
   const table = useMemo(() => {
     if (!lastRows) return null
-    // A Neo4j statement's nodes or relationships: shown as a graph and its table.
-    const graph = extractGraph(lastRows)
     if (graph) return <GraphPanel graph={graph} dimmed={busy} />
     return (
       <ResultsTable
@@ -298,7 +299,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
         dimmed={busy}
       />
     )
-  }, [lastRows, busy])
+  }, [lastRows, graph, busy])
   const mark = failed && failed.script === sql && rows > 0 ? failed.span : null
 
   return (
