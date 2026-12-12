@@ -27,10 +27,12 @@ deliberate local run can override with `CLAUDEAI_ALLOW_LOCAL=1`.
 ## Start
 
 ```bash
-claudeai/run.sh
+claudeai/run.sh                              # all services
+claudeai/run.sh --clickhouse --git-daemon    # only the services the task needs
 ```
 
-Idempotently starts (reusing anything already up, installing anything missing):
+Start only what the task needs. Flags: `--clickhouse`, `--postgres`, `--mysql`, `--neo4j`,
+`--git-daemon`. Idempotently starts (reusing anything already up, installing anything missing):
 
 1. **ClickHouse** — `:8123` (standalone binary in `.cache/clickhouse`, user `default`, no password)
 2. **PostgreSQL** — `:5432` (cluster in `.cache/pgdata`, trust auth, superuser `postgres`)
@@ -41,7 +43,7 @@ Idempotently starts (reusing anything already up, installing anything missing):
    provides. The repo is recreated empty on every `run.sh`, so rerun it before
    each e2e run.
 
-Prints `[run] all services up` on success. A failure exits non-zero with a
+Prints `[run] up: <services>` on success. A failure exits non-zero with a
 `[<svc>] error:` line pointing at its log under `.cache/`.
 
 Then run the suite with the git remote the daemon serves, so the git-sync
@@ -54,7 +56,7 @@ E2E_GIT_REMOTE=git://127.0.0.1:9418/queryview.git npm run e2e   # or npx playwri
 ## Stop
 
 ```bash
-claudeai/run.sh stop   # reverse dependency order
+claudeai/run.sh stop [--<svc> ...]   # all, or only these; reverse dependency order
 ```
 
 ## If a service won't start

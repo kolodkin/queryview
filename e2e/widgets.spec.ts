@@ -487,7 +487,7 @@ test("Back from a draft opened by link leaves the dashboard page", async ({ page
   await connect(page, DUCK, await seeds.duckdb());
   await page.getByTestId("nav-scripts").click();
   await expect(page.getByTestId("scripts-input")).toBeVisible();
-  await page.goto("/studio"); // the old URL opens a New query draft
+  await page.goto("/dashboard?new");
   await expect(page.getByTestId("dash-sql")).toBeVisible();
   await page.goBack();
   await expect(page.getByTestId("scripts-input")).toBeVisible();

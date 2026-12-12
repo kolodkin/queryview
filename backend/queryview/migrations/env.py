@@ -12,6 +12,7 @@ from __future__ import annotations
 import queryview.connect  # noqa: F401
 import queryview.dashboards  # noqa: F401
 import queryview.hooks  # noqa: F401
+import queryview.saved_scripts  # noqa: F401
 from alembic import context
 from sqlalchemy import create_engine, pool
 from sqlmodel import SQLModel

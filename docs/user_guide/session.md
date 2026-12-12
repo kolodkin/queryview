@@ -24,7 +24,7 @@ deleted once that tab has closed or switched away from it.
 | Last visited | per connection, the database (or DuckDB folder) and table it was last on |
 | Workspace | which workspace scopes its dashboards and git sync |
 | Dashboard | the unsaved **New query** draft: its SQL |
-| Scripts | the script text |
+| Scripts | the script text and the saved script shown |
 | Explorer | the Tables sidebar width |
 
 **Results are not remembered** — a reload restores the SQL you were writing,

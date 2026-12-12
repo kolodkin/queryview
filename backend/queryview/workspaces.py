@@ -84,6 +84,7 @@ def _valid_name(name: str) -> str:
 _sessions_table = table("sessions", column("id"), column("workspace"))
 _dashboards_table = table("dashboards", column("workspace_id"))
 _hooks_table = table("hooks", column("workspace_id"))
+_scripts_table = table("scripts", column("workspace_id"))
 
 
 def _move_sessions(old: str, new: str):
@@ -191,10 +192,10 @@ async def update_workspace(
 
 
 async def _entity_count(s: AsyncSession, workspace_id: int) -> int:
-    """How many entities (dashboards, hooks) the workspace still owns."""
+    """How many entities (dashboards, hooks, scripts) the workspace still owns."""
     conn = await s.connection()  # the session's own transaction
     total = 0
-    for t in (_dashboards_table, _hooks_table):
+    for t in (_dashboards_table, _hooks_table, _scripts_table):
         total += (await conn.execute(sa_select(func.count()).where(t.c.workspace_id == workspace_id))).scalar() or 0
     return int(total)
 
@@ -222,7 +223,9 @@ async def delete_workspace(name: str) -> str:
         moved_to = others.name  # read before the commit expires it
         # Delete the row only if still empty: the count above ran before the
         # first write, so an entity saved since keeps the workspace.
-        still_empty = [~exists().where(t.c.workspace_id == row.id) for t in (_dashboards_table, _hooks_table)]
+        still_empty = [
+            ~exists().where(t.c.workspace_id == row.id) for t in (_dashboards_table, _hooks_table, _scripts_table)
+        ]
         gone = await s.exec(delete(Workspace).where(col(Workspace.id) == row.id, *still_empty))
         if gone.rowcount != 1:
             raise WorkspaceError(f"workspace {name!r} is no longer empty; delete its entities first", status=409)

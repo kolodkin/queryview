@@ -24,14 +24,50 @@ uvx queryview
 
 `--port` (or the `PORT` env var) picks the listen port, default 8000: `uvx queryview --port 9000`.
 
-Then register the MCP server with Claude Code:
+Then follow one of three startup guides, each ending on a saved dashboard:
 
-```bash
-claude mcp add --scope user --transport http queryview http://localhost:8000/mcp/
-```
+### 1 · Basic
 
-`--scope user` is recommended: QueryView is one local server, so registering it
-once makes it available in every project instead of only the current one.
+No agent involved.
+
+1. Open http://localhost:8000 and create a connection on the **Connect** page:
+   [connect.md](docs/user_guide/connect.md).
+2. Pick a database, and browse its tables in the **Explorer**:
+   [explorer.md](docs/user_guide/explorer.md).
+3. Run SQL in **Scripts**: [scripts.md](docs/user_guide/scripts.md).
+4. Paste its `SELECT` into a **New query** on **Dashboards**, then **Save** it
+   by name: [dashboard.md](docs/user_guide/dashboard.md).
+
+### 2 · Agent dashboard via MCP
+
+You connect; the agent works in your tab.
+
+1. Register the MCP server with Claude Code, once:
+
+   ```bash
+   claude mcp add --scope user --transport http queryview http://localhost:8000/mcp/
+   ```
+
+   `--scope user` makes the one local server available in every project.
+2. Connect and pick a database, as in guide 1.
+3. Click the **agent icon** beside the connection pill: the session opens to
+   your agent and a prompt naming it is copied.
+4. Paste the prompt and ask: *build a dashboard of daily signups and revenue*.
+   The draft appears in your tab; **Save** names it.
+5. Ask for more in the same tab: *open the orders table*, *write a script
+   that…*.
+
+### 3 · The agent's own tab
+
+The agent does it all; you watch.
+
+1. Register the MCP server, as in guide 2.
+2. Ask: *Use queryview to connect to Postgres on db.example.internal as the
+   readonly user and build a dashboard of daily signups*.
+3. The agent opens a tab of its own, connects, queries and drafts the
+   dashboard there; **Save** is still yours.
+
+[mcp.md](docs/user_guide/mcp.md) covers both agent guides.
 
 Prefer Docker? See [docker.md](docs/user_guide/docker.md).
 
@@ -45,7 +81,7 @@ http://localhost:8000. Or do it by hand on that page:
 | *Use queryview to add a Postgres connection to db.example.internal:5432 as readonly user* | **Connect** → *New connection* card | Create a ClickHouse, Postgres, MySQL, Neo4j, DuckDB or SQLite connection — host, port and credentials, or a file path for DuckDB and SQLite. Passwords are encrypted at rest. |
 | *Use queryview to switch to the sales_reporting database* | **Connect** → a saved card | Open a saved connection and pick a database — that opens the explorer. The last one reconnects automatically next time. |
 | *Use queryview to show me the top 10 customers by revenue this month, revenue in bold and each name linked to its CRM page* | **Dashboards** | Run SQL: paginated results, column picker, per-column cell design, download the page as CSV; save it as a dashboard. |
-| *Use queryview to create a staging table and copy last week's orders into it* | **Scripts** | A flat SQL scratchpad: run the statement under the cursor or the whole `;`-separated script as written — writes and DDL included, stopping at the first error — see the last statement's rows, open it as a dashboard query. |
+| *Use queryview to create a staging table and copy last week's orders into it* | **Scripts** | A flat SQL scratchpad: run the statement under the cursor or the whole `;`-separated script as written — writes and DDL included, stopping at the first error — see the last statement's rows; save it by name to open again later. |
 | *Use queryview to open the orders table in the explorer* | **Explorer** | Browse tables without typing SQL — a sidebar of tables with row/size estimates, click to page through rows. |
 | *Use queryview to build a dashboard of daily signups and revenue for the last 30 days* | **Dashboards** | Open a saved dashboard: an HTML layout that re-runs its queries against live data every time you open it. |
 

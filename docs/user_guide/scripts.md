@@ -2,9 +2,10 @@
 
 The **Scripts** page (`/scripts`) is a flat SQL textbox: whatever you type runs
 **as written** against the session's selected database — `CREATE`, `INSERT`,
-`ALTER`, `DROP` included — with no pagination wrapper, no saved names, no
-column pickers. A dashboard's [**New query**](./dashboard.md#the-page-dashboard)
-wraps a single `SELECT` for paging, saving and presentation; the MCP `run_sql` tool stays read-only (see
+`ALTER`, `DROP` included — with no pagination wrapper and no column pickers.
+A dashboard's [**New query**](./dashboard.md#the-page-dashboard) wraps a
+single `SELECT` for paging, saving and presentation; the MCP `run_sql` tool
+stays read-only (see
 [Agent pushes](#agent-pushes) for the script tools). Before a
 database is selected the page redirects to Connect.
 
@@ -23,14 +24,15 @@ first error.
 
 ```
 +------------------------------------------------------------+
-|                           Scripts                          |
+| Scripts [New script v] [Save] [Rename] [Delete]            |
+|                                       [Export] [Import]    |
 |                                    [Min] [S] [M] [L] [XL]  |
 | +--------------------------------------------------------+ |
 | | CREATE TABLE t (id INTEGER);                           | |  <- SQL textarea
 | | INSERT INTO t VALUES (1), (2);                         | |
 | | SELECT * FROM t|                                       | |
 | +--------------------------------------------------------+ |
-| [> Run] [>> Run all] [Open in Dashboard]                   |
+| [> Run] [>> Run all]                                       |
 | 3 statements - 2 rows - 6 ms                               |  <- status line
 | +--------------------------------------------------------+ |
 | | id                                                     | |  <- the last
@@ -54,9 +56,27 @@ first error.
 - **Results table** — the rows of the **last statement run**, when it returned
   any: the same grid as the dashboard widget and the explorer. DDL, DML or a failure as
   the last statement means no table.
-- **Open in Dashboard** — enabled while that table shows: opens the last
-  statement's SQL as a dashboard [**New query**](./dashboard.md#the-page-dashboard)
-  draft and runs it there, for paging, column pickers, saving and CSV.
+
+## Save a script
+
+<!-- req: saved-scripts -->
+The header keeps scripts by name, per workspace; every connection lists them.
+
+- **New script** or a saved name — picking one replaces the text and clears
+  the status line and table; it never runs the script. When the text shown is
+  unsaved and not empty, a confirm comes first. A script deleted elsewhere
+  keeps the text and says it no longer exists.
+- **Save** — stores the text, up to 100,000 characters and not blank; it
+  reads **Saved** while the text equals the stored one. On the scratchpad
+  (**New script**) it asks for a name — letters, digits and `_`, up to 100
+  characters — and refuses one already taken.
+- **Rename** — renames the script shown.
+- **Delete** — deletes it; its text stays on the scratchpad.
+- **Export** / **Import** — the script as YAML ([export-import.md](./export-import.md)).
+
+While a script loads, saves, renames or deletes, the list and these buttons wait for it.
+
+Switching workspace keeps the text and shows **New script**.
 
 ## Statements
 
@@ -99,8 +119,8 @@ A script's line starts with `N statements ·` and `T` is the total.
 <!-- req: row-cap -->
 The 100-row cap exists because the page has no pagination: a bare `SELECT *`
 must not pull a whole table into the browser. Page with your own
-`LIMIT`/`OFFSET`, or open the statement in a dashboard. Values arrive in the
-same JSON shape as every other result
+`LIMIT`/`OFFSET`, or paste the statement into a dashboard's **New query**.
+Values arrive in the same JSON shape as every other result
 ([Results & CSV](./query.md#results--csv)).
 
 ## Per driver
@@ -136,7 +156,8 @@ same JSON shape as every other result
 ## Session
 
 <!-- req: session-text -->
-The textbox's text is session state — a reload brings it back — but the status
+The text and the name of the saved script shown are session state — a reload
+brings them back, unsaved edits included — but the status
 line and the table are not, like every other view ([session.md](./session.md));
 a reload never re-runs a script. Switching database clears them and keeps the
 text.
@@ -150,6 +171,9 @@ runs it here, usually in a [tab](./mcp.md#let-the-agent-open-its-own-tabs) of th
 in the page holds the
 [edit lock](./query.md#co-edit--edit-lock), so a push is refused with
 `blocked, user editing` while you type. See [mcp.md](./mcp.md).
+
+A push lands on the scratchpad and never changes a saved script; on a page
+you are not typing in it replaces unsaved text.
 
 ## File writes
 
@@ -187,4 +211,5 @@ without file privileges — no FILE on MySQL; no superuser,
 - [dashboard.md](./dashboard.md) — dashboards and **New query**.
 - [queryview.md](./queryview.md) — the Connect page and the app's pages.
 - [session.md](./session.md) — what a session remembers.
+- [export-import.md](./export-import.md) — scripts as YAML.
 - [scripts.md](../architecture/scripts.md) — how this page and the server split a script alike.
