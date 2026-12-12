@@ -65,11 +65,13 @@ The header keeps scripts by name, per workspace; every connection lists them.
   unsaved and not empty, a confirm comes first. A script deleted elsewhere
   keeps the text and says it no longer exists.
 - **Save** — stores the text; it reads **Saved** while the text equals the
-  stored one. On the scratchpad (**New script**) it asks for a name, and
-  refuses one already taken.
+  stored one. On the scratchpad (**New script**) it asks for a name — letters,
+  digits and `_`, up to 100 characters — and refuses one already taken.
 - **Rename** — renames the script shown.
 - **Delete** — deletes it; its text stays on the scratchpad.
 - **Export** / **Import** — the script as YAML ([export-import.md](./export-import.md)).
+
+While a script loads, saves, renames or deletes, the list and these buttons wait for it.
 
 Switching workspace keeps the text and shows **New script**.
 

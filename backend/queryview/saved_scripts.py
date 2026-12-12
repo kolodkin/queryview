@@ -15,6 +15,8 @@ from .dashboard_params import _IDENT
 from .workspaces import Workspace
 
 MAX_SQL = 100_000
+# Keeps scripts/{name}/ within a filesystem name limit.
+MAX_NAME = 100
 # A script's git folder, scripts/{name}/.
 SCRIPT_FILES = ("script.sql",)
 
@@ -33,6 +35,8 @@ class SavedScript(SQLModel, table=True):
 def script_name_error(name: object) -> str | None:
     if not isinstance(name, str) or not re.fullmatch(_IDENT, name):
         return "script name is letters, digits and _"
+    if len(name) > MAX_NAME:
+        return f"script name is longer than {MAX_NAME} characters"
     return None
 
 

@@ -52,7 +52,13 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
   // The saved script shown, or null for the scratchpad.
   const [stored, setStored] = useState<SavedScript | null>(null)
   const [names, setNames] = useState<string[]>([])
-  const [acting, setActing] = useState(false)
+  // A header request in flight (save, rename, delete, a pick, or the mount's
+  // re-read): the select and buttons wait, so its result lands on the script
+  // it started from.
+  const [acting, setActing] = useState(() => {
+    const view = viewState('scripts')
+    return typeof view.name === 'string' && !!view.name && view.workspace === activeWorkspace()
+  })
   const [scriptError, setScriptError] = useState<string | null>(null)
   const [results, setResults] = useState<StatementResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -103,10 +109,12 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
       patchView('scripts', { name: '', workspace })
       return void flushPatches()
     }
-    getScript(workspace, want).then((s) => {
-      // A push may have moved the page to the scratchpad meanwhile.
-      if (viewState('scripts').name === want) showName(s)
-    }, loadError)
+    getScript(workspace, want)
+      .then((s) => {
+        // A push may have moved the page to the scratchpad meanwhile.
+        if (viewState('scripts').name === want) showName(s)
+      }, loadError)
+      .finally(() => setActing(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -114,10 +122,13 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
     if (!saved && sql.trim() && !window.confirm('Replace the unsaved script text?')) return
     let s: SavedScript | null = null
     if (next) {
+      setActing(true)
       try {
         s = await getScript(workspace, next)
       } catch (e) {
         return loadError(e)
+      } finally {
+        setActing(false)
       }
       if (!s) {
         setScriptError(`Script “${next}” no longer exists.`)
@@ -149,13 +160,12 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
   async function save() {
     const saveAs = name || window.prompt('Save script as (name):')?.trim()
     if (!saveAs) return
-    if (!name && (await listScripts(workspace)).includes(saveAs)) {
-      setScriptError(`A script named “${saveAs}” already exists.`)
-      return
-    }
     const script = { name: saveAs, sql }
     await act(
-      () => saveScript(workspace, script),
+      async () =>
+        !name && (await listScripts(workspace)).includes(saveAs)
+          ? { ok: false, message: `A script named “${saveAs}” already exists.` }
+          : saveScript(workspace, script),
       async () => {
         showName(script)
         await refreshList()
@@ -169,8 +179,8 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
     await act(
       () => renameScript(workspace, name, newName),
       async () => {
-        await refreshList()
         showName({ ...stored, name: newName })
+        await refreshList()
       },
     )
   }
@@ -180,8 +190,8 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
     await act(
       () => deleteScript(workspace, name),
       async () => {
-        await refreshList()
         showName(null)
+        await refreshList()
       },
     )
   }
@@ -293,6 +303,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
           aria-label="Scripts"
           value={name}
           onChange={(e) => void pick(e.target.value)}
+          disabled={acting}
           className="glass-input min-w-48 px-3 py-2 text-sm"
         >
           <option value="">New script</option>
@@ -332,6 +343,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
         <ExportImportControls
           kind="script"
           name={name}
+          disabled={acting}
           onImported={() => void imported().catch(loadError)}
         />
       </div>

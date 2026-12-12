@@ -356,7 +356,37 @@ test("saving the scratchpad under a taken name is refused", async ({ page, seeds
 });
 
 // req: user_guide/scripts/saved-scripts
-test("a script deleted elsewhere falls back to the scratchpad", async ({ page, seeds, baseURL }) => {
+test("the script list waits while a save is in flight", async ({ page, seeds, baseURL }) => {
+  const name = scriptName();
+  try {
+    await connect(page, DUCK, await seeds.duckdb());
+    await openScriptsPage(page);
+    const select = page.getByTestId("script-select");
+    await page.getByTestId("scripts-input").fill("SELECT 1");
+
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/api/scripts", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await held;
+      await route.continue();
+    });
+    page.once("dialog", (d) => d.accept(name));
+    await page.getByTestId("script-save").click();
+    await expect(select).toBeDisabled();
+    await expect(page.getByTestId("yaml-import")).toBeDisabled();
+
+    release();
+    await expect(page.getByTestId("script-save")).toHaveText("Saved");
+    await expect(select).toBeEnabled();
+    await expect(select).toHaveValue(name);
+  } finally {
+    await dropScript(baseURL, name);
+  }
+});
+
+// req: user_guide/scripts/saved-scripts
+test("a script deleted elsewhere falls back to the scratchpad",async ({ page, seeds, baseURL }) => {
   const name = scriptName();
   try {
     await connect(page, DUCK, await seeds.duckdb());

@@ -29,6 +29,7 @@ def test_save_get_list_rename_delete(client):
 def test_refusals(client):
     for body, said in (
         ({"name": "a b", "sql": "SELECT 1"}, "script name is letters, digits and _"),
+        ({"name": "a" * 101, "sql": "SELECT 1"}, "script name is longer than 100 characters"),
         ({"name": "load", "sql": "  "}, "sql is required"),
         ({"name": "load", "sql": "x" * 100_001}, "sql is longer than 100,000 characters"),
     ):

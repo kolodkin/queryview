@@ -80,6 +80,8 @@ def test_scripts_follow_a_renamed_workspace_and_keep_it_from_deletion(wipe_works
 
 def test_fields_error():
     assert script_fields_error("a b", "SELECT 1") == "script name is letters, digits and _"
+    assert script_fields_error("a" * 101, "SELECT 1") == "script name is longer than 100 characters"
+    assert script_fields_error("a" * 100, "SELECT 1") is None
     assert script_fields_error("ok", "  ") == "sql is required"
     assert script_fields_error("ok", "x" * 100_001) == "sql is longer than 100,000 characters"
     assert script_fields_error("ok", "x" * 100_000) is None
