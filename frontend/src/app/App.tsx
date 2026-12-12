@@ -692,14 +692,14 @@ function Shell() {
         <Routes>
           {/* Studio's successor: an ad-hoc query is a New query draft. */}
           <Route path="/studio" element={<Navigate to="/dashboard?new" replace />} />
-          {/* Keyed by the connection too: a database switch remounts the page,
-              which drops the rows on screen (they came from somewhere else
-              now) and brings the text back from the session. */}
+          {/* Keyed by the workspace and connection too: a switch remounts the
+              page, which drops the rows on screen (they came from somewhere
+              else now) and brings the text back from the session. */}
           <Route
             path="/scripts"
             element={withDatabase(
               <ScriptsView
-                key={`${sessionKey}:${connectionKey(connection)}`}
+                key={`${sessionKey}:${workspace}:${connectionKey(connection)}`}
                 pushed={scriptPush}
                 onPushConsumed={() => setScriptPush(null)}
                 remoteId={remoteId}

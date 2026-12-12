@@ -15,7 +15,7 @@ from .dashboard_params import _IDENT
 from .workspaces import Workspace
 
 MAX_SQL = 100_000
-# A script's folder: an agent's draft (and, in git, scripts/{name}/).
+# A script's git folder, scripts/{name}/.
 SCRIPT_FILES = ("script.sql",)
 
 

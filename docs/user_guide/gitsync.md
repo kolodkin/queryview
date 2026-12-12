@@ -89,7 +89,8 @@ next **Save**.
 
 Every QueryView on one repo, [viewer servers](./viewer_server.md)
 included, must read this layout: one that expects the name in `meta.yaml`
-skips these folders.
+skips dashboard folders. An older QueryView, or a viewer server, ignores
+`scripts/`.
 
 A name new to the workspace must fit that folder, with or without a remote:
 
@@ -141,8 +142,9 @@ remote, and a YAML import clears it, since no commit holds that content.
 
 ## Committing
 
-Only your action on the [dashboard page](./dashboard.md#the-page-dashboard)
-commits; agent pushes, Import and Restore never do. In a workspace with a
+Only your actions on the [dashboard](./dashboard.md#the-page-dashboard),
+[Hooks](./hooks.md) and [Scripts](./scripts.md#save-a-script) pages commit;
+agent pushes, Import and Restore never do. In a workspace with a
 remote, each is one commit and push:
 
 | Action | Commit |

@@ -15,9 +15,11 @@ export async function listScripts(workspace: string): Promise<string[]> {
   return ((r.scripts ?? []) as { name: string }[]).map((s) => s.name)
 }
 
+// Null when the script is gone (404); any other failure throws.
 export async function getScript(workspace: string, name: string): Promise<SavedScript | null> {
   const res = await apiFetch(`${scriptPath(name)}?${ws(workspace)}`)
-  if (!res.ok) return null
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`Could not open script “${name}” (HTTP ${res.status}).`)
   const { sql } = (await res.json()) as SavedScript
   return { name, sql }
 }

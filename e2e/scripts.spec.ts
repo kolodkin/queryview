@@ -22,6 +22,8 @@ import {
   mcpCall,
   remoteText,
   saveScriptAs,
+  sessionId,
+  switchWorkspace,
   test,
   uid,
 } from "./fixtures";
@@ -371,6 +373,90 @@ test("a script deleted elsewhere falls back to the scratchpad", async ({ page, s
     await expect(input).toHaveValue("SELECT 1, 2");
   } finally {
     await dropScript(baseURL, name);
+  }
+});
+
+// req: user_guide/scripts/saved-scripts
+test("picking a script deleted elsewhere keeps the text", async ({ page, seeds, baseURL }) => {
+  const name = scriptName();
+  try {
+    await connect(page, DUCK, await seeds.duckdb());
+    await openScriptsPage(page);
+    const input = page.getByTestId("scripts-input");
+    const select = page.getByTestId("script-select");
+    await input.fill("SELECT 1");
+    await saveScriptAs(page, name);
+    await select.selectOption("");
+    await input.fill("SELECT 3");
+
+    await dropScript(baseURL, name);
+    page.once("dialog", (d) => d.accept());
+    await select.selectOption(name);
+    await expect(page.getByTestId("script-error")).toHaveText(`Script “${name}” no longer exists.`);
+    await expect(input).toHaveValue("SELECT 3");
+    await expect(select).toHaveValue("");
+    await expect(select.locator(`option[value="${name}"]`)).toHaveCount(0);
+  } finally {
+    await dropScript(baseURL, name);
+  }
+});
+
+// req: user_guide/scripts/saved-scripts
+test("a script that fails to load leaves the page as it is", async ({ page, seeds, baseURL }) => {
+  const name = scriptName();
+  try {
+    await connect(page, DUCK, await seeds.duckdb());
+    await openScriptsPage(page);
+    const input = page.getByTestId("scripts-input");
+    const select = page.getByTestId("script-select");
+    await input.fill("SELECT 1");
+    await saveScriptAs(page, name);
+    await select.selectOption("");
+    await input.fill("SELECT 3");
+
+    await page.route(`**/api/scripts/${name}?*`, (route) => route.fulfill({ status: 500, body: "boom" }));
+    page.once("dialog", (d) => d.accept());
+    await select.selectOption(name);
+    await expect(page.getByTestId("script-error")).toBeVisible();
+    await expect(input).toHaveValue("SELECT 3");
+    await expect(select).toHaveValue("");
+  } finally {
+    await dropScript(baseURL, name);
+  }
+});
+
+// req: user_guide/scripts/saved-scripts
+test("a workspace switch moves the text to the scratchpad", async ({ page, seeds, baseURL }) => {
+  const name = scriptName();
+  const other = scriptName();
+  const ws = `e2e-${uid(6)}`;
+  await api(`${baseURL}/api/workspaces`, { json: { name: ws } });
+  // The other workspace holds a script of the same name: the page must not adopt it.
+  await api(`${baseURL}/api/scripts`, { json: { name, sql: "SELECT 'theirs'", workspace: ws } });
+  try {
+    await connect(page, DUCK, await seeds.duckdb());
+    await openScriptsPage(page);
+    const input = page.getByTestId("scripts-input");
+    const select = page.getByTestId("script-select");
+    await input.fill("SELECT 'mine'");
+    await saveScriptAs(page, name);
+    await input.fill("SELECT 'edited'");
+    await input.blur();
+
+    await switchWorkspace(page, ws);
+    await expect(select).toHaveValue("");
+    await expect(input).toHaveValue("SELECT 'edited'");
+    await saveScriptAs(page, other);
+    expect((await api(`${baseURL}/api/scripts/${name}?workspace=default`)).body.sql).toBe("SELECT 'mine'");
+    expect((await api(`${baseURL}/api/scripts/${name}?workspace=${ws}`)).body.sql).toBe("SELECT 'theirs'");
+    expect((await api(`${baseURL}/api/scripts/${other}?workspace=${ws}`)).body.sql).toBe("SELECT 'edited'");
+  } finally {
+    const sid = await sessionId(page);
+    if (sid) await api(`${baseURL}/api/sessions/${sid}`, { method: "PATCH", json: { workspace: "default" } });
+    await dropScript(baseURL, name);
+    for (const n of [name, other])
+      await api(`${baseURL}/api/scripts/${n}?workspace=${ws}`, { method: "DELETE", ok: false });
+    await api(`${baseURL}/api/workspaces/${ws}`, { method: "DELETE", ok: false });
   }
 });
 

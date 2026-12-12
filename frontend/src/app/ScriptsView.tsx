@@ -40,8 +40,9 @@ type ScriptsViewProps = {
 // for a ready connection: a flat SQL textbox whose statements run as written.
 // Run takes the statement under the cursor (or the selection), Run all the
 // whole script; a run leaves one status line and the last statement's rows.
-// The header saves the text by name; the session keeps the name shown beside
-// the text (`scripts: {sql, name}`), no name being the scratchpad.
+// The header saves the text by name; the session keeps the name shown, and its
+// workspace, beside the text (`scripts: {sql, name, workspace}`), no name being
+// the scratchpad.
 function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewProps) {
   // The text is restored from the session; results never are (docs/user_guide/session.md).
   const [sql, setSql] = useState(() => {
@@ -83,28 +84,48 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
   // The script shown, written to the session at once: a header act is done.
   function showName(s: SavedScript | null) {
     setStored(s)
-    patchView('scripts', { name: s?.name ?? '' })
+    patchView('scripts', { name: s?.name ?? '', workspace })
     void flushPatches()
   }
 
-  // The session's script, re-read; one deleted elsewhere leaves its text on
-  // the scratchpad.
+  const loadError = (e: unknown) =>
+    setScriptError(e instanceof Error ? e.message : 'request failed')
+
+  // The session's script, re-read; one deleted elsewhere, or named in another
+  // workspace, leaves its text on the scratchpad.
   useEffect(() => {
     void refreshList()
-    const want = viewState('scripts').name
+    const view = viewState('scripts')
+    const want = view.name
     if (typeof want !== 'string' || !want) return
-    void getScript(workspace, want).then((s) => {
+    if (view.workspace !== workspace) {
+      // Nothing is shown yet: only the session forgets the name.
+      patchView('scripts', { name: '', workspace })
+      return void flushPatches()
+    }
+    getScript(workspace, want).then((s) => {
       // A push may have moved the page to the scratchpad meanwhile.
       if (viewState('scripts').name === want) showName(s)
-    })
+    }, loadError)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function pick(next: string) {
     if (!saved && sql.trim() && !window.confirm('Replace the unsaved script text?')) return
-    const s = next ? await getScript(workspace, next) : null
-    showName(s)
+    let s: SavedScript | null = null
+    if (next) {
+      try {
+        s = await getScript(workspace, next)
+      } catch (e) {
+        return loadError(e)
+      }
+      if (!s) {
+        setScriptError(`Script “${next}” no longer exists.`)
+        return void refreshList()
+      }
+    }
     edit(s?.sql ?? '')
+    showName(s)
     setResults(null)
     setError(null)
     setScriptError(null)
@@ -136,8 +157,8 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
     await act(
       () => saveScript(workspace, script),
       async () => {
-        await refreshList()
         showName(script)
+        await refreshList()
       },
     )
   }
@@ -308,7 +329,11 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
         >
           Delete
         </button>
-        <ExportImportControls kind="script" name={name} onImported={() => void imported()} />
+        <ExportImportControls
+          kind="script"
+          name={name}
+          onImported={() => void imported().catch(loadError)}
+        />
       </div>
       <section ref={panelRef} className="glass-panel flex grow flex-col gap-3 p-6">
         <TextareaSizes rows={rows} onChange={setRows} testid="scripts-size" />
