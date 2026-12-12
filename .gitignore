@@ -39,3 +39,6 @@ backend/db.sqlite*
 
 # playwright
 .playwright-mcp
+
+# Demo-movie scenarios and seed data (local only)
+/demo/

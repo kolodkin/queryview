@@ -7,8 +7,9 @@
 # processes don't, so run this at the start of each session.
 #
 # Usage:
-#   claudeai/run.sh          # start all
-#   claudeai/run.sh stop     # stop all (reverse order)
+#   claudeai/run.sh                    # start all
+#   claudeai/run.sh --<svc> ...        # start only these, e.g. --clickhouse --git-daemon
+#   claudeai/run.sh stop [--<svc> ...] # stop all, or only these (reverse order)
 #
 # Env overrides: CLICKHOUSE_PORT (8123), PGPORT (5432), PGUSER (postgres), MYSQL_PORT (3306),
 # GIT_DAEMON_PORT (9418). Run the e2e suite with
@@ -23,10 +24,25 @@ SERVICES=(clickhouse postgres mysql git_daemon)
 
 log() { printf '\033[32m[run]\033[0m %s\n' "$*"; }
 
-usage() { echo "usage: $0 [start|stop]" >&2; exit 2; }
-[ $# -le 1 ] || usage
+usage() { echo "usage: $0 [start|stop] [--<svc> ...]; svc: ${SERVICES[*]//_/-}" >&2; exit 2; }
 
-case "${1:-start}" in
+action=start picked=()
+for arg in "$@"; do
+  case "$arg" in
+    start|stop) action="$arg" ;;
+    --?*) svc="${arg#--}"; svc="${svc//-/_}"
+          [[ " ${SERVICES[*]} " == *" $svc "* ]] || usage
+          picked+=("$svc") ;;
+    *) usage ;;
+  esac
+done
+# Flags pick services; SERVICES keeps its order whatever the flag order.
+if ((${#picked[@]})); then
+  all=("${SERVICES[@]}") SERVICES=()
+  for svc in "${all[@]}"; do [[ " ${picked[*]} " == *" $svc "* ]] && SERVICES+=("$svc"); done
+fi
+
+case "$action" in
   stop)
     failed=()
     for ((i = ${#SERVICES[@]} - 1; i >= 0; i--)); do
@@ -36,14 +52,14 @@ case "${1:-start}" in
       echo "[run] failed to stop: ${failed[*]}" >&2
       exit 1
     fi
-    log "all services stopped"
+    log "stopped: ${SERVICES[*]}"
     exit 0
     ;;
-  start) ;;
-  *) usage ;;
 esac
 
 for svc in "${SERVICES[@]}"; do
   "$ROOT/claudeai/setup_$svc.sh"
 done
-log "all services up — run e2e with E2E_GIT_REMOTE=git://127.0.0.1:${GIT_DAEMON_PORT:-9418}/queryview.git"
+log "up: ${SERVICES[*]}"
+[[ " ${SERVICES[*]} " != *" git_daemon "* ]] ||
+  log "run e2e with E2E_GIT_REMOTE=git://127.0.0.1:${GIT_DAEMON_PORT:-9418}/queryview.git"
