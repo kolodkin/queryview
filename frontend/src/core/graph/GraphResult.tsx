@@ -120,14 +120,29 @@ function Chips({
   )
 }
 
+const isNode = (g: Graph | null | undefined, id: string) =>
+  !!g?.nodes.some((n) => n.id === id && !n.stub)
+
+// The graph drawn around picked nodes, for a page that holds no relationships
+// (docs/user_guide/graph.md, "A node's neighbourhood"). Fetching it is the caller's.
+export type Around = {
+  // What has been fetched so far; null until a node is picked.
+  graph: Graph | null
+  // Called with a node id picked in the table or clicked in the graph.
+  onExplore: (id: string) => void
+  note: { text: string; error: boolean } | null
+}
+
 export function GraphResult({
   graph,
   view,
   dimmed,
+  around,
 }: {
   graph: Graph
   view: GraphMode
   dimmed: boolean
+  around?: Around
 }) {
   const [picked, setPicked] = useState<Picked | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
@@ -151,30 +166,56 @@ export function GraphResult({
     [graph, chip.key, view],
   )
 
-  const pickRow = useCallback((id: string | null) => setPicked(id ? { graph, id } : null), [graph])
+  const explore = around?.onExplore
+  const pickRow = useCallback(
+    (id: string | null) => {
+      setPicked(id ? { graph, id } : null)
+      if (id && explore && isNode(graph, id)) explore(id)
+    },
+    [graph, explore],
+  )
   // A click in the graph travels: the node's neighbours come in, and the
   // table moves to its first label.
   const pickDrawn = useCallback(
     (id: string | null) => {
       setPicked(id ? { graph, id } : null)
+      if (around) {
+        if (id && isNode(around.graph, id)) around.onExplore(id)
+        return
+      }
       const node = id ? graph.nodes.find((n) => n.id === id && !n.stub) : undefined
       if (!node) return
       setExpanded({ graph, ids: new Set([...clicked, node.id]) })
       if (chip.key !== 'all' && node.labels.length) setChosen(`label:${node.labels[0]}`)
     },
-    [graph, clicked, chip.key],
+    [graph, clicked, chip.key, around],
   )
   const choose = (key: string) => {
     setChosen(key)
     setExpanded(null)
   }
 
+  const note = around ? around.note : { text: travelNote(chip, shown), error: false }
   const graphPane = (
     <div className="flex flex-col gap-1">
-      <GraphView graph={drawn} picked={pickedId} onPick={pickDrawn} />
-      <p data-testid="qv-travel-note" className="text-xs text-slate-400">
-        {travelNote(chip, shown)}
-      </p>
+      {around && !around.graph ? (
+        <p
+          data-testid="qv-graph-empty"
+          className="flex h-96 w-full items-center justify-center rounded-xl border border-white/10 text-sm text-slate-400"
+        >
+          Pick a row to draw its node and relationships.
+        </p>
+      ) : (
+        <GraphView graph={around?.graph ?? drawn} picked={pickedId} onPick={pickDrawn} />
+      )}
+      {note && (
+        <p
+          data-testid={note.error ? 'qv-around-error' : 'qv-travel-note'}
+          className={`text-xs ${note.error ? 'text-red-300' : 'text-slate-400'}`}
+        >
+          {note.text}
+        </p>
+      )}
     </div>
   )
   const tablePane = tables && (
@@ -197,16 +238,21 @@ export function GraphResult({
   )
   return (
     <>
-      <Chips chips={all} chip={chip.key} onChange={choose} />
+      {!around && <Chips chips={all} chip={chip.key} onChange={choose} />}
       {view === 'graph' && graphPane}
       {view === 'table' && tablePane}
       {view === 'both' && (
         <div className="flex shrink-0 flex-wrap gap-2">
-          <div className="min-w-[18rem] flex-1">{graphPane}</div>
           <div className="flex h-96 min-w-[18rem] flex-1 flex-col gap-2">{tablePane}</div>
+          <div className="min-w-[18rem] flex-1">{graphPane}</div>
         </div>
       )}
-      {pickedId && <GraphDetails graph={graph} id={pickedId} />}
+      {pickedId && (
+        <GraphDetails
+          graph={around?.graph && !isNode(graph, pickedId) ? around.graph : graph}
+          id={pickedId}
+        />
+      )}
     </>
   )
 }
@@ -218,10 +264,12 @@ const PAGE_VIEWS = ['table', 'graph', 'both'] as const
 export function GraphPanel({
   rows,
   dimmed,
+  around,
   children,
 }: {
   rows: QueryRows
   dimmed: boolean
+  around?: Around
   children: ReactNode
 }) {
   // Keyed to the rows alone, so a run starting does not redraw the graph.
@@ -231,7 +279,7 @@ export function GraphPanel({
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
       <ViewButtons views={PAGE_VIEWS} view={view} onChange={setView} />
-      <GraphResult graph={graph} view={view} dimmed={dimmed} />
+      <GraphResult graph={graph} view={view} dimmed={dimmed} around={around} />
     </div>
   )
 }
