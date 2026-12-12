@@ -1,9 +1,11 @@
-"""MCP tools run on the session's connection; the agent switches only to
-session connections it added itself."""
+"""MCP tools run on the session's connection, or on one they name; the agent
+switches only its own tabs."""
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Coroutine
+from typing import Any, TypeVar
 
 from queryview import connect, remote, sessions
 from queryview.connect import _save_active_connection, open_saved
@@ -12,8 +14,10 @@ from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
 from queryview.mcp_server import _AGENT_DRIVERS, push_dashboard, run_dashboard
 
+T = TypeVar("T")
 
-def _run(coro):
+
+def _run(coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 

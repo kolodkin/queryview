@@ -66,7 +66,8 @@ def test_new_hook_queues_into_a_tab_that_arms_later():
     assert rec is not None and sessions.display_label(rec) == "Agent › watch"
     try:
         remote.register(sid)  # the browser tab arms and finds the hook queued
-        assert _run(remote.next_message(sid, 1.0))["type"] == "hook"
+        msg = _run(remote.next_message(sid, 1.0))
+        assert msg is not None and msg["type"] == "hook"
         assert _run(push_script(sid, "SELECT 2"))["message"] == "not connected"  # no connection: nothing pushed
     finally:
         remote.unregister(sid)
