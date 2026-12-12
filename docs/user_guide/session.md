@@ -59,6 +59,25 @@ the connection's: a new session opens a
 Postgres or ClickHouse connection on its picker, with the last database used
 anywhere highlighted.
 
+## Links carry the connection
+
+<!-- req: url-connection -->
+Every page but Connect keeps the session's connection and database in its URL,
+`?connection=<name>&db=<database>`, updated on every switch. `db` is left out
+when the connection offers a single database or none. The Explorer adds its view: the table, the
+shown columns as one `field=<column>` each (left out while all are shown), and
+the sort as `order=<column>:asc|desc`, in order:
+
+```
+/explorer?table=orders&field=id&field=total&order=total:desc&connection=sales&db=reporting
+```
+
+<!-- req: url-open -->
+Opening such a link — in a new tab, or after a reload — opens that connection
+and database on that page, with those columns and sort. A connection that
+fails to open lands on Connect with a toast; an unknown column in `order` shows
+the query error.
+
 ## Refresh, new tabs, and the claim
 
 <!-- req: refresh-new-tab -->

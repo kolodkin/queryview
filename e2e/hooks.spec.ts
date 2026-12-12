@@ -128,7 +128,7 @@ test("an agent's push lands on the page as a draft", async ({ page, seeds, baseU
   const sid = await armRemote(page);
   const pushed = await mcpCall(baseURL!, "push_hook", { session_id: sid, script: OK, every: 120 });
   expect(pushed.ok).toBeTruthy();
-  await expect(page).toHaveURL(/\/hooks$/);
+  await expect(page).toHaveURL(/\/hooks\?connection=duckdb$/);
   await expect(page.getByTestId("hook-script")).toHaveValue(OK);
   await expect(page.getByTestId("hook-every")).toHaveValue("120");
   await expect(page.getByTestId("hook-select")).toHaveValue("");

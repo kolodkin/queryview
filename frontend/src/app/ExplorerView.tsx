@@ -32,6 +32,7 @@ import { useNumberSetting } from './useNumberSetting'
 import { isFolderNav } from './folderNav'
 import { apiFetch, postJson } from './api'
 import { patchSession } from './session'
+import { decodeOrder, encodeOrder } from './urlState'
 
 // Sidebar entry from /api/db/tables. rows/bytes are engine estimates — null
 // when the engine doesn't track them (views, never-analyzed Postgres tables);
@@ -64,6 +65,10 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const scope = connectionKey(connection)
   const [searchParams, setSearchParams] = useSearchParams()
   const table = searchParams.get('table') ?? ''
+  // The URL's columns and sort, read when a table loads (a link, a reload);
+  // picking a table drops them, since setSearchParams sets the table alone.
+  const searchRef = useRef(searchParams)
+  searchRef.current = searchParams
   // Remember the selection for this connection, so reopening it comes back
   // here. An empty one (a plain /explorer visit) keeps the remembered table.
   useEffect(() => {
@@ -203,7 +208,9 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     setError(null)
     setFields([])
     setVisibleCols([])
-    setOrderBy([])
+    const linkFields = searchRef.current.getAll('field')
+    const linkOrder = decodeOrder(searchRef.current.getAll('order'))
+    setOrderBy(linkOrder)
     setOffset(0)
     /* eslint-enable react-hooks/set-state-in-effect */
     void (async () => {
@@ -213,14 +220,15 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
         if (!cancelled && data.ok) {
           const next = (data.fields ?? []) as Field[]
           setFields(next)
-          setVisibleCols(next.map((f) => f.name))
+          const names = next.map((f) => f.name)
+          setVisibleCols(linkFields.length ? names.filter((n) => linkFields.includes(n)) : names)
         }
         // A failed describe isn't fatal: the run reports the real error.
       } catch {
         /* ditto */
       }
     })()
-    void runQuery(sql, limit, 0, [])
+    void runQuery(sql, limit, 0, linkOrder)
     return () => {
       cancelled = true
     }
@@ -234,7 +242,28 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   // the query is the cheap paginated SELECT the server already ran.
   function changeOrder(next: OrderCol[]) {
     setOrderBy(next)
+    setLinkParams('order', encodeOrder(next))
     if (selected) void runQuery(selected.query, limit, offset, next)
+  }
+
+  // Columns and sort live in the URL too (docs/user_guide/session.md, "Links
+  // carry the connection"); all columns shown is no `field` at all, none is one
+  // empty `field`.
+  function setLinkParams(key: 'field' | 'order', values: string[]) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete(key)
+        for (const v of values) next.append(key, v)
+        return next
+      },
+      { replace: true },
+    )
+  }
+
+  function changeVisible(cols: string[]) {
+    setVisibleCols(cols)
+    setLinkParams('field', cols.length === fields.length ? [] : cols.length ? cols : [''])
   }
 
   function page(nextOffset: number) {
@@ -570,7 +599,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                 fields={fields}
                 visibleCols={visibleCols}
                 orderBy={orderBy}
-                onVisibleColsChange={setVisibleCols}
+                onVisibleColsChange={changeVisible}
                 onOrderByChange={changeOrder}
                 trailing={<span className="text-xs text-slate-400">(re-runs the query)</span>}
               />

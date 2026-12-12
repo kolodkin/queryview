@@ -1,6 +1,6 @@
 // Sessions survive a refresh, are one-per-tab, and are switchable. Uses DuckDB
 // throughout: it needs no server, so these run anywhere the SPA does.
-import { DUCK, api, connect, expect, sessionId, test as base } from "./fixtures";
+import { CH, DUCK, api, chDb, connect, expect, sessionId, tableRow, test as base } from "./fixtures";
 
 /** An earlier test's session: named, state saved, then released by its closing
  * tab, so it is the most recently active unheld named session — what a new tab
@@ -159,4 +159,50 @@ test("a switch made elsewhere names the new connection", async ({ page, seeds, b
   await expect(entry).toHaveAttribute("data-active", "true");
   await expect(entry.getByTestId("conn-agent-badge")).toHaveCount(0);
   await expect(page.locator('[data-testid="pill-conn"][data-conn="duckdb"]')).toHaveAttribute("data-active", "false");
+});
+
+// req: user_guide/session/url-connection, user_guide/session/url-open
+test("the explorer URL carries connection, columns and sort, and opens them in a new tab", async ({ page, context, seeds }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "items").click();
+  await expect(page.getByTestId("explorer-output")).toContainText("alpha");
+  await page.getByTestId("fields-menu").click();
+  await page.locator('[data-testid="field-toggle"][data-col="name"]').click();
+  await page.getByTestId("orderby-menu").click();
+  await page.locator('[data-testid="orderby-add"][data-col="id"]').click();
+  await page.locator('[data-testid="orderby-chip"][data-col="id"]').getByTestId("orderby-dir").click();
+  await expect
+    .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+    .toEqual({ table: "items", field: "id", order: "id:desc", connection: "duckdb" });
+  const link = page.url();
+
+  // A new tab while this one holds its session is a new session.
+  const second = await context.newPage();
+  try {
+    await second.goto(link, { waitUntil: "networkidle" });
+    expect(await sessionId(second)).not.toBe(await sessionId(page));
+    await expect(second.getByTestId("connection-status")).toContainText("duckdb");
+    await expect(second.getByTestId("fields-count")).toHaveText("1/2");
+    await expect(second.getByTestId("explorer-output").locator("tbody tr").first()).toContainText("3");
+    await expect(second).toHaveURL(link);
+  } finally {
+    await second.close();
+  }
+});
+
+// req: user_guide/session/url-connection, user_guide/session/url-open
+test("a link's database is selected and its page kept", async ({ page, context, seeds }) => {
+  await connect(page, CH, await seeds.testDb());
+  await page.getByTestId("nav-scripts").click();
+  await expect(page).toHaveURL(new RegExp(`/scripts\\?connection=clickhouse&db=${chDb()}$`));
+
+  const second = await context.newPage();
+  try {
+    await second.goto("/scripts?connection=clickhouse&db=system", { waitUntil: "networkidle" });
+    await expect(second.getByTestId("connection-status")).toContainText("· system");
+    await expect(second).toHaveURL(/\/scripts\?connection=clickhouse&db=system$/);
+  } finally {
+    await second.close();
+  }
 });

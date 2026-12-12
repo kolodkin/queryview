@@ -47,7 +47,7 @@ test("mcp open_explorer browses the table", async ({ page, seeds, baseURL }) => 
   expect(out.ok).toBe(true);
 
   // The browser left the dashboard for the Explorer, browsing the table.
-  await expect(page).toHaveURL(/\/explorer\?table=items$/);
+  await expect(page).toHaveURL(/\/explorer\?table=items&connection=/);
   await expect(page.getByTestId("agent-toast")).toContainText("Agent opened the Explorer");
   await expect(page.getByTestId("explorer-output")).toContainText("gamma");
 
@@ -79,7 +79,8 @@ test("mcp new_tab opens a session of the agent's own at its link", async ({ page
   await tab.goto(made.url as string);
   await expect(tab.getByTestId("scripts-input")).toHaveValue("SELECT 42 AS answer");
   await expect(tab.getByTestId("scripts-output")).toContainText("42");
-  await expect(tab).toHaveURL(/\/scripts$/); // the link's parameter is gone
+  // The link's parameter is gone; the connection's are kept.
+  await expect(tab).toHaveURL(new RegExp(`/scripts\\?connection=${name}&db=${chDb()}$`));
   expect(await sessionId(tab)).toBe(sid);
   await expect(tab.getByTestId("session-switcher")).toContainText("Agent › orders");
   await expect(tab).toHaveTitle(/Agent › orders/);
