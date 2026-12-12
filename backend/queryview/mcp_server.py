@@ -37,7 +37,7 @@ from .dashboard_params import parse_params
 from .dashboards import _dashboard_event, get_dashboard
 from .drivers.base import RUN_SQL_TIMEOUT_SECONDS
 from .mcp_skills import SkillsExtension
-from .validation import dashboard_params_error
+from .validation import MAX_LIMIT, dashboard_params_error
 
 mcp = MCPServer(
     "queryview",
@@ -76,8 +76,6 @@ async def run_sql(
         connection: Run on this connection list_connections shows instead.
         database: Run on this database (of `connection`, else the session's).
     """
-    from .validation import MAX_LIMIT
-
     limit = max(0, min(limit, MAX_LIMIT))
     deadline = RUN_SQL_TIMEOUT_SECONDS + 10  # past the drivers' own limits: a backstop
     try:
@@ -656,8 +654,8 @@ async def run_dashboard(
     except ValueError:
         named = False  # the run below refuses a mixed dashboard
     if connection is not None or database is not None:
-        if named:
-            return {"ok": False, "message": "`connection` is for a draft whose queries name none"}
+        if not all(isinstance(v, str) for v in queries.values()):  # federated or mixed
+            return {"ok": False, "message": "`connection` / `database` are for a draft whose queries name none"}
         rec = await sessions.get_session_rec(session_id) if session_id else None
         on = connection or (rec.connection_name if rec else None)
         if on is None:
@@ -891,14 +889,16 @@ async def _in_new_tab(
     sid = (await sessions.create_tab(name)).id
     remote.open_pending(sid)
     _tab_urls[sid] = f"{_origin(ctx)}/?session={sid}"
-    why = await _open_on(sid, connection, database) if connection is not None else None
-    r = fail(why) if why else await fill(sid)
-    if not r["ok"]:
-        remote.unregister(sid)
-        _tab_urls.pop(sid, None)
-        await sessions.delete_session(sid)
-        return {k: v for k, v in r.items() if k not in ("session_id", "url")}
-    return r
+    r: dict[str, Any] = {"ok": False}  # a fill that raises leaves no tab either
+    try:
+        why = await _open_on(sid, connection, database) if connection is not None else None
+        r = fail(why) if why else await fill(sid)
+    finally:
+        if not r["ok"]:
+            remote.unregister(sid)
+            _tab_urls.pop(sid, None)
+            await sessions.delete_session(sid)
+    return r if r["ok"] else {k: v for k, v in r.items() if k not in ("session_id", "url")}
 
 
 @mcp.tool()

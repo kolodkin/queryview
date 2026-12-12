@@ -199,6 +199,7 @@ def test_folders_past_the_limit_stay_reachable_by_path(tmp_path):
     r = c.post("/api/db/open", json={"name": "keep-duck", "database": "d12/deep"}).json()
     assert r["ok"] and r["database"] == "d12/deep" and "d12/deep" in r["databases"]
     assert c.post("/api/db/open", json={"name": "keep-duck", "database": "d99"}).json()["ok"] is False
+    assert c.post("/api/db/open", json={"name": "keep-duck", "database": 5}).status_code == 400
     assert c.get("/api/session").json()["database"] == "d12/deep"
 
     # A restart keeps it; one that finds it gone stops at its nearest parent.

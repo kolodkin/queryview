@@ -9,9 +9,10 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from starlette.datastructures import URL
 
-from queryview import remote, sessions
+from queryview import mcp_server, remote, sessions
 from queryview.connect import add_session_connection
 from queryview.drivers.duckdb import DuckConfig
 from queryview.mcp_server import (
@@ -84,7 +85,20 @@ def test_runs_naming_a_connection_leave_the_session_alone():
     assert dash["ok"] and dash["results"] == {"q": {"n": [7]}} and dash["connections"][0]["name"] == "tabs-agent-duck"
     fed = {"q": {"connection": "tabs-agent-duck", "sql": "SELECT 1"}}
     assert "name none" in _run(run_dashboard(sid, fed, connection="tabs-agent-duck"))["message"]
+    mixed = {**fed, "r": "SELECT 2"}  # refused too, not run half on each connection
+    assert "name none" in _run(run_dashboard(sid, mixed, connection="tabs-agent-duck"))["message"]
     rec = _run(sessions.get_session_rec(sid))
     assert rec is not None and rec.connection_name == "tabs-own"
     # The user's own DuckDB is the session's, not the agent's: naming it is refused.
     assert _run(run_sql(sid, "SELECT 1", connection="tabs-own"))["ok"] is False
+
+
+def test_a_fill_that_raises_leaves_no_tab(monkeypatch):
+    async def boom(*_a: Any) -> dict[str, Any]:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(mcp_server, "push_hook", boom)
+    before = len(_run(sessions.list_sessions()))
+    with pytest.raises(RuntimeError):
+        _run(new_hook("crash", "async def hook():\n    return 'x'\n"))
+    assert len(_run(sessions.list_sessions())) == before
