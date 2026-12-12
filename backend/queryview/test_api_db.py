@@ -171,6 +171,7 @@ def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(t
     assert not root.exists()
 
 
+# req: architecture/api/session-scoped-api
 def test_folders_past_the_limit_stay_reachable_by_path(tmp_path):
     root = tmp_path / "root"
     for i in range(1, 13):
@@ -193,10 +194,11 @@ def test_folders_past_the_limit_stay_reachable_by_path(tmp_path):
     for bad in ("../outside", "link", "d12/../../outside", "d99"):
         assert c.post("/api/db/database", json={"database": bad}).status_code == 400, bad
 
-    # Opening the connection on it works too (an agent's use_connection).
-    r = asyncio.run(connect.open_saved(sid, "keep-duck", "d12/deep", by="agent"))
+    # Opening the connection on it works too (a page link's db, in one call).
+    assert c.post("/api/db/database", json={"database": "."}).json()["ok"]
+    r = c.post("/api/db/open", json={"name": "keep-duck", "database": "d12/deep"}).json()
     assert r["ok"] and r["database"] == "d12/deep" and "d12/deep" in r["databases"]
-    assert asyncio.run(connect.open_saved(sid, "keep-duck", "d99", by="agent"))["ok"] is False
+    assert c.post("/api/db/open", json={"name": "keep-duck", "database": "d99"}).json()["ok"] is False
     assert c.get("/api/session").json()["database"] == "d12/deep"
 
     # A restart keeps it; one that finds it gone stops at its nearest parent.

@@ -140,9 +140,8 @@ test("each test starts on a fresh session", async ({ leftBehind, page }) => {
 
 // req: user_guide/session/switch-elsewhere
 test("a switch made elsewhere names the new connection", async ({ page, seeds, baseURL }) => {
-  // A session connection opened outside this tab (the agent's path) shows in
-  // the pill and the pill's connection list (no badge: the user added it);
-  // only the agent's use_connection toasts.
+  // A session connection opened outside this tab shows in the pill and the
+  // pill's connection list (no badge: the user added it).
   const seed = await seeds.duckdb();
   await connect(page, DUCK, seed);
   const r = await api(`${baseURL}/api/db/connect`, {

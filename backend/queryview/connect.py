@@ -36,6 +36,7 @@ from .drivers.base import (
     MAX_LIST_LIMIT,
     MAX_QUERY_TIMEOUT_SECONDS,
     DatabasesResult,
+    Driver,
     DriverConfig,
     Err,
     RowsResult,
@@ -1018,7 +1019,7 @@ async def run_query(
     if s is None:
         return err  # type: ignore[return-value]
     r = await DRIVERS[s.type].run_query(s.config, sql, s.database, limit, offset, order_by)
-    return _rows_reply(s, r)
+    return _rows_reply(s.database, r)
 
 
 async def run_sql(sid: str, sql: str, max_rows: int) -> dict[str, Any]:
@@ -1028,14 +1029,21 @@ async def run_sql(sid: str, sql: str, max_rows: int) -> dict[str, Any]:
     s, err = await _gated_session(sid)
     if s is None:
         return err  # type: ignore[return-value]
-    r = await DRIVERS[s.type].run_sql(s.config, sql.rstrip().rstrip(";"), s.database, max_rows)
-    return _rows_reply(s, r)
+    return await run_sql_at(DRIVERS[s.type], s.config, s.database, sql, max_rows)
 
 
-def _rows_reply(s: _SessionState, r: RowsResult | Err) -> dict[str, Any]:
+async def run_sql_at(
+    driver: Driver, config: DriverConfig, database: str | None, sql: str, max_rows: int
+) -> dict[str, Any]:
+    """`run_sql` on a looked-up connection (the agent's run_sql naming one),
+    leaving the session as it is."""
+    return _rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
+
+
+def _rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
     if isinstance(r, Err):
         return {"ok": False, "message": r.message}
-    return {"ok": True, "database": s.database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
+    return {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
 
 
 async def execute_script(sid: str, sql: str) -> dict[str, Any]:
@@ -1044,10 +1052,15 @@ async def execute_script(sid: str, sql: str) -> dict[str, Any]:
     s, err = await _gated_session(sid)
     if s is None:
         return err  # type: ignore[return-value]
-    results = await DRIVERS[s.type].execute_script(s.config, sql, s.database)
+    return await execute_script_at(DRIVERS[s.type], s.config, s.database, sql)
+
+
+async def execute_script_at(driver: Driver, config: DriverConfig, database: str | None, sql: str) -> dict[str, Any]:
+    """`execute_script` on a looked-up connection, as `run_sql_at`."""
+    results = await driver.execute_script(config, sql, database)
     return {
         "ok": True,
-        "database": s.database,
+        "database": database,
         "results": [
             {
                 "sql": r.sql,

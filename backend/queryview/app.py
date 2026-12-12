@@ -312,7 +312,8 @@ async def db_open(request: Request):
     name = raw_name.strip() if isinstance(raw_name, str) else ""
     if not name:
         return JSONResponse({"ok": False, "message": "name required"}, status_code=400)
-    r = await open_saved(request.state.sid, name)
+    database = b.get("database") if isinstance(b, dict) else None
+    r = await open_saved(request.state.sid, name, database if isinstance(database, str) and database else None)
     if not r["ok"]:
         return JSONResponse({"ok": False, "message": r["message"]}, status_code=404 if r.get("not_found") else 200)
     # The full session state: a locked connection lands with `unlocked` so the

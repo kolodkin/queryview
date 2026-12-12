@@ -56,13 +56,15 @@ export function explorerUrl(c: { table?: string | null }): string {
   return c.table ? `/explorer?table=${encodeURIComponent(c.table)}` : '/explorer'
 }
 
-// Open a saved connection for this session; it comes back with no database
-// selected, so a picker driver lands on the picker.
+// Open a saved connection for this session, on `database` when given (a page
+// link's `db`); without one it comes back on the database last visited, else
+// none, so a picker driver lands on the picker.
 export async function openSaved(
   name: string,
+  database?: string,
 ): Promise<{ ok: true; connection: Connection } | { ok: false; message: string }> {
   try {
-    const data = await (await postJson('/api/db/open', { name })).json()
+    const data = await (await postJson('/api/db/open', { name, database })).json()
     return data.ok
       ? { ok: true, connection: toConnection(data) }
       : { ok: false, message: data.message ?? `could not open “${name}”` }

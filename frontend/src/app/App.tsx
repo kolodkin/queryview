@@ -207,14 +207,6 @@ function DatabaseMenu({
 // App shell: routing, shared connection state, the connection pill + agent
 // popover, and the armed/SSE remote-control channel. Pages: /connect,
 // /scripts, /explorer, /dashboard.
-// `c` switched to `database`, or null when the switch failed. A DuckDB folder
-// comes back with the list centred on it.
-async function onDatabase(c: Connection, database: string): Promise<Connection | null> {
-  if (!isFolderNav(c)) return (await selectDatabase(database)) ? { ...c, database } : null
-  const listed = await selectFolder(database)
-  return listed && { ...c, database, ...listed }
-}
-
 function Shell() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -301,20 +293,19 @@ function Shell() {
   // a picker-less driver) means tables to browse; otherwise Connect's picker.
   // `link` is a page link's own: its `db` is selected, and its page kept.
   async function openConnection(name: string, link?: { db: string | null; keepPage: boolean }) {
-    const r = await openSaved(name)
+    const db = link?.db ?? undefined
+    let r = await openSaved(name, db)
+    // A database the connection refuses: its own, with a word why.
+    if (!r.ok && db) {
+      r = await openSaved(name)
+      if (r.ok) setToast(`could not open database “${db}”`)
+    }
     if (!r.ok) {
       setToast(r.message)
       navigate('/connect')
       return
     }
-    let c = r.connection
-    const db = link?.db
-    if (db && db !== c.database) {
-      const switched = await onDatabase(c, db)
-      // The last visited table belongs to the database being left.
-      if (switched) c = { ...switched, table: undefined }
-      else setToast(`could not open database “${db}”`)
-    }
+    const c = r.connection
     setConnection(c)
     if (!isReady(c)) navigate('/connect')
     else if (!link?.keepPage) navigate(explorerUrl(c))
@@ -340,21 +331,9 @@ function Shell() {
   useEffect(() => {
     connectionRef.current = connection
   }, [connection])
-  // connection_by stays on the row, so toast on the change this tab sees, not
-  // on the flag: not on load, a session switch, or a repeated heartbeat.
-  const lastRow = useRef<SessionState | null>(null)
   function followRow(row: SessionState) {
-    const prev = lastRow.current
-    lastRow.current = row
     // A rename from any source (this menu, the agent) lands on the header here.
     setSessionLabel(row.label)
-    if (
-      row.connection_by === 'agent' &&
-      prev?.id === row.id &&
-      row.connection !== prev.connection
-    ) {
-      setToast(`Agent switched to ${row.connection}`)
-    }
     const c = connectionRef.current
     if (row.connection === (c?.name ?? null) && row.database === (c?.database ?? null)) return
     if (c && row.connection === c.name) setConnection({ ...c, database: row.database })
@@ -522,8 +501,10 @@ function Shell() {
   async function switchDatabase(database: string) {
     setDbOpen(false)
     if (!connection || database === connection.database) return
-    const switched = await onDatabase(connection, database)
-    if (switched) setConnection(switched)
+    if (isFolderNav(connection)) {
+      const listed = await selectFolder(database)
+      if (listed) setConnection({ ...connection, database, ...listed })
+    } else if (await selectDatabase(database)) setConnection({ ...connection, database })
   }
 
   // Drop the connection (saved connections survive) and go to the Connect

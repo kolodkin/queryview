@@ -42,7 +42,7 @@ progress, fetched rows.
 <!-- req: last-visited -->
 Each connection the session has been on keeps the database and table it was
 last on. Reopening that connection in the same session — its card on the
-Connect page, the pill menu, `?connection=`, an agent's `use_connection` —
+Connect page, the pill menu, `?connection=` —
 goes straight back to them, skipping the picker:
 
 - **Database** — restored if still listed. A DuckDB folder is checked by path
@@ -145,7 +145,7 @@ stable, so the command you copy stops changing under you. See
 
 ## Tabs
 
-A session an agent opened for itself with `new_tab`
+A session an agent opened for itself with a `new_*` tool
 ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)): an unnamed session whose `tab` names the
 work, listed as **Agent › orders** until you pin a name on it. Scratch like
 any unnamed session: swept once its browser tab has been closed for a claim

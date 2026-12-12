@@ -108,9 +108,9 @@ def test_mcp_tools_are_refused_on_a_locked_connection():
     assert info["locked"] is True and info["tables"] == [] and "unlocked" not in info
     listed = [x["name"] for x in _run(mcp_server.list_connections(sid))["connections"]]
     assert "lock-mcp-duck" not in listed  # though this session is on it, unlocked
-    assert _run(mcp_server.select_database(sid, "memory"))["message"] == "connection is locked"
-    assert _run(mcp_server.open_explorer(sid, "memory"))["message"] == "connection is locked"
-    assert _run(mcp_server.use_connection(sid, "lock-mcp-duck"))["message"] == "connection is locked"
+    assert _run(mcp_server.open_explorer(sid))["message"] == "connection is locked"
+    tab = _run(mcp_server.new_script("locked", "SELECT 1", "lock-mcp-duck"))
+    assert tab == {"ok": False, "message": "connection is locked", "database": None}
     # The REST push surface, with the session id only.
     saved = c.post("/api/dashboards", json={"name": "lock-mcp dash", "html": "<p/>", "session_id": sid}).json()
     assert saved["pushed"] is False and saved["message"] == "connection is locked"
@@ -131,8 +131,7 @@ def test_a_locked_connection_tells_the_agent_nothing_about_itself(tmp_path):
     info.pop("url", None)
     assert info == {"ok": True, "workspace": info["workspace"], "connected": True, "locked": True, "tables": []}
     # A refused tool names no database either.
-    assert _run(mcp_server.select_database(sid, "sub"))["database"] is None
-    assert _run(mcp_server.open_explorer(sid, "sub"))["database"] is None
+    assert _run(mcp_server.open_explorer(sid))["database"] is None
     assert _run(mcp_server.push_dashboard(sid, "<p>", {"q": "SELECT 1"}))["database"] is None
 
 
