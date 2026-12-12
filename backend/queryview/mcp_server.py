@@ -319,7 +319,7 @@ async def remove_connection(session_id: str, name: str) -> dict[str, Any]:
     if sc is None or sc.created_by != "agent":
         whose = "a session connection the user added" if sc is not None else "not one of your session connections"
         return {"ok": False, "message": f'"{name}" is {whose}; ask the user to remove it in QueryView'}
-    return await remove_session_connection(session_id, name, by="agent")
+    return await remove_session_connection(session_id, name)
 
 
 async def _open_on(sid: str, connection: str | None, database: str | None) -> str | None:

@@ -728,7 +728,7 @@ async def open_saved(
     _set_session_entry(sid, state)
     if _session_conn(sid, name) is None:
         await _touch_connection(name)
-    await sessions.set_connection(sid, name, by)
+    await sessions.set_connection(sid, name)
     if database is not None:
         await select_database(sid, database)
     elif state.database:  # the last visited database, or folder mode's root
@@ -736,11 +736,11 @@ async def open_saved(
     return {**_opened(state), **_last_table(rec, name, state.database)}
 
 
-async def disconnect(sid: str, by: Literal["agent", "user"] = "user") -> dict[str, Any]:
+async def disconnect(sid: str) -> dict[str, Any]:
     """Drop this session's active connection. Saved connections are left intact
     — the Connect page still reopens them."""
     _sessions.pop(sid, None)
-    await sessions.set_connection(sid, None, by)
+    await sessions.set_connection(sid, None)
     return {"ok": True}
 
 
@@ -862,7 +862,7 @@ async def add_session_connection(
     return state, message
 
 
-async def remove_session_connection(sid: str, name: str, by: Literal["agent", "user"] = "user") -> dict[str, Any]:
+async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Drop a session connection, disconnecting the session if it is active."""
     if _session_conns.get(sid, {}).pop(name, None) is None:
         return {"ok": False, "message": f'no session connection named "{name}"'}
@@ -870,7 +870,7 @@ async def remove_session_connection(sid: str, name: str, by: Literal["agent", "u
     # The row, not the LRU cache: an evicted session must not keep pointing here.
     rec = await sessions.get_session_rec(sid)
     if rec is not None and rec.connection_name == name:
-        await disconnect(sid, by)
+        await disconnect(sid)
     return {"ok": True}
 
 
