@@ -7,9 +7,7 @@ move between the other pages from the corner nav:
 `/scripts` (the SQL scratchpad, see [scripts.md](./scripts.md); redirects here
 until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
 `/dashboard` (see [dashboard.md](./dashboard.md)) and `/hooks` (see
-[hooks.md](./hooks.md)). The old `/prompt` URL
-redirects here, and `/studio` to a dashboard
-[**New query**](./dashboard.md#the-page-dashboard) draft.
+[hooks.md](./hooks.md)). The old `/prompt` URL redirects here.
 
 ## What's on the page
 

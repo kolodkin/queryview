@@ -690,8 +690,6 @@ function Shell() {
           attach has answered. */}
       {sessionChecked ? (
         <Routes>
-          {/* Studio's successor: an ad-hoc query is a New query draft. */}
-          <Route path="/studio" element={<Navigate to="/dashboard?new" replace />} />
           {/* Keyed by the workspace and connection too: a switch remounts the
               page, which drops the rows on screen (they came from somewhere
               else now) and brings the text back from the session. */}

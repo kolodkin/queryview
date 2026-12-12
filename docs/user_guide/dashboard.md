@@ -67,7 +67,7 @@ link re-runs its queries, so it always shows live data.
 <!-- req: new-query-draft -->
 `/dashboard?new` opens a **New query** draft: an unsaved dashboard holding one
 [`<qv-select-view>`](#widgets) over one query, for ad-hoc SQL, with the
-[SQL panel](#the-sql-panel) open. `/studio` lands there. **Save** asks for its name. The
+[SQL panel](#the-sql-panel) open. **Save** asks for its name. The
 [session](./session.md) remembers the draft's SQL across a reload; picking a
 dashboard discards it.
 

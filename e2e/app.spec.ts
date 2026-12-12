@@ -149,18 +149,11 @@ test("a database switched elsewhere reaches the tab on its heartbeat", async ({ 
 // req: user_guide/dashboard/new-query-draft
 test("ready connection opens a New query draft", async ({ page, seeds }) => {
   // Connecting lands on the explorer; ad-hoc SQL is a New query draft on the
-  // Dashboard page, which the old /studio URL still opens.
+  // Dashboard page.
   await connect(page, DUCK, await seeds.duckdb());
   await expect(page.getByTestId("explorer-tables")).toBeVisible();
 
   const frame = await openNewQuery(page);
-  await expect(frame.getByTestId("qv-error")).toHaveText("Enter a query.");
-
-  await page.getByTestId("nav-explorer").click();
-  await expect(page.getByTestId("explorer-tables")).toBeVisible();
-  await page.goto("/studio");
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByTestId("dash-sql")).toHaveValue("");
   await expect(frame.getByTestId("qv-error")).toHaveText("Enter a query.");
 });
 

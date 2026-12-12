@@ -309,7 +309,7 @@ function DashboardView({
     )
   }
 
-  // `/dashboard?new` opens a New query draft: where /studio redirects.
+  // `/dashboard?new` opens a New query draft.
   useEffect(() => {
     if (!searchParams.has('new')) return
     newQuery('', true)
