@@ -9,7 +9,8 @@ import { renderDefaultCell } from '../cells/defaultCell'
 import { ResultsTable } from '../results/ResultsTable'
 import { columnNames } from '../results/rows'
 import { GraphDetails, GraphView } from './GraphView'
-import { edgeTable, nodeTable, type ElementTable, type Graph } from './graphData'
+import { type ElementTable, type Graph } from './graphData'
+import { chips, chipTables, openingChip, travel, travelNote, type Chip } from './travel'
 
 export type GraphMode = 'graph' | 'table' | 'both'
 
@@ -79,8 +80,40 @@ function ElementRows({
   )
 }
 
-// Remembered with the graph it was picked in: a new page or a narrowed graph clears it.
+// Remembered with the graph they belong to: a new page forgets them.
 type Picked = { graph: Graph; id: string }
+type Expanded = { graph: Graph; ids: ReadonlySet<string> }
+const NONE: ReadonlySet<string> = new Set()
+
+// One chip per type on the page; the picked one decides what both panes show.
+function Chips({
+  chips,
+  chip,
+  onChange,
+}: {
+  chips: Chip[]
+  chip: string
+  onChange: (key: string) => void
+}) {
+  return (
+    <div data-testid="qv-chips" data-qv-chrome className="flex flex-wrap gap-1">
+      {chips.map((c) => (
+        <button
+          key={c.key}
+          type="button"
+          aria-pressed={c.key === chip}
+          onClick={() => onChange(c.key)}
+          data-testid={`qv-chip-${c.key === 'all' ? 'all' : c.key.replace(':', '-')}`}
+          className={`px-2 py-0.5 text-xs font-medium ${
+            c.key === chip ? 'glass-btn-primary' : 'glass-btn'
+          }`}
+        >
+          {c.name} {c.count.toLocaleString()}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export function GraphResult({
   graph,
@@ -92,40 +125,78 @@ export function GraphResult({
   dimmed: boolean
 }) {
   const [picked, setPicked] = useState<Picked | null>(null)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<Expanded | null>(null)
   const pickedId = picked && picked.graph === graph ? picked.id : null
-  const pick = useCallback((id: string | null) => setPicked(id ? { graph, id } : null), [graph])
-  // The tables list what the graph draws, built only when shown.
-  const listed = view === 'graph' ? null : graph
-  const nodeRows = useMemo(() => listed && nodeTable(listed), [listed])
-  const edgeRows = useMemo(() => listed && edgeTable(listed), [listed])
+  const clicked = expanded && expanded.graph === graph ? expanded.ids : NONE
 
-  const graphPane = <GraphView graph={graph} picked={pickedId} onPick={pick} />
-  const tables = nodeRows && edgeRows && (
+  const all = useMemo(() => chips(graph), [graph])
+  // The chip picked lasts across pages; one the page lacks gives way to the opening chip.
+  const chip = all.find((c) => c.key === chosen) ?? all.find((c) => c.key === openingChip(graph))!
+  const shown = useMemo(() => travel(graph, chip.key, clicked), [graph, chip.key, clicked])
+  // The tables are built only when shown.
+  const tables = useMemo(
+    () => (view === 'graph' ? null : chipTables(graph, chip.key)),
+    [graph, chip.key, view],
+  )
+
+  const pickRow = useCallback((id: string | null) => setPicked(id ? { graph, id } : null), [graph])
+  // A click in the graph travels: the node's neighbours come in, and the
+  // table moves to its first label.
+  const pickDrawn = useCallback(
+    (id: string | null) => {
+      setPicked(id ? { graph, id } : null)
+      const node = id ? graph.nodes.find((n) => n.id === id && !n.stub) : undefined
+      if (!node) return
+      setExpanded({ graph, ids: new Set([...clicked, node.id]) })
+      if (chip.key !== 'all' && node.labels.length) setChosen(`label:${node.labels[0]}`)
+    },
+    [graph, clicked, chip.key],
+  )
+  const choose = (key: string) => {
+    setChosen(key)
+    setExpanded(null)
+  }
+
+  const graphPane = (
+    <div className="flex flex-col gap-1">
+      <GraphView graph={shown.drawn} picked={pickedId} onPick={pickDrawn} />
+      <p data-testid="qv-travel-note" className="text-xs text-slate-400">
+        {travelNote(chip, shown)}
+      </p>
+    </div>
+  )
+  const tablePane = tables && (
     <>
-      <ElementRows
-        table={nodeRows}
-        testid="qv-nodes"
-        picked={pickedId}
-        onPick={pick}
-        dimmed={dimmed}
-      />
-      <ElementRows
-        table={edgeRows}
-        testid="qv-edges"
-        picked={pickedId}
-        onPick={pick}
-        dimmed={dimmed}
-      />
+      {tables.nodes && (
+        <ElementRows
+          table={tables.nodes}
+          testid="qv-nodes"
+          picked={pickedId}
+          onPick={pickRow}
+          dimmed={dimmed}
+        />
+      )}
+      {tables.edges && (
+        <ElementRows
+          table={tables.edges}
+          testid="qv-edges"
+          picked={pickedId}
+          onPick={pickRow}
+          dimmed={dimmed}
+        />
+      )}
     </>
   )
   return (
     <>
+      <Chips chips={all} chip={chip.key} onChange={choose} />
       {view === 'graph' && graphPane}
-      {view === 'table' && tables}
+      {view === 'table' && tablePane}
       {view === 'both' && (
         <div className="flex shrink-0 flex-wrap gap-2">
           <div className="min-w-[18rem] flex-1">{graphPane}</div>
-          <div className="flex h-96 min-w-[18rem] flex-1 flex-col gap-2">{tables}</div>
+          <div className="flex h-96 min-w-[18rem] flex-1 flex-col gap-2">{tablePane}</div>
         </div>
       )}
       {pickedId && <GraphDetails graph={graph} id={pickedId} />}

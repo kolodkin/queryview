@@ -51,7 +51,7 @@ function coreOf(graph: Graph, chip: string): GraphNode[] {
     )
     return graph.nodes.filter((n) => ends.has(n.id))
   }
-  return real(graph)
+  return graph.nodes // All draws stubs too: a page of relationships has nothing else
 }
 
 export function travel(

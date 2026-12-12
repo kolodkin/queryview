@@ -253,7 +253,7 @@ test("a chip picks what the graph and the table show", async ({ page, seeds, sho
   const chips = frame.getByTestId("qv-chips").getByRole("button");
   // MATCH order is not fixed: compare the chips sorted.
   await expect(chips).toHaveCount(5);
-  expect((await chips.allTextContents()).sort()).toEqual(["All 9", "KNOWS 2", "QvCompany 2", "QvPerson 3", "WORKS_AT 2"]);
+  expect((await chips.allTextContents()).sort()).toEqual(["All 10", "KNOWS 2", "QvCompany 2", "QvPerson 3", "WORKS_AT 3"]);
   await expect(frame.getByTestId("qv-chip-all")).toHaveAttribute("aria-pressed", "true");
 
   await frame.getByTestId("qv-chip-label-QvPerson").click();

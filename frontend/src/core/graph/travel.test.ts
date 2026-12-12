@@ -129,6 +129,12 @@ describe('travel', () => {
     expect(ids(travel(ends, 'type:KNOWS', new Set(['a', 'nope'])).drawn)).toEqual(before)
   })
 
+  test('all on a page of relationships alone draws them and their stub ends', () => {
+    const ends = extractGraph(rows({ r: 'Relationship' }, [rel('r1', 'KNOWS', 'a', 'b')]))!
+    const t = travel(ends, 'all', new Set())
+    expect([ids(t.drawn), t.drawn.edges.length]).toEqual([['a', 'b'], 1])
+  })
+
   test('all under the cap draws the whole page', () => {
     const t = travel(whole(), 'all', new Set())
     expect(ids(t.drawn)).toEqual(['n1', 'n2', 'n3'])

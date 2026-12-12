@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
 import { called, caption, type Graph } from './graphData'
+import { GRAPH_CAP } from './travel'
 
 // One color per label, by the label's place in the page's sorted list: a
 // label keeps its color while Node type narrows the graph.
@@ -21,7 +22,6 @@ const PALETTE = [
   '#f87171',
 ]
 const STUB = '#475569'
-const COSE_MAX_NODES = 300
 
 const STYLE: cytoscape.StylesheetJson = [
   {
@@ -155,7 +155,7 @@ export function GraphView({
       const scale = Math.sqrt((graph.nodes.length * 150 * 150) / area)
       cy.layout({
         // cose runs on the page's own thread, and takes seconds past a few hundred nodes.
-        name: graph.nodes.length > COSE_MAX_NODES ? 'grid' : 'cose',
+        name: graph.nodes.length > GRAPH_CAP ? 'grid' : 'cose',
         animate: false,
         boundingBox: { x1: 0, y1: 0, w: el.clientWidth * scale, h: el.clientHeight * scale },
       } as cytoscape.LayoutOptions).run()

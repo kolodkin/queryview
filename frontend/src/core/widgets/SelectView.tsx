@@ -12,7 +12,7 @@ import { parseComplexType } from '../cells/complexCells'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { MAX_LIMIT, type WidgetReply } from '../dashboard/widgetChannel'
 import { GraphResult, ViewButtons } from '../graph/GraphResult'
-import { extractGraph, narrowGraph } from '../graph/graphData'
+import { extractGraph } from '../graph/graphData'
 import { FieldPickers, type Field, type OrderCol } from '../presentation/FieldPickers'
 import { shownColumnIndices } from '../presentation/presentation'
 import { ResultsTable } from '../results/ResultsTable'
@@ -96,9 +96,8 @@ export function SelectView({
   const [busy, setBusy] = useState(true)
   const [fields, setFields] = useState<Field[]>([])
   const [visibleCols, setVisibleCols] = useState<string[]>([])
-  // Which view a graph result is in, and its Node type: kept across pages.
+  // Which view a graph result is in: kept across pages.
   const [view, setView] = useState<(typeof VIEWS)[number]>('graph')
-  const [nodeType, setNodeType] = useState('')
   // Only the newest run lands: a slow reply must not overwrite a later page.
   const runSeq = useRef(0)
   const firstResult = useRef(true)
@@ -163,9 +162,6 @@ export function SelectView({
 
   // null for rows that hold no node or relationship: the plain table, no new controls.
   const graph = useMemo(() => (result ? extractGraph(result) : null), [result])
-  // A label this page lacks falls back to All.
-  const label = graph?.labels.includes(nodeType) ? nodeType : ''
-  const drawn = useMemo(() => (graph ? narrowGraph(graph, label) : null), [graph, label])
 
   const columns = result ? columnNames(result) : []
   const colTypes = result ? columnTypes(result) : {}
@@ -204,22 +200,6 @@ export function SelectView({
         {graph && (
           <>
             <ViewButtons views={VIEWS} view={view} onChange={setView} />
-            <label className="text-slate-300">
-              Node type
-              <select
-                value={label}
-                onChange={(e) => setNodeType(e.target.value)}
-                data-testid="qv-node-type"
-                className="glass-input ml-1 px-2 py-1 text-sm"
-              >
-                <option value="">All</option>
-                {graph.labels.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </label>
           </>
         )}
         <button
@@ -308,8 +288,8 @@ export function SelectView({
           {error}
         </p>
       )}
-      {drawn && view !== 'rows' && <GraphResult graph={drawn} view={view} dimmed={busy} />}
-      {result && (!drawn || view === 'rows') && (
+      {graph && view !== 'rows' && <GraphResult graph={graph} view={view} dimmed={busy} />}
+      {result && (!graph || view === 'rows') && (
         <ResultsTable
           columns={columns}
           types={colTypes}

@@ -52,19 +52,6 @@ export function extractGraph(rows: QueryRows): Graph | null {
   }
 }
 
-// The nodes carrying `label` and the relationships between them; '' is the
-// whole graph. `labels` stays whole: it is the list to choose from.
-export function narrowGraph(graph: Graph, label: string): Graph {
-  if (!label) return graph
-  const nodes = graph.nodes.filter((n) => n.labels.includes(label))
-  const ids = new Set(nodes.map((n) => n.id))
-  return {
-    nodes,
-    edges: graph.edges.filter((e) => ids.has(e.start) && ids.has(e.end)),
-    labels: graph.labels,
-  }
-}
-
 // A table of a graph's elements; ids[i] is the element row i shows.
 export type ElementTable = QueryRows & { ids: string[] }
 
