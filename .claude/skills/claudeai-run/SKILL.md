@@ -26,13 +26,15 @@ deliberate local run can override with `CLAUDEAI_ALLOW_LOCAL=1`.
 
 ## Start
 
+Every service is opt-in: start only what the task needs (`claudeai/run.sh`
+with no flags prints the flags and exits 2).
+
 ```bash
-claudeai/run.sh                              # all services
-claudeai/run.sh --clickhouse --git-daemon    # only the services the task needs
+claudeai/run.sh --clickhouse --git-daemon                       # just what the task needs
+claudeai/run.sh --clickhouse --postgres --mysql --git-daemon    # the full e2e suite
 ```
 
-Start only what the task needs. Flags: `--clickhouse`, `--postgres`, `--mysql`,
-`--git-daemon`. Idempotently starts (reusing anything already up, installing anything missing):
+Flags: `--clickhouse`, `--postgres`, `--mysql`, `--git-daemon`. Idempotently starts (reusing anything already up, installing anything missing):
 
 1. **ClickHouse** — `:8123` (standalone binary in `.cache/clickhouse`, user `default`, no password)
 2. **PostgreSQL** — `:5432` (cluster in `.cache/pgdata`, trust auth, superuser `postgres`)

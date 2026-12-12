@@ -130,7 +130,8 @@ ClickHouse binary, a Postgres cluster and a MySQL 8.4 tarball under `.cache/`); 
 the Claude Code web container and refuse to run elsewhere unless you opt in:
 
 ```bash
-CLAUDEAI_ALLOW_LOCAL=1 claudeai/run.sh      # install (first run) and start the databases
+CLAUDEAI_ALLOW_LOCAL=1 claudeai/run.sh --clickhouse --postgres --mysql --git-daemon   # install (first run) and start
+CLAUDEAI_ALLOW_LOCAL=1 claudeai/run.sh      # no flags: lists the services
 CLAUDEAI_ALLOW_LOCAL=1 claudeai/run.sh stop
 ```
 
