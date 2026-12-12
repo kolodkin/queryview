@@ -92,23 +92,34 @@ test("the Explorer draws a picked node's neighbourhood", async ({ page, seeds, b
   await expect(graph).toHaveAttribute("data-nodes", "4");
   await expect(graph).toHaveAttribute("data-edges", "4");
 
+  // Picking another row adds that node's: Chloe brings Blue Harbor.
+  await nodes.locator("tbody tr", { hasText: "Chloe" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "5");
+
   // Another label clears it.
   await tableRow(page, "QvCompany").click();
   await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
 });
 
 test("a node without relationships is drawn alone", async ({ page, seeds }) => {
-  // Atlas has one relationship; a QvTmp node has none.
-  await seeds.graph();
-  // create one QvTmp node through mcpCall run_sql or the seed's own helper, then:
-  // Explorer > QvTmp > pick its row → data-nodes "1", data-edges "0", no qv-error.
+  await seeds.graph(); // also drops any QvTmp left from before
+  await connectNeo4j(page);
+  await page.getByTestId("nav-scripts").click();
+  await page.getByTestId("scripts-input").fill("CREATE (:QvTmp {name: 'Loner'})");
+  await page.getByTestId("scripts-run-all").click();
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "QvTmp").click();
+  await page.getByTestId("qv-nodes").locator("tbody tr", { hasText: "Loner" }).click();
+  const graph = page.getByTestId("qv-graph");
+  await expect(graph).toHaveAttribute("data-nodes", "1");
+  await expect(graph).toHaveAttribute("data-edges", "0");
+  await expect(page.getByTestId("qv-around-error")).toHaveCount(0);
 });
 ```
 
   `clickElement` takes a `FrameLocator`; widen its parameter to `Page | FrameLocator`
-  (both have `getByTestId`) rather than passing `page.locator("body")`. Writing data needs
-  a session that may write: if `run_sql` refuses, seed QvTmp with the `seeds` fixture's
-  Neo4j driver as `seeds.graph()` does. Update the existing test "the Explorer shows a
+  (both have `getByTestId`) rather than passing `page.locator("body")`. If the Explorer's
+  label list was loaded before the script ran, refresh it before picking QvTmp. Update the existing test "the Explorer shows a
   label's nodes as a graph beside their table": it now expects the empty pane, not
   `data-nodes "3"` nor `qv-chip-all`.
 
