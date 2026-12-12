@@ -19,7 +19,6 @@ from .connect import (
     _session_conn,
     add_session_connection,
     agent_connections_for,
-    execute_script,
     execute_script_at,
     get_session,
     list_databases_of,
@@ -30,11 +29,11 @@ from .connect import (
     remove_session_connection,
     run_sql_at,
 )
-from .connect import run_sql as connect_run_sql
 from .connect import select_database as connect_select_database
 from .dashboard_entries import Entry
 from .dashboard_params import parse_params
 from .dashboards import _dashboard_event, get_dashboard
+from .drivers import DRIVERS
 from .drivers.base import RUN_SQL_TIMEOUT_SECONDS
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
@@ -80,12 +79,8 @@ async def run_sql(
     deadline = RUN_SQL_TIMEOUT_SECONDS + 10  # past the drivers' own limits: a backstop
     try:
         async with asyncio.timeout(deadline):
-            if connection is None and database is None:
-                r = await connect_run_sql(session_id, sql, limit + 1)
-            elif isinstance(t := await _lookup_target(session_id, connection, database), str):
-                r = {"ok": False, "message": t}
-            else:
-                r = await run_sql_at(t.driver, t.config, t.database, sql, limit + 1)
+            t = await _target(session_id, connection, database)
+            r = t if isinstance(t, dict) else await run_sql_at(t.driver, t.config, t.database, sql, limit + 1)
     except TimeoutError:
         return {"ok": False, "message": f"query timed out after {deadline}s"}
     if not r["ok"]:
@@ -131,12 +126,8 @@ async def run_script(
     """
     if not sql.strip():
         return {"ok": False, "message": "sql required"}
-    if connection is None and database is None:
-        r = await execute_script(session_id, sql)
-    elif isinstance(t := await _lookup_target(session_id, connection, database), str):
-        r = {"ok": False, "message": t}
-    else:
-        r = await execute_script_at(t.driver, t.config, t.database, sql)
+    t = await _target(session_id, connection, database)
+    r = t if isinstance(t, dict) else await execute_script_at(t.driver, t.config, t.database, sql)
     if not r["ok"]:
         return {"ok": False, "message": r["message"]}
     results = [
@@ -320,14 +311,10 @@ async def remove_connection(session_id: str, name: str) -> dict[str, Any]:
     return await remove_session_connection(session_id, name)
 
 
-async def _open_on(sid: str, connection: str | None, database: str | None) -> str | None:
-    """Open `connection` (on `database`) on agent tab `sid`, or `database` alone
-    on its connection: None when done, else why not. Locked connections are
-    refused, and so are DuckDB and SQLite ones the agent did not add: they read
-    local files."""
-    if connection is None:
-        r = await connect_select_database(sid, database or "")
-        return None if r["ok"] else r["message"]
+async def _open_on(sid: str, connection: str, database: str | None) -> str | None:
+    """Open `connection` (on `database`) on agent tab `sid`: None when done,
+    else why not. Locked connections are refused, and so are DuckDB and SQLite
+    ones the agent did not add: they read local files."""
     # shortcut: no switching to file drivers until DuckDB reads blob storage instead of local files
     listed = await _agent_listed(sid, connection)
     if listed is not None and _file_refused(listed):
@@ -349,23 +336,30 @@ async def _switch_own(sid: str, connection: str | None, database: str | None) ->
         return None
     if rec.tab is None or rec.label is not None:
         return "only the agent's own tabs change connection"
-    return await _open_on(sid, connection if connection != rec.connection_name else None, database)
+    if connection not in (None, rec.connection_name):
+        return await _open_on(sid, connection, database)
+    r = await connect_select_database(sid, database)  # type: ignore[arg-type]
+    return None if r["ok"] else r["message"]
 
 
-async def _lookup_target(
+async def _target(
     session_id: str, connection: str | None, database: str | None
-) -> dashboard_queries.Target | str:
-    """Where a run naming `connection` / `database` goes, without switching the
-    session: a federated entry's lookup, so the agent's connection rules hold.
-    `database` alone stays on the session's connection. A message when refused."""
+) -> dashboard_queries.Target | dict[str, Any]:
+    """Where a run goes: the session's connection and database, or one naming
+    `connection` / `database` without switching the session (a federated
+    entry's lookup, so the agent's connection rules hold; `database` alone stays
+    on the session's connection). A failed reply when refused."""
+    if connection is None and database is None:
+        s, err = await _gated_session(session_id)
+        return err if s is None else dashboard_queries.Target(DRIVERS[s.type], s.config, s.database)  # type: ignore[return-value]
     rec = await sessions.get_session_rec(session_id) if session_id else None
     if rec is None:
-        return "unknown session"
+        return {"ok": False, "message": "unknown session"}
     name = connection or rec.connection_name
     if name is None:
-        return "not connected"
+        return {"ok": False, "message": "not connected"}
     found = await _agent_lookup(session_id)(name, database)
-    return found.message if isinstance(found, dashboard_queries.LookupError_) else found
+    return {"ok": False, "message": found.message} if isinstance(found, dashboard_queries.LookupError_) else found
 
 
 async def _agent_listed(session_id: str, name: str) -> dict[str, Any] | None:
@@ -625,8 +619,7 @@ async def run_dashboard(
             of `queries`; its dashboard.html is not needed. Inline `params` win over meta.yaml.
         limit: Most rows of each query (default 100, max 1000).
         connection: Run an unfederated draft on this connection instead,
-            without switching the session: every query and options_sql param
-            names it, as a federated draft would.
+            without switching the session.
         database: The database for `connection` (alone: the session's
             connection on this database).
     """
@@ -652,28 +645,25 @@ async def run_dashboard(
     try:
         named = dashboard_entries.is_federated(queries, params)
     except ValueError:
-        named = False  # the run below refuses a mixed dashboard
+        named = None  # mixed: the run below refuses it
+    on = None
     if connection is not None or database is not None:
-        if not all(isinstance(v, str) for v in queries.values()):  # federated or mixed
+        if named is not False:
             return {"ok": False, "message": "`connection` / `database` are for a draft whose queries name none"}
-        rec = await sessions.get_session_rec(session_id) if session_id else None
-        on = connection or (rec.connection_name if rec else None)
-        if on is None:
-            return {"ok": False, "message": "unknown session" if rec is None else "not connected"}
-        queries, params = _named_on(queries, params, on, database)
-        named = True
-    if named and await sessions.get_session_rec(session_id) is None:
+        on = await _target(session_id, connection, database)
+        if isinstance(on, dict):
+            return on
+    elif named and await sessions.get_session_rec(session_id) is None:
         return {"ok": False, "message": "unknown session"}
+    cleaned = dashboard_queries.clean_values(values, params)
     try:
         async with asyncio.timeout(RUN_DASHBOARD_TIMEOUT_SECONDS):
-            r = await dashboard_queries.run_dashboard(
-                session_id,
-                queries,
-                params,
-                dashboard_queries.clean_values(values, params),
-                limit,
-                _agent_lookup(session_id),
-            )
+            if on is not None:
+                r = await dashboard_queries.run_dashboard_on(on, None, queries, params, cleaned, limit)
+            else:
+                r = await dashboard_queries.run_dashboard(
+                    session_id, queries, params, cleaned, limit, _agent_lookup(session_id)
+                )
     except TimeoutError:
         return {"ok": False, "message": f"dashboard run timed out after {RUN_DASHBOARD_TIMEOUT_SECONDS}s"}
     federated = {"connections": r["connections"]} if "connections" in r else {}
@@ -682,24 +672,10 @@ async def run_dashboard(
     return {
         "ok": True,
         # A federated run is on no one database, and names not a locked session's.
-        "database": None if federated else await sessions.database_of(session_id),
+        "database": on.database if on else None if federated else await sessions.database_of(session_id),
         **{k: r[k] for k in ("results", "meta", "params")},
         **federated,
     }
-
-
-def _named_on(
-    queries: Mapping[str, Entry], params: list[dict[str, Any]] | None, connection: str, database: str | None
-) -> tuple[dict[str, Entry], list[dict[str, Any]] | None]:
-    """An unfederated draft made federated on `connection`: each query, and
-    each options_sql param naming no connection, names it."""
-    on: dict[str, Any] = {"connection": connection, **({"database": database} if database else {})}
-    named = {k: {**on, "sql": v} if isinstance(v, str) else v for k, v in queries.items()}
-    if params is None:
-        return named, None  # type: ignore[return-value]
-    return named, [  # type: ignore[return-value]
-        {**p, **on} if isinstance(p, dict) and p.get("options_sql") and not p.get("connection") else p for p in params
-    ]
 
 
 @mcp.tool()
@@ -995,8 +971,9 @@ async def new_connection(
 
     async def fill(sid: str) -> dict[str, Any]:
         added = await add_connection(sid, name, type, config)
-        if added["ok"] and (why := await _open_on(sid, name.strip(), None)):
-            return {"ok": False, "message": why}
+        # The agent's own, of an agent driver: open_saved needs none of _open_on's checks.
+        if added["ok"] and not (opened := await open_saved(sid, name.strip()))["ok"]:
+            return {"ok": False, "message": opened["message"]}
         return _with_url(sid, added)
 
     return await _in_new_tab(session_name, None, None, ctx, lambda m: {"ok": False, "message": m}, fill)

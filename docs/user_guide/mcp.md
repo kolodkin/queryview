@@ -45,13 +45,12 @@ sessions alone unless you hand it an id. One call opens a tab and fills it:
 [tab session](./session.md#tabs) named `session_name`, on their `connection`
 and `database` when given, and push into it as `push_script`,
 `push_dashboard`, `push_hook` and `open_explorer` would; `new_connection`
-opens one on a connection the agent adds. The reply carries the tab's
-`session_id` and `url`, `<origin>/?session=<id>`. The agent opens the link in
+opens one on a connection the agent adds. Every reply about the tab, this
+one included, carries its `session_id` and `url`, `<origin>/?session=<id>`. The agent opens the link in
 your browser (`open` on macOS, `xdg-open` on Linux) or gives it to you; the tab
 lists as **Agent › orders**, arms itself on load, and is gone once closed.
 Later pushes go to its `session_id`; a push made before the link is opened
-waits for it, a minute at most, and every reply about a tab carries its
-`session_id` and `url`.
+waits for it, a minute at most.
 
 <!-- req: no-switch -->
 The agent never switches the connection or database of your sessions. It

@@ -82,11 +82,13 @@ def test_runs_naming_a_connection_leave_the_session_alone():
     assert out["rows"] == [[42]]
     assert _run(run_script(sid, "SELECT 1 AS a; SELECT 2 AS b", connection="tabs-agent-duck"))["ok"]
     dash = _run(run_dashboard(sid, {"q": "SELECT 7 AS n"}, connection="tabs-agent-duck"))
-    assert dash["ok"] and dash["results"] == {"q": {"n": [7]}} and dash["connections"][0]["name"] == "tabs-agent-duck"
+    assert dash["ok"] and dash["results"] == {"q": {"n": [7]}} and "connections" not in dash
     fed = {"q": {"connection": "tabs-agent-duck", "sql": "SELECT 1"}}
     assert "name none" in _run(run_dashboard(sid, fed, connection="tabs-agent-duck"))["message"]
     mixed = {**fed, "r": "SELECT 2"}  # refused too, not run half on each connection
     assert "name none" in _run(run_dashboard(sid, mixed, connection="tabs-agent-duck"))["message"]
+    param = [{"name": "p", "options_sql": "SELECT 1", "connection": "tabs-agent-duck"}]  # a param naming one
+    assert "name none" in _run(run_dashboard(sid, {"q": "SELECT 1"}, param, connection="tabs-agent-duck"))["message"]
     rec = _run(sessions.get_session_rec(sid))
     assert rec is not None and rec.connection_name == "tabs-own"
     # The user's own DuckDB is the session's, not the agent's: naming it is refused.

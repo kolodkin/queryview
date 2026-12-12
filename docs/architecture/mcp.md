@@ -30,14 +30,11 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   take `session_name` and otherwise their push tool's arguments. Each creates
   the [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs), opens its
   `connection` and `database` when given, and pushes; a refused connection or
-  push deletes the tab again and returns the refusal. A reply about a tab adds
-  its `session_id` and `url`. On `push_script`, `push_dashboard` and
+  push deletes the tab again and returns the refusal. On `push_script`, `push_dashboard` and
   `open_explorer`, `connection` / `database` switch an unpinned agent tab
   before the push, and are refused on any other session (`only the agent's own
   tabs change connection`) unless they already match it; `database` alone
-  keeps the connection. A connection opened this way is an unlocked
-  ClickHouse, Postgres or MySQL one, or a DuckDB or SQLite one the agent
-  added.
+  keeps the connection. The agent's connection rules apply to both.
   <!-- req: run-sql -->
 - `run_sql(session_id, sql, limit?=1000, connection?, database?)` — run one
   read-only statement as written (so `DESCRIBE`/`SHOW`/`EXPLAIN` work; page
@@ -100,8 +97,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   `unknown session`) but no session connection, adds `connections: [{name,
   database, status, queries, message?}]` and has a null `database`. With
   `connection` (or `database` alone, on the session's connection) an
-  unfederated draft runs as federated on it: every query and `options_sql`
-  param names it, and the session is not switched.
+  unfederated draft runs there, its `database` in the reply, and the session
+  is not switched.
   <!-- req: push-hook -->
 - `push_hook(session_id, script?, every?, env?, name?, dir?)` — push a
   [hook](../user_guide/hooks.md) **draft**; the browser navigates to `/hooks`

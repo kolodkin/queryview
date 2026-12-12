@@ -1022,21 +1022,11 @@ async def run_query(
     return _rows_reply(s.database, r)
 
 
-async def run_sql(sid: str, sql: str, max_rows: int) -> dict[str, Any]:
-    """Run one read-only statement as written (the agent's MCP run_sql) on this
-    session's selected database: `{ok, database, meta, data}`, at most
-    `max_rows` rows."""
-    s, err = await _gated_session(sid)
-    if s is None:
-        return err  # type: ignore[return-value]
-    return await run_sql_at(DRIVERS[s.type], s.config, s.database, sql, max_rows)
-
-
 async def run_sql_at(
     driver: Driver, config: DriverConfig, database: str | None, sql: str, max_rows: int
 ) -> dict[str, Any]:
-    """`run_sql` on a looked-up connection (the agent's run_sql naming one),
-    leaving the session as it is."""
+    """Run one read-only statement as written (the agent's MCP run_sql):
+    `{ok, database, meta, data}`, at most `max_rows` rows."""
     return _rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
 
 
