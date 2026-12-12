@@ -41,7 +41,7 @@ You connect; the agent explores and writes scripts in your tab.
 2. Open http://localhost:8000, add a connection on the **Connect** page and
    pick a database: [connect.md](docs/user_guide/connect.md).
 3. Click the **agent icon** beside the connection pill: the session opens to
-   your agent and a prompt naming it is copied
+   your agent and a prompt naming it is copied to the clipboard
    ([mcp.md](docs/user_guide/mcp.md)).
 4. Paste the prompt and ask: *open the orders table in the explorer*
    ([explorer.md](docs/user_guide/explorer.md)).
