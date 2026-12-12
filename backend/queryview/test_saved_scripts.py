@@ -24,7 +24,8 @@ def test_upsert_get_list(default_ws_id, wipe_workspace_entities):
     _run(upsert_script("b_load", "SELECT 2", workspace_id=default_ws_id))
     _run(upsert_script("a_clean", "DELETE FROM staging_orders", workspace_id=default_ws_id))
     _run(upsert_script("b_load", "SELECT 3", workspace_id=default_ws_id))
-    assert _run(get_script("b_load", default_ws_id))["sql"] == "SELECT 3"
+    loaded = _run(get_script("b_load", default_ws_id))
+    assert loaded is not None and loaded["sql"] == "SELECT 3"
     assert _run(get_script("missing", default_ws_id)) is None
     assert [s["name"] for s in _run(list_scripts(default_ws_id))] == ["a_clean", "b_load"]
     assert "sql" not in _run(list_scripts(default_ws_id))[0]
