@@ -7,7 +7,7 @@ move between the other pages from the corner nav:
 `/scripts` (the SQL scratchpad, see [scripts.md](./scripts.md); redirects here
 until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
 `/dashboard` (see [dashboard.md](./dashboard.md)) and `/hooks` (see
-[hooks.md](./hooks.md)). The old `/prompt` URL redirects here.
+[hooks.md](./hooks.md)).
 
 ## What's on the page
 

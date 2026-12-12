@@ -181,15 +181,12 @@ test("connect page and disconnect", async ({ page, seeds }) => {
 // req: user_guide/queryview/landing
 test("disconnected lands on connect", async ({ page }) => {
   // A disconnected session opens on /connect, and Scripts sends it there too:
-  // a script needs a database. The old /prompt URL redirects.
+  // a script needs a database.
   await page.goto("/", { waitUntil: "networkidle" });
   await expect(page).toHaveURL(/\/connect$/);
   await expect(page.getByTestId("connect-page")).toBeVisible();
 
   await page.getByTestId("nav-scripts").click();
-  await expect(page).toHaveURL(/\/connect$/);
-
-  await page.goto("/prompt", { waitUntil: "networkidle" });
   await expect(page).toHaveURL(/\/connect$/);
 });
 
