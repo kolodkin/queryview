@@ -65,10 +65,6 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const scope = connectionKey(connection)
   const [searchParams, setSearchParams] = useSearchParams()
   const table = searchParams.get('table') ?? ''
-  // The URL's columns and sort, read when a table loads (a link, a reload);
-  // picking a table drops them, since setSearchParams sets the table alone.
-  const searchRef = useRef(searchParams)
-  searchRef.current = searchParams
   // Remember the selection for this connection, so reopening it comes back
   // here. An empty one (a plain /explorer visit) keeps the remembered table.
   useEffect(() => {
@@ -208,8 +204,11 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     setError(null)
     setFields([])
     setVisibleCols([])
-    const linkFields = searchRef.current.getAll('field')
-    const linkOrder = decodeOrder(searchRef.current.getAll('order'))
+    // The URL's columns and sort, read live when a table loads (a link, a
+    // reload); picking a table drops them, as setSearchParams sets it alone.
+    const link = new URLSearchParams(window.location.search)
+    const linkFields = link.getAll('field')
+    const linkOrder = decodeOrder(link.getAll('order'))
     setOrderBy(linkOrder)
     setOffset(0)
     /* eslint-enable react-hooks/set-state-in-effect */

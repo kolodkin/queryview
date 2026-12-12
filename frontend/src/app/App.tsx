@@ -207,6 +207,14 @@ function DatabaseMenu({
 // App shell: routing, shared connection state, the connection pill + agent
 // popover, and the armed/SSE remote-control channel. Pages: /connect,
 // /scripts, /explorer, /dashboard.
+// `c` switched to `database`, or null when the switch failed. A DuckDB folder
+// comes back with the list centred on it.
+async function onDatabase(c: Connection, database: string): Promise<Connection | null> {
+  if (!isFolderNav(c)) return (await selectDatabase(database)) ? { ...c, database } : null
+  const listed = await selectFolder(database)
+  return listed && { ...c, database, ...listed }
+}
+
 function Shell() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -278,15 +286,21 @@ function Shell() {
 
   // The ?connection=&db= link (docs/user_guide/session.md, "Links carry the
   // connection"), captured before the `/` landing redirect rewrites the URL.
+  // `keepPage`: the link names a page (any but `/` and Connect) to stay on.
   const initialLink = useMemo(() => {
     const params = new URLSearchParams(window.location.search)
-    return { connection: params.get('connection'), db: params.get('db') }
+    const path = window.location.pathname
+    return {
+      connection: params.get('connection'),
+      db: params.get('db'),
+      keepPage: path !== '/' && path !== '/connect',
+    }
   }, [])
 
   // A failed open just leaves us disconnected. Ready (a database selected, or
   // a picker-less driver) means tables to browse; otherwise Connect's picker.
   // `link` is a page link's own: its `db` is selected, and its page kept.
-  async function openConnection(name: string, link?: { db: string | null }) {
+  async function openConnection(name: string, link?: { db: string | null; keepPage: boolean }) {
     const r = await openSaved(name)
     if (!r.ok) {
       setToast(r.message)
@@ -296,16 +310,14 @@ function Shell() {
     let c = r.connection
     const db = link?.db
     if (db && db !== c.database) {
+      const switched = await onDatabase(c, db)
       // The last visited table belongs to the database being left.
-      if (isFolderNav(c)) {
-        const listed = await selectFolder(db)
-        if (listed) c = { ...c, database: db, table: undefined, ...listed }
-      } else if (await selectDatabase(db)) c = { ...c, database: db, table: undefined }
+      if (switched) c = { ...switched, table: undefined }
+      else setToast(`could not open database “${db}”`)
     }
     setConnection(c)
-    const path = window.location.pathname
     if (!isReady(c)) navigate('/connect')
-    else if (!link || path === '/' || path === '/connect') navigate(explorerUrl(c))
+    else if (!link?.keepPage) navigate(explorerUrl(c))
   }
 
   // The live connection for the attached session. `/api/session` reads that
@@ -385,12 +397,12 @@ function Shell() {
         }
         // A link already on the session's connection and database (a
         // reload) re-opens nothing.
-        const { connection: linked, db } = initialLink
+        const { connection: linked, db, keepPage } = initialLink
         if (
           linked &&
           (linked !== restored.connection || (db !== null && db !== restored.database))
         ) {
-          await openConnection(linked, { db })
+          await openConnection(linked, { db, keepPage })
         } else if (restored.connection) {
           await refreshConnection()
         }
@@ -435,12 +447,13 @@ function Shell() {
 
   // Every page but Connect names the session's connection and database in its
   // URL, so the link reopens them. A replace: following the session is no
-  // navigation of the user's.
+  // navigation of the user's. It reads the live URL: the router's location
+  // can trail a navigation still in flight, and rewriting that would undo it.
   useEffect(() => {
-    if (!sessionChecked || location.pathname === '/' || location.pathname === '/connect') return
-    const search = withConnection(location.search, connection)
-    if (search !== null)
-      navigate({ pathname: location.pathname, search, hash: location.hash }, { replace: true })
+    const { pathname, search: current, hash } = window.location
+    if (!sessionChecked || pathname === '/' || pathname === '/connect') return
+    const search = withConnection(current, connection)
+    if (search !== null) navigate({ pathname, search, hash }, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionChecked, connection, location.pathname, location.search])
 
@@ -509,10 +522,8 @@ function Shell() {
   async function switchDatabase(database: string) {
     setDbOpen(false)
     if (!connection || database === connection.database) return
-    if (isFolderNav(connection)) {
-      const listed = await selectFolder(database)
-      if (listed) setConnection({ ...connection, database, ...listed })
-    } else if (await selectDatabase(database)) setConnection({ ...connection, database })
+    const switched = await onDatabase(connection, database)
+    if (switched) setConnection(switched)
   }
 
   // Drop the connection (saved connections survive) and go to the Connect

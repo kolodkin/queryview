@@ -64,9 +64,10 @@ anywhere highlighted.
 <!-- req: url-connection -->
 Every page but Connect keeps the session's connection and database in its URL,
 `?connection=<name>&db=<database>`, updated on every switch. `db` is left out
-when the connection offers a single database or none. The Explorer adds its view: the table, the
-shown columns as one `field=<column>` each (left out while all are shown), and
-the sort as `order=<column>:asc|desc`, in order:
+when the connection offers a single database or none; a DuckDB folder always
+keeps it. The Explorer adds the table, the shown columns as one
+`field=<column>` each (none while all are shown), and the sort as
+`order=<column>:asc|desc`, in order:
 
 ```
 /explorer?table=orders&field=id&field=total&order=total:desc&connection=sales&db=reporting
@@ -74,9 +75,10 @@ the sort as `order=<column>:asc|desc`, in order:
 
 <!-- req: url-open -->
 Opening such a link — in a new tab, or after a reload — opens that connection
-and database on that page, with those columns and sort. A connection that
-fails to open lands on Connect with a toast; an unknown column in `order` shows
-the query error.
+and database on that page, with those columns and sort; `/?connection=` lands
+on the Explorer. A connection that fails to open lands on Connect with a toast;
+a database that fails to open toasts and keeps the connection's own; an unknown
+column in `order` shows the query error.
 
 ## Refresh, new tabs, and the claim
 

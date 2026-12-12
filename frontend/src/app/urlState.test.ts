@@ -30,6 +30,12 @@ describe('withConnection', () => {
     ).toBe('?connection=sales')
   })
 
+  it('keeps a DuckDB folder however few folders are listed', () => {
+    expect(
+      withConnection('', { name: 'files', database: 'logs', databases: ['logs'], root: '/data' }),
+    ).toBe('?connection=files&db=logs')
+  })
+
   it('drops db for a connection without one, and both when disconnected', () => {
     expect(withConnection('?connection=a&db=x', { name: 'b', database: null, databases: [] })).toBe(
       '?connection=b',

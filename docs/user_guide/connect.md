@@ -236,6 +236,6 @@ A session with no connection is disconnected, and stays that way across
 restarts.
 
 To open a **specific** connection on load, pass `…/?connection=<name>`
-(equivalent to clicking its card). Every page's URL then keeps the connection
-and database, so it reopens them as linked; see
-[session.md](./session.md#links-carry-the-connection).
+(equivalent to clicking its card). Every page's URL keeps the connection and
+database, so a copied link reopens them
+([session.md](./session.md#links-carry-the-connection)).

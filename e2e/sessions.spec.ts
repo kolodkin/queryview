@@ -192,10 +192,15 @@ test("the explorer URL carries connection, columns and sort, and opens them in a
 });
 
 // req: user_guide/session/url-connection, user_guide/session/url-open
-test("a link's database is selected and its page kept", async ({ page, context, seeds }) => {
+test("a link's database is selected and its page kept; a bare link lands on the Explorer", async ({ page, context, seeds }) => {
   await connect(page, CH, await seeds.testDb());
   await page.getByTestId("nav-scripts").click();
   await expect(page).toHaveURL(new RegExp(`/scripts\\?connection=clickhouse&db=${chDb()}$`));
+
+  // A bare `/?connection=` link lands on the Explorer, not the session's page.
+  await page.goto("/?connection=clickhouse&db=system", { waitUntil: "networkidle" });
+  await expect(page).toHaveURL(/\/explorer\?connection=clickhouse&db=system$/);
+  await page.getByTestId("nav-scripts").click();
 
   const second = await context.newPage();
   try {
