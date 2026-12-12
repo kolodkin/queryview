@@ -247,7 +247,7 @@ test("a graph result opens as a graph, with the table and the rows behind the to
 });
 
 // req: user_guide/graph/travel
-test("a chip picks what the graph and the table show", async ({ page, seeds, shot }) => {
+test("a chip picks what the graph and the table show", async ({ page, seeds, baseURL, shot }) => {
   await seeds.graph();
   const frame = await openGraph(page, TRIPLES);
   const chips = frame.getByTestId("qv-chips").getByRole("button");
@@ -273,6 +273,31 @@ test("a chip picks what the graph and the table show", async ({ page, seeds, sho
   await frame.getByTestId("qv-chip-type-KNOWS").click();
   await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
   await expect(nodes).toHaveCount(0);
+
+  // A click on a node travels to its first label.
+  await frame.getByTestId("qv-view-graph").click();
+  await clickElement(page, frame, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
+  await expect(frame.getByTestId("qv-chip-label-QvPerson")).toHaveAttribute("aria-pressed", "true");
+});
+
+// req: user_guide/graph/travel
+test("a chip the next page lacks gives way to the opening chip", async ({ page, seeds }) => {
+  await seeds.graph();
+  await connectNeo4j(page);
+  const frame = await openNewQuery(page);
+  await frame.getByTestId("qv-limit").fill("3");
+  await frame.getByTestId("qv-limit").press("Enter");
+  // The three people, then the two companies.
+  await executeSql(
+    page,
+    "MATCH (p:QvPerson) WITH collect(p) AS ps MATCH (c:QvCompany) WITH ps, collect(c) AS cs " +
+      "UNWIND ps + cs AS n RETURN n",
+  );
+  await frame.getByTestId("qv-chip-label-QvPerson").click();
+  await expect(frame.getByTestId("qv-chip-label-QvPerson")).toHaveAttribute("aria-pressed", "true");
+  await frame.getByTestId("qv-next").click();
+  await expect(frame.getByTestId("qv-chip-label-QvCompany")).toBeVisible();
+  await expect(frame.getByTestId("qv-chip-all")).toHaveAttribute("aria-pressed", "true");
 });
 
 // req: user_guide/graph/graph-view
@@ -282,9 +307,12 @@ test("clicking a node or a relationship shows its details", async ({ page, seeds
   const details = frame.getByTestId("qv-details");
   await expect(details).toHaveCount(0);
 
+  // Every node is already drawn, so a click redraws nothing: the canvas is the same one.
+  await frame.getByTestId("qv-graph").locator("canvas").first().evaluate((c) => (c.dataset.kept = "yes"));
   await clickElement(page, frame, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
   await expect(details).toContainText("QvPerson");
   await expect(details).toContainText("Ada");
+  await expect(frame.getByTestId("qv-graph").locator("canvas[data-kept]")).toHaveCount(1);
   await expect(details.locator("tr").filter({ hasText: "age" })).toContainText("34");
   await shot("neo4j node details");
 
@@ -324,7 +352,7 @@ test("clicking a node or a relationship shows its details", async ({ page, seeds
 });
 
 // req: user_guide/graph/graph-view
-test("a relationship without its nodes still draws, and a scalar result stays a table", async ({ page, seeds }) => {
+test("a relationship without its nodes still draws, and a scalar result stays a table", async ({ page, seeds, baseURL }) => {
   await seeds.graph();
   const frame = await openGraph(page, "MATCH (:QvPerson)-[r:KNOWS]->() RETURN r");
   const graph = frame.getByTestId("qv-graph");
@@ -336,6 +364,12 @@ test("a relationship without its nodes still draws, and a scalar result stays a 
   await expect(frame.getByTestId("qv-edges").locator("tbody tr")).toHaveCount(2);
   await expect(frame.getByTestId("qv-nodes")).toHaveCount(0);
   await frame.getByTestId("qv-view-graph").click();
+  // A click on a stand-in neither travels nor adds anything.
+  await frame.getByTestId("qv-chip-type-KNOWS").click();
+  await clickElement(page, frame, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
+  await expect(graph).toHaveAttribute("data-picked", /./);
+  await expect(frame.getByTestId("qv-chip-type-KNOWS")).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toHaveAttribute("data-nodes", "3");
 
   await executeSql(page, "MATCH (p:QvPerson) RETURN p.name, count(*) AS c");
   await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(3);

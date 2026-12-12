@@ -87,11 +87,11 @@ export function travel(
     best.slice(0, cap - drawn.size).forEach((id) => drawn.add(id))
   }
   // A clicked node brings its own neighbours in, past the cap.
+  // A clicked node stays drawn even when the chip's first nodes leave it out.
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
-  for (const id of expanded) {
-    if (!drawn.has(id) || byId.get(id)?.stub) continue
-    for (const other of linked.get(id) ?? []) drawn.add(other)
-  }
+  const clicked = [...expanded].filter((id) => byId.has(id) && !byId.get(id)!.stub)
+  clicked.forEach((id) => drawn.add(id))
+  for (const id of clicked) for (const other of linked.get(id) ?? []) drawn.add(other)
   return {
     drawn: {
       nodes: graph.nodes.filter((n) => drawn.has(n.id)),

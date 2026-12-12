@@ -123,6 +123,12 @@ describe('travel', () => {
     expect(t.neighbours).toEqual({ shown: 2, total: 3 })
   })
 
+  test('a clicked node past the cap stays drawn, with its neighbours', () => {
+    // Company is over a cap of 1, so only c1 is in its core; c3 was clicked.
+    const t = travel(star(), 'label:Company', new Set(['c3']), 1)
+    expect(ids(t.drawn)).toEqual(['p2', 'c1', 'c3'])
+  })
+
   test('an expanded stub or unknown id adds nothing', () => {
     const ends = extractGraph(rows({ r: 'Relationship' }, [rel('r1', 'KNOWS', 'a', 'b')]))!
     const before = ids(travel(ends, 'type:KNOWS', new Set()).drawn)

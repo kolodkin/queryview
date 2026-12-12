@@ -268,8 +268,8 @@ pages on that query's connection.
 
 ## Graph results
 
-A page holding Neo4j nodes, relationships or paths opens as a graph beside
-its table; see [graph.md](./graph.md).
+A page holding Neo4j nodes, relationships or paths opens as a graph; see
+[graph.md](./graph.md).
 
 ## Dashboard parameters
 

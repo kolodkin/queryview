@@ -14,6 +14,13 @@ import { chips, chipTables, openingChip, travel, travelNote, type Chip } from '.
 
 export type GraphMode = 'graph' | 'table' | 'both'
 
+const sameElements = (a: Graph, b: Graph) =>
+  a.labels === b.labels &&
+  a.nodes.length === b.nodes.length &&
+  a.edges.length === b.edges.length &&
+  a.nodes.every((n, i) => n === b.nodes[i]) &&
+  a.edges.every((e, i) => e === b.edges[i])
+
 const LABELS: Record<string, string> = {
   graph: 'Graph',
   table: 'Table',
@@ -134,6 +141,9 @@ export function GraphResult({
   // The chip picked lasts across pages; one the page lacks gives way to the opening chip.
   const chip = all.find((c) => c.key === chosen) ?? all.find((c) => c.key === openingChip(graph))!
   const shown = useMemo(() => travel(graph, chip.key, clicked), [graph, chip.key, clicked])
+  // A click that brings in nothing new keeps the drawing, and where its nodes were laid out.
+  const [drawn, setDrawn] = useState(shown.drawn)
+  if (drawn !== shown.drawn && !sameElements(drawn, shown.drawn)) setDrawn(shown.drawn)
   // The tables are built only when shown.
   const tables = useMemo(
     () => (view === 'graph' ? null : chipTables(graph, chip.key)),
@@ -160,7 +170,7 @@ export function GraphResult({
 
   const graphPane = (
     <div className="flex flex-col gap-1">
-      <GraphView graph={shown.drawn} picked={pickedId} onPick={pickDrawn} />
+      <GraphView graph={drawn} picked={pickedId} onPick={pickDrawn} />
       <p data-testid="qv-travel-note" className="text-xs text-slate-400">
         {travelNote(chip, shown)}
       </p>

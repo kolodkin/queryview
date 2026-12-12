@@ -99,6 +99,11 @@ export function GraphView({
 }) {
   const box = useRef<HTMLDivElement>(null)
   const drawing = useRef<cytoscape.Core | null>(null)
+  // Held in a ref so a new callback does not rebuild the drawing.
+  const pick = useRef(onPick)
+  useEffect(() => {
+    pick.current = onPick
+  }, [onPick])
 
   useEffect(() => {
     const el = box.current!
@@ -124,7 +129,7 @@ export function GraphView({
       ],
     }))
     cy.on('tap', (event) => {
-      onPick(event.target === cy ? null : event.target.id())
+      pick.current(event.target === cy ? null : event.target.id())
     })
     const place = () => {
       // Fit, but never blow a small graph up past its natural size.
@@ -166,7 +171,7 @@ export function GraphView({
       delete el.dataset.positions
       cy.destroy()
     }
-  }, [graph, onPick])
+  }, [graph])
 
   // Outline what is picked, also when it was picked in the table.
   useEffect(() => {

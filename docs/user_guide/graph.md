@@ -85,7 +85,7 @@ at a time, the same part, and clicking moves through the rest:
   300 nodes, and draws every relationship between the nodes drawn. A chip
   with more than 300 nodes draws its first 300 and no neighbours.
 - A **note** under the graph says what is shown:
-  `QvPerson 412 · neighbours 88 of 1,950`, or `QvPerson 300 of 412`.
+  `QvPerson 212 · neighbours 88 of 1,950`, or `QvPerson 300 of 412`.
 - **Clicking a node** in the graph adds its neighbours on the page, past
   300, and switches the chip to the node's first label (from **All** it
   stays on **All**). Clicked nodes stay until you pick a chip or the page
