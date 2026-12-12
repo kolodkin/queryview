@@ -1,5 +1,8 @@
 # QueryView
 
+QueryView is an agent-first data viewer for data and backend engineers. Your
+agent queries, explores and builds views; you watch and steer in the same tab.
+
 A local SQL workbench for **ClickHouse**, **Postgres**, **MySQL**, **DuckDB** and **SQLite** — and a
 place to let an AI agent do the querying for you.
 
