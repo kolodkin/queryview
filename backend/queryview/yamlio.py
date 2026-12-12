@@ -289,7 +289,7 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
         names.append(d["name"])
     if dashboards:
         await upsert_dashboards(dashboards, workspace_id=workspace_id)
-    # shortcut: hooks are written one by one after the dashboards' transaction, so
+    # shortcut: hooks and scripts are written one by one after the dashboards' transaction, so
     # a crash between leaves part of the file; share one transaction if that bites.
     for h in hooks:
         await upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=workspace_id)

@@ -275,6 +275,21 @@ export const connCard = (page: Page, name: string) => page.locator(`[data-testid
 export const gitConfigured = async (baseURL: string) =>
   Boolean((await api(`${baseURL}/api/git/status`)).body.configured);
 
+/** The text of `path` on the default workspace's git branch, or null without it. */
+export async function remoteText(baseURL: string, path: string): Promise<string | null> {
+  const { workspaces } = (await api(`${baseURL}/api/workspaces`)).body as { workspaces: { name: string; branch: string }[] };
+  const branch = workspaces.find((w) => w.name === "default")!.branch;
+  const dir = mkdtempSync(join(tmpdir(), "qv-remote-"));
+  try {
+    await promisify(execFile)("git", ["clone", "-q", "--depth", "1", "--branch", branch, process.env.E2E_GIT_REMOTE!, dir]);
+    return readFileSync(join(dir, path), "utf8");
+  } catch {
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export async function switchWorkspace(page: Page, ws: string): Promise<void> {
   await page.getByTestId("workspace-switcher").click();
   await page.getByTestId("workspace-option").filter({ hasText: ws }).click();

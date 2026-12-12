@@ -1,13 +1,9 @@
 // The Hooks page (docs/user_guide/hooks.md): scripts that set a workspace
 // parameter on a schedule. The schedule ticks every 5 s, inside expect's 15 s.
-import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 
-import { DUCK, api, armRemote, connect, expect, gitConfigured, mcpCall, openDashboard, test, uid } from "./fixtures";
+import { DUCK, api, armRemote, connect, expect, gitConfigured, mcpCall, openDashboard, remoteText, test, uid } from "./fixtures";
 
 const OK = 'async def hook():\n    return "alpha,beta"\n';
 const BAD = 'async def hook():\n    raise ValueError("bad feed")\n';
@@ -151,21 +147,6 @@ test("an agent's push lands on the page as a draft", async ({ page, seeds, baseU
     await dropHook(baseURL, name);
   }
 });
-
-/** The text of `path` on the default workspace's git branch, or null without it. */
-async function remoteText(baseURL: string, path: string): Promise<string | null> {
-  const { workspaces } = (await api(`${baseURL}/api/workspaces`)).body as { workspaces: { name: string; branch: string }[] };
-  const branch = workspaces.find((w) => w.name === "default")!.branch;
-  const dir = mkdtempSync(join(tmpdir(), "qv-hooks-"));
-  try {
-    await promisify(execFile)("git", ["clone", "-q", "--depth", "1", "--branch", branch, process.env.E2E_GIT_REMOTE!, dir]);
-    return readFileSync(join(dir, path), "utf8");
-  } catch {
-    return null;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
 
 // req: user_guide/gitsync/hooks-in-git
 test("a synced workspace commits its hooks", async ({ page, baseURL }) => {

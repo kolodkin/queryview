@@ -2,6 +2,7 @@
 // script as written — writes included — leaving one status line and, when the
 // last statement returned rows, a results table, for every driver (same seeds
 // as drivers.spec.ts); and the header that saves scripts by name.
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import {
   CASES,
@@ -17,7 +18,9 @@ import {
   dbExec,
   dropScript,
   expect,
+  gitConfigured,
   mcpCall,
+  remoteText,
   saveScriptAs,
   test,
   uid,
@@ -387,6 +390,55 @@ test("an agent push lands on the scratchpad", async ({ page, seeds, baseURL }) =
     await expect(page.getByTestId("script-select")).toHaveValue("");
     await expect(page.getByTestId("scripts-output")).toContainText("42");
     expect((await api(`${baseURL}/api/scripts/${name}`)).body.sql).toBe("SELECT 1 AS saved");
+  } finally {
+    await dropScript(baseURL, name);
+  }
+});
+
+// req: user_guide/gitsync/scripts-in-git
+test("a synced workspace commits its scripts", async ({ page, seeds, baseURL }) => {
+  test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
+  const name = scriptName();
+  const sql = "DELETE FROM staging_orders";
+  try {
+    await connect(page, DUCK, await seeds.duckdb());
+    await openScriptsPage(page);
+    await page.getByTestId("scripts-input").fill(sql);
+    await saveScriptAs(page, name);
+    await expect(page.getByTestId("script-save")).toHaveText("Saved");
+    expect(await remoteText(baseURL!, `scripts/${name}/script.sql`)).toBe(sql);
+    page.once("dialog", (d) => d.accept());
+    await page.getByTestId("script-delete").click();
+    await expect(page.getByTestId("script-select")).toHaveValue("");
+    expect(await remoteText(baseURL!, `scripts/${name}/script.sql`)).toBeNull();
+  } finally {
+    await dropScript(baseURL, name);
+  }
+});
+
+// req: user_guide/export-import/script-yaml
+test("a script exports and imports as YAML", async ({ page, seeds, baseURL }, testInfo) => {
+  const name = scriptName();
+  const sql = "DELETE FROM staging_orders";
+  try {
+    await connect(page, DUCK, await seeds.duckdb());
+    await openScriptsPage(page);
+    await page.getByTestId("scripts-input").fill(sql);
+    await saveScriptAs(page, name);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("yaml-export").click()]);
+    expect(download.suggestedFilename()).toBe(`${name}.script.yaml`);
+    const saved = testInfo.outputPath(`${name}.script.yaml`);
+    await download.saveAs(saved);
+    expect(readFileSync(saved, "utf8")).toContain("kind: script");
+    // Change and save the script, then import the export over it.
+    await page.getByTestId("scripts-input").fill("SELECT 1");
+    await page.getByTestId("script-save").click();
+    await expect(page.getByTestId("script-save")).toHaveText("Saved");
+    await page.getByTestId("yaml-import-file").setInputFiles(saved);
+    await expect(page.getByTestId("yaml-import")).toHaveText("Imported");
+    // The textbox keeps the newer text, so the page now differs from the store.
+    await expect(page.getByTestId("script-save")).toHaveText("Save");
+    expect((await api(`${baseURL}/api/scripts/${name}`)).body.sql).toBe(sql);
   } finally {
     await dropScript(baseURL, name);
   }

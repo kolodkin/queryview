@@ -75,6 +75,18 @@ missing either file or breaking a hook's rules. A hook you have is never
 overwritten and never listed as a conflict; it has no revision list or
 **Restore**.
 
+<!-- req: scripts-in-git -->
+[Saved scripts](./scripts.md) sit beside them, one folder each, named as the script:
+
+```
+scripts/{name}/script.sql   # the text, verbatim
+```
+
+**Save**, **Rename** and **Delete** on the Scripts page commit as they do for a
+hook. A sync imports a script the workspace lacks; one you have is never
+overwritten or listed as a conflict. A script the repo lacks reaches it on its
+next **Save**.
+
 Every QueryView on one repo, [viewer servers](./viewer_server.md)
 included, must read this layout: one that expects the name in `meta.yaml`
 skips these folders.
@@ -110,7 +122,7 @@ The merge only adds, never overwrites:
   change, not a conflict.
 
 A sync never removes a row, and ignores anything in the repo outside
-`dashboards/` and `hooks/`. "Last agreed" is the repo object id each entity had when it
+`dashboards/`, `hooks/` and `scripts/`. "Last agreed" is the repo object id each entity had when it
 was imported, committed, restored or found identical, kept with the conflict
 list in `{data dir}/gitsync/{workspace id}.sync.json`.
 Changing a workspace's remote or branch drops its clone and that file.
@@ -138,6 +150,9 @@ remote, each is one commit and push:
 | **Save** | `store dashboard <name>`: the dashboard as saved |
 | **Rename** | `rename dashboard <old> → <new>`: `git mv` of its folder |
 | **Delete** | `delete dashboard <name>`: `git rm` of its folder |
+| **Save** a script | `store script <name>`: its `script.sql` |
+| **Rename** a script | `rename script <old> → <new>`: `git mv` of its folder |
+| **Delete** a script | `delete script <name>`: `git rm` of its folder |
 
 The local change happens only once the push succeeds. An unreachable remote,
 or a failed commit or push, leaves the workspace as it was and shows the error:
@@ -168,5 +183,6 @@ matches the repo but has no `commit_sha` recorded yet gets one on the next
 - [export-import.md](./export-import.md) — one-shot YAML export/import of the same entities, no git needed.
 - [dashboard.md](./dashboard.md) — dashboards.
 - [hooks.md](./hooks.md) — hooks, kept beside dashboards.
+- [scripts.md](./scripts.md) — saved scripts, kept beside them.
 - [api.md](../architecture/api.md) — backend JSON API.
 - [future.md](../future.md) — planned follow-ups to git sync.
