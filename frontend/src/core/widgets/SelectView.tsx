@@ -197,11 +197,7 @@ export function SelectView({
       className="flex max-h-[36rem] flex-col gap-2 overflow-y-auto rounded-xl bg-slate-950 p-3 text-sm text-slate-200"
     >
       <div data-qv-chrome className="flex flex-wrap items-center gap-2">
-        {graph && (
-          <>
-            <ViewButtons views={VIEWS} view={view} onChange={setView} />
-          </>
-        )}
+        {graph && <ViewButtons views={VIEWS} view={view} onChange={setView} />}
         <button
           type="button"
           onClick={() => void describe()}

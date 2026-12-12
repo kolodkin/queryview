@@ -12,7 +12,7 @@ import { GraphDetails, GraphView } from './GraphView'
 import { type ElementTable, type Graph } from './graphData'
 import { chips, chipTables, openingChip, travel, travelNote, type Chip } from './travel'
 
-export type GraphMode = 'graph' | 'table' | 'both'
+type GraphMode = 'graph' | 'table' | 'both'
 
 const sameElements = (a: Graph, b: Graph) =>
   a.labels === b.labels &&
@@ -66,13 +66,13 @@ function ElementRows({
   onPick,
   dimmed,
 }: {
-  table: ElementTable
+  table: ElementTable | null
   testid: string
   picked: string | null
   onPick: (id: string) => void
   dimmed: boolean
 }) {
-  if (!table.ids.length) return null
+  if (!table?.ids.length) return null
   return (
     <ResultsTable
       columns={columnNames(table)}
@@ -111,9 +111,7 @@ function Chips({
           aria-pressed={c.key === chip}
           onClick={() => onChange(c.key)}
           data-testid={`qv-chip-${c.key === 'all' ? 'all' : c.key.replace(':', '-')}`}
-          className={`px-2 py-0.5 text-xs font-medium ${
-            c.key === chip ? 'glass-btn-primary' : 'glass-btn'
-          }`}
+          className={`glass-toggle px-3 py-1 text-xs ${c.key === chip ? 'is-active' : ''}`}
         >
           {c.name} {c.count.toLocaleString()}
         </button>
@@ -137,9 +135,9 @@ export function GraphResult({
   const pickedId = picked && picked.graph === graph ? picked.id : null
   const clicked = expanded && expanded.graph === graph ? expanded.ids : NONE
 
-  const all = useMemo(() => chips(graph), [graph])
+  const [all, opening] = useMemo(() => [chips(graph), openingChip(graph)], [graph])
   // The chip picked lasts across pages; one the page lacks gives way to the opening chip.
-  const chip = all.find((c) => c.key === chosen) ?? all.find((c) => c.key === openingChip(graph))!
+  const chip = all.find((c) => c.key === chosen) ?? all.find((c) => c.key === opening)!
   const shown = useMemo(() => travel(graph, chip.key, clicked), [graph, chip.key, clicked])
   // A click that brings in nothing new keeps the drawing, and where its nodes were laid out.
   const [drawn, setDrawn] = useState(shown.drawn)
@@ -178,24 +176,20 @@ export function GraphResult({
   )
   const tablePane = tables && (
     <>
-      {tables.nodes && (
-        <ElementRows
-          table={tables.nodes}
-          testid="qv-nodes"
-          picked={pickedId}
-          onPick={pickRow}
-          dimmed={dimmed}
-        />
-      )}
-      {tables.edges && (
-        <ElementRows
-          table={tables.edges}
-          testid="qv-edges"
-          picked={pickedId}
-          onPick={pickRow}
-          dimmed={dimmed}
-        />
-      )}
+      <ElementRows
+        table={tables.nodes}
+        testid="qv-nodes"
+        picked={pickedId}
+        onPick={pickRow}
+        dimmed={dimmed}
+      />
+      <ElementRows
+        table={tables.edges}
+        testid="qv-edges"
+        picked={pickedId}
+        onPick={pickRow}
+        dimmed={dimmed}
+      />
     </>
   )
   return (

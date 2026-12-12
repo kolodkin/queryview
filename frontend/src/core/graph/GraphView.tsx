@@ -2,7 +2,7 @@
 // picked in it. See docs/user_guide/graph.md, "Graph results".
 
 import cytoscape from 'cytoscape'
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 
 import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
@@ -10,7 +10,7 @@ import { called, caption, type Graph } from './graphData'
 import { GRAPH_CAP } from './travel'
 
 // One color per label, by the label's place in the page's sorted list: a
-// label keeps its color while Node type narrows the graph.
+// label keeps its color whichever chip is picked.
 const PALETTE = [
   '#60a5fa',
   '#f472b6',
@@ -99,11 +99,8 @@ export function GraphView({
 }) {
   const box = useRef<HTMLDivElement>(null)
   const drawing = useRef<cytoscape.Core | null>(null)
-  // Held in a ref so a new callback does not rebuild the drawing.
-  const pick = useRef(onPick)
-  useEffect(() => {
-    pick.current = onPick
-  }, [onPick])
+  // Not an effect dependency: a new callback does not rebuild the drawing.
+  const pick = useEffectEvent(onPick)
 
   useEffect(() => {
     const el = box.current!
@@ -129,7 +126,7 @@ export function GraphView({
       ],
     }))
     cy.on('tap', (event) => {
-      pick.current(event.target === cy ? null : event.target.id())
+      pick(event.target === cy ? null : event.target.id())
     })
     const place = () => {
       // Fit, but never blow a small graph up past its natural size.

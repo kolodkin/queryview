@@ -8,7 +8,7 @@ export const GRAPH_CAP = 300
 // key: 'all', 'label:<name>' or 'type:<name>'.
 export type Chip = { key: string; name: string; count: number }
 
-export type Travel = {
+type Travel = {
   drawn: Graph
   core: { shown: number; total: number }
   neighbours: { shown: number; total: number }
@@ -33,8 +33,8 @@ export function chips(graph: Graph): Chip[] {
 }
 
 export function openingChip(graph: Graph, cap = GRAPH_CAP): string {
-  const all = chips(graph)
   if (graph.nodes.length <= cap) return 'all' // stubs are drawn too
+  const all = chips(graph)
   return (all.find((c) => c.key.startsWith('label:')) ?? all[1] ?? all[0]).key
 }
 
