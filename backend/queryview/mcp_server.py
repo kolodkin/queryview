@@ -14,8 +14,10 @@ from mcp.server.mcpserver import Context, MCPServer
 
 from . import dashboard_entries, dashboard_queries, gitsync, hook_run, hooks, remote, sessions
 from .connect import (
+    LOCKED,
     _data_dir,
     _gated_session,
+    _lock_hash_of,
     _session_conn,
     add_session_connection,
     agent_connections_for,
@@ -319,7 +321,9 @@ async def _open_on(sid: str, connection: str, database: str | None) -> str | Non
     listed = await _agent_listed(sid, connection)
     if listed is not None and _file_refused(listed):
         return _FILE_REFUSED
-    r = await open_saved(sid, connection, database, by="agent")
+    if await _lock_hash_of(connection) is not None:  # the agent never holds an unlock token
+        return LOCKED["message"]
+    r = await open_saved(sid, connection, database)
     return None if r["ok"] else r["message"]
 
 

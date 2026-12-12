@@ -17,7 +17,7 @@ from collections import OrderedDict
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -695,14 +695,10 @@ def _opened(state: _SessionState) -> dict[str, Any]:
     }
 
 
-async def open_saved(
-    sid: str, name: str, database: str | None = None, by: Literal["agent", "user"] = "user"
-) -> dict[str, Any]:
+async def open_saved(sid: str, name: str, database: str | None = None) -> dict[str, Any]:
     """Open a connection by name for this session: one of its session
     connections, else a saved one. A `database` not on it fails before the
     session switches."""
-    if by == "agent" and await _lock_hash_of(name) is not None:  # the agent never holds an unlock token
-        return LOCKED
     found = await _resolve(sid, name)
     if found is None:
         return {
