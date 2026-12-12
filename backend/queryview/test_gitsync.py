@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from queryview import gitsync, hooks, workspaces
+from queryview import gitsync, hooks, saved_scripts, workspaces
 from queryview.dashboards import delete_dashboard, get_dashboard, upsert_dashboard
 from queryview.gitsync import (
     _REQUIRED_FILES,
@@ -1144,3 +1144,59 @@ def test_merge_skips_invalid_hook(git_env, tmp_path):
     _hand_edit(git_env, tmp_path, add)
     r = _run(gitsync.sync(_default_ws()))
     assert r["imported"] == [] and _local_hook("gh_bad") is None and _local_hook("gh_half") is None
+
+
+# --- Saved scripts: scripts/{name}/script.sql ----------------------------------
+
+
+def _local_sql(name: str) -> str | None:
+    s = _run(saved_scripts.get_script(name, _default_ws_id()))
+    return s["sql"] if s else None
+
+
+# req: architecture/api/scripts-api
+def test_script_save_rename_delete_commit(git_env, default_ws_id):
+    ws = _default_ws()
+    assert _run(gitsync.save_script(ws, {"name": "load", "sql": "SELECT 1"}))["committed"] is True
+    assert _remote_text(git_env, "scripts/load/script.sql") == "SELECT 1"
+    assert _remote_log(git_env).splitlines()[0].endswith(" store script load")
+    assert _run(gitsync.rename_script(ws, "load", "load2"))["committed"] is True
+    files = _repo_files(git_env)
+    assert "scripts/load2/script.sql" in files and not any(f.startswith("scripts/load/") for f in files)
+    assert _remote_log(git_env).splitlines()[0].endswith(" rename script load → load2")
+    assert _local_sql("load") is None and _local_sql("load2") == "SELECT 1"
+    assert _run(gitsync.delete_script(ws, "load2"))["committed"] is True
+    assert not any(f.startswith("scripts/") for f in _repo_files(git_env))
+    assert _remote_log(git_env).splitlines()[0].endswith(" delete script load2")
+    assert _local_sql("load2") is None
+
+
+# req: architecture/api/scripts-api
+def test_sync_imports_missing_script_only(git_env, default_ws_id, tmp_path):
+    _run(gitsync.save_script(_default_ws(), {"name": "kept", "sql": "SELECT 'local'"}))
+
+    def add(wd: Path) -> None:
+        for name, sql in (
+            ("staging_orders", "SELECT 2"),
+            ("kept", "SELECT 'repo'"),
+            ("a b", "SELECT 3"),
+            ("blank", " "),
+        ):
+            (wd / "scripts" / name).mkdir(parents=True, exist_ok=True)
+            (wd / "scripts" / name / "script.sql").write_text(sql, encoding="utf-8")
+
+    _hand_edit(git_env, tmp_path, add)
+    r = _run(gitsync.sync(_default_ws()))
+    assert r["imported"] == [{"kind": "script", "name": "staging_orders"}] and r["conflicts"] == []
+    assert _local_sql("staging_orders") == "SELECT 2"
+    assert _local_sql("kept") == "SELECT 'local'"
+    assert _local_sql("a b") is None and _local_sql("blank") is None
+
+
+# req: architecture/api/scripts-api
+def test_save_refused_by_remote_stores_nothing(git_env, default_ws_id):
+    _run(gitsync.save_script(_default_ws(), {"name": "load", "sql": "SELECT 1"}))
+    _refuse_pushes(git_env)
+    with pytest.raises(GitSyncError):
+        _run(gitsync.save_script(_default_ws(), {"name": "load", "sql": "SELECT 2"}))
+    assert _local_sql("load") == "SELECT 1"

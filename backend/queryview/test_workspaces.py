@@ -156,6 +156,20 @@ def test_the_fallback_survives_renaming_the_seeded_workspace():
         _run(update_workspace("t-renamed-default", new_name=DEFAULT_WORKSPACE))
 
 
+# req: architecture/storage/scripts
+def test_a_script_keeps_its_workspace_from_deletion_and_counts_as_one_entity():
+    _run(create_workspace("t2-script"))
+    rec = _run(resolve("t2-script"))
+    _sql(
+        "INSERT INTO scripts (name, workspace_id, sql, updated_at) VALUES ('staging_orders', ?, 'SELECT 1', 1)", rec.id
+    )
+    with pytest.raises(WorkspaceError) as e:
+        _run(delete_workspace("t2-script"))
+    assert e.value.status == 409 and "contains 1 entities" in e.value.args[0]
+    _sql("DELETE FROM scripts WHERE workspace_id=?", rec.id)
+    _run(delete_workspace("t2-script"))
+
+
 def test_delete_refuses_a_dashboard_saved_after_the_emptiness_check(monkeypatch):
     """A dashboard saved between the emptiness check and the delete must keep
     the workspace (409), not be orphaned by it."""

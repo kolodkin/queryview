@@ -8,7 +8,7 @@ import asyncio
 import pytest
 import yaml
 
-from queryview import hooks
+from queryview import hooks, saved_scripts
 from queryview.dashboard_entries import MIXED
 from queryview.dashboards import get_dashboard, upsert_dashboard
 from queryview.workspaces import DEFAULT_WORKSPACE
@@ -92,7 +92,10 @@ def test_saved_queries_are_refused_not_ignored(default_ws_id):
         assert e.value.status == 400 and "saved queries are no longer supported" in str(e.value)
     assert _run(get_dashboard("yio beside queries", default_ws_id)) is None
     # An empty `queries` list (an older export of a query-free workspace) still imports.
-    assert parse_document("kind: workspace\nqueries: []\n") == ("workspace", {"dashboards": [], "hooks": []})
+    assert parse_document("kind: workspace\nqueries: []\n") == (
+        "workspace",
+        {"dashboards": [], "hooks": [], "scripts": []},
+    )
 
 
 def test_parse_dashboard_requires_fields():
@@ -113,7 +116,7 @@ def test_parse_workspace_validates_entries():
 def test_parse_empty_workspace_bundle_is_valid():
     kind, payload = parse_document("kind: workspace\n")
     assert kind == "workspace"
-    assert payload == {"dashboards": [], "hooks": []}
+    assert payload == {"dashboards": [], "hooks": [], "scripts": []}
 
 
 # --- Round trips ------------------------------------------------------------
@@ -135,7 +138,7 @@ def test_dashboard_export_import_round_trip(default_ws_id):
     # Drift the stored copy, then import the export to restore it.
     _run(upsert_dashboard("yio dash", "<p>v2</p>", {}, workspace_id=default_ws_id))
     r = _run(import_text(text, default_ws_id))
-    assert r == {"kind": "dashboard", "dashboards": 1, "hooks": 0}
+    assert r == {"kind": "dashboard", "dashboards": 1, "hooks": 0, "scripts": 0}
     d = _run(get_dashboard("yio dash", default_ws_id))
     assert d is not None
     assert "v1" in d["html"] and d["queries"] == {"panel": "SELECT 1"}
@@ -225,7 +228,7 @@ def test_hook_round_trip(default_ws_id):
     assert filename == "yio_hook.hook.yaml"
     assert yaml.safe_load(text) == {"kind": "hook", "name": "yio_hook", "script": HOOK, "every": 120, "env": ["A"]}
     _run(hooks.upsert_hook("yio_hook", "x", 600, [], workspace_id=default_ws_id))
-    assert _run(import_text(text, default_ws_id)) == {"kind": "hook", "dashboards": 0, "hooks": 1}
+    assert _run(import_text(text, default_ws_id)) == {"kind": "hook", "dashboards": 0, "hooks": 1, "scripts": 0}
     got = _run(hooks.get_hook("yio_hook", default_ws_id)) or {}
     assert (got.get("script"), got.get("every"), got.get("env")) == (HOOK, 120, ["A"])
 
@@ -252,3 +255,62 @@ def test_import_workspace_bad_hook_writes_nothing(default_ws_id):
     assert "hooks[1]" in str(e.value) and "every" in str(e.value)
     assert _run(get_dashboard("yio good dash", default_ws_id)) is None
     assert _run(hooks.get_hook("yio_good", default_ws_id)) is None
+
+
+# --- Saved scripts ----------------------------------------------------------
+
+SQL = "SELECT 1\nFROM staging_orders"
+
+
+# req: architecture/api/export-import
+def test_script_round_trip(default_ws_id):
+    _run(saved_scripts.upsert_script("yio_load", SQL, workspace_id=default_ws_id))
+    filename, text = _run(export("script", "yio_load", _run(resolve_ws(DEFAULT_WORKSPACE))))
+    assert filename == "yio_load.script.yaml"
+    assert yaml.safe_load(text) == {"kind": "script", "name": "yio_load", "sql": SQL}
+    _run(saved_scripts.upsert_script("yio_load", "SELECT 2", workspace_id=default_ws_id))
+    assert _run(import_text(text, default_ws_id)) == {"kind": "script", "dashboards": 0, "hooks": 0, "scripts": 1}
+    got = _run(saved_scripts.get_script("yio_load", default_ws_id)) or {}
+    assert got.get("sql") == SQL
+
+
+# req: architecture/api/export-import
+def test_export_missing_script_404(default_ws_id):
+    with pytest.raises(YamlIOError) as e:
+        _run(export("script", "yio_noscript", _run(resolve_ws(DEFAULT_WORKSPACE))))
+    assert e.value.status == 404
+
+
+# req: architecture/api/export-import
+def test_workspace_document_carries_scripts(default_ws_id, wipe_workspace_entities):
+    wipe_workspace_entities(default_ws_id)
+    assert "scripts" not in yaml.safe_load(_run(export_workspace(default_ws_id)))
+    _run(saved_scripts.upsert_script("yio_ws_script", SQL, workspace_id=default_ws_id))
+    text = _run(export_workspace(default_ws_id))
+    assert yaml.safe_load(text)["scripts"] == [{"name": "yio_ws_script", "sql": SQL}]
+    wipe_workspace_entities(default_ws_id)
+    assert _run(import_text(text, default_ws_id))["scripts"] == 1
+    assert (_run(saved_scripts.get_script("yio_ws_script", default_ws_id)) or {}).get("sql") == SQL
+
+
+# req: architecture/api/export-import
+def test_import_refuses_bad_script(default_ws_id):
+    for doc, msg in (
+        ("kind: script\nname: a b\nsql: SELECT 1\n", "script name is letters, digits and _"),
+        ("kind: script\nname: yio_bad\nsql: '  '\n", "sql is required"),
+        (
+            "kind: widget\nname: x\n",
+            "malformed document: kind must be 'dashboard', 'hook', 'script' or 'workspace'",
+        ),
+    ):
+        with pytest.raises(YamlIOError) as e:
+            _run(import_text(doc, default_ws_id))
+        assert e.value.status == 400 and msg in str(e.value)
+    with pytest.raises(YamlIOError) as e:
+        _run(
+            import_text(
+                "kind: workspace\nscripts:\n  - {name: yio_ok, sql: x}\n  - {name: 'b b', sql: x}\n", default_ws_id
+            )
+        )
+    assert "scripts[1]" in str(e.value)
+    assert _run(saved_scripts.get_script("yio_ok", default_ws_id)) is None

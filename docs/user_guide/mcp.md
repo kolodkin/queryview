@@ -94,8 +94,10 @@ The agent drafts and edits; you name and save. No tool saves.
 - **A push persists nothing.** Your **Save** does.
 - **Hooks follow the same rule:** `push_hook` drafts, the
   [Hooks page](./hooks.md)'s **Save** saves.
+- **Scripts too:** `push_script` lands on the scratchpad, the
+  [Scripts page](./scripts.md#save-a-script)'s **Save** saves.
 - **No tool renames or deletes.** The store's names are yours: **Rename**
-  and **Delete** live on the dashboard page only. An agent asked to rename
+  and **Delete** live on the dashboard, Hooks and Scripts pages. An agent asked to rename
   says so; pushing the same dashboard under a new name is not a rename.
 
 ## Related docs

@@ -113,6 +113,20 @@ or `{at, error}` (`at` in unix ms), absent before its first run.
 | DELETE | `/api/hooks/{name}`         | `?workspace=`                        | `{ok, committed, …}`; unknown → `404`. |
 | POST   | `/api/hooks/run`            | `{script, env?}`                     | Run a script once and store nothing: `{ok, value}`, or `{ok:false, message}` when the run fails. A `script` that is not a non-empty string, or an `env` that is not a list of strings → `400`. |
 
+## Saved scripts
+
+<!-- req: scripts-api -->
+A [saved script](../user_guide/scripts.md#save-a-script) is scoped like a
+hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
+
+| Method | Path                          | Body / params                 | Description |
+| ------ | ----------------------------- | ----------------------------- | ----------- |
+| GET    | `/api/scripts`                | `?workspace=`                 | `{scripts:[{name, updated_at}]}`, ordered by name. |
+| GET    | `/api/scripts/{name}`         | `?workspace=`                 | `{name, sql, updated_at}`, or `404 {error:"not found"}`. |
+| POST   | `/api/scripts`                | `{name, sql, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a field breaking its [rule](../user_guide/scripts.md#save-a-script) → `400` with the reason. |
+| POST   | `/api/scripts/{name}/rename`  | `{new_name, workspace?}`      | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
+| DELETE | `/api/scripts/{name}`         | `?workspace=`                 | `{ok, committed, …}`; unknown → `404`. |
+
 <!-- req: hook-error -->
 In a `/api/runqueries` reply, a resolved `workspace.<name>` parameter carries
 `hook_error`, the one-line message, while the last scheduled run of the
@@ -128,8 +142,8 @@ documents and imported back — one at a time or a whole workspace at once. See
 
 | Method | Path          | Body / params                              | Description |
 | ------ | ------------- | ------------------------------------------ | ----------- |
-| GET    | `/api/export` | `?kind=&name=&workspace=`                  | Download one dashboard (`kind=dashboard`, `name`), one hook (`kind=hook`, `name`) or the whole workspace (`kind=workspace`) as YAML, with a `Content-Disposition` filename (`{name}.dashboard.yaml` / `{name}.hook.yaml` / `{workspace}.workspace.yaml`). `400` bad args, `404` unknown entity/workspace. |
-| POST   | `/api/import` | raw YAML body, `?workspace=`               | Import a document into a workspace, upserting by name; the document's `kind` decides what is written. `{ok, kind, dashboards, hooks}`, the counts upserted. `400` malformed document (a hook breaking its rules included), missing arguments, one carrying saved queries, a dashboard mixing named and unnamed queries, or a new name that is too long; `404` unknown workspace; `409` a new name that is a case twin of a saved dashboard or of an earlier entry. |
+| GET    | `/api/export` | `?kind=&name=&workspace=`                  | Download one dashboard (`kind=dashboard`, `name`), one hook (`kind=hook`, `name`), one saved script (`kind=script`, `name`) or the whole workspace (`kind=workspace`) as YAML, with a `Content-Disposition` filename (`{name}.dashboard.yaml` / `{name}.hook.yaml` / `{name}.script.yaml` / `{workspace}.workspace.yaml`). `400` bad args, `404` unknown entity/workspace. |
+| POST   | `/api/import` | raw YAML body, `?workspace=`               | Import a document into a workspace, upserting by name; the document's `kind` decides what is written. `{ok, kind, dashboards, hooks, scripts}`, the counts upserted. `400` malformed document (a hook or script breaking its rules included), missing arguments, one carrying saved queries, a dashboard mixing named and unnamed queries, or a new name that is too long; `404` unknown workspace; `409` a new name that is a case twin of a saved dashboard or of an earlier entry. |
 
 ## Git sync
 
