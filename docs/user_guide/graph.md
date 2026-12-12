@@ -18,15 +18,15 @@ and opens on the graph:
 +----------------------------------------------------------------------+
 | [Graph|Table|Side by side|Rows]  Fields  Limit  < >  CSV             |
 | [All 9] [QvPerson 3] [QvCompany 2] [KNOWS 2] [WORKS_AT 2]            |
-+-----------------------------------+----------------------------------+
-|                                   | labels    name            age    |
-|   (Ada) ---KNOWS---> (Ben)        | QvPerson  Ada             34     |
-|     |                  |          | QvPerson  Ben             41     |
-|  WORKS_AT           WORKS_AT      | QvCompany Northwind Labs         |
-|     |                  |          +----------------------------------+
-|     +> (Northwind Labs) <+        | type      from  to               |
-|                                   | KNOWS     Ada   Ben              |
-+-----------------------------------+----------------------------------+
++----------------------------------+-----------------------------------+
+| labels    name            age    |                                   |
+| QvPerson  Ada             34     |   (Ada) ---KNOWS---> (Ben)        |
+| QvPerson  Ben             41     |     |                  |          |
+| QvCompany Northwind Labs         |  WORKS_AT           WORKS_AT      |
++----------------------------------+     |                  |          |
+| type      from  to               |     +> (Northwind Labs) <+        |
+| KNOWS     Ada   Ben              |                                   |
++----------------------------------+-----------------------------------+
 | QvPerson  Ada                                                        |
 | name  Ada                                                            |
 | age   34                                                             |
@@ -46,7 +46,7 @@ and opens on the graph:
 - **Table** lists the picked chip: a row per node (its **labels**, then
   a column per property those nodes have) or a row per relationship
   (**type**, **from**, **to**, then its properties); **All** lists both.
-- **Side by side** puts the graph and the table next to each other.
+- **Side by side** puts the table on the left and the graph on the right.
 - **Rows** is the result as returned, a column per `RETURN` item.
 - **Click** a node or a relationship, drawn or as a table row, to pick it: it
   is outlined in the graph, highlighted in the table, and its labels (or type
@@ -64,7 +64,8 @@ and opens on the graph:
 
 The Explorer and Scripts show a graph page the same way, opening
 **Side by side**, with **Table**, **Graph** and **Side by side** and no
-**Rows**.
+**Rows**. An Explorer label page draws a picked node's neighbourhood instead;
+see [A node's neighbourhood](#a-nodes-neighbourhood).
 
 ## Travelling the graph
 
@@ -97,6 +98,24 @@ at a time, the same part, and clicking moves through the rest:
 **Why:** everything comes from the page already fetched, so it works for any
 Cypher and costs the server nothing; past the page, page or change the query.
 300 is where placing nodes by their relationships stops being quick.
+
+## A node's neighbourhood
+
+<!-- req: neighbourhood -->
+An Explorer label page lists one label's nodes and no relationships, so its
+graph starts empty and is drawn around the nodes you pick:
+
+- The graph is empty until you pick a row; there are no chips.
+- **Picking a row** draws that node, its relationships and the nodes at their
+  other end, fetched from Neo4j: up to 300 relationships, and with 300 the
+  note says there may be more.
+- **Clicking a drawn node**, or picking another row, adds that node's
+  relationships the same way.
+- The drawing clears when the label, the page or the connection changes.
+- A fetch that fails shows its error under the graph; the table stays usable.
+
+**Why:** a label page holds no relationships, so drawing it alone draws
+unlinked dots.
 
 ## Related docs
 

@@ -93,29 +93,65 @@ test("the Explorer lists labels with node counts", async ({ page, seeds, shot })
 });
 
 // req: user_guide/explorer/neo4j-graph
-test("the Explorer shows a label's nodes as a graph beside their table", async ({ page, seeds, shot }) => {
+// req: user_guide/graph/neighbourhood
+test("the Explorer draws a picked node's neighbourhood", async ({ page, seeds, baseURL, shot }) => {
   await seeds.graph();
   await connectNeo4j(page);
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvPerson").click();
-  const [graph, nodes] = [page.getByTestId("qv-graph"), page.getByTestId("qv-nodes")];
+  const [graph, nodes, empty] = [page.getByTestId("qv-graph"), page.getByTestId("qv-nodes"), page.getByTestId("qv-graph-empty")];
   await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("qv-chip-all")).toHaveAttribute("aria-pressed", "true"); // three nodes fit
-  await expect(graph).toHaveAttribute("data-nodes", "3");
-  await expect(nodes.locator("tbody tr")).toHaveCount(3);
+  await expect(empty).toBeVisible();
+  await expect(graph).toHaveCount(0);
+  await expect(page.getByTestId("qv-chips")).toHaveCount(0);
   await expect(page.getByTestId("explorer-output")).toHaveCount(0);
-  await shot("neo4j explorer side by side");
-  // Picking a row outlines the node in the graph and lists its properties.
-  await nodes.locator("tbody tr", { hasText: "Ada" }).click();
-  await expect(page.getByTestId("qv-details")).toContainText("Ada");
-  await expect(graph).toHaveAttribute("data-picked", /./);
+  // The table is on the left.
+  const [t, g] = [await nodes.boundingBox(), await empty.boundingBox()];
+  expect(t!.x).toBeLessThan(g!.x);
+  await shot("neo4j explorer: a label page, graph empty");
 
+  await nodes.locator("tbody tr", { hasText: "Ada" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "3"); // Ada, Ben, Northwind Labs
+  await expect(graph).toHaveAttribute("data-edges", "2");
+  await expect(page.getByTestId("qv-details")).toContainText("Ada");
+  await shot("neo4j explorer: Ada's neighbourhood");
+
+  // Clicking Ben adds his: Chloe and the KNOWS between them.
+  await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ben'}) RETURN elementId(p)");
+  await expect(graph).toHaveAttribute("data-nodes", "4");
+  await expect(graph).toHaveAttribute("data-edges", "4");
+
+  // Picking another row adds that node's: Chloe brings Blue Harbor.
+  await nodes.locator("tbody tr", { hasText: "Chloe" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "5");
+  await shot("neo4j explorer: walked out from Ada");
+
+  // The views still switch.
   await page.getByTestId("qv-view-table").click();
   await expect(graph).toHaveCount(0);
   await expect(nodes.locator("tbody tr")).toHaveCount(3);
-  await page.getByTestId("qv-view-graph").click();
-  await expect(nodes).toHaveCount(0);
-  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await page.getByTestId("qv-view-both").click();
+
+  // Another label clears it.
+  await tableRow(page, "QvCompany").click();
+  await expect(empty).toBeVisible();
+});
+
+// req: user_guide/graph/neighbourhood
+test("a node without relationships is drawn alone", async ({ page, seeds }) => {
+  await seeds.graph(); // also drops any QvTmp left from before
+  await connectNeo4j(page);
+  await page.getByTestId("nav-scripts").click();
+  await page.getByTestId("scripts-input").fill("CREATE (:QvTmp {name: 'Loner'})");
+  await page.getByTestId("scripts-run-all").click();
+  await expect(page.getByTestId("scripts-error")).toHaveCount(0);
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "QvTmp").click();
+  await page.getByTestId("qv-nodes").locator("tbody tr", { hasText: "Loner" }).click();
+  const graph = page.getByTestId("qv-graph");
+  await expect(graph).toHaveAttribute("data-nodes", "1");
+  await expect(graph).toHaveAttribute("data-edges", "0");
+  await expect(page.getByTestId("qv-around-error")).toHaveCount(0);
 });
 
 // req: user_guide/scripts/neo4j-graph
@@ -187,7 +223,7 @@ async function openGraph(page: Page, cypher: string): Promise<FrameLocator> {
 }
 
 /** Click the drawn node or relationship `cypher` returns the element id of. */
-async function clickElement(page: Page, frame: FrameLocator, baseURL: string, cypher: string): Promise<void> {
+async function clickElement(page: Page, frame: Page | FrameLocator, baseURL: string, cypher: string): Promise<void> {
   const out = await mcpCall(baseURL, "run_sql", { session_id: await sessionId(page), sql: cypher });
   const graph = frame.getByTestId("qv-graph");
   await expect(graph).toHaveAttribute("data-positions", /./);

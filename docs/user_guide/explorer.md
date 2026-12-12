@@ -126,8 +126,9 @@ its node count. Opening a label browses its nodes with
 on the [Dashboard page](./query.md#cypher-on-neo4j).
 
 <!-- req: neo4j-graph -->
-A page holding nodes or relationships opens as a graph beside its table, one
-chip at a time ([graph.md](./graph.md)).
+A label page opens with its table on the left and an empty graph on the
+right; picking a node draws its neighbourhood
+([graph.md](./graph.md#a-nodes-neighbourhood)).
 
 ## DuckDB folder mode
 
