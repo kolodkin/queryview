@@ -261,7 +261,8 @@ test("a graph result opens as a graph, with the table and the rows behind the to
   await frame.getByTestId("qv-view-both").click();
   await expect(graph).toHaveAttribute("data-nodes", "5");
   await expect(nodes.locator("tbody tr")).toHaveCount(5);
-  const [left, right] = [(await graph.boundingBox())!, (await nodes.boundingBox())!];
+  // The table on the left, the graph on the right.
+  const [left, right] = [(await nodes.boundingBox())!, (await graph.boundingBox())!];
   expect(right.x).toBeGreaterThan(left.x + left.width - 1);
   await shot("neo4j graph and table side by side");
 

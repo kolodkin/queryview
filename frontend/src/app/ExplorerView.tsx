@@ -5,6 +5,8 @@ import {
   FieldPickers,
   GraphPanel,
   ResultsTable,
+  extractGraph,
+  type Around,
   columnNames,
   columnTypes,
   filterNames,
@@ -60,6 +62,71 @@ function tableMeta(t: TableInfo): string | null {
 // active database's tables; picking one browses its rows with the same field
 // select / order-by select as the query panel. Field selection is client-side
 // column visibility, order-by and pagination go to the server.
+// A Neo4j label page draws the neighbourhood of the nodes picked in it, fetched
+// here (docs/user_guide/graph.md, "A node's neighbourhood").
+const AROUND_LIMIT = 300
+const AROUND_QUERY =
+  'MATCH (n) WHERE elementId(n) = {id:literal} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m'
+
+// What has been fetched around the page `of`: a new page forgets it.
+type Fetched = { of: QueryRows; rows: QueryRows | null; note: Around['note'] }
+
+function useAround(page: QueryRows | null): Around {
+  const [fetched, setFetched] = useState<Fetched | null>(null)
+  const current = fetched && fetched.of === page ? fetched : null
+  const graph = useMemo(() => (current?.rows ? extractGraph(current.rows) : null), [current?.rows])
+  const latest = useRef(page)
+  const asked = useRef<{ of: QueryRows | null; ids: Set<string> }>({ of: null, ids: new Set() })
+  useEffect(() => {
+    latest.current = page
+  }, [page])
+
+  const onExplore = useCallback(
+    async (id: string) => {
+      const of = page
+      if (!of) return
+      if (asked.current.of !== of) asked.current = { of, ids: new Set() }
+      if (asked.current.ids.has(id)) return
+      asked.current.ids.add(id)
+      const land = (f: (prev: Fetched) => Fetched) =>
+        latest.current === of &&
+        setFetched((prev) => f(prev && prev.of === of ? prev : { of, rows: null, note: null }))
+      try {
+        const res = await postJson('/api/db/query', {
+          query: AROUND_QUERY,
+          limit: AROUND_LIMIT,
+          offset: 0,
+          params: [{ name: 'id', kind: 'text' }],
+          values: { id },
+        })
+        const data = await res.json()
+        if (!data.ok) {
+          asked.current.ids.delete(id)
+          land((p) => ({ ...p, note: { text: data.message ?? 'query failed', error: true } }))
+          return
+        }
+        const more: unknown[][] = data.data ?? []
+        land((p) => ({
+          of,
+          rows: { meta: data.meta ?? [], data: [...(p.rows?.data ?? []), ...more] } as QueryRows,
+          note:
+            more.length >= AROUND_LIMIT
+              ? { text: `${AROUND_LIMIT} relationships shown; there may be more`, error: false }
+              : null,
+        }))
+      } catch (err) {
+        asked.current.ids.delete(id)
+        land((p) => ({
+          ...p,
+          note: { text: err instanceof Error ? err.message : 'request failed', error: true },
+        }))
+      }
+    },
+    [page],
+  )
+  return { graph, onExplore, note: current?.note ?? null }
+}
+
 function ExplorerView({ connection }: { connection: Connection | null }) {
   const ready = isReady(connection)
   const scope = connectionKey(connection)
@@ -81,6 +148,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
   const [result, setResult] = useState<QueryRows | null>(null)
+  const around = useAround(result)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The limit the current output was fetched with, so a no-op blur of the
@@ -581,7 +649,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               <Loading label="Loading rows…" testid="explorer-rows-loading" />
             )}
             {result !== null && (
-              <GraphPanel rows={result} dimmed={busy}>
+              <GraphPanel rows={result} dimmed={busy} around={around}>
                 <ResultsTable
                   columns={columns}
                   rows={rows}
