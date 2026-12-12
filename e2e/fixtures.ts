@@ -255,17 +255,13 @@ export async function executeSql(page: Page, sql: string): Promise<void> {
   await closeQueries(page);
 }
 
-/** Arm remote control via the agent popover and return the session id the
- * popover shows; leaves the popover closed. */
+/** Arm remote control with the agent icon and return the session id. */
 export async function armRemote(page: Page): Promise<string> {
-  await page.getByTestId("agent-toggle").click();
-  await page.getByTestId("remote-arm").check();
-  const sidEl = page.getByTestId("remote-session-id");
-  await expect(sidEl).toBeVisible();
-  const sessionId = (await sidEl.innerText()).trim();
-  expect(sessionId).toBeTruthy();
-  await page.getByTestId("agent-toggle").click();
-  return sessionId;
+  const toggle = page.getByTestId("agent-toggle");
+  await toggle.click();
+  // The id appears once the channel is open.
+  await expect(toggle).toHaveAttribute("data-session-id", /./);
+  return (await toggle.getAttribute("data-session-id"))!;
 }
 
 export const tableRow = (page: Page, name: string) =>
@@ -279,10 +275,36 @@ export const connCard = (page: Page, name: string) => page.locator(`[data-testid
 export const gitConfigured = async (baseURL: string) =>
   Boolean((await api(`${baseURL}/api/git/status`)).body.configured);
 
+/** The text of `path` on the default workspace's git branch, or null without it. */
+export async function remoteText(baseURL: string, path: string): Promise<string | null> {
+  const { workspaces } = (await api(`${baseURL}/api/workspaces`)).body as { workspaces: { name: string; branch: string }[] };
+  const branch = workspaces.find((w) => w.name === "default")!.branch;
+  const dir = mkdtempSync(join(tmpdir(), "qv-remote-"));
+  try {
+    await promisify(execFile)("git", ["clone", "-q", "--depth", "1", "--branch", branch, process.env.E2E_GIT_REMOTE!, dir]);
+    return readFileSync(join(dir, path), "utf8");
+  } catch {
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export async function switchWorkspace(page: Page, ws: string): Promise<void> {
   await page.getByTestId("workspace-switcher").click();
   await page.getByTestId("workspace-option").filter({ hasText: ws }).click();
   await expect(page.getByTestId("workspace-switcher")).toContainText(ws);
+}
+
+/** Save the Scripts page's text under a new `name`, answering Save's prompt. */
+export async function saveScriptAs(page: Page, name: string): Promise<void> {
+  page.once("dialog", (d) => d.accept(name));
+  await page.getByTestId("script-save").click();
+  await expect(page.getByTestId("script-save")).toHaveText("Saved");
+}
+
+export async function dropScript(baseURL: string | undefined, name: string, workspace = "default"): Promise<void> {
+  await api(`${baseURL}/api/scripts/${name}?workspace=${workspace}`, { method: "DELETE", ok: false });
 }
 
 export const sessionId = (page: Page): Promise<string> =>

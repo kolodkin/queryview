@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 
 import { ResultsTable, columnNames, columnTypes, type QueryRows } from '../core'
 import { postJson } from './api'
+import ExportImportControls from './controls/ExportImportControls'
 import { Spinner } from './controls/Spinner'
-import { flushPatches, patchView, viewState } from './session'
+import {
+  deleteScript,
+  getScript,
+  listScripts,
+  renameScript,
+  saveScript,
+  type SavedScript,
+  type ScriptResult,
+} from './savedScripts'
+import { activeWorkspace, flushPatches, patchView, viewState } from './session'
 import { useEditLock } from './sessionLock'
 import {
   failedSpan,
@@ -31,13 +40,26 @@ type ScriptsViewProps = {
 // for a ready connection: a flat SQL textbox whose statements run as written.
 // Run takes the statement under the cursor (or the selection), Run all the
 // whole script; a run leaves one status line and the last statement's rows.
+// The header saves the text by name; the session keeps the name shown, and its
+// workspace, beside the text (`scripts: {sql, name, workspace}`), no name being
+// the scratchpad.
 function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewProps) {
-  const navigate = useNavigate()
   // The text is restored from the session; results never are (docs/user_guide/session.md).
   const [sql, setSql] = useState(() => {
     const saved = viewState('scripts').sql
     return typeof saved === 'string' ? saved : ''
   })
+  // The saved script shown, or null for the scratchpad.
+  const [stored, setStored] = useState<SavedScript | null>(null)
+  const [names, setNames] = useState<string[]>([])
+  // A header request in flight (save, rename, delete, a pick, or the mount's
+  // re-read): the select and buttons wait, so its result lands on the script
+  // it started from.
+  const [acting, setActing] = useState(() => {
+    const view = viewState('scripts')
+    return typeof view.name === 'string' && !!view.name && view.workspace === activeWorkspace()
+  })
+  const [scriptError, setScriptError] = useState<string | null>(null)
   const [results, setResults] = useState<StatementResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -58,6 +80,126 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
     setSql(next)
     // Queued for the session; the write lands when the textbox is left.
     patchView('scripts', { sql: next })
+  }
+
+  const workspace = activeWorkspace()
+  const name = stored?.name ?? ''
+  const saved = stored !== null && stored.sql === sql
+  const refreshList = () => listScripts(workspace).then(setNames)
+
+  // The script shown, written to the session at once: a header act is done.
+  function showName(s: SavedScript | null) {
+    setStored(s)
+    patchView('scripts', { name: s?.name ?? '', workspace })
+    void flushPatches()
+  }
+
+  const loadError = (e: unknown) =>
+    setScriptError(e instanceof Error ? e.message : 'request failed')
+
+  // The session's script, re-read; one deleted elsewhere, or named in another
+  // workspace, leaves its text on the scratchpad.
+  useEffect(() => {
+    void refreshList()
+    const view = viewState('scripts')
+    const want = view.name
+    if (typeof want !== 'string' || !want) return
+    if (view.workspace !== workspace) {
+      // Nothing is shown yet: only the session forgets the name.
+      patchView('scripts', { name: '', workspace })
+      return void flushPatches()
+    }
+    getScript(workspace, want)
+      .then((s) => {
+        // A push may have moved the page to the scratchpad meanwhile.
+        if (viewState('scripts').name === want) showName(s)
+      }, loadError)
+      .finally(() => setActing(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function pick(next: string) {
+    if (!saved && sql.trim() && !window.confirm('Replace the unsaved script text?')) return
+    let s: SavedScript | null = null
+    if (next) {
+      setActing(true)
+      try {
+        s = await getScript(workspace, next)
+      } catch (e) {
+        return loadError(e)
+      } finally {
+        setActing(false)
+      }
+      if (!s) {
+        setScriptError(`Script “${next}” no longer exists.`)
+        return void refreshList()
+      }
+    }
+    edit(s?.sql ?? '')
+    showName(s)
+    setResults(null)
+    setError(null)
+    setScriptError(null)
+    setFailed(null)
+  }
+
+  async function act(request: () => Promise<ScriptResult>, then: () => Promise<void>) {
+    setActing(true)
+    setScriptError(null)
+    try {
+      const r = await request()
+      if (r.ok) await then()
+      else setScriptError(r.message ?? 'request failed')
+    } catch (e) {
+      loadError(e)
+    } finally {
+      setActing(false)
+    }
+  }
+
+  async function save() {
+    const saveAs = name || window.prompt('Save script as (name):')?.trim()
+    if (!saveAs) return
+    const script = { name: saveAs, sql }
+    await act(
+      async () =>
+        !name && (await listScripts(workspace)).includes(saveAs)
+          ? { ok: false, message: `A script named “${saveAs}” already exists.` }
+          : saveScript(workspace, script),
+      async () => {
+        showName(script)
+        await refreshList()
+      },
+    )
+  }
+
+  async function rename() {
+    const newName = window.prompt('Rename script to:', name)?.trim()
+    if (!newName || newName === name || !stored) return
+    await act(
+      () => renameScript(workspace, name, newName),
+      async () => {
+        showName({ ...stored, name: newName })
+        await refreshList()
+      },
+    )
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete script “${name}”?`)) return
+    await act(
+      () => deleteScript(workspace, name),
+      async () => {
+        showName(null)
+        await refreshList()
+      },
+    )
+  }
+
+  // An import may overwrite the script shown: re-read it, leaving the textbox.
+  async function imported() {
+    await refreshList()
+    if (name) setStored(await getScript(workspace, name))
   }
 
   // The selection when there is one, else the statement under the cursor.
@@ -107,6 +249,8 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
   useEffect(() => {
     if (!pushed || appliedPush.current === pushed) return
     appliedPush.current = pushed
+    // Onto the scratchpad, so a later Save cannot overwrite a saved script.
+    showName(null)
     edit(pushed.sql)
     void flushPatches()
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -124,8 +268,8 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
   }
 
   const summary = runSummary(results ?? [])
-  // The last statement run, when it returned rows: the table below, and what
-  // Open in Dashboard carries over. A failed statement has no meta.
+  // The last statement run, when it returned rows: the table below. A failed
+  // statement has no meta.
   const last = results?.at(-1) ?? null
   const lastRows: QueryRows | null = useMemo(
     () => (last?.meta && last.data ? { meta: last.meta, data: last.data } : null),
@@ -150,10 +294,58 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
 
   return (
     <div data-testid="scripts-page" className="viewport-page flex w-full flex-col">
-      <div className="mb-6 flex items-center justify-center">
+      <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
         <h1 className="text-3xl font-bold tracking-tight text-white [text-shadow:0_2px_30px_rgba(129,140,248,0.45)]">
           Scripts
         </h1>
+        <select
+          data-testid="script-select"
+          aria-label="Scripts"
+          value={name}
+          onChange={(e) => void pick(e.target.value)}
+          disabled={acting}
+          className="glass-input min-w-48 px-3 py-2 text-sm"
+        >
+          <option value="">New script</option>
+          {names.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          data-testid="script-save"
+          onClick={() => void save()}
+          disabled={acting || saved || !sql.trim()}
+          className="glass-btn min-w-[5rem] px-3 py-2 text-center text-sm font-medium"
+        >
+          {saved ? 'Saved' : 'Save'}
+        </button>
+        <button
+          type="button"
+          data-testid="script-rename"
+          onClick={() => void rename()}
+          disabled={acting || !name}
+          className="glass-btn px-3 py-2 text-sm font-medium"
+        >
+          Rename
+        </button>
+        <button
+          type="button"
+          data-testid="script-delete"
+          onClick={() => void remove()}
+          disabled={acting || !name}
+          className="glass-btn px-3 py-2 text-sm font-medium"
+        >
+          Delete
+        </button>
+        <ExportImportControls
+          kind="script"
+          name={name}
+          disabled={acting}
+          onImported={() => void imported().catch(loadError)}
+        />
       </div>
       <section ref={panelRef} className="glass-panel flex grow flex-col gap-3 p-6">
         <TextareaSizes rows={rows} onChange={setRows} testid="scripts-size" />
@@ -216,19 +408,6 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
           >
             ▶▶ Run all
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!last) return
-              navigate('/dashboard?new', { state: { sql: last.sql } })
-            }}
-            disabled={!lastRows}
-            data-testid="scripts-open-dashboard"
-            title="Open the last statement's SQL as a new dashboard query, for paging and saving"
-            className="glass-btn px-3 py-2 text-sm font-medium"
-          >
-            Open in Dashboard
-          </button>
           {busy && (
             <span data-testid="scripts-busy" role="status" aria-label="Running">
               <Spinner />
@@ -239,6 +418,11 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
             first error.
           </span>
         </div>
+        {scriptError && (
+          <p data-testid="script-error" className="text-sm text-red-300">
+            {scriptError}
+          </p>
+        )}
         {error && (
           <p data-testid="scripts-error" className="text-sm text-red-300">
             {error}

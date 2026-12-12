@@ -109,7 +109,8 @@
       filter 0.15s ease,
       transform 0.1s ease;
   }
-  .glass-btn-primary:hover:not(:disabled) {
+  .glass-btn-primary:hover:not(:disabled),
+  .glass-toggle.is-active:hover:not(:disabled) {
     filter: brightness(1.1);
   }
   .glass-btn-primary:active:not(:disabled) {
@@ -136,7 +137,8 @@
       border-color 0.15s ease,
       color 0.15s ease;
   }
-  .glass-toggle:hover:not(:disabled) {
+  /* Not on .is-active: the background shorthand would wipe its fill. */
+  .glass-toggle:hover:not(:disabled):not(.is-active) {
     background: rgba(255, 255, 255, 0.09);
     border-color: rgba(255, 255, 255, 0.22);
     color: #e2e8f0;

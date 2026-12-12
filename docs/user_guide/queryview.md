@@ -7,9 +7,7 @@ move between the other pages from the corner nav:
 `/scripts` (the SQL scratchpad, see [scripts.md](./scripts.md); redirects here
 until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
 `/dashboard` (see [dashboard.md](./dashboard.md)) and `/hooks` (see
-[hooks.md](./hooks.md)). The old `/prompt` URL
-redirects here, and `/studio` to a dashboard
-[**New query**](./dashboard.md#the-page-dashboard) draft.
+[hooks.md](./hooks.md)).
 
 ## What's on the page
 
@@ -53,10 +51,9 @@ redirects here, and `/studio` to a dashboard
   - the new-connection cards are hidden; **+ New** remains.
 - **← Connections** — on the form and the picker; back to the cards.
 - **Connection status** — the one element that persists across every page: a
-  pill in the **top-left** corner. Next to it, an **agent icon** opens the
-  remote-control popover (opt-in "Allow remote control"); see
-  [mcp.md](./mcp.md). Then the [**Timeout** chip](#query-timeout). The pill has
-  two forms:
+  pill in the **top-left** corner. Next to it, an **agent icon** arms remote
+  control and copies the agent prompt; see [mcp.md](./mcp.md). Then the
+  [**Timeout** chip](#query-timeout). The pill has two forms:
   <!-- req: connection-status -->
   - **Session** — hidden until a database is selected, then 🟢
     `<connection> · <database>`, with a copy icon for the database name.

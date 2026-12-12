@@ -24,7 +24,7 @@ deleted once that tab has closed or switched away from it.
 | Last visited | per connection, the database (or DuckDB folder) and table it was last on |
 | Workspace | which workspace scopes its dashboards and git sync |
 | Dashboard | the unsaved **New query** draft: its SQL |
-| Scripts | the script text |
+| Scripts | the script text and the saved script shown |
 | Explorer | the Tables sidebar width |
 
 **Results are not remembered** — a reload restores the SQL you were writing,
@@ -115,7 +115,7 @@ sessions being durable and nameable rather than a capped history.
 
 ## Sessions and the agent
 
-The id in the agent popover **is** the session id, and an agent pointed at it
+The id in the agent prompt **is** the session id, and an agent pointed at it
 acts on that session's connection, database and workspace, read straight from
 the row. Arming is still the gate: disarming closes the channel and later pushes
 fail with `unknown or inactive session`. Unlike the old per-arm id this one is

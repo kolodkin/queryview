@@ -213,7 +213,8 @@ function Shell() {
   const ready = isReady(connection)
   const [armed, setArmed] = useState(false)
   const [channelOpen, setChannelOpen] = useState(false)
-  const [agentOpen, setAgentOpen] = useState(false)
+  // The toast an icon click owes, shown once the channel reports ready.
+  const armToast = useRef<string | null>(null)
   const [dashboardPush, setDashboardPush] = useState<DashboardPush | null>(null)
   const [hookPush, setHookPush] = useState<HookPush | null>(null)
   const [scriptPush, setScriptPush] = useState<ScriptPush | null>(null)
@@ -255,7 +256,6 @@ function Shell() {
   // The menu's list dates from the connect; re-list each time it opens (a
   // picker-less driver has no list to refresh).
   useFreshDatabases(dbOpen && !!connection && connection.databases.length > 0, setConnection)
-  const agentRef = useDismiss<HTMLDivElement>(agentOpen, () => setAgentOpen(false))
   const [navOpen, setNavOpen] = useState(false)
   const navRef = useDismiss<HTMLDivElement>(navOpen, () => setNavOpen(false))
 
@@ -420,7 +420,19 @@ function Shell() {
     const es = new EventSource(
       `/api/remote/events?session=${encodeURIComponent(sessionId() ?? '')}`,
     )
-    es.addEventListener('ready', () => setChannelOpen(true))
+    es.addEventListener('ready', () => {
+      setChannelOpen(true)
+      if (armToast.current) setToast(armToast.current)
+      armToast.current = null
+    })
+    // A channel that fails before its first ready never armed; a later drop
+    // is EventSource reconnecting.
+    es.addEventListener('error', () => {
+      if (!armToast.current) return
+      armToast.current = null
+      setArmed(false)
+      setToast('Agent access failed: no connection to the server')
+    })
     function on<T>(event: string, apply: (payload: T) => void) {
       es.addEventListener(event, (e) => {
         try {
@@ -458,10 +470,6 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [armed])
 
-  function toggleArm(e: React.ChangeEvent<HTMLInputElement>) {
-    setArmed(e.target.checked)
-  }
-
   // Switch the active database (via the pill dropdown). A failed switch leaves
   // the connection as-is.
   async function switchDatabase(database: string) {
@@ -488,7 +496,7 @@ function Shell() {
 
   // The channel is keyed by this session, so the agent's id is the session's own.
   const remoteId = channelOpen ? sessionId() : null
-  const agentCommand = `Use the queryview mcp to connect to session "${remoteId ?? ''}" (${sessionLabel})`
+  const agentCommand = `Use the queryview mcp to connect to session "${sessionId() ?? ''}" (${sessionLabel})`
 
   // The pages that query a database are Connect until there is one.
   const withDatabase = (page: React.ReactNode) =>
@@ -574,71 +582,47 @@ function Shell() {
                 </div>
               )
             )}
-            <div ref={agentRef} className="relative shrink-0">
-              <button
-                type="button"
-                data-testid="agent-toggle"
-                onClick={() => setAgentOpen((o) => !o)}
-                aria-label="Remote control"
-                className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
-                  armed ? 'glass-btn-primary' : 'glass-btn text-slate-300'
-                }`}
+            <button
+              type="button"
+              data-testid="agent-toggle"
+              // The session id once the channel is open: what an agent connects to.
+              data-session-id={remoteId ?? undefined}
+              onClick={async () => {
+                if (armed) {
+                  setArmed(false)
+                  return setToast('Agent access disabled')
+                }
+                // Copy inside the click (the id is the session's own); the
+                // toast waits for the channel. A blocked clipboard (insecure
+                // context) shows the prompt instead, to copy by hand.
+                try {
+                  await navigator.clipboard.writeText(agentCommand)
+                  armToast.current = 'Agent access enabled (prompt copied to clipboard)'
+                } catch {
+                  armToast.current = `Agent access enabled: ${agentCommand}`
+                }
+                setArmed(true)
+              }}
+              aria-label="Remote control"
+              aria-pressed={armed}
+              title={armed ? 'Disable agent access' : 'Enable agent access and copy the prompt'}
+              className={`glass-toggle flex h-8 w-8 shrink-0 items-center justify-center ${armed ? 'is-active' : ''}`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-4 w-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect x="4" y="8" width="16" height="11" rx="2" />
-                  <path d="M12 8V4M9 3h6" />
-                  <circle cx="9" cy="13" r="1" />
-                  <circle cx="15" cy="13" r="1" />
-                </svg>
-              </button>
-              {agentOpen && (
-                <div
-                  data-testid="agent-panel"
-                  className="glass-popover absolute left-0 top-full z-10 mt-2 w-72 p-3 text-sm"
-                >
-                  <label className="flex items-center gap-2 font-medium text-slate-200">
-                    <input
-                      type="checkbox"
-                      data-testid="remote-arm"
-                      checked={armed}
-                      onChange={toggleArm}
-                    />
-                    Allow remote control
-                  </label>
-                  {armed && remoteId && (
-                    <div className="mt-3 space-y-2">
-                      <div className="text-xs text-slate-400">Session id</div>
-                      <code
-                        data-testid="remote-session-id"
-                        className="block rounded bg-white/10 px-2 py-1 font-mono text-slate-100"
-                      >
-                        {remoteId}
-                      </code>
-                      <button
-                        type="button"
-                        data-testid="remote-copy"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(agentCommand)
-                          setAgentOpen(false)
-                        }}
-                        className="glass-btn px-2 py-1 text-xs font-medium text-indigo-200"
-                      >
-                        Copy agent command
-                      </button>
-                      <p className="text-xs text-slate-400">{agentCommand}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+                <rect x="4" y="8" width="16" height="11" rx="2" />
+                <path d="M12 8V4M9 3h6" />
+                <circle cx="9" cy="13" r="1" />
+                <circle cx="15" cy="13" r="1" />
+              </svg>
+            </button>
             <QueryTimeoutChip key={sessionKey} />
           </div>
         )}
@@ -706,16 +690,14 @@ function Shell() {
           attach has answered. */}
       {sessionChecked ? (
         <Routes>
-          {/* Studio's successor: an ad-hoc query is a New query draft. */}
-          <Route path="/studio" element={<Navigate to="/dashboard?new" replace />} />
-          {/* Keyed by the connection too: a database switch remounts the page,
-              which drops the rows on screen (they came from somewhere else
-              now) and brings the text back from the session. */}
+          {/* Keyed by the workspace and connection too: a switch remounts the
+              page, which drops the rows on screen (they came from somewhere
+              else now) and brings the text back from the session. */}
           <Route
             path="/scripts"
             element={withDatabase(
               <ScriptsView
-                key={`${sessionKey}:${connectionKey(connection)}`}
+                key={`${sessionKey}:${workspace}:${connectionKey(connection)}`}
                 pushed={scriptPush}
                 onPushConsumed={() => setScriptPush(null)}
                 remoteId={remoteId}

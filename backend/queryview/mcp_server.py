@@ -132,6 +132,7 @@ async def push_script(session_id: str, sql: str, run: bool = False) -> dict[str,
     browser also runs it all. Results stay in the browser (use run_script to get
     them). Fails with "blocked, user editing" while the user types, or "not
     connected" / "select a database first" when the Scripts page can't open.
+    The text lands on the unnamed scratchpad; a saved script is never changed.
 
     Args:
         session_id: The session id shown in the QueryView popover, or new_tab's.
