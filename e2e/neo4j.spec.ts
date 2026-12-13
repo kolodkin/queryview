@@ -147,6 +147,7 @@ test("picks on one label page add up, keep the cap note, and show a failed fetch
       "CREATE (h:QvTmp {name: 'Hub'}) WITH h UNWIND range(1, 301) AS i CREATE (h)-[:KNOWS]->(:QvTmp {name: 'Spoke ' + i})",
   );
   await page.getByTestId("scripts-run-all").click();
+  await expect(page.getByTestId("scripts-status")).toContainText("2 statements");
   await expect(page.getByTestId("scripts-error")).toHaveCount(0);
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvTmp").click();
