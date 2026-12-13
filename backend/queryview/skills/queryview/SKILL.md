@@ -17,8 +17,8 @@ revise it with `push_*` on its `session_id`.
 ## Connections
 
 Any ClickHouse/Postgres/MySQL connection `list_connections` shows, or one you add:
-`new_connection` opens a tab on it. Never switch the user's session: `connection` on a
-`push_*` works only on your own tabs. To read another connection, pass `connection` (and
+`new_connection` opens a tab on it. No tool switches a session's connection: for another
+one, open another tab. To read another connection, pass `connection` (and
 `database`) to `run_sql`, `run_script` or `run_dashboard`; no session changes. A locked
 connection (see `session_info`) refuses every push and query with "connection is
 locked"; use another one.

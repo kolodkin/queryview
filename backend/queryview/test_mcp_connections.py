@@ -224,35 +224,6 @@ def test_agent_switches_to_a_saved_network_connection(monkeypatch):
     remote.unregister(out["session_id"])
 
 
-# req: architecture/mcp/agent-tabs
-def test_a_push_switches_only_the_agents_own_tab(monkeypatch):
-    from queryview import connect
-    from queryview.mcp_server import push_script
-
-    async def two_dbs(conn_type, config, limit=1000, current=None):  # DuckDB lists none; fake a picker
-        return DatabasesResult(["memory", "other"]), None
-
-    monkeypatch.setattr(connect, "_list_databases", two_dbs)
-    users = _connected_session("ag-seldb")
-    assert _run(connect.select_database(users, "memory"))["ok"]
-    out = _run(push_script(users, "SELECT 1", database="other"))
-    assert out["message"] == "only the agent's own tabs change connection"
-    assert _run(sessions.database_of(users)) == "memory"
-
-    tab = _run(sessions.create_tab("orders")).id
-    assert _run(open_saved(tab, "ag-seldb", "memory"))["ok"]
-    remote.open_pending(tab)
-    try:
-        assert _run(push_script(tab, "SELECT 1", database="nope"))["message"] == "unknown database"
-        assert _run(push_script(tab, "SELECT 1", database="other"))["database"] == "other"
-        assert _run(sessions.database_of(tab)) == "other"
-        # Pinned, the tab is the user's.
-        _run(sessions.patch_session(tab, label="kept"))
-        assert _run(push_script(tab, "SELECT 1", database="memory"))["ok"] is False
-    finally:
-        remote.unregister(tab)
-
-
 # req: architecture/mcp/connections
 def test_open_saved_unknown_connection_lists_available_names():
     _run(_save_active_connection("lc-open", ChConfig("h.example.internal", 8123, "u", "p"), "clickhouse"))

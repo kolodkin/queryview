@@ -24,10 +24,7 @@ test("the agent never switches the user's session", async ({ page, seeds, baseUR
   const sid = await armRemote(page);
   const other = await saveClickhouse(baseURL!);
 
-  // A push naming another connection on the user's session is refused...
-  const pushed = await mcpCall(baseURL!, "push_script", { session_id: sid, sql: "SELECT 1", connection: other.name });
-  expect(pushed).toMatchObject({ ok: false, message: "only the agent's own tabs change connection" });
-  // ...while a run naming it reads there and leaves the session as it was.
+  // A run naming another connection reads there and leaves the session as it was.
   const ran = await mcpCall(baseURL!, "run_sql", { session_id: sid, sql: "SELECT 42 AS answer", connection: other.name, database: chDb() });
   expect(ran).toMatchObject({ ok: true, database: chDb() });
   expect(JSON.stringify(ran)).toContain("42");

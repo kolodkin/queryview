@@ -31,7 +31,6 @@ from .connect import (
     remove_session_connection,
     run_sql_at,
 )
-from .connect import select_database as connect_select_database
 from .dashboard_entries import Entry
 from .dashboard_params import parse_params
 from .dashboards import _dashboard_event, get_dashboard
@@ -140,9 +139,7 @@ async def run_script(
 
 
 @mcp.tool()
-async def push_script(
-    session_id: str, sql: str, run: bool = False, connection: str | None = None, database: str | None = None
-) -> dict[str, Any]:
+async def push_script(session_id: str, sql: str, run: bool = False) -> dict[str, Any]:
     """Replace the text of a live session's Scripts editor; with run=True the
     browser also runs it all. Results stay in the browser (use run_script to get
     them). Fails with "blocked, user editing" while the user types, or "not
@@ -153,12 +150,7 @@ async def push_script(
         session_id: The session id shown in the QueryView popover, or a new_* tool's.
         sql: The script; separate statements with `;`.
         run: Also run it (default False: load only).
-        connection: Switch your own tab to this connection first (refused on
-            any other session).
-        database: Switch your own tab to this database first.
     """
-    if why := await _switch_own(session_id, connection, database):
-        return _failed(why)
     # Otherwise the push would wait in the browser and replay (run included)
     # whenever the user next opens Scripts.
     s, err = await _gated_session(session_id)
@@ -327,25 +319,6 @@ async def _open_on(sid: str, connection: str, database: str | None) -> str | Non
     return None if r["ok"] else r["message"]
 
 
-async def _switch_own(sid: str, connection: str | None, database: str | None) -> str | None:
-    """A push's `connection` / `database`: switch the session first, only if it
-    is the agent's own unpinned tab (docs/user_guide/mcp.md, "Let the agent open
-    its own tabs"). None when done or nothing changes, else why not."""
-    if connection is None and database is None:
-        return None
-    rec = await sessions.get_session_rec(sid) if sid else None
-    if rec is None:
-        return "unknown session"
-    if connection in (None, rec.connection_name) and database in (None, rec.database):
-        return None
-    if rec.tab is None or rec.label is not None:
-        return "only the agent's own tabs change connection"
-    if connection not in (None, rec.connection_name):
-        return await _open_on(sid, connection, database)
-    r = await connect_select_database(sid, database)  # type: ignore[arg-type]
-    return None if r["ok"] else r["message"]
-
-
 async def _target(
     session_id: str, connection: str | None, database: str | None
 ) -> dashboard_queries.Target | dict[str, Any]:
@@ -412,9 +385,7 @@ async def _named_refusal(session_id: str, queries: Mapping[str, Entry], params: 
 
 
 @mcp.tool()
-async def open_explorer(
-    session_id: str, table: str | None = None, connection: str | None = None, database: str | None = None
-) -> dict[str, Any]:
+async def open_explorer(session_id: str, table: str | None = None) -> dict[str, Any]:
     """Open the browser's Explorer page (the table navigator) on the session's
     database; with `table`, browse that table's rows (SELECT * with field and
     order-by pickers). Use push_script instead for custom SQL.
@@ -426,12 +397,7 @@ async def open_explorer(
     Args:
         session_id: The session id shown in the QueryView popover, or a new_* tool's.
         table: Optional table name as session_info's "tables" lists it.
-        connection: Switch your own tab to this connection first (refused on
-            any other session).
-        database: Switch your own tab to this database first.
     """
-    if why := await _switch_own(session_id, connection, database):
-        return _failed(why)
     s, err = await _gated_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
@@ -485,8 +451,6 @@ async def push_dashboard(
     params: list[dict[str, Any]] | None = None,
     name: str | None = None,
     dir: str | None = None,
-    connection: str | None = None,
-    database: str | None = None,
 ) -> dict[str, Any]:
     """Push a dashboard to a live QueryView session.
 
@@ -531,15 +495,10 @@ async def push_dashboard(
             `queries.yaml` (a map like `queries`) and optionally `meta.yaml`
             (`params`), instead of `html` and `queries`. Inline `params` win
             over meta.yaml; a `name` there is ignored.
-        connection: Switch your own tab to this connection first (refused on
-            any other session).
-        database: Switch your own tab to this database first.
 
     Returns {ok, pushed, message, database}; "not connected" if
     the session has no connection and the dashboard is not federated.
     """
-    if why := await _switch_own(session_id, connection, database):
-        return _push_failed(why)
     rec = await sessions.get_session_rec(session_id) if session_id else None
     if rec is None:
         return _push_failed("not connected")

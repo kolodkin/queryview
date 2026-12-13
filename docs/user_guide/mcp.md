@@ -53,12 +53,11 @@ Later pushes go to its `session_id`; a push made before the link is opened
 waits for it, a minute at most.
 
 <!-- req: no-switch -->
-The agent never switches the connection or database of your sessions. It
-switches only its own tabs, by giving a push `connection` or `database` with
-the tab's `session_id`; a tab you pin with a name is yours, and a push naming
-another connection on it is refused. To read another
-connection it names it in `run_sql`, `run_script` or `run_dashboard`, which
-leave every session as it is.
+The agent never switches the connection or database of a session, yours or
+its own: a tab keeps the one its `new_*` tool opened, and for another the
+agent opens another tab. To read another connection it names it in
+`run_sql`, `run_script` or `run_dashboard`, which leave every session as it
+is.
 
 ## Arming a session
 

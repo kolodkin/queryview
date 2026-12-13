@@ -48,14 +48,6 @@ def test_open_explorer_without_a_table(rid):
     assert _run(remote.next_message(rid, 1.0)) == {"type": "explorer", "table": None}
 
 
-# req: architecture/mcp/agent-tabs
-def test_open_explorer_never_switches_the_users_session(rid):
-    assert _run(open_explorer(rid, database="db"))["ok"] is True  # already on it: no switch
-    out = _run(open_explorer(rid, database="other"))
-    assert out["message"] == "only the agent's own tabs change connection"
-    assert _run(connect.get_session(rid))["database"] == "db"
-
-
 # req: architecture/mcp/open-explorer
 def test_open_explorer_with_table_trusts_a_truncated_list(rid, monkeypatch):
     async def truncated(sid):

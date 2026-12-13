@@ -30,11 +30,9 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   take `session_name` and otherwise their push tool's arguments. Each creates
   the [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs), opens its
   `connection` and `database` when given, and pushes; a refused connection or
-  push deletes the tab again and returns the refusal. On `push_script`, `push_dashboard` and
-  `open_explorer`, `connection` / `database` switch an unpinned agent tab
-  before the push, and are refused on any other session (`only the agent's own
-  tabs change connection`) unless they already match it; `database` alone
-  keeps the connection. The agent's connection rules apply to both.
+  push deletes the tab again and returns the refusal. The agent's connection
+  rules apply. No tool switches a session's connection or database: a tab
+  keeps the one its `new_*` tool opened.
   <!-- req: run-sql -->
 - `run_sql(session_id, sql, limit?=1000, connection?, database?)` — run one
   read-only statement as written (so `DESCRIBE`/`SHOW`/`EXPLAIN` work; page
@@ -57,20 +55,19 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   agent. Stops at the first failure; `columns`/`types`/`rows` are null for a
   statement without rows.
   <!-- req: push-script -->
-- `push_script(session_id, sql, run?=false, connection?, database?)` — replace the Scripts editor's
+- `push_script(session_id, sql, run?=false)` — replace the Scripts editor's
   text; the browser navigates there and, with `run`, runs it all (results stay
   in the browser). Returns
   `{ok, message, database}`; `ok:false` for an unknown id, a held lock
   (`"blocked, user editing"`), or a session whose Scripts page can't open yet
   (`"not connected"`, `"select a database first"`).
   <!-- req: open-explorer -->
-- `open_explorer(session_id, table?, connection?, database?)` —
+- `open_explorer(session_id, table?)` —
   send the browser to the session's [Explorer](../user_guide/explorer.md), on
   `table` when given (refused when the database doesn't list it). Returns
   `{ok, message, database}`.
   <!-- req: push-dashboard -->
-- `push_dashboard(session_id, html?, queries?, params?, name?, dir?,
-  connection?, database?)` — push a
+- `push_dashboard(session_id, html?, queries?, params?, name?, dir?)` — push a
   dashboard **draft**; the browser navigates to it and renders it. Without
   `name` the push is an unnamed draft; `name` selects a saved dashboard to
   [edit](../user_guide/mcp.md#naming-and-saving): it must be one `list_dashboards`
