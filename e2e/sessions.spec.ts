@@ -1,6 +1,6 @@
 // Sessions survive a refresh, are one-per-tab, and are switchable. Uses DuckDB
 // throughout: it needs no server, so these run anywhere the SPA does.
-import { CH, DUCK, api, chDb, connect, expect, sessionId, tableRow, test as base } from "./fixtures";
+import { CH, DUCK, api, chDb, connect, expect, openConnect, sessionId, startNewConnection, tableRow, test as base, uid } from "./fixtures";
 
 /** An earlier test's session: named, state saved, then released by its closing
  * tab, so it is the most recently active unheld named session — what a new tab
@@ -209,4 +209,19 @@ test("a link's database is selected and its page kept; a bare link lands on the 
   } finally {
     await second.close();
   }
+});
+
+// req: user_guide/session/url-connection
+test("a connection with a Database set carries no db in its links", async ({ page, seeds, baseURL }) => {
+  await seeds.testDb();
+  await openConnect(page);
+  await startNewConnection(page, "clickhouse");
+  const name = `pinned-${uid(6)}`;
+  await page.getByTestId("ch-name").fill(name);
+  await page.getByTestId("ch-database").fill(chDb());
+  await page.getByTestId("ch-connect").click();
+  await expect(page.getByTestId("connection-status")).toContainText(`${name} · ${chDb()}`);
+  await page.getByTestId("nav-scripts").click();
+  await expect(page).toHaveURL(new RegExp(`/scripts\\?connection=${name}$`));
+  await api(`${baseURL}/api/db/connections`, { method: "DELETE", json: { name }, ok: false });
 });

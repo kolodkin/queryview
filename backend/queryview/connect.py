@@ -637,6 +637,7 @@ async def get_session(sid: str) -> dict[str, Any]:
         "type": s.type,
         "databases": s.databases,
         "database": s.database,
+        "picks_database": _picks_database(s),
         **({"root": s.root} if s.root else {}),
         **({"databases_truncated": True} if s.truncated else {}),
         "scope": "session" if sc else "saved",
@@ -682,6 +683,13 @@ def _last_table(rec: sessions.SessionRec | None, name: str, database: str | None
     return {"table": entry["table"]}
 
 
+def _picks_database(state: _SessionState) -> bool:
+    """Whether the user picks the database: a server connection with a blank
+    `database` (Show all), or a DuckDB folder. A page link keeps `db` only then
+    (docs/user_guide/session.md, "Links carry the connection")."""
+    return state.root is not None or getattr(state.config, "database", None) == ""
+
+
 def _opened(state: _SessionState) -> dict[str, Any]:
     """The connect/open response: the session state the tab builds its connection from."""
     return {
@@ -690,6 +698,7 @@ def _opened(state: _SessionState) -> dict[str, Any]:
         "type": state.type,
         "databases": state.databases,
         "database": state.database,
+        "picks_database": _picks_database(state),
         **({"root": state.root} if state.root else {}),
         **({"databases_truncated": True} if state.truncated else {}),
     }

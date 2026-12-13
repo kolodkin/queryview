@@ -14,6 +14,8 @@ export type Connection = {
   type: string
   databases: string[]
   database: string | null
+  // The user picks the database (Show all, or a DuckDB folder): a link keeps `db`.
+  picksDatabase?: boolean
   // The directory a DuckDB folder-mode connection browses (absolute).
   root?: string
   // The folder list was cut at the Explorer's Max entries.
@@ -45,6 +47,7 @@ export function toConnection(data: Record<string, unknown>): Connection {
     databases: (data.databases ?? []) as string[],
     database: (data.database ?? null) as string | null,
     root: data.root as string | undefined,
+    picksDatabase: data.picks_database === true,
     foldersTruncated: data.databases_truncated === true,
     unlocked: data.unlocked as boolean | undefined,
     table: data.table as string | undefined,

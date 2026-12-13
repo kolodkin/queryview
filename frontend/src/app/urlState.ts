@@ -6,15 +6,14 @@
 import type { OrderCol } from '../core'
 
 // `search` with `connection` and `db` set to `c` (dropped when absent), or
-// null when it already says so — the caller then needn't navigate. A
-// connection with one database or none has no choice to record: no `db`. A
-// DuckDB folder (a `root`) always keeps its own: its list is only nearby folders.
+// null when it already says so — the caller then needn't navigate. `db` only
+// where the user picks the database; a set **Database** or a file has none.
 export function withConnection(
   search: string,
-  c: { name: string; database: string | null; databases: string[]; root?: string } | null,
+  c: { name: string; database: string | null; picksDatabase?: boolean } | null,
 ): string | null {
   const params = new URLSearchParams(search)
-  const db = c && (c.root !== undefined || c.databases.length > 1) ? c.database : null
+  const db = c?.picksDatabase ? c.database : null
   if (params.get('connection') === (c?.name ?? null) && params.get('db') === db) return null
   params.delete('connection')
   params.delete('db')

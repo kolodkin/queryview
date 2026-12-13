@@ -63,9 +63,10 @@ anywhere highlighted.
 
 <!-- req: url-connection -->
 Every page but Connect keeps the session's connection and database in its URL,
-`?connection=<name>&db=<database>`, updated on every switch. `db` is left out
-when the connection offers a single database or none; a DuckDB folder always
-keeps it. The Explorer adds the table, the shown columns as one
+`?connection=<name>&db=<database>`, updated on every switch. `db` is there
+only when you pick the database: a connection with **Show all** checked, or a
+DuckDB folder. One with a [**Database**](./connect.md) set always opens on it,
+and a file connection has none to pick: no `db`. The Explorer adds the table, the shown columns as one
 `field=<column>` each (none while all are shown), and the sort as
 `order=<column>:asc|desc`, in order:
 
