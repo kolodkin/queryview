@@ -266,6 +266,11 @@ declare shows `Unknown query “…”`.
 The widget sends the app a query name, never SQL; on a federated query it
 pages on that query's connection.
 
+## Graph results
+
+A page holding Neo4j nodes, relationships or paths opens as a graph; see
+[graph.md](./graph.md).
+
 ## Dashboard parameters
 
 A dashboard can declare **selectors** whose chosen values are substituted into
@@ -295,7 +300,7 @@ FROM {table} GROUP BY value, category
 
 | kind | substitutes as | example |
 | --- | --- | --- |
-| `value` (default) | quoted string literal, single quotes doubled (and backslashes on ClickHouse) | `{region}` → `'eu'` |
+| `value` (default) | quoted string literal, single quotes doubled (and backslashes on ClickHouse); on Neo4j a quote is backslash-escaped | `{region}` → `'eu'` |
 | `identifier` | a quoted table/column, in the connection's own quoting | `{field}` → `"city"` (`` `city` `` on ClickHouse) |
 | `dimension` | a checkbox: its own column when checked, `''` when not | `{category}` → `"category"` / `''` |
 | `text` | whatever was typed, as a quoted string literal | `{note}` → `'o''k'` |
@@ -311,9 +316,11 @@ A `text` param is free input:
 - An `options_sql` may reference it, so typed text can pick a scope computed
   in SQL.
 
+<!-- req: param-casts -->
 A placeholder can override its param's kind in one spot: **`{table:literal}`**
 gives a string where the SQL wants one while `FROM {table}` still gets the
-identifier. The casts are `literal` and `identifier`; anything else is an error.
+identifier. The casts are `literal` and `identifier`; any other `{name:…}` is
+left as written, so a Cypher map such as `{name:name}` stays a map.
 An identifier containing the quote character, or a backslash on ClickHouse, is
 rejected. Write option values as they are stored (`CORP\alice`); never
 pre-escape them.
@@ -456,6 +463,8 @@ stands at the current parameters. Print the file for a PDF.
   under a caption of its row count, limit, offset and order. Raise its
   **Limit** first for more rows.
 - A canvas chart becomes an image; a dropdown, its chosen value.
+- A [graph](./graph.md#graph-results) becomes an image as it was drawn; the details of
+  what was clicked stay under it.
 - Refused while the dashboard or a widget is still loading.
 - The file runs no script and redirects nowhere, whatever the dashboard's
   HTML contains. Stylesheets, fonts and images from elsewhere are still
@@ -471,5 +480,6 @@ stands at the current parameters. Print the file for a PDF.
 - [mcp.md](./mcp.md) — arming a session, the session id, the MCP server.
 - [api.md](../architecture/api.md) — `/api/runqueries`, `/api/dashboards`, the `dashboard` SSE event.
 - [connect.md](./connect.md) — connections and their stored database.
+- [graph.md](./graph.md) — graph results and travelling the graph.
 - [overview.md](../architecture/overview.md#isolation--security) — the sandbox the dashboard HTML runs in.
 - [architecture/dashboards.md](../architecture/dashboards.md) — how a dashboard's queries run.

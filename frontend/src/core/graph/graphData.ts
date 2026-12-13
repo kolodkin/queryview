@@ -1,0 +1,111 @@
+// A result page read as a graph. The Neo4j driver returns a node, relationship
+// or path as a plain object (docs/architecture/neo4j.md); these find them in
+// the rows, so the select view can draw them and table them.
+import { cellText, type Cell, type QueryRows } from '../results/rows'
+
+type Props = { [key: string]: Cell }
+export type GraphNode = { id: string; labels: string[]; properties: Props; stub?: true }
+export type GraphEdge = { id: string; type: string; start: string; end: string; properties: Props }
+// labels: the distinct labels of the nodes, sorted.
+export type Graph = { nodes: GraphNode[]; edges: GraphEdge[]; labels: string[] }
+
+// The column types the Neo4j driver gives a value that can hold a node.
+// Looking nowhere else keeps a SQL JSON column from ever reading as a graph.
+const GRAPH_TYPES = new Set(['Node', 'Relationship', 'Path', 'List', 'Map'])
+
+const isObject = (v: unknown): v is Props =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+const isNode = (v: Props): boolean =>
+  typeof v.id === 'string' && Array.isArray(v.labels) && isObject(v.properties)
+const isEdge = (v: Props): boolean =>
+  [v.id, v.type, v.start, v.end].every((x) => typeof x === 'string') && isObject(v.properties)
+
+// null when the page holds no node and no relationship. Each id is kept once,
+// as first seen. A relationship whose end is not in the page gets a stub node
+// there, so it can still be drawn.
+export function extractGraph(rows: QueryRows): Graph | null {
+  const nodes = new Map<string, GraphNode>()
+  const edges = new Map<string, GraphEdge>()
+  const visit = (v: Cell): void => {
+    if (Array.isArray(v)) v.forEach(visit)
+    else if (!isObject(v)) return
+    else if (isNode(v)) {
+      if (!nodes.has(v.id as string)) nodes.set(v.id as string, v as GraphNode)
+    } else if (isEdge(v)) {
+      if (!edges.has(v.id as string)) edges.set(v.id as string, v as GraphEdge)
+    } else Object.values(v).forEach(visit) // a path's nodes and relationships, or a map's values
+  }
+  rows.meta.forEach((column, i) => {
+    if (GRAPH_TYPES.has(column.type)) for (const row of rows.data) visit(row[i])
+  })
+  if (nodes.size === 0 && edges.size === 0) return null
+  for (const edge of edges.values()) {
+    for (const id of [edge.start, edge.end]) {
+      if (!nodes.has(id)) nodes.set(id, { id, labels: [], properties: {}, stub: true })
+    }
+  }
+  const all = [...nodes.values()]
+  return {
+    nodes: all,
+    edges: [...edges.values()],
+    labels: [...new Set(all.flatMap((n) => n.labels))].sort(),
+  }
+}
+
+// A table of a graph's elements; ids[i] is the element row i shows.
+export type ElementTable = QueryRows & { ids: string[] }
+
+// `lead` columns, then one column per property any element has (in
+// first-seen order), null where an element lacks it.
+function elementTable<T extends { id: string; properties: Props }>(
+  elements: T[],
+  lead: Record<string, (element: T) => Cell>,
+): ElementTable {
+  if (!elements.length) return { meta: [], data: [], ids: [] }
+  const names = [...new Set(elements.flatMap((e) => Object.keys(e.properties)))]
+  return {
+    meta: [...Object.keys(lead), ...names].map((name) => ({ name, type: '' })),
+    data: elements.map((e) => [
+      ...Object.values(lead).map((cell) => cell(e)),
+      // hasOwn: a property may be called `toString`.
+      ...names.map((name) => (Object.hasOwn(e.properties, name) ? e.properties[name] : null)),
+    ]),
+    ids: elements.map((e) => e.id),
+  }
+}
+
+// One row per node the page holds: its labels, then its properties.
+export const nodeTable = (graph: Graph): ElementTable =>
+  elementTable(
+    graph.nodes.filter((n) => !n.stub),
+    { labels: (n) => n.labels.join(', ') },
+  )
+
+// One row per relationship: its type, its two ends, then its properties.
+export function edgeTable(graph: Graph): ElementTable {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+  const end = (id: string) => {
+    const node = byId.get(id)
+    return (node && caption(node)) || id
+  }
+  return elementTable(graph.edges, {
+    type: (e) => e.type,
+    from: (e) => end(e.start),
+    to: (e) => end(e.end),
+  })
+}
+
+// A node by its caption; one without (a stand-in for a node the page lacks) by its id.
+export function called(graph: Graph, id: string): string {
+  const node = graph.nodes.find((n) => n.id === id)
+  return (node && caption(node)) || id
+}
+
+// What a node is called in the drawing: its name, else its title, else its
+// first property, else its first label.
+export function caption(node: GraphNode): string {
+  const own = (key: string) => (Object.hasOwn(node.properties, key) ? node.properties[key] : null)
+  const value =
+    own('name') ?? own('title') ?? Object.values(node.properties).find((v) => v !== null)
+  return value != null ? cellText(value) : (node.labels[0] ?? '')
+}

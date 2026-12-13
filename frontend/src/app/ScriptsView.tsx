@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { ResultsTable, columnNames, columnTypes, type QueryRows } from '../core'
+import { GraphPanel, ResultsTable, columnNames, columnTypes, type QueryRows } from '../core'
 import { postJson } from './api'
 import ExportImportControls from './controls/ExportImportControls'
 import { Spinner } from './controls/Spinner'
@@ -32,8 +32,8 @@ type ScriptsViewProps = {
   pushed: ScriptPush | null
   onPushConsumed: () => void
   remoteId: string | null
-  // The statements split with MySQL's comments, as the server splits them.
-  mysql: boolean
+  // The connection's type: the statements split with its comments, as the server splits them.
+  dialect: string
 }
 
 // The Scripts page (`/scripts`, docs/user_guide/scripts.md), mounted by the App shell only
@@ -43,7 +43,7 @@ type ScriptsViewProps = {
 // The header saves the text by name; the session keeps the name shown, and its
 // workspace, beside the text (`scripts: {sql, name, workspace}`), no name being
 // the scratchpad.
-function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewProps) {
+function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewProps) {
   // The text is restored from the session; results never are (docs/user_guide/session.md).
   const [sql, setSql] = useState(() => {
     const saved = viewState('scripts').sql
@@ -208,7 +208,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
     if (sql.slice(el.selectionStart, el.selectionEnd).trim()) {
       return { start: el.selectionStart, end: el.selectionEnd }
     }
-    return statementRangeAt(sql, el.selectionStart, mysql) ?? { start: 0, end: 0 }
+    return statementRangeAt(sql, el.selectionStart, dialect) ?? { start: 0, end: 0 }
   }
 
   // Runs the [start, end) slice of `script` (the textbox, unless a push's text
@@ -229,7 +229,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
       if (data.ok) {
         const results = (data.results ?? []) as StatementResult[]
         setResults(results)
-        const span = failedSpan(text, start, results, mysql)
+        const span = failedSpan(text, start, results, dialect)
         setFailed(span && { script, span })
       } else {
         setError((data.message as string) ?? 'request failed')
@@ -276,17 +276,20 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, mysql }: ScriptsViewPro
     [last],
   )
   // Memoized so typing in the textbox doesn't re-render the grid.
+  // A Neo4j statement's nodes or relationships show as a graph beside its table.
   const table = useMemo(
     () =>
       lastRows && (
-        <ResultsTable
-          columns={columnNames(lastRows)}
-          rows={lastRows.data}
-          types={columnTypes(lastRows)}
-          shownIdx={lastRows.meta.map((_, i) => i)}
-          testid="scripts-output"
-          dimmed={busy}
-        />
+        <GraphPanel rows={lastRows} dimmed={busy}>
+          <ResultsTable
+            columns={columnNames(lastRows)}
+            rows={lastRows.data}
+            types={columnTypes(lastRows)}
+            shownIdx={lastRows.meta.map((_, i) => i)}
+            testid="scripts-output"
+            dimmed={busy}
+          />
+        </GraphPanel>
       ),
     [lastRows, busy],
   )

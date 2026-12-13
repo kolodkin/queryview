@@ -87,9 +87,10 @@ strings), `"…"`, `` `…` ``, `$$…$$` and `$tag$…$tag$` bodies, `-- …` l
 comments and `/* … */` block comments; blank statements are dropped. On
 MySQL the split reads the script as MySQL does: `# …` is a line comment, `--`
 starts one only before a space, `/*! … */` is code, `$` belongs to names and
-`"…"` takes backslash escapes. An unterminated quote keeps the rest of the
-script in one statement, so
-the database reports the real syntax error.
+`"…"` takes backslash escapes. On Neo4j it reads Cypher: `// …` is the line
+comment, `--` and `$` are code and `"…"` takes backslash escapes. An
+unterminated quote keeps the rest of the script in one statement, so the
+database reports the real syntax error.
 
 <!-- req: one-connection -->
 A run opens **one connection** (one server session on ClickHouse) and runs
@@ -146,6 +147,14 @@ Values arrive in the same JSON shape as every other result
 - **SQLite** — the run opens the file read-write in autocommit mode; every
   other page opens it read-only. Each statement persists as it runs, and a
   script's own `BEGIN`/`COMMIT` works.
+<!-- req: neo4j-script -->
+- **Neo4j** — statements are Cypher, each its own auto-commit transaction on
+  the run's connection, in write mode. A statement that returns columns shows
+  its rows; any other reports what it changed
+  (`2 nodes created, 1 relationship created`), or `OK`.
+<!-- req: neo4j-graph -->
+- A Neo4j statement whose rows hold nodes or relationships shows them as a
+  graph beside its table ([graph.md](./graph.md)).
 
 ## Session
 

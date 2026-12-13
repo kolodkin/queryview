@@ -35,6 +35,29 @@ and MySQL run it in a read-only transaction, so a function that writes is
 refused, and DuckDB refuses SQL that closes the wrapper to add a statement of its own.
 Writes go through [Scripts](./scripts.md).
 
+## Cypher on Neo4j
+
+<!-- req: cypher -->
+On a Neo4j connection the query is Cypher, and it runs exactly as written:
+
+- Columns are named as Cypher names them (`p.name`); no alias is needed.
+- Pages are cut from the result as it streams, so they are stable only when
+  the query has its own `ORDER BY`.
+- **Order by** has the server sort and page the query as a subquery. Cypher
+  then requires every returned column to carry an alias (`RETURN p.name AS
+  name`); without one the server's error says so.
+- A query cannot write: `CREATE`, `SET`, `DELETE`, index and constraint
+  changes are refused (`Writing in read access mode not allowed`), and so is
+  `TERMINATE TRANSACTIONS`. Writes go through [Scripts](./scripts.md).
+- A node, relationship or path arrives as a structured value, shown by the
+  [default views](#default-views-for-complex-types); dates, times, durations
+  and points arrive as text. A page holding any opens as a
+  [graph](./graph.md), with the table behind a toggle.
+- Column types are named after the values (`Node`, `String`, `Integer`, …),
+  blank for a column of nulls.
+
+How the driver does it is in [neo4j.md](../architecture/neo4j.md).
+
 ## Fields, selection & ordering
 
 <!-- req: fields -->

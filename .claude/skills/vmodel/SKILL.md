@@ -113,10 +113,13 @@ the tooling and the full command set.
   `drivers/test_contract.py`, parameterized over `DRIVERS`; a new driver only
   needs a `SAMPLES` entry there. Dialect SQL and real-database checks go in
   that driver's own `test_<driver>.py`.
+- Cypher and Bolt behavior goes in `drivers/test_neo4j.py`, against the fake
+  driver `fake_bolt` builds there; graph values are made with the `neo4j`
+  package's own classes.
 
 ## Browser tests
 
-- Needs ClickHouse on `:8123`, Postgres on `:5432`, MySQL on `:3306` and a built SPA
+- Needs ClickHouse on `:8123`, Postgres on `:5432`, MySQL on `:3306`, Neo4j on `:7687` and a built SPA
   (`npm run build:e2e`, a 2s session heartbeat). In the Claude Code web
   container, the `claudeai-run` skill starts the databases.
 - `e2e/fixtures.ts` holds the navigation helpers, seeds and MCP client; extend
@@ -127,6 +130,10 @@ the tooling and the full command set.
 - Every test gets its own backend session (the `context` fixture). Seed data
   with the worker-scoped `seeds` fixture (`await seeds.duckdb()`); each worker
   has its own ClickHouse/Postgres/MySQL database, `chDb()` — never hard-code `qvtest`.
+- Neo4j Community has one user database, shared by every worker. Neo4j tests
+  go in `e2e/neo4j.spec.ts`, which runs serially: seed with `seeds.graph()`,
+  connect with `connectNeo4j(page)`, and touch only the `Qv*` labels. Neo4j
+  does not join `CASES`: those run SQL on an `items` table.
 - `shot(label)` saves a screenshot only under `E2E_SHOTS=1`.
 - `BASE_URL=http://localhost:5173 npx playwright test` runs against a server
   you started, on one worker. Start that server with `DATA_DIR` set to a

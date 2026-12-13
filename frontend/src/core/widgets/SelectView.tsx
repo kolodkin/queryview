@@ -1,6 +1,9 @@
 // `<qv-select-view query>`: a paged results table over one of the dashboard's
-// queries, with field and order-by pickers and CSV. It never holds SQL: every
-// run asks the host by query name. See docs/user_guide/dashboard.md, "Widgets".
+// queries, with field and order-by pickers and CSV. A page holding graph
+// values (Neo4j nodes, relationships, paths) is also a graph, and a table of
+// its nodes and relationships, with one pick shared by the two. It
+// never holds SQL: every run asks the host by query name. See
+// docs/user_guide/dashboard.md, "Widgets".
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -8,6 +11,8 @@ import { compileCellTemplate } from '../cells/cellTemplate'
 import { parseComplexType } from '../cells/complexCells'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { MAX_LIMIT, type WidgetReply } from '../dashboard/widgetChannel'
+import { GraphResult, ViewButtons } from '../graph/GraphResult'
+import { extractGraph } from '../graph/graphData'
 import { FieldPickers, type Field, type OrderCol } from '../presentation/FieldPickers'
 import { shownColumnIndices } from '../presentation/presentation'
 import { ResultsTable } from '../results/ResultsTable'
@@ -22,6 +27,9 @@ function pageMessage(type: 'widget-query' | 'widget-csv', query: string, p: Page
 }
 
 const inputClass = 'glass-input ml-1 w-20 px-2 py-1 text-sm'
+
+// How a graph result is seen. `rows` is the result as returned.
+const VIEWS = ['graph', 'table', 'both', 'rows'] as const
 
 // A whole number applied on Enter or on leaving the box, not per keystroke:
 // each change is a query. Keyed by its value, so paging resets the text.
@@ -88,6 +96,8 @@ export function SelectView({
   const [busy, setBusy] = useState(true)
   const [fields, setFields] = useState<Field[]>([])
   const [visibleCols, setVisibleCols] = useState<string[]>([])
+  // Which view a graph result is in: kept across pages.
+  const [view, setView] = useState<(typeof VIEWS)[number]>('graph')
   // Only the newest run lands: a slow reply must not overwrite a later page.
   const runSeq = useRef(0)
   const firstResult = useRef(true)
@@ -150,6 +160,9 @@ export function SelectView({
     setFields(reply.fields)
   }
 
+  // null for rows that hold no node or relationship: the plain table, no new controls.
+  const graph = useMemo(() => (result ? extractGraph(result) : null), [result])
+
   const columns = result ? columnNames(result) : []
   const colTypes = result ? columnTypes(result) : {}
   // Per-render work kept out of the per-cell path: a page holds up to
@@ -181,9 +194,10 @@ export function SelectView({
       data-qv-scroll
       // A snapshot waits for the rows (../dashboard/srcDoc.ts).
       data-qv-busy={busy || undefined}
-      className="flex max-h-[36rem] flex-col gap-2 rounded-xl bg-slate-950 p-3 text-sm text-slate-200"
+      className="flex max-h-[36rem] flex-col gap-2 overflow-y-auto rounded-xl bg-slate-950 p-3 text-sm text-slate-200"
     >
       <div data-qv-chrome className="flex flex-wrap items-center gap-2">
+        {graph && <ViewButtons views={VIEWS} view={view} onChange={setView} />}
         <button
           type="button"
           onClick={() => void describe()}
@@ -270,7 +284,8 @@ export function SelectView({
           {error}
         </p>
       )}
-      {result && (
+      {graph && view !== 'rows' && <GraphResult graph={graph} view={view} dimmed={busy} />}
+      {result && (!graph || view === 'rows') && (
         <ResultsTable
           columns={columns}
           types={colTypes}

@@ -16,8 +16,9 @@ revise it with `push_*` on its `session_id`.
 
 ## Connections
 
-Any ClickHouse/Postgres/MySQL connection `list_connections` shows, or one you add:
-`new_connection` opens a tab on it. No tool switches a session's connection: for another
+Any ClickHouse/Postgres/MySQL/Neo4j connection `list_connections` shows, or one you add:
+`new_connection` opens a tab on it. A Neo4j connection takes Cypher wherever a tool says SQL;
+a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
 one, open another tab. To read another connection, pass `connection` (and
 `database`) to `run_sql`, `run_script` or `run_dashboard`; no session changes. A locked
 connection (see `session_info`) refuses every push and query with "connection is

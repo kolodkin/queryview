@@ -34,12 +34,16 @@ function skipQuoted(text: string, i: number): number {
 }
 
 // The script with every quote, `$$`/`$tag$` body and `--` or `/* */` comment
-// blanked to spaces, keeping its length, so what is left is code. `mysql` reads
-// it as MySQL does: `#` starts a comment, `--` only before whitespace, `/*!…*/`
-// is code (its `/*!` and version are blanked), `$` is part of a name and `"…"`
-// takes backslash escapes. The backend's mask_sql; split_cases.json in the
-// drivers package checks both.
-function maskSql(text: string, mysql: boolean): string {
+// blanked to spaces, keeping its length, so what is left is code. `dialect` is
+// the connection's type. 'mysql' reads it as MySQL does: `#` starts a comment,
+// `--` only before whitespace, `/*!…*/` is code (its `/*!` and version are
+// blanked), `$` is part of a name and `"…"` takes backslash escapes. 'neo4j'
+// reads Cypher: `//` starts a comment, `--` and `$` are code and `"…"` takes
+// backslash escapes. The backend's mask_sql; split_cases.json in the drivers
+// package checks both.
+function maskSql(text: string, dialect: string): string {
+  const mysql = dialect === 'mysql'
+  const cypher = dialect === 'neo4j'
   let out = ''
   let last = 0
   let i = 0
@@ -51,17 +55,19 @@ function maskSql(text: string, mysql: boolean): string {
     let tag: RegExpExecArray | null
     let opener: RegExpExecArray | null
     let end: number
-    if (ch === "'" || (mysql && ch === '"')) {
+    if (ch === "'" || ((mysql || cypher) && ch === '"')) {
       end = skipQuoted(text, i)
     } else if (ch === '"' || ch === '`') {
       end = text.indexOf(ch, i + 1)
       end = end < 0 ? n : end + 1
-    } else if (!mysql && (tag = DOLLAR_TAG.exec(text)) !== null) {
+    } else if (!mysql && !cypher && (tag = DOLLAR_TAG.exec(text)) !== null) {
       end = text.indexOf(tag[0], i + tag[0].length)
       end = end < 0 ? n : end + tag[0].length
     } else if (
-      (text.startsWith('--', i) && !(mysql && /\S/.test(text.slice(i + 2, i + 3)))) ||
-      (mysql && ch === '#')
+      cypher
+        ? text.startsWith('//', i)
+        : (text.startsWith('--', i) && !(mysql && /\S/.test(text.slice(i + 2, i + 3)))) ||
+          (mysql && ch === '#')
     ) {
       end = text.indexOf('\n', i) // the newline itself stays code
       end = end < 0 ? n : end
@@ -84,14 +90,14 @@ function maskSql(text: string, mysql: boolean): string {
 // the backend's split_statements (docs/architecture/scripts.md, "One split, twice"),
 // so the statement under the cursor is exactly what the server would run alone
 // and the k-th result is the k-th span.
-export function statementSpans(text: string, mysql: boolean): Span[] {
+export function statementSpans(text: string, dialect: string): Span[] {
   const spans: Span[] = []
   const push = (start: number, end: number) => {
     while (start < end && /\s/.test(text[start])) start++
     while (end > start && /\s/.test(text[end - 1])) end--
     if (end > start) spans.push({ start, end })
   }
-  const masked = maskSql(text, mysql)
+  const masked = maskSql(text, dialect)
   let start = 0
   for (let i = 0; i < masked.length; i++) {
     if (masked[i] === ';') {
@@ -106,10 +112,10 @@ export function statementSpans(text: string, mysql: boolean): Span[] {
 // The statement the cursor is on: the one whose text contains it, else — in
 // the gap between two — the previous one while the cursor is still on its
 // line (just past the `;`), the next one from a blank line below. Trailing
-// whitespace belongs to the last statement. null for a blank script. `mysql`
-// splits with MySQL's comments (see maskSql).
-export function statementRangeAt(text: string, cursor: number, mysql = false): Span | null {
-  const spans = statementSpans(text, mysql)
+// whitespace belongs to the last statement. null for a blank script. `dialect`
+// splits with that database's comments (see maskSql).
+export function statementRangeAt(text: string, cursor: number, dialect = ''): Span | null {
+  const spans = statementSpans(text, dialect)
   if (spans.length === 0) return null
   const inside = spans.find((s) => s.start <= cursor && cursor <= s.end)
   if (inside) return inside
@@ -126,11 +132,11 @@ export function failedSpan(
   ran: string,
   offset: number,
   results: StatementResult[],
-  mysql = false,
+  dialect = '',
 ): Span | null {
   const last = results[results.length - 1]
   if (!last || last.ok) return null
-  const span = statementSpans(ran, mysql)[results.length - 1]
+  const span = statementSpans(ran, dialect)[results.length - 1]
   return span ? { start: offset + span.start, end: offset + span.end } : null
 }
 

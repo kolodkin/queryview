@@ -3,7 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 
 import {
   FieldPickers,
+  GraphPanel,
   ResultsTable,
+  extractGraph,
+  type Around,
   columnNames,
   columnTypes,
   filterNames,
@@ -60,6 +63,86 @@ function tableMeta(t: TableInfo): string | null {
 // active database's tables; picking one browses its rows with the same field
 // select / order-by select as the query panel. Field selection is client-side
 // column visibility, order-by and pagination go to the server.
+// A Neo4j label page draws the neighbourhood of the nodes picked in it, fetched
+// here (docs/user_guide/graph.md, "A node's neighbourhood").
+const AROUND_LIMIT = 300
+const AROUND_QUERY =
+  'MATCH (n) WHERE elementId(n) = {id:literal} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m'
+
+// What has been fetched around the page `of`: a new page forgets it. `capped`
+// stays once any node hit the limit; `error` is the last fetch's failure.
+type Fetched = { of: QueryRows; rows: QueryRows | null; capped: boolean; error: string | null }
+
+const size = (g: ReturnType<typeof extractGraph> | null) =>
+  g ? g.nodes.length + g.edges.length : 0
+
+function useAround(page: QueryRows | null): Around {
+  const [fetched, setFetched] = useState<Fetched | null>(null)
+  const current = fetched && fetched.of === page ? fetched : null
+  const rows = current?.rows ?? null
+  const graph = useMemo(() => (rows ? extractGraph(rows) : null), [rows])
+  const latest = useRef(page)
+  const asked = useRef<{ of: QueryRows | null; ids: Set<string> }>({ of: null, ids: new Set() })
+  useEffect(() => {
+    latest.current = page
+  }, [page])
+
+  const onExplore = useCallback(
+    async (id: string) => {
+      const of = page
+      if (!of) return
+      if (asked.current.of !== of) asked.current = { of, ids: new Set() }
+      if (asked.current.ids.has(id)) return
+      asked.current.ids.add(id)
+      const land = (f: (prev: Fetched) => Fetched) =>
+        latest.current === of &&
+        setFetched((prev) =>
+          f(prev && prev.of === of ? prev : { of, rows: null, capped: false, error: null }),
+        )
+      const fail = (message: string) => {
+        asked.current.ids.delete(id)
+        land((p) => ({ ...p, error: message }))
+      }
+      try {
+        const res = await postJson('/api/db/query', {
+          query: AROUND_QUERY,
+          limit: AROUND_LIMIT,
+          offset: 0,
+          params: [{ name: 'id', kind: 'text' }],
+          values: { id },
+        })
+        const data = await res.json()
+        if (!data.ok) return fail(data.message ?? 'query failed')
+        const more: unknown[][] = data.data ?? []
+        land((p) => {
+          // A column of nulls (a node with no relationships) comes back
+          // untyped: keep the type an earlier answer gave it.
+          const meta = ((data.meta ?? []) as QueryRows['meta']).map((c, i) =>
+            c.type ? c : (p.rows?.meta[i] ?? c),
+          )
+          const rows = { meta, data: [...(p.rows?.data ?? []), ...more] } as QueryRows
+          const capped = p.capped || more.length >= AROUND_LIMIT
+          // Nothing new to draw: keep the same rows, so the layout stays.
+          const same = p.rows && size(extractGraph(rows)) === size(extractGraph(p.rows))
+          return { of, rows: same ? p.rows : rows, capped, error: null }
+        })
+      } catch (err) {
+        fail(err instanceof Error ? err.message : 'request failed')
+      }
+    },
+    [page],
+  )
+  const note = current?.error
+    ? { text: current.error, error: true }
+    : current?.capped
+      ? {
+          text: `A node reached the ${AROUND_LIMIT}-relationship limit; there may be more`,
+          error: false,
+        }
+      : null
+  return { graph, onExplore, note }
+}
+
 function ExplorerView({ connection }: { connection: Connection | null }) {
   const ready = isReady(connection)
   const scope = connectionKey(connection)
@@ -81,6 +164,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
   const [result, setResult] = useState<QueryRows | null>(null)
+  const around = useAround(result)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The limit the current output was fetched with, so a no-op blur of the
@@ -608,14 +692,16 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               <Loading label="Loading rows…" testid="explorer-rows-loading" />
             )}
             {result !== null && (
-              <ResultsTable
-                columns={columns}
-                rows={rows}
-                types={types}
-                shownIdx={shownIdx}
-                testid="explorer-output"
-                dimmed={busy}
-              />
+              <GraphPanel rows={result} dimmed={busy} around={around}>
+                <ResultsTable
+                  columns={columns}
+                  rows={rows}
+                  types={types}
+                  shownIdx={shownIdx}
+                  testid="explorer-output"
+                  dimmed={busy}
+                />
+              </GraphPanel>
             )}
             {error && (
               <p data-testid="explorer-error" className="text-sm text-red-300">

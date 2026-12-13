@@ -211,6 +211,7 @@ test("Snapshot downloads the dashboard as a static file", async ({ page, seeds, 
     params: [{ name: "pick", options_sql: "SELECT name FROM items ORDER BY id" }],
   });
   await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(200);
+  await expect(frame.getByTestId("qv-view-graph")).toHaveCount(0); // rows of SQL get no graph toggle
   await frame.getByTestId("qv-param").selectOption("beta");
   await expect(frame.locator("#v")).toHaveText("beta"); // the re-run landed
   // So did the widget's own: a snapshot taken while it is still querying is refused.

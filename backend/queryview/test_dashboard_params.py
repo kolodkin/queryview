@@ -26,6 +26,7 @@ from queryview.dashboard_params import (
 
 CH = Dialect(quote="`", backslash_escapes=True)
 PG = Dialect(quote='"', backslash_escapes=False)
+CYPHER = Dialect(quote="`", backslash_escapes=True, doubles_quotes=False)
 
 
 def _sub(sql, params, values):
@@ -142,6 +143,12 @@ def test_escapes_backslashes_only_where_the_dialect_does():
     assert substitute("WHERE u = {user}", user, {"user": "CORP\\alice"}, PG) == "WHERE u = 'CORP\\alice'"
 
 
+def test_cypher_escapes_a_quote_with_a_backslash():
+    user = parse_params([{"name": "user", "options": ["it's a\\b"]}])
+    assert substitute("WHERE n.name = {user}", user, {"user": "it's a\\b"}, CYPHER) == "WHERE n.name = 'it\\'s a\\\\b'"
+    assert _sub("WHERE u = {user}", user, {"user": "it's a\\b"}) == "WHERE u = 'it''s a\\\\b'"  # unchanged
+
+
 def test_rejects_a_backslash_in_an_identifier_only_where_the_dialect_escapes():
     with pytest.raises(ParamError, match=r"^invalid identifier for \{field\}: a\\$"):
         _sub("SELECT {field}", PARAMS, {"field": "a\\"})
@@ -171,9 +178,9 @@ def test_casts_override_the_kind_in_one_spot():
     assert _sub("SELECT {region:identifier}", PARAMS, {"region": "eu"}) == "SELECT `eu`"
 
 
-def test_rejects_an_unknown_cast():
-    with pytest.raises(ParamError, match="^unknown cast for {field}: sql$"):
-        _sub("SELECT {field:sql}", PARAMS, {"field": "city"})
+def test_leaves_a_cypher_map_untouched():
+    assert _sub("RETURN {field:field}, {field}", PARAMS, {"field": "city"}) == "RETURN {field:field}, `city`"
+    assert placeholders_in("RETURN {field:field}") == []
 
 
 def test_leaves_an_unknown_placeholder_untouched():
