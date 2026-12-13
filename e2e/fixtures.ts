@@ -221,6 +221,18 @@ export async function savePostgresMarks(baseURL: string | undefined, seeds: Seed
   return { name, sid, headers, drop };
 }
 
+/** A saved ClickHouse connection on the worker's server, made from another
+ * session; `drop()` deletes it. */
+export async function saveClickhouse(baseURL: string) {
+  const name = `ch-${uid()}`;
+  await api(`${baseURL}/api/db/connect`, {
+    json: { type: "clickhouse", name, host: CH_HOST, port: CH_PORT, username: CH_USER, password: CH_PASSWORD },
+    headers: { "X-QV-Session": `e2e-ch-${uid()}` },
+  });
+  const drop = () => api(`${baseURL}/api/db/connections`, { method: "DELETE", json: { name }, ok: false });
+  return { name, drop };
+}
+
 /** Connect to ClickHouse and stop on the database picker. */
 export async function openClickhousePicker(page: Page): Promise<void> {
   await openConnect(page);

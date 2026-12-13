@@ -239,12 +239,12 @@ test("the agent may add a Neo4j connection and run Cypher", async ({ page, seeds
   const name = `agent-neo-${uid(6)}`;
   const config = { host: NEO_HOST, port: Number(NEO_PORT), username: NEO_USER, password: NEO_PASSWORD };
   expect((await mcpCall(baseURL!, "add_connection", { session_id: sid, name, type: "neo4j", config })).ok).toBeTruthy();
-  expect((await mcpCall(baseURL!, "use_connection", { session_id: sid, name, database: "neo4j" })).ok).toBeTruthy();
-  await expect(page.getByTestId("connection-status")).toContainText(`${name} · neo4j`);
 
   const out = await mcpCall(baseURL!, "run_sql", {
     session_id: sid,
     sql: "MATCH (p:QvPerson) RETURN count(p) AS people",
+    connection: name,
+    database: "neo4j",
   });
   expect(out.ok, JSON.stringify(out)).toBeTruthy();
   expect(JSON.stringify(out)).toContain("3");

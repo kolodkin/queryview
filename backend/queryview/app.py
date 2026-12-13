@@ -162,7 +162,6 @@ def _session_payload(rec: sessions.SessionRec) -> dict[str, Any]:
         "label": sessions.display_label(rec),
         "pinned": rec.label is not None,
         "connection": rec.connection_name,
-        "connection_by": rec.connection_by,
         "database": rec.database,
         "workspace": rec.workspace,
         "url": rec.url,
@@ -312,7 +311,10 @@ async def db_open(request: Request):
     name = raw_name.strip() if isinstance(raw_name, str) else ""
     if not name:
         return JSONResponse({"ok": False, "message": "name required"}, status_code=400)
-    r = await open_saved(request.state.sid, name)
+    database = b.get("database")
+    if database is not None and not isinstance(database, str):
+        return JSONResponse({"ok": False, "message": "database must be a string"}, status_code=400)
+    r = await open_saved(request.state.sid, name, database or None)
     if not r["ok"]:
         return JSONResponse({"ok": False, "message": r["message"]}, status_code=404 if r.get("not_found") else 200)
     # The full session state: a locked connection lands with `unlocked` so the

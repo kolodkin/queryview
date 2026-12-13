@@ -59,7 +59,9 @@ You can browse tables and page through their rows without typing SQL.
   under the the session's `ui` blob key (see `frontend/src/app/session.ts`:
   one key per view, settings as JSON, so a new option costs no new key).
 - **Rows panel** — the selected table's rows. The selection lives in the URL
-  (`/explorer?table=<name>`), so reloads and links land on the same table.
+  (`/explorer?table=<name>`), with the shown columns and sort, so reloads and
+  links land on the same view (see
+  [session.md](./session.md#links-carry-the-connection)).
 - **Viewport height** — the page fills the window (min 30rem, then the page
   scrolls); the table list and rows grid scroll
   internally, keeping the grid's horizontal scrollbar on screen.

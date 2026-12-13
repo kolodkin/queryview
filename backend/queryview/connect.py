@@ -17,7 +17,7 @@ from collections import OrderedDict
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -36,6 +36,7 @@ from .drivers.base import (
     MAX_LIST_LIMIT,
     MAX_QUERY_TIMEOUT_SECONDS,
     DatabasesResult,
+    Driver,
     DriverConfig,
     Err,
     RowsResult,
@@ -636,6 +637,7 @@ async def get_session(sid: str) -> dict[str, Any]:
         "type": s.type,
         "databases": s.databases,
         "database": s.database,
+        "picks_database": _picks_database(s),
         **({"root": s.root} if s.root else {}),
         **({"databases_truncated": True} if s.truncated else {}),
         "scope": "session" if sc else "saved",
@@ -681,6 +683,13 @@ def _last_table(rec: sessions.SessionRec | None, name: str, database: str | None
     return {"table": entry["table"]}
 
 
+def _picks_database(state: _SessionState) -> bool:
+    """Whether the user picks the database: a server connection with a blank
+    `database` (Show all), or a DuckDB folder. A page link keeps `db` only then
+    (docs/user_guide/session.md, "Links carry the connection")."""
+    return state.root is not None or getattr(state.config, "database", None) == ""
+
+
 def _opened(state: _SessionState) -> dict[str, Any]:
     """The connect/open response: the session state the tab builds its connection from."""
     return {
@@ -689,19 +698,16 @@ def _opened(state: _SessionState) -> dict[str, Any]:
         "type": state.type,
         "databases": state.databases,
         "database": state.database,
+        "picks_database": _picks_database(state),
         **({"root": state.root} if state.root else {}),
         **({"databases_truncated": True} if state.truncated else {}),
     }
 
 
-async def open_saved(
-    sid: str, name: str, database: str | None = None, by: Literal["agent", "user"] = "user"
-) -> dict[str, Any]:
+async def open_saved(sid: str, name: str, database: str | None = None) -> dict[str, Any]:
     """Open a connection by name for this session: one of its session
     connections, else a saved one. A `database` not on it fails before the
     session switches."""
-    if by == "agent" and await _lock_hash_of(name) is not None:  # the agent never holds an unlock token
-        return LOCKED
     found = await _resolve(sid, name)
     if found is None:
         return {
@@ -727,7 +733,7 @@ async def open_saved(
     _set_session_entry(sid, state)
     if _session_conn(sid, name) is None:
         await _touch_connection(name)
-    await sessions.set_connection(sid, name, by)
+    await sessions.set_connection(sid, name)
     if database is not None:
         await select_database(sid, database)
     elif state.database:  # the last visited database, or folder mode's root
@@ -735,11 +741,11 @@ async def open_saved(
     return {**_opened(state), **_last_table(rec, name, state.database)}
 
 
-async def disconnect(sid: str, by: Literal["agent", "user"] = "user") -> dict[str, Any]:
+async def disconnect(sid: str) -> dict[str, Any]:
     """Drop this session's active connection. Saved connections are left intact
     — the Connect page still reopens them."""
     _sessions.pop(sid, None)
-    await sessions.set_connection(sid, None, by)
+    await sessions.set_connection(sid, None)
     return {"ok": True}
 
 
@@ -861,7 +867,7 @@ async def add_session_connection(
     return state, message
 
 
-async def remove_session_connection(sid: str, name: str, by: Literal["agent", "user"] = "user") -> dict[str, Any]:
+async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Drop a session connection, disconnecting the session if it is active."""
     if _session_conns.get(sid, {}).pop(name, None) is None:
         return {"ok": False, "message": f'no session connection named "{name}"'}
@@ -869,7 +875,7 @@ async def remove_session_connection(sid: str, name: str, by: Literal["agent", "u
     # The row, not the LRU cache: an evicted session must not keep pointing here.
     rec = await sessions.get_session_rec(sid)
     if rec is not None and rec.connection_name == name:
-        await disconnect(sid, by)
+        await disconnect(sid)
     return {"ok": True}
 
 
@@ -1018,24 +1024,21 @@ async def run_query(
     if s is None:
         return err  # type: ignore[return-value]
     r = await DRIVERS[s.type].run_query(s.config, sql, s.database, limit, offset, order_by)
-    return _rows_reply(s, r)
+    return _rows_reply(s.database, r)
 
 
-async def run_sql(sid: str, sql: str, max_rows: int) -> dict[str, Any]:
-    """Run one read-only statement as written (the agent's MCP run_sql) on this
-    session's selected database: `{ok, database, meta, data}`, at most
-    `max_rows` rows."""
-    s, err = await _gated_session(sid)
-    if s is None:
-        return err  # type: ignore[return-value]
-    r = await DRIVERS[s.type].run_sql(s.config, sql.rstrip().rstrip(";"), s.database, max_rows)
-    return _rows_reply(s, r)
+async def run_sql_at(
+    driver: Driver, config: DriverConfig, database: str | None, sql: str, max_rows: int
+) -> dict[str, Any]:
+    """Run one read-only statement as written (the agent's MCP run_sql):
+    `{ok, database, meta, data}`, at most `max_rows` rows."""
+    return _rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
 
 
-def _rows_reply(s: _SessionState, r: RowsResult | Err) -> dict[str, Any]:
+def _rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
     if isinstance(r, Err):
         return {"ok": False, "message": r.message}
-    return {"ok": True, "database": s.database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
+    return {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
 
 
 async def execute_script(sid: str, sql: str) -> dict[str, Any]:
@@ -1044,10 +1047,15 @@ async def execute_script(sid: str, sql: str) -> dict[str, Any]:
     s, err = await _gated_session(sid)
     if s is None:
         return err  # type: ignore[return-value]
-    results = await DRIVERS[s.type].execute_script(s.config, sql, s.database)
+    return await execute_script_at(DRIVERS[s.type], s.config, s.database, sql)
+
+
+async def execute_script_at(driver: Driver, config: DriverConfig, database: str | None, sql: str) -> dict[str, Any]:
+    """`execute_script` on a looked-up connection, as `run_sql_at`."""
+    results = await driver.execute_script(config, sql, database)
     return {
         "ok": True,
-        "database": s.database,
+        "database": database,
         "results": [
             {
                 "sql": r.sql,
