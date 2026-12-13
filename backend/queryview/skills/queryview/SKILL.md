@@ -7,16 +7,21 @@ description: Drive a live QueryView browser tab over MCP — open a tab, pick a 
 
 ## Tabs
 
-Work in a tab of your own unless the user gives you a session id. `new_tab(name)` returns
-a `session_id` and a `url`; open the url in the user's browser yourself (`open <url>` on
-macOS, `xdg-open <url>` on Linux; otherwise give the user the link). One tab per task,
-reused when revising it.
+Work in a tab of your own unless the user gives you a session id. One call opens a tab
+and fills it: `new_script`, `new_dashboard`, `new_hook` or `new_explorer` with a
+`session_name` (what the tab is for) and a `connection`/`database`. Each returns a
+`session_id` and a `url`; open the url in the user's browser yourself (`open <url>` on
+macOS, `xdg-open <url>` on Linux; otherwise give the user the link). One tab per task:
+revise it with `push_*` on its `session_id`.
 
 ## Connections
 
-`use_connection` any ClickHouse/Postgres/MySQL connection `list_connections` shows, or
-`add_connection` your own. A locked connection (see `session_info`) refuses every push and
-query with "connection is locked"; use another one.
+Any ClickHouse/Postgres/MySQL connection `list_connections` shows, or one you add:
+`new_connection` opens a tab on it. No tool switches a session's connection: for another
+one, open another tab. To read another connection, pass `connection` (and
+`database`) to `run_sql`, `run_script` or `run_dashboard`; no session changes. A locked
+connection (see `session_info`) refuses every push and query with "connection is
+locked"; use another one.
 
 ## Running SQL
 
@@ -45,10 +50,12 @@ A hook is a script QueryView runs on a schedule; the string its
 # hook.py: the function is named hook and takes no arguments
 import os
 
+
 async def hook():
     rows = await query("warehouse", "SELECT name FROM watch")  # a saved connection
-    feed = await fetch("https://api.example.internal/watch",
-                       headers={"Authorization": f"Bearer {os.getenv('WATCH_API_TOKEN')}"})
+    feed = await fetch(
+        "https://api.example.internal/watch", headers={"Authorization": f"Bearer {os.getenv('WATCH_API_TOKEN')}"}
+    )
     return ",".join(sorted({r[0] for r in rows} | set(feed["names"])))
 ```
 
@@ -61,7 +68,7 @@ env: [WATCH_API_TOKEN]   # also needs the operator's HOOK_ENV_VARS
 `query` and `fetch` are built in, no import:
 
 ```python
-rows = await query("warehouse", "SELECT name FROM watch")           # [["alpha"], ["beta"]]
+rows = await query("warehouse", "SELECT name FROM watch")  # [["alpha"], ["beta"]]
 rows = await query("warehouse", "SELECT name FROM watch", "sales")  # another database
 ```
 
@@ -70,9 +77,11 @@ saved connection (its own database unless named) and returns at most 1,000
 rows as lists; a locked connection is refused.
 
 ```python
-feed = await fetch("https://api.example.internal/watch",
-                   params={"region": "eu"},                     # ?region=eu
-                   headers={"Accept": "application/json"})      # {"names": [...]}
+feed = await fetch(
+    "https://api.example.internal/watch",
+    params={"region": "eu"},  # ?region=eu
+    headers={"Accept": "application/json"},
+)  # {"names": [...]}
 ```
 
 `fetch(url, params=None, headers=None)` sends a GET to a host the operator

@@ -51,6 +51,7 @@ import {
   type SessionState,
 } from './session'
 import { apiFetch } from './api'
+import { withConnection } from './urlState'
 import { fetchConnections, type SavedConnection } from './savedConnections'
 import { AgentBadge } from './controls/AgentBadge'
 
@@ -275,20 +276,39 @@ function Shell() {
     setWorkspace(name)
   }
 
-  // The ?connection= deep-link, captured before the `/` landing redirect
-  // rewrites the URL.
-  const initialConnection = useMemo(
-    () => new URLSearchParams(window.location.search).get('connection'),
-    [],
-  )
+  // The ?connection=&db= link (docs/user_guide/session.md, "Links carry the
+  // connection"), captured before the `/` landing redirect rewrites the URL.
+  // `keepPage`: the link names a page (any but `/` and Connect) to stay on.
+  const initialLink = useMemo(() => {
+    const params = new URLSearchParams(window.location.search)
+    const path = window.location.pathname
+    return {
+      connection: params.get('connection'),
+      db: params.get('db'),
+      keepPage: path !== '/' && path !== '/connect',
+    }
+  }, [])
 
-  // A failed deep-link open just leaves us disconnected. Ready already (a
-  // picker-less driver) means tables to browse; otherwise Connect's picker.
-  async function openConnection(name: string) {
-    const r = await openSaved(name)
-    if (r.ok) setConnection(r.connection)
-    else setToast(r.message)
-    navigate(r.ok && isReady(r.connection) ? explorerUrl(r.connection) : '/connect')
+  // A failed open just leaves us disconnected. Ready (a database selected, or
+  // a picker-less driver) means tables to browse; otherwise Connect's picker.
+  // `link` is a page link's own: its `db` is selected, and its page kept.
+  async function openConnection(name: string, link?: { db: string | null; keepPage: boolean }) {
+    const db = link?.db ?? undefined
+    let r = await openSaved(name, db)
+    // A database the connection refuses: its own, with a word why.
+    if (!r.ok && db) {
+      r = await openSaved(name)
+      if (r.ok) setToast(`could not open database “${db}”`)
+    }
+    if (!r.ok) {
+      setToast(r.message)
+      navigate('/connect')
+      return
+    }
+    const c = r.connection
+    setConnection(c)
+    if (!isReady(c)) navigate('/connect')
+    else if (!link?.keepPage) navigate(explorerUrl(c))
   }
 
   // The live connection for the attached session. `/api/session` reads that
@@ -311,21 +331,9 @@ function Shell() {
   useEffect(() => {
     connectionRef.current = connection
   }, [connection])
-  // connection_by stays on the row, so toast on the change this tab sees, not
-  // on the flag: not on load, a session switch, or a repeated heartbeat.
-  const lastRow = useRef<SessionState | null>(null)
   function followRow(row: SessionState) {
-    const prev = lastRow.current
-    lastRow.current = row
     // A rename from any source (this menu, the agent) lands on the header here.
     setSessionLabel(row.label)
-    if (
-      row.connection_by === 'agent' &&
-      prev?.id === row.id &&
-      row.connection !== prev.connection
-    ) {
-      setToast(`Agent switched to ${row.connection}`)
-    }
     const c = connectionRef.current
     if (row.connection === (c?.name ?? null) && row.database === (c?.database ?? null)) return
     if (c && row.connection === c.name) setConnection({ ...c, database: row.database })
@@ -366,8 +374,14 @@ function Shell() {
         if (window.location.pathname === '/' && restored.url) {
           navigate(restored.url, { replace: true })
         }
-        if (initialConnection) {
-          await openConnection(initialConnection)
+        // A link already on the session's connection and database (a
+        // reload) re-opens nothing.
+        const { connection: linked, db, keepPage } = initialLink
+        if (
+          linked &&
+          (linked !== restored.connection || (db !== null && db !== restored.database))
+        ) {
+          await openConnection(linked, { db, keepPage })
         } else if (restored.connection) {
           await refreshConnection()
         }
@@ -409,6 +423,18 @@ function Shell() {
     if (url === currentSession()?.url) return
     void patchSession({ url })
   }, [sessionChecked, location.pathname, location.search])
+
+  // Every page but Connect names the session's connection and database in its
+  // URL, so the link reopens them. A replace: following the session is no
+  // navigation of the user's. It reads the live URL: the router's location
+  // can trail a navigation still in flight, and rewriting that would undo it.
+  useEffect(() => {
+    const { pathname, search: current, hash } = window.location
+    if (!sessionChecked || pathname === '/' || pathname === '/connect') return
+    const search = withConnection(current, connection)
+    if (search !== null) navigate({ pathname, search, hash }, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionChecked, connection, location.pathname, location.search])
 
   // When armed, open an SSE channel: `ready` gives the session id; `query`,
   // `script`, `dashboard` and `explorer` events carry payloads that navigate to

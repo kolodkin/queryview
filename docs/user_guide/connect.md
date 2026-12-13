@@ -149,15 +149,14 @@ restarts (the session then reads as disconnected).
   `user`); connections the agent added get an `agent` badge on their card and
   in the pill menu's connection list (session ones listed apart from saved, the
   active one marked). Your own get none.
-- When one is added or removed, an armed tab's lists refresh. The session row
-  records who switched (`connection_by`: `agent` | `user`); a tab that sees the
-  agent's `use_connection` toasts "Agent switched to <name>", never yours.
+- When one is added or removed, an armed tab's lists refresh.
 - You add one with **Session only — don't save** on the new-connection form.
 - Names are unique across saved connections and all sessions' ones.
-- The agent may switch to any unlocked ClickHouse, Postgres or MySQL connection and
-  pick the database of whichever unlocked one it is on; it may add (also
-  ClickHouse, Postgres or MySQL only: DuckDB and SQLite read local files) and remove
-  only its own. See [mcp.md](../architecture/mcp.md#tools).
+- The agent may open its own tabs on, and query, any unlocked ClickHouse,
+  Postgres or MySQL connection, but never switches yours
+  ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)); it may add (also
+  ClickHouse, Postgres or MySQL only: DuckDB and SQLite read local files) and
+  remove only its own. See [mcp.md](../architecture/mcp.md#tools).
 - This keeps a cooperating agent in its lane; it is not a security boundary.
   For one, lock the connection, and give a connection the agent may use a
   login without file privileges ([scripts.md](./scripts.md#file-writes)).
@@ -166,10 +165,10 @@ restarts (the session then reads as disconnected).
 
 A saved connection can be **locked** behind a passphrase: click the lock on
 its card and type one. On a session whose active connection is locked, every
-MCP tool that reads or writes data (`run_sql`, `run_script`, `select_database`,
-the table list in `session_info`, every push) answers `connection is locked`,
-as does `use_connection` naming a locked one,
-and so does every REST call without the tab's unlock token (`403`).
+MCP tool that reads or writes data (`run_sql`, `run_script`, the table list
+in `session_info`, every push) answers `connection is locked`, as does opening
+a tab on a locked one, and so does every REST call without the tab's unlock
+token (`403`).
 `list_connections` and `list_databases` leave a locked connection out
 entirely, even while a tab has it unlocked: the lock is the connection's
 stored state, an unlock only that tab's. Session connections are never
@@ -236,5 +235,6 @@ A session with no connection is disconnected, and stays that way across
 restarts.
 
 To open a **specific** connection on load, pass `…/?connection=<name>`
-(equivalent to clicking its card); the SPA then cleans the URL so a later reload
-resumes normally.
+(equivalent to clicking its card). Every page's URL keeps the connection and
+database, so a copied link reopens them
+([session.md](./session.md#links-carry-the-connection)).

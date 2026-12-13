@@ -1,9 +1,11 @@
-"""MCP tools run on the session's connection; the agent switches only to
-session connections it added itself."""
+"""MCP tools run on the session's connection, or on one they name; the agent
+switches only its own tabs."""
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Coroutine
+from typing import Any, TypeVar
 
 from queryview import connect, remote, sessions
 from queryview.connect import _save_active_connection, open_saved
@@ -12,8 +14,10 @@ from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
 from queryview.mcp_server import _AGENT_DRIVERS, push_dashboard, run_dashboard
 
+T = TypeVar("T")
 
-def _run(coro):
+
+def _run(coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 
@@ -152,7 +156,7 @@ def _names(out):
 def test_agent_session_connection_lifecycle():
     """Added in memory only, usable and removable by the agent, never saved."""
     from queryview import connect
-    from queryview.mcp_server import list_connections, remove_connection, run_sql, use_connection
+    from queryview.mcp_server import list_connections, remove_connection, run_sql
 
     sid = _run(sessions.create_session()).id
     other = _run(sessions.create_session()).id
@@ -164,18 +168,13 @@ def test_agent_session_connection_lifecycle():
     entry = _names(_run(list_connections(sid)))["ag-mem"]
     assert entry["scope"] == "session" and entry["created_by"] == "agent" and entry["active"] is False
 
-    assert _run(use_connection(sid, "ag-mem"))["ok"] is True
-    assert _names(_run(list_connections(sid)))["ag-mem"]["active"] is True
-    assert _run(run_sql(sid, "SELECT 1 AS one"))["rows"] == [[1]]
-    assert any(r["id"] == sid and r["connection"] == "ag-mem" for r in _run(sessions.list_sessions()))
-
-    # A bad database fails before the session switches.
-    assert _agent_add(sid, "ag-mem2")["ok"]
-    assert _run(use_connection(sid, "ag-mem2", "nope"))["message"] == "unknown database"
-    assert _names(_run(list_connections(sid)))["ag-mem"]["active"] is True
+    # Queried by name, without switching the session onto it.
+    assert _run(run_sql(sid, "SELECT 1 AS one", connection="ag-mem"))["rows"] == [[1]]
+    assert _names(_run(list_connections(sid)))["ag-mem"]["active"] is False
 
     assert _run(remove_connection(sid, "ag-mem"))["ok"] is True
     assert "ag-mem" not in _names(_run(list_connections(sid)))
+    assert _run(run_sql(sid, "SELECT 1", connection="ag-mem"))["message"] == 'unknown connection "ag-mem"'
     assert _run(run_sql(sid, "SELECT 1")) == {"ok": False, "message": "not connected"}
 
 
@@ -194,48 +193,35 @@ def test_add_connection_refuses_a_taken_name_and_bad_input():
 # req: architecture/mcp/connections
 def test_agent_cannot_remove_saved_or_user_connections_nor_switch_to_their_duckdb():
     from queryview.connect import add_session_connection
-    from queryview.mcp_server import remove_connection, use_connection
+    from queryview.mcp_server import new_script, remove_connection, run_sql
 
     sid = _connected_session("ag-saved")
     _run(add_session_connection(sid, "ag-user", DuckConfig(":memory:"), "duckdb", "user"))
     for name in ("ag-saved", "ag-user"):
         out = _run(remove_connection(sid, name))
         assert out["ok"] is False and "ask the user" in out["message"]
-        out = _run(use_connection(sid, name))
-        assert out["ok"] is False and ", ".join(_AGENT_DRIVERS) in out["message"]
-    assert _run(use_connection(sid, "ag-absent"))["not_found"] is True
+    out = _run(new_script("t", "SELECT 1", "ag-saved"))
+    assert out["ok"] is False and ", ".join(_AGENT_DRIVERS) in out["message"]
+    out = _run(run_sql(sid, "SELECT 1", connection="ag-saved", database="x"))
+    assert out["ok"] is False and ", ".join(_AGENT_DRIVERS) in out["message"]
+    assert "no connection named" in _run(new_script("t", "SELECT 1", "ag-absent"))["message"]
 
 
 # req: architecture/mcp/connections
 def test_agent_switches_to_a_saved_network_connection(monkeypatch):
     from queryview import connect
-    from queryview.mcp_server import use_connection
+    from queryview.mcp_server import new_script
 
     async def one_db(conn_type, config, limit=1000, current=None):  # no live server
         return DatabasesResult(["analytics"]), None
 
     monkeypatch.setattr(connect, "_list_databases", one_db)
     _run(_save_active_connection("ag-saved-ch", ChConfig("h.example.internal", 8123, "u", "p"), "clickhouse"))
-    sid = _connected_session("ag-saved-duck")
-    out = _run(use_connection(sid, "ag-saved-ch", "analytics"))
+    out = _run(new_script("orders", "SELECT 1", "ag-saved-ch", "analytics"))
     assert out["ok"] is True and out["database"] == "analytics"
-
-
-# req: architecture/mcp/connections
-def test_select_database_on_any_active_connection(monkeypatch):
-    from queryview import connect
-    from queryview.mcp_server import select_database
-
-    async def one_db(conn_type, config, limit=1000, current=None):  # DuckDB lists none; fake a picker
-        return DatabasesResult(["memory"]), None
-
-    monkeypatch.setattr(connect, "_list_databases", one_db)
-    sid = _connected_session("ag-seldb")  # saved, not the agent's
-    assert _run(select_database(sid, "nope"))["message"] == "unknown database"
-    assert _run(select_database(sid, "memory"))["ok"] is True
-    assert _run(sessions.database_of(sid)) == "memory"
-    rec = _run(sessions.create_session())
-    assert _run(select_database(rec.id, "memory"))["message"] == "not connected"
+    rec = _run(sessions.get_session_rec(out["session_id"]))
+    assert rec is not None and (rec.connection_name, rec.tab) == ("ag-saved-ch", "orders")
+    remote.unregister(out["session_id"])
 
 
 # req: architecture/mcp/connections
@@ -333,28 +319,6 @@ def test_add_and_remove_connection_tell_an_armed_browser_to_refresh(monkeypatch)
         assert _run(remote.next_message(rid, 1.0)) == {"type": "connections"}
     finally:
         remote.unregister(rid)
-
-
-# req: architecture/mcp/connections
-def test_use_connection_marks_the_switch_as_the_agents():
-    """The row tells every tab who switched; only an agent switch toasts."""
-    from queryview.mcp_server import remove_connection, use_connection
-
-    def who(sid: str) -> tuple[str | None, str | None]:
-        rec = _run(sessions.get_session_rec(sid))
-        assert rec is not None
-        return rec.connection_name, rec.connection_by
-
-    sid = _connected_session("sc-by-user")
-    assert who(sid) == ("sc-by-user", "user")
-    assert _agent_add(sid, "ag-switch")["ok"]
-    try:
-        assert _run(use_connection(sid, "ag-switch"))["ok"]
-        assert who(sid) == ("ag-switch", "agent")
-        assert _run(remove_connection(sid, "ag-switch"))["ok"]
-        assert who(sid) == (None, "agent")
-    finally:
-        _run(remove_connection(sid, "ag-switch"))
 
 
 def _orders(connection: str) -> dict:

@@ -42,7 +42,7 @@ progress, fetched rows.
 <!-- req: last-visited -->
 Each connection the session has been on keeps the database and table it was
 last on. Reopening that connection in the same session — its card on the
-Connect page, the pill menu, `?connection=`, an agent's `use_connection` —
+Connect page, the pill menu, `?connection=` —
 goes straight back to them, skipping the picker:
 
 - **Database** — restored if still listed. A DuckDB folder is checked by path
@@ -58,6 +58,28 @@ connection reusing the name starts fresh. The record is the session's, not
 the connection's: a new session opens a
 Postgres or ClickHouse connection on its picker, with the last database used
 anywhere highlighted.
+
+## Links carry the connection
+
+<!-- req: url-connection -->
+Every page but Connect keeps the session's connection and database in its URL,
+`?connection=<name>&db=<database>`, updated on every switch. `db` is there
+only when you pick the database: a connection with **Show all** checked, or a
+DuckDB folder. One with a [**Database**](./connect.md) set always opens on it,
+and a file connection has none to pick: no `db`. The Explorer adds the table, the shown columns as one
+`field=<column>` each (none while all are shown), and the sort as
+`order=<column>:asc|desc`, in order:
+
+```
+/explorer?table=orders&field=id&field=total&order=total:desc&connection=sales&db=reporting
+```
+
+<!-- req: url-open -->
+Opening such a link — in a new tab, or after a reload — opens that connection
+and database on that page, with those columns and sort; `/?connection=` lands
+on the Explorer. A connection that fails to open lands on Connect with a toast;
+a database that fails to open toasts and keeps the connection's own; an unknown
+column in `order` shows the query error.
 
 ## Refresh, new tabs, and the claim
 
@@ -124,7 +146,7 @@ stable, so the command you copy stops changing under you. See
 
 ## Tabs
 
-A session an agent opened for itself with `new_tab`
+A session an agent opened for itself with a `new_*` tool
 ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)): an unnamed session whose `tab` names the
 work, listed as **Agent › orders** until you pin a name on it. Scratch like
 any unnamed session: swept once its browser tab has been closed for a claim

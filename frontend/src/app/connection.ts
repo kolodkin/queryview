@@ -14,6 +14,8 @@ export type Connection = {
   type: string
   databases: string[]
   database: string | null
+  // The user picks the database (Show all, or a DuckDB folder): a link keeps `db`.
+  picksDatabase?: boolean
   // The directory a DuckDB folder-mode connection browses (absolute).
   root?: string
   // The folder list was cut at the Explorer's Max entries.
@@ -45,6 +47,7 @@ export function toConnection(data: Record<string, unknown>): Connection {
     databases: (data.databases ?? []) as string[],
     database: (data.database ?? null) as string | null,
     root: data.root as string | undefined,
+    picksDatabase: data.picks_database === true,
     foldersTruncated: data.databases_truncated === true,
     unlocked: data.unlocked as boolean | undefined,
     table: data.table as string | undefined,
@@ -56,13 +59,15 @@ export function explorerUrl(c: { table?: string | null }): string {
   return c.table ? `/explorer?table=${encodeURIComponent(c.table)}` : '/explorer'
 }
 
-// Open a saved connection for this session; it comes back with no database
-// selected, so a picker driver lands on the picker.
+// Open a saved connection for this session, on `database` when given (a page
+// link's `db`); without one it comes back on the database last visited, else
+// none, so a picker driver lands on the picker.
 export async function openSaved(
   name: string,
+  database?: string,
 ): Promise<{ ok: true; connection: Connection } | { ok: false; message: string }> {
   try {
-    const data = await (await postJson('/api/db/open', { name })).json()
+    const data = await (await postJson('/api/db/open', { name, database })).json()
     return data.ok
       ? { ok: true, connection: toConnection(data) }
       : { ok: false, message: data.message ?? `could not open “${name}”` }

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from queryview import connect, sessions
 from queryview.conftest import app
 from queryview.dashboard_entries import MIXED
+from queryview.drivers.clickhouse import ChConfig
 
 
 def _row(sid: str) -> sessions.SessionRec:
@@ -95,6 +96,7 @@ def test_session_only_connect_lists_for_its_session_only():
     r = c.post("/api/db/connect", json={"type": "duckdb", "name": "so-duck", "path": ":memory:", "session": True})
     assert r.json()["ok"], r.text
     assert c.get("/api/session").json()["scope"] == "session"
+    assert r.json()["picks_database"] is False  # a file: no database to pick
     mine = {x["name"]: x for x in c.get("/api/db/connections").json()["connections"]}
     assert mine["so-duck"]["scope"] == "session" and mine["so-duck"]["created_by"] == "user"
     assert "so-duck" not in {x["name"] for x in other.get("/api/db/connections").json()["connections"]}
@@ -125,7 +127,7 @@ def test_folder_connection_lands_on_root_with_tables_and_union(tmp_path):
     assert [t["name"] for t in c.get("/api/db/tables").json()["tables"]] == ["c.csv"]
     # Reopening goes back to the folder last visited in this session.
     r = c.post("/api/db/open", json={"name": "folder-duck"}).json()
-    assert r["database"] == "sub" and r["root"] == root
+    assert r["database"] == "sub" and r["root"] == root and r["picks_database"] is True
     # A rebuilt session whose remembered folder vanished falls back to the root.
     assert c.post("/api/db/database", json={"database": "sub"}).json()["ok"]
     shutil.rmtree(tmp_path / "sub")
@@ -171,6 +173,7 @@ def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(t
     assert not root.exists()
 
 
+# req: architecture/api/session-scoped-api
 def test_folders_past_the_limit_stay_reachable_by_path(tmp_path):
     root = tmp_path / "root"
     for i in range(1, 13):
@@ -193,10 +196,12 @@ def test_folders_past_the_limit_stay_reachable_by_path(tmp_path):
     for bad in ("../outside", "link", "d12/../../outside", "d99"):
         assert c.post("/api/db/database", json={"database": bad}).status_code == 400, bad
 
-    # Opening the connection on it works too (an agent's use_connection).
-    r = asyncio.run(connect.open_saved(sid, "keep-duck", "d12/deep", by="agent"))
+    # Opening the connection on it works too (a page link's db, in one call).
+    assert c.post("/api/db/database", json={"database": "."}).json()["ok"]
+    r = c.post("/api/db/open", json={"name": "keep-duck", "database": "d12/deep"}).json()
     assert r["ok"] and r["database"] == "d12/deep" and "d12/deep" in r["databases"]
-    assert asyncio.run(connect.open_saved(sid, "keep-duck", "d99", by="agent"))["ok"] is False
+    assert c.post("/api/db/open", json={"name": "keep-duck", "database": "d99"}).json()["ok"] is False
+    assert c.post("/api/db/open", json={"name": "keep-duck", "database": 5}).status_code == 400
     assert c.get("/api/session").json()["database"] == "d12/deep"
 
     # A restart keeps it; one that finds it gone stops at its nearest parent.
@@ -446,3 +451,15 @@ def test_runqueries_stores_a_workspace_value_it_carries():
     sent = one.post("/api/runqueries", json={"queries": {}, "params": params, "values": {"workspace.viaapi": "typed"}})
     assert sent.json()["params"][0]["value"] == "typed"
     assert two.post("/api/runqueries", json={"queries": {}, "params": params}).json()["params"][0]["value"] == "typed"
+
+
+# req: architecture/api/session-scoped-api
+def test_a_server_connection_picks_its_database_only_with_show_all():
+    def opened(database: str) -> dict:
+        state = connect._SessionState(
+            "ch", "clickhouse", ChConfig("h.example.internal", 8123, "u", "p", database), [], None
+        )
+        return connect._opened(state)
+
+    assert opened("")["picks_database"] is True
+    assert opened("sales_reporting")["picks_database"] is False
