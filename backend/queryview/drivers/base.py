@@ -190,6 +190,7 @@ class Driver(Protocol):
     ) -> RowsResult | Err: ...
     # Run a `;`-separated script as written (no pagination wrapper, writes and
     # DDL included) on one connection — see run_script for the shared policy.
+    # A read-only config goes through run_read_only_script instead.
     async def execute_script(
         self,
         config: DriverConfig,

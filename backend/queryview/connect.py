@@ -499,6 +499,12 @@ def _get_session_entry(sid: str) -> _SessionState | None:
     return s
 
 
+def _drop_cached(name: str) -> None:
+    """Forget every session's cached state of the saved connection `name`."""
+    for sid in [k for k, state in _sessions.items() if state.name == name]:
+        _sessions.pop(sid)
+
+
 def _set_session_entry(sid: str, state: _SessionState) -> None:
     _sessions[sid] = state
     _sessions.move_to_end(sid)
@@ -668,9 +674,8 @@ async def connect_new(
             return LOCKED
         await _save_active_connection(name, config, conn_type)
         # Tabs already on it take the new config too (a host, **Read-only**):
-        # their cache goes, and _ensure_session rebuilds it from the saved row.
-        for other in [k for k, s in _sessions.items() if s.name == name]:
-            _sessions.pop(other)
+        # _ensure_session rebuilds their state from the saved row.
+        _drop_cached(name)
     _set_session_entry(sid, state)
     await sessions.set_connection(sid, name)
     if state.database:  # folder mode's "." default: the tab reads it back from the row
@@ -798,8 +803,7 @@ async def delete_connection(sid: str, name: str, passphrase: str) -> dict[str, A
         await s.commit()
     for names in _unlocked.values():
         names.discard(name)
-    for other in [k for k, state in _sessions.items() if state.name == name]:
-        _sessions.pop(other)
+    _drop_cached(name)
     await sessions.clear_connection(name)
     return {"ok": True}
 

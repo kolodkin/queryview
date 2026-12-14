@@ -496,7 +496,7 @@ class DuckDBDriver:
         if config.read_only:
             return await run_read_only_script(self, config, sql, database)
 
-        # Read-write, unlike every other open: this is the one path that writes.
+        # Otherwise read-write, unlike every other open: the one path that writes.
         # Statements share the connection (temp tables, BEGIN/COMMIT), each run
         # in the worker thread so the event loop never blocks.
         def run_one_sync(con: duckdb.DuckDBPyConnection, stmt: str) -> StatementResult:

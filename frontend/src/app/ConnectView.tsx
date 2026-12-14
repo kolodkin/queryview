@@ -629,6 +629,7 @@ function ConnectionForm({
   // Session only: kept in this session's memory, never saved.
   const [sessionOnly, setSessionOnly] = useState(false)
   // Read-only: scripts cannot write on it either (docs/user_guide/connect.md).
+  // A saved connection's values arrive as strings, the boolean included.
   const [readOnly, setReadOnly] = useState(editing?.read_only === 'true')
 
   function body() {
