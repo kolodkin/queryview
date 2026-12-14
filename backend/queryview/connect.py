@@ -1035,6 +1035,22 @@ async def run_sql_at(
     return _rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
 
 
+async def run_query_at(
+    driver: Driver,
+    config: DriverConfig,
+    database: str | None,
+    sql: str,
+    limit: int,
+    offset: int,
+    order_by: list[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    """One wrapped page of `sql` (run_sql's result view, MCP run_sql_page), as
+    `run_sql_at` replies."""
+    return _rows_reply(
+        database, await driver.run_query(config, sql.rstrip().rstrip(";"), database, limit, offset, order_by)
+    )
+
+
 def _rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
     if isinstance(r, Err):
         return {"ok": False, "message": r.message}

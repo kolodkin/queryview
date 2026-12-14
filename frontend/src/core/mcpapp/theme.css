@@ -14,6 +14,7 @@ html[data-theme='light'] {
   background: #fff;
   --color-white: #000;
   --color-black: #fff;
+  --color-slate-950: #fff;
   --color-slate-100: oklch(20.8% 0.042 265.755);
   --color-slate-200: oklch(27.9% 0.041 260.031);
   --color-slate-300: oklch(37.2% 0.044 257.287);
@@ -41,4 +42,9 @@ html[data-theme='light'] .glass-btn {
 html[data-theme='light'] .glass-btn:hover:not(:disabled) {
   background: rgba(0, 0, 0, 0.08);
   border-color: rgba(0, 0, 0, 0.22);
+}
+html[data-theme='light'] .glass-input {
+  border-color: rgba(0, 0, 0, 0.15);
+  background: #fff;
+  color: #1e293b;
 }

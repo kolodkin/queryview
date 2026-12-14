@@ -414,3 +414,34 @@ def test_run_sql_is_bound_to_its_result_view(tmp_path, monkeypatch):
     assert content.mime_type == "text/html;profile=mcp-app"
     # One document, the bundle inlined; a "</script>" inside it can't end the tag early.
     assert content.text.count("</script>") == 1 and r"render('<\/script>')" in content.text
+
+
+# req: architecture/mcp/result-view-paging
+def test_run_sql_page_pages_and_orders_for_the_view_only():
+    sid = _connected_session("paged")
+    sql = "select i, 10 - i as rev from range(10) t(i)"
+
+    async def go():
+        async with Client(mcp_server.mcp) as c:
+            tools = {t.name: t for t in (await c.list_tools()).tools}
+            page = await c.call_tool(
+                "run_sql_page",
+                {"session_id": sid, "sql": sql, "limit": 3, "offset": 2, "order_by": [{"name": "rev", "dir": "ASC"}]},
+            )
+            last = await c.call_tool("run_sql_page", {"session_id": sid, "sql": sql, "limit": 3, "offset": 9})
+            raw = await c.call_tool("run_sql_page", {"session_id": sid, "sql": "create table made as select 1"})
+            return tools["run_sql_page"].meta, page.structured_content, last.structured_content, raw.structured_content
+
+    meta, page, last, raw = _run(go())
+    assert meta == {"ui": {"visibility": ["app"]}}
+    assert page == {
+        "ok": True,
+        "database": page["database"],
+        "columns": ["i", "rev"],
+        "types": page["types"],
+        "rows": [[7, 3], [6, 4], [5, 5]],
+        "truncated": True,
+    }
+    assert last["rows"] == [[9, 1]] and last["truncated"] is False
+    # Wrapped, so only a query runs: a write is refused.
+    assert raw["ok"] is False

@@ -1,9 +1,10 @@
 // `<qv-select-view query>`: a paged results table over one of the dashboard's
 // queries, with field and order-by pickers and CSV. A page holding graph
 // values (Neo4j nodes, relationships, paths) is also a graph, and a table of
-// its nodes and relationships, with one pick shared by the two. It
-// never holds SQL: every run asks the host by query name. See
-// docs/user_guide/dashboard.md, "Widgets".
+// its nodes and relationships, with one pick shared by the two. In a
+// dashboard it never holds SQL: every run asks the host by query name (see
+// docs/user_guide/dashboard.md, "Widgets"). run_sql's MCP Apps view hands it
+// another source of pages (docs/architecture/mcp.md, "Result view").
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -19,7 +20,35 @@ import { ResultsTable } from '../results/ResultsTable'
 import { cellText, columnNames, columnTypes, type Cell, type QueryRows } from '../results/rows'
 import { onParamsResults, requestHost, tellHost } from './frameChannel'
 
-type Page = { limit: number; offset: number; orderBy: OrderCol[] }
+export type Page = { limit: number; offset: number; orderBy: OrderCol[] }
+
+type RowsReply =
+  { ok: true; meta: QueryRows['meta']; data: Cell[][] } | { ok: false; message: string }
+type FieldsReply = { ok: true; fields: Field[] } | { ok: false; message: string }
+
+// Where pages come from. `first`, when given, is page one already run.
+export type PageSource = {
+  run: (p: Page) => Promise<RowsReply>
+  describe: () => Promise<FieldsReply>
+  csv?: (p: Page) => void
+  first?: RowsReply
+}
+
+// A dashboard's: the host runs its query by name.
+function hostSource(query: string): PageSource {
+  return {
+    run: (p) =>
+      requestHost<Extract<WidgetReply, { type: 'widget-result' }>>(
+        pageMessage('widget-query', query, p),
+      ),
+    describe: () =>
+      requestHost<Extract<WidgetReply, { type: 'widget-fields' }>>({
+        type: 'widget-describe',
+        query,
+      }),
+    csv: (p) => tellHost(pageMessage('widget-csv', query, p)),
+  }
+}
 
 // The page part of a request, shared by a run and a CSV download.
 function pageMessage(type: 'widget-query' | 'widget-csv', query: string, p: Page) {
@@ -80,6 +109,7 @@ export function SelectView({
   orderBy = [],
   fields: initialFields = [],
   templates = {},
+  source: given,
 }: {
   query: string
   limit?: number
@@ -88,7 +118,11 @@ export function SelectView({
   fields?: string[]
   // Column name → the HTML of its <template column>.
   templates?: Record<string, string>
+  // Defaults to the dashboard host's.
+  source?: PageSource
 }) {
+  const source = useMemo(() => given ?? hostSource(query), [given, query])
+  const first = useRef(source.first)
   const [page, setPage] = useState<Page>({ limit, offset: 0, orderBy })
   const [result, setResult] = useState<QueryRows | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -106,9 +140,8 @@ export function SelectView({
     async (p: Page) => {
       const ticket = ++runSeq.current
       setBusy(true)
-      const reply = await requestHost<Extract<WidgetReply, { type: 'widget-result' }>>(
-        pageMessage('widget-query', query, p),
-      )
+      const reply = first.current ?? (await source.run(p))
+      first.current = undefined
       if (ticket !== runSeq.current) return
       setBusy(false)
       if (!reply.ok) {
@@ -128,7 +161,7 @@ export function SelectView({
       firstResult.current = false
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query],
+    [source],
   )
 
   useEffect(() => {
@@ -146,10 +179,7 @@ export function SelectView({
   )
 
   async function describe() {
-    const reply = await requestHost<Extract<WidgetReply, { type: 'widget-fields' }>>({
-      type: 'widget-describe',
-      query,
-    })
+    const reply = await source.describe()
     if (!reply.ok) {
       setError(reply.message)
       return
@@ -241,14 +271,16 @@ export function SelectView({
         >
           Next →
         </button>
-        <button
-          type="button"
-          onClick={() => tellHost(pageMessage('widget-csv', query, page))}
-          data-testid="qv-csv"
-          className="glass-btn px-3 py-1 font-medium text-emerald-300"
-        >
-          Download CSV
-        </button>
+        {source.csv && (
+          <button
+            type="button"
+            onClick={() => source.csv?.(page)}
+            data-testid="qv-csv"
+            className="glass-btn px-3 py-1 font-medium text-emerald-300"
+          >
+            Download CSV
+          </button>
+        )}
       </div>
 
       {/* What the controls were set to: shown only in a snapshot, in their place. */}

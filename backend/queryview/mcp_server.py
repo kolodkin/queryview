@@ -31,6 +31,7 @@ from .connect import (
     parse_driver_config,
     push,
     remove_session_connection,
+    run_query_at,
     run_sql_at,
 )
 from .dashboard_entries import Entry
@@ -95,11 +96,60 @@ async def run_sql(
         database: Run on this database (of `connection`, else the session's).
     """
     limit = max(0, min(limit, MAX_LIMIT))
+    return await _agent_rows(
+        session_id, connection, database, limit, lambda t: run_sql_at(t.driver, t.config, t.database, sql, limit + 1)
+    )
+
+
+@mcp.tool(meta={"ui": {"visibility": ["app"]}})
+async def run_sql_page(
+    session_id: str,
+    sql: str,
+    limit: int = 1000,
+    offset: int = 0,
+    order_by: list[dict[str, str]] | None = None,
+    connection: str | None = None,
+    database: str | None = None,
+) -> dict[str, Any]:
+    """For run_sql's result view, which pages and orders a result with it;
+    agents use run_sql. One page of `sql`, wrapped as the dashboard grid wraps
+    a query, so only what the dialect accepts as a subquery runs, and no write.
+
+    Returns run_sql's shape.
+
+    Args:
+        session_id: The session id shown in the QueryView popover.
+        sql: The query to page.
+        limit: Most rows to return (default 1000, max 10000).
+        offset: Rows to skip.
+        order_by: [{"name", "dir": "ASC" | "DESC"}], applied before paging.
+        connection: Run on this connection list_connections shows instead.
+        database: Run on this database (of `connection`, else the session's).
+    """
+    limit = max(1, min(limit, MAX_LIMIT))
+    return await _agent_rows(
+        session_id,
+        connection,
+        database,
+        limit,
+        lambda t: run_query_at(t.driver, t.config, t.database, sql, limit + 1, max(0, offset), order_by),
+    )
+
+
+async def _agent_rows(
+    session_id: str,
+    connection: str | None,
+    database: str | None,
+    limit: int,
+    fetch: Callable[[dashboard_queries.Target], Awaitable[dict[str, Any]]],
+) -> dict[str, Any]:
+    """Run `fetch` (asking for limit + 1 rows) on the target run_sql would use,
+    as run_sql replies."""
     deadline = RUN_SQL_TIMEOUT_SECONDS + 10  # past the drivers' own limits: a backstop
     try:
         async with asyncio.timeout(deadline):
             t = await _target(session_id, connection, database)
-            r = t if isinstance(t, dict) else await run_sql_at(t.driver, t.config, t.database, sql, limit + 1)
+            r = t if isinstance(t, dict) else await fetch(t)
     except TimeoutError:
         return {"ok": False, "message": f"query timed out after {deadline}s"}
     if not r["ok"]:

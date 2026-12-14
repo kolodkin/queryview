@@ -134,6 +134,18 @@ bundle (`mcp_app.js`) inlined, so it fetches nothing and declares no CSP
 domains; it reads the bundle when a client asks for it, so it needs a built
 frontend.
 
+<!-- req: result-view-paging -->
+The view is the [dashboard grid](../user_guide/dashboard.md#widgets) over the
+tool's SQL: **Fields** picks the shown columns of the result in hand, and
+**Order by**, **Limit**, **Offset** and **← Previous** / **Next →** re-run it
+through `run_sql_page(session_id, sql, limit?, offset?, order_by?, connection?,
+database?)`. That tool wraps the SQL as the dashboard grid does, so it runs
+only what the dialect accepts as a subquery, and no write; it returns
+`run_sql`'s shape, and its `_meta.ui.visibility` is `["app"]`, so a client that
+renders MCP Apps keeps it from the model. The view's first page is the tool
+result itself, so it runs nothing until a control changes; it has no
+**Download CSV**, since the frame can't download.
+
 ## Federated drafts
 
 Both dashboard tools take a query as SQL or as a
