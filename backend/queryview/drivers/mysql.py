@@ -35,6 +35,7 @@ from .base import (
     parse_host_port_config,
     parse_json_text,
     query_timeout,
+    run_read_only_script,
     run_script,
     to_csv,
     to_json_value,
@@ -354,6 +355,8 @@ class MySqlDriver:
             return Err(error_message(e))
 
     async def execute_script(self, config: MySqlConfig, sql: str, database: str | None) -> list[StatementResult]:
+        if config.read_only:
+            return await run_read_only_script(self, config, sql, database, "mysql")
         try:
             async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS) as conn:
 

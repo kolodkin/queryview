@@ -36,6 +36,7 @@ from .base import (
     mask_sql,
     parse_host_port_config,
     query_timeout,
+    run_read_only_script,
     run_script,
     to_csv,
     to_json_value,
@@ -376,6 +377,8 @@ class Neo4jDriver:
             return Err(_message(e))
 
     async def execute_script(self, config: Neo4jConfig, sql: str, database: str | None) -> list[StatementResult]:
+        if config.read_only:
+            return await run_read_only_script(self, config, sql, database, "neo4j")
         try:
             async with _session(config, database, write=True) as session:
 

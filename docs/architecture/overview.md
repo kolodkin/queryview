@@ -72,6 +72,20 @@ Every driver config carries `read_only`, off unless the body sends JSON
 `true`. With it on, the driver's script run asks the database to refuse
 writes; every other driver method is read-only already.
 
+Such a script runs each statement through the driver's `run_sql`, so it runs
+under that tool's rules ([mcp.md](./mcp.md)) and gives up the script run's:
+
+- Each statement runs on its own connection: `SET`, `USE`, `BEGIN … COMMIT`
+  and temporary tables do not carry to the next statement, and no statement
+  can switch the mode back.
+- A statement may run 60 seconds, not 10 minutes.
+- A statement `run_sql` refuses is refused: `COPY` and `DO` on Postgres,
+  `INTO OUTFILE` and `INTO DUMPFILE` on MySQL, `TERMINATE TRANSACTIONS` on
+  Neo4j, anything but one query-shaped statement on DuckDB.
+
+The split, the row cap and the stop at the first failure stay the script
+run's.
+
 ## Related docs
 
 - [api.md](./api.md) — the HTTP endpoint reference.

@@ -10,13 +10,21 @@ from __future__ import annotations
 import asyncio
 import inspect
 import typing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import pytest
 
 from queryview.drivers import DRIVERS, Driver
-from queryview.drivers.base import DatabasesResult, Err, FieldsResult, RowsResult, TablesResult, TextResult
+from queryview.drivers.base import (
+    DatabasesResult,
+    Err,
+    FieldsResult,
+    QueryRows,
+    RowsResult,
+    TablesResult,
+    TextResult,
+)
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
 from queryview.drivers.mysql import MySqlConfig
@@ -155,3 +163,19 @@ def test_read_only_parses_only_from_true_and_round_trips(name):
     stored = d.config_to_dict(sample.config)
     del stored["read_only"]  # a connection saved before the setting existed
     assert d.config_from_dict(stored).read_only is False
+
+
+# req: architecture/overview/read-only-connection
+@pytest.mark.parametrize("name", ALL)
+def test_execute_script_on_a_read_only_config_uses_run_sql(name, monkeypatch):
+    d, sample = DRIVERS[name], SAMPLES[name]
+    seen = []
+
+    async def fake_run_sql(config, sql, database, max_rows):
+        seen.append((sql, config.read_only))
+        return RowsResult(QueryRows([], []))
+
+    monkeypatch.setattr(d, "run_sql", fake_run_sql)
+    # No server and no file behind the sample: the write path would fail.
+    out = asyncio.run(d.execute_script(replace(sample.config, read_only=True), "SELECT 1; SELECT 2", None))
+    assert seen == [("SELECT 1", True), ("SELECT 2", True)] and [r.ok for r in out] == [True, True]

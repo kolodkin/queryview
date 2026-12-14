@@ -100,6 +100,9 @@ write-mode session, each statement its own auto-commit transaction, so
 rows; any other shows what it changed, from the server's counters
 (`2 nodes created, 1 relationship created`), or `OK`.
 
+On a [read-only connection](./overview.md#read-only-connections) it runs in
+read mode instead.
+
 ## Errors
 
 A server error is shown as its type and plain message

@@ -395,6 +395,22 @@ async def run_script(
     return results
 
 
+async def run_read_only_script(
+    driver: Driver, config: DriverConfig, sql: str, database: str | None, dialect: str = ""
+) -> list[StatementResult]:
+    """A script on a **Read-only** connection: run_script's policy, each
+    statement through the driver's run_sql, so on its own connection, read-only
+    and with that method's refusals (docs/architecture/overview.md)."""
+
+    async def run_one(stmt: str) -> StatementResult:
+        r = await driver.run_sql(config, stmt, database, SCRIPT_ROW_CAP + 1)
+        if isinstance(r, Err):
+            return StatementResult(stmt, False, message=r.message)
+        return StatementResult(stmt, True, rows=r.rows)
+
+    return await run_script(sql, run_one, dialect)
+
+
 # The largest integer a JS number holds exactly; beyond it values travel as strings.
 _JS_SAFE_INT = 2**53 - 1
 

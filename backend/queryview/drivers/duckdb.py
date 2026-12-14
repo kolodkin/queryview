@@ -31,6 +31,7 @@ from .base import (
     build_order_by,
     error_message,
     parse_read_only,
+    run_read_only_script,
     run_script,
     to_csv,
     to_json_value,
@@ -489,6 +490,9 @@ class DuckDBDriver:
             return Err(error_message(e))
 
     async def execute_script(self, config: DuckConfig, sql: str, database: str | None) -> list[StatementResult]:
+        if config.read_only:
+            return await run_read_only_script(self, config, sql, database)
+
         # Read-write, unlike every other open: this is the one path that writes.
         # Statements share the connection (temp tables, BEGIN/COMMIT), each run
         # in the worker thread so the event loop never blocks.
