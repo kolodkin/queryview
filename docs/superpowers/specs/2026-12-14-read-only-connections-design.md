@@ -13,10 +13,11 @@ not replace a read-only login, and the docs say so.
 - A **Read-only** checkbox on the connection form, for every database,
   saved with the connection; unchecked by default, so existing connections
   keep writing.
-- With it on, a Scripts run (and the agent's `run_script`) asks the database
-  itself to refuse writes; the database's own error shows as the statement's
-  error, and nothing is written. Queries, the Explorer and dashboards already
-  run read-only, so the whole connection then is.
+- With it on, a Scripts run (and the agent's `run_script`) runs each
+  statement the way the agent's read-only `run_sql` runs one: the database
+  refuses writes, QueryView refuses what `run_sql` refuses, and nothing is
+  written. Queries, the Explorer and dashboards already run read-only, so
+  the whole connection then is.
 - The agent's `add_connection` accepts `read_only` in `config`, like any
   other field.
 - `connect.md` states what it blocks, how it can be got round, and that it
@@ -24,7 +25,8 @@ not replace a read-only login, and the docs say so.
 
 ## Non-goals
 
-- No statement parsing in QueryView.
+- No new statement parsing in QueryView: only the refusals `run_sql` already
+  has.
 - No badge in the pill or on the card.
 
 ## Anti-goals
@@ -33,29 +35,33 @@ not replace a read-only login, and the docs say so.
 
 ## Approaches
 
-- **A. Each database's own read-only mode** (picked): the database enforces
-  it, its message reaches the user, nothing to keep in sync.
-- **B. QueryView classifies statements and refuses writes:** uniform
-  messages, but it misses writes in CTEs and side-effecting functions, and
-  refuses some harmless reads.
+- **A. Each statement through the driver's `run_sql`** (picked): one
+  read-only path per driver, already written and tested, with its refusals;
+  a statement cannot switch the mode back, because each runs on its own
+  connection.
+- **B. A read-only mode on the script's own connection:** statements keep
+  sharing a session, but Postgres and MySQL scripts can undo it with a `SET`,
+  server file writes stay open, and six drivers each grow a second mode.
+- **C. QueryView classifies statements and refuses writes:** it misses
+  writes in CTEs and side-effecting functions, and refuses some harmless
+  reads.
 
-## How, per database
+## What a read-only script gives up
 
-| Database | Scripts with the setting on | Can a script undo it? |
-|---|---|---|
-| Neo4j | read access mode, as every other page | no |
-| ClickHouse | `readonly=2` on each request (1 would refuse the run's own settings) | no |
-| DuckDB file | file opened `read_only`, external access off as today | no |
-| DuckDB `:memory:` | unchanged: nothing is kept, no file is reachable | — |
-| DuckDB folder | the run is refused: `COPY … TO` would write files and an in-memory database cannot be read-only | no |
-| SQLite | file opened `mode=ro`, `ATTACH` refused, as every other page | no |
-| Postgres | `SET default_transaction_read_only = on` for the run's session | yes, `SET … = off` |
-| MySQL | `SET SESSION TRANSACTION READ ONLY` for the run's session | yes, `SET SESSION TRANSACTION READ WRITE` |
+It runs under `run_sql`'s rules, not the script run's:
 
-Server file writes that a database allows in a read-only transaction
-(`docs/user_guide/scripts.md`, "File writes") stay possible.
+- Each statement runs on its own connection: `SET`, `USE`, `BEGIN … COMMIT`
+  and temporary tables do not carry to the next statement.
+- A statement may run 60 seconds, not 10 minutes.
+- A statement `run_sql` refuses is refused: `COPY` and `DO` on Postgres,
+  `INTO OUTFILE` and `INTO DUMPFILE` on MySQL, `TERMINATE TRANSACTIONS` on
+  Neo4j, anything but one query-shaped statement on DuckDB.
+
+The row cap, the stop at the first failure and the split are the script
+run's, unchanged. Every DuckDB mode works, folder and `:memory:` included.
 
 ## Tests
 
-Per driver, a write refused with the setting on and allowed with it off, at
-the integration layer; one acceptance test in Scripts.
+One integration test of the shared path over every driver; a real write
+refused and a read allowed on the file drivers; one acceptance test in
+Scripts.

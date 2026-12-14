@@ -4,7 +4,7 @@
 
 **Goal:** A connection-wide **Read-only** setting that makes a Scripts run (and the agent's `run_script`) read-only too, enforced by the database.
 
-**Architecture:** Every driver config gains `read_only: bool = False`, parsed by one helper in `drivers/base.py` and stored in the existing encrypted config blob (no migration). Each driver's `execute_script` reads it and opens its run the way its read paths already do. The form sends it as one checkbox.
+**Architecture:** Every driver config gains `read_only: bool = False`, parsed by one helper in `drivers/base.py` and stored in the existing encrypted config blob (no migration). With it on, each driver's `execute_script` hands the script to one shared helper that runs every statement through that driver's `run_sql`. The form sends it as one checkbox.
 
 **Tech Stack:** Python (FastAPI backend, pytest), React + TypeScript (vitest), Playwright e2e.
 
@@ -15,14 +15,10 @@
 - Load the project `vmodel` skill before each task; a test names its doc ID (`# req: …`).
 - Config key and dataclass field: `read_only`. UI label: **Read-only**. Only JSON `true` turns it on; anything else is `False`.
 - Default off: a stored config without the key loads as `read_only=False`.
-- No statement parsing in QueryView; the database's own error is the statement's error.
+- No new statement parsing: a read-only script gets `run_sql`'s refusals and nothing else.
 - No badge on the pill or card. Docs never call it a security boundary.
 - `uv run`, imports at file top, no `__all__`, invented example names only.
-- Per-database mechanism, verbatim from the spec:
-  - Neo4j: read access mode. ClickHouse: `readonly=2`.
-  - DuckDB file: opened `read_only`. DuckDB `:memory:`: unchanged. DuckDB folder: run refused.
-  - SQLite: `mode=ro`, `ATTACH` refused.
-  - Postgres: `SET default_transaction_read_only = on`. MySQL: `SET SESSION TRANSACTION READ ONLY`.
+- A read-only script keeps the script run's split, row cap (`SCRIPT_ROW_CAP`) and stop at the first failure; it takes `run_sql`'s 60-second limit and one connection per statement.
 
 ## Review Focus
 
@@ -31,7 +27,7 @@ Each line's test is in the task named.
 1. An edit of a saved read-only connection that leaves the box alone keeps it on (Task 3).
 2. `read_only` sent as the string `"true"` or `1` by an agent does not turn it on silently wrong: it is off, as documented (Task 1).
 3. A read-only script that only reads still returns rows on every driver (Task 2, each driver's "allowed" half).
-4. A DuckDB folder connection with the setting on reports one clear failure, not a partial run (Task 2).
+4. A statement `run_sql` refuses (Postgres `COPY`, MySQL `INTO OUTFILE`, Neo4j `TERMINATE TRANSACTIONS`) fails that statement and stops the script (Task 2).
 5. A connection saved before this change still runs writing scripts (Task 1, the dropped-key round trip).
 
 ---
@@ -55,7 +51,7 @@ Every driver config carries `read_only`, off unless the body sends JSON
 writes; every other driver method is read-only already.
 ```
 
-Task 2 appends the per-database table from the spec to this section.
+Task 2 appends what such a script gives up.
 
 - [ ] **Step 2: Write the failing test** in `test_contract.py`, parameterized over `DRIVERS` like its neighbors:
 
@@ -88,19 +84,51 @@ Run: `uv run --group test pytest backend/queryview/drivers -q`
 
 - [ ] **Step 6: Commit** — `Drivers: read_only on every connection config`
 
-### Task 2: Script runs honor `read_only`
+### Task 2: A read-only script runs through `run_sql`
 
 **Files:**
-- Modify: the six driver modules' `execute_script`; `docs/architecture/overview.md`; `docs/architecture/neo4j.md` ("script" statement: write mode unless the connection is read-only)
-- Test: `backend/queryview/drivers/test_file_drivers.py`, `test_duckdb.py`, `test_clickhouse.py`, `test_postgres.py`, `test_mysql.py`, `test_neo4j.py`
+- Modify: `backend/queryview/drivers/base.py`; the six driver modules' `execute_script`
+- Modify: `docs/architecture/overview.md`; `docs/architecture/neo4j.md` ("script" statement: write mode unless the connection is read-only)
+- Test: `backend/queryview/drivers/test_base.py`, `test_contract.py`, `test_file_drivers.py`
 
 **Interfaces:**
-- Consumes: `config.read_only` (Task 1).
-- Produces: no new names. DuckDB folder refusal message, exact: `Read-only connection: a DuckDB folder cannot run scripts`.
+- Consumes: `config.read_only` (Task 1); `Driver.run_sql`, `run_script`, `SCRIPT_ROW_CAP`.
+- Produces, in `base.py`:
 
-- [ ] **Step 1: Append the spec's "How, per database" table** to the `## Read-only connections` section of `overview.md`.
+```python
+async def run_read_only_script(
+    driver: Driver, config: DriverConfig, sql: str, database: str | None, dialect: str = ""
+) -> list[StatementResult]
+```
 
-- [ ] **Step 2: Write the failing tests**, each tagged `# req: architecture/overview/read-only-connection`, reusing each file's existing fake:
+- [ ] **Step 1: Append the spec's "What a read-only script gives up" list** to the `## Read-only connections` section of `overview.md`.
+
+- [ ] **Step 2: Write the failing tests**, each tagged `# req: architecture/overview/read-only-connection`.
+
+`test_base.py`, with a stub driver whose `run_sql` records its calls and returns `Err("refused")` for a statement holding `COPY`:
+
+```python
+def test_a_read_only_script_runs_each_statement_through_run_sql_and_stops_at_a_refusal():
+    out = asyncio.run(run_read_only_script(stub, CFG, "SELECT 1; COPY t TO 'f'; SELECT 2", "shop"))
+    assert [(r.sql, r.ok, r.message) for r in out] == [("SELECT 1", True, ""), ("COPY t TO 'f'", False, "refused")]
+    assert stub.calls == [("SELECT 1", "shop", SCRIPT_ROW_CAP + 1), ("COPY t TO 'f'", "shop", SCRIPT_ROW_CAP + 1)]
+    assert out[0].rows is not None
+```
+
+`test_contract.py`, over every driver, patching `run_sql` and the driver's own connect so a write path would fail loudly:
+
+```python
+@pytest.mark.parametrize("name", sorted(DRIVERS))
+def test_execute_script_on_a_read_only_config_uses_run_sql(name, monkeypatch):
+    d, sample = DRIVERS[name], SAMPLES[name]
+    seen = []
+    async def fake_run_sql(config, sql, database, max_rows):
+        seen.append(sql)
+        return RowsResult(QueryRows([], []))
+    monkeypatch.setattr(d, "run_sql", fake_run_sql)
+    out = asyncio.run(d.execute_script(replace(sample.config, read_only=True), "SELECT 1; SELECT 2", None))
+    assert seen == ["SELECT 1", "SELECT 2"] and [r.ok for r in out] == [True, True]
+```
 
 `test_file_drivers.py` (real SQLite and DuckDB files, the `db` fixture):
 
@@ -109,50 +137,30 @@ def test_a_read_only_connection_refuses_a_script_write_and_still_reads(db):
     ro = replace(db.config, read_only=True)
     out = _run(db.driver.execute_script(ro, "SELECT count(*) FROM items; INSERT INTO items VALUES (4,'delta')", None))
     assert [r.ok for r in out] == [True, False] and out[1].message
+    assert out[0].rows is not None and out[0].rows.data == [[3]]
     assert db.count("items") == 3
-    assert _run(db.driver.execute_script(ro, "ATTACH 'other.db' AS o", None))[0].ok is False
     assert _run(db.driver.execute_script(db.config, "INSERT INTO items VALUES (4,'delta')", None))[0].ok
     assert db.count("items") == 4
 ```
 
-`test_duckdb.py`:
-
-```python
-def test_a_read_only_folder_connection_refuses_the_whole_script(tmp_path):
-    out = _run(DuckDBDriver().execute_script(DuckConfig(str(tmp_path), read_only=True), "SELECT 1; SELECT 2", "."))
-    assert [(r.ok, r.message) for r in out] == [(False, "Read-only connection: a DuckDB folder cannot run scripts")]
-
-def test_read_only_leaves_an_in_memory_script_alone():
-    out = _run(DuckDBDriver().execute_script(DuckConfig(":memory:", read_only=True), "CREATE TABLE t (id INT)", None))
-    assert out[0].ok
-```
-
-`test_clickhouse.py` (the `fake_ch_fetch` pattern of `test_execute_script_posts_each_statement_as_written`): with `replace(CFG, read_only=True)` every call's `settings["readonly"] == "2"` and `write` stays `True`; with `CFG`, `"readonly" not in settings`.
-
-`test_postgres.py` (`_fake_pg`): with `read_only=True`, `captured["statements"] == ["SET default_transaction_read_only = on", "SELECT 1"]` and one result comes back for the one-statement script; without it, `["SELECT 1"]`.
-
-`test_mysql.py` (`_fake`): with `read_only=True`, `log["sql"] == ["SET SESSION TRANSACTION READ ONLY", "SELECT 1"]`, one result; without it, `["SELECT 1"]`.
-
-`test_neo4j.py` (`fake_bolt`): with `replace(CFG, read_only=True)` the logged mode of every run is `neo4j.READ_ACCESS`; the existing write-mode test stays as the "off" half.
-
-- [ ] **Step 3: Run them, expect FAIL** (the insert succeeds, settings lack `readonly`, …)
+- [ ] **Step 3: Run them, expect FAIL** (`ImportError: run_read_only_script`, then the insert succeeding)
 
 Run: `uv run --group test pytest backend/queryview/drivers -k "read_only" -v`
 
-- [ ] **Step 4: Implement, one line or branch per driver:**
-  - `neo4j.py`: `_session(config, database, write=not config.read_only)`.
-  - `sqlite.py`: `_connect(config, SCRIPT_TIMEOUT_SECONDS, read_only=config.read_only)`.
-  - `duckdb.py`: return the folder refusal before opening when `config.read_only and _is_folder(config.path)`; else `_open(config.path, database, config.read_only)` (`_open` already ignores the flag for `:memory:`).
-  - `clickhouse.py`: add `"readonly": "2"` to the run's `settings` when on.
-  - `postgres.py`: `await conn.execute("SET default_transaction_read_only = on")` before `run_script`, inside the existing `try`.
-  - `mysql.py`: `await _fetch(conn, _READ_ONLY, None, query_timeout.get())` before `run_script`, inside the existing `try`.
-  - Update each `execute_script` comment that says the run always writes.
+- [ ] **Step 4: Implement.** `run_read_only_script` calls `run_script(sql, run_one, dialect)` where `run_one` awaits `driver.run_sql(config, stmt, database, SCRIPT_ROW_CAP + 1)` and maps `Err` to a failed `StatementResult` and `RowsResult` to one with `rows`. Each driver's `execute_script` opens with:
+
+```python
+if config.read_only:
+    return await run_read_only_script(self, config, sql, database)
+```
+
+passing `dialect="mysql"` and `dialect="neo4j"` in those two drivers, as their write paths do. Nothing else in the drivers changes.
 
 - [ ] **Step 5: Run the backend suite, expect PASS**
 
 Run: `uv run --group test pytest backend/queryview scripts -q`
 
-- [ ] **Step 6: Commit** — `Scripts: a read-only connection runs them read-only`
+- [ ] **Step 6: Commit** — `Scripts: a read-only connection runs them through run_sql`
 
 ### Task 3: The checkbox, the agent's `config`, the guide
 
@@ -180,7 +188,7 @@ write.
   refused its writes by the database, whose own error shows on the statement.
 ```
 
-Follow with the caveats as prose: it guards against slips and is no substitute for a read-only login; a Postgres or MySQL script can switch it off with a `SET`; a DuckDB folder runs no scripts while it is on; [file writes](./scripts.md#file-writes) the server allows stay possible. `scripts.md` gets one line in its per-driver list linking here.
+Follow with the caveats as prose: it guards against slips and is no substitute for a read-only login; each statement then runs on its own connection for at most 60 seconds, so `SET`, `BEGIN` and temporary tables do not carry; and what the agent's `run_sql` refuses is refused (link `../architecture/mcp.md`). `scripts.md` gets one line under its one-connection statement linking here.
 
 - [ ] **Step 2: Write the failing tests.**
 
@@ -191,7 +199,7 @@ Follow with the caveats as prose: it guards against slips and is no substitute f
 test(`a read-only connection refuses a script write [${c.id}]`, …)
 ```
 
-Connect as `connect()` does but tick `conn-read-only` before the Connect click (give `connect` an optional `readOnly` argument in `e2e/fixtures.ts`). Run `CREATE TABLE <uniqueTable> (id INT)`; expect `scripts-status` to show the failure and `dbExec`/a query to find no such table. Then run `SELECT count(*) FROM items` and expect `3` in `scripts-output`.
+Connect as `connect()` does but tick `conn-read-only` before the Connect click (give `connect` an optional `readOnly` argument in `e2e/fixtures.ts`). Run `SELECT 1; CREATE TABLE <uniqueTable> (id INT)`; expect `scripts-status` to show the failure and `dbExec`/a query to find no such table. Then run `SELECT count(*) FROM items` and expect `3` in `scripts-output`.
 
 `e2e/connections.spec.ts`, same req: save a DuckDB connection with the box ticked, open its edit form, expect `conn-read-only` checked; untick, save, reopen, expect unchecked.
 
@@ -212,7 +220,7 @@ npx playwright test e2e/scripts.spec.ts e2e/connections.spec.ts e2e/acceptance.s
 uv run python scripts/vmodel_check.py --strict
 ```
 
-Expected: all pass, the check exits 0. The Postgres e2e case is what proves `SET default_transaction_read_only` against a real server; add a `clickhouse` case to the same loop if `readonly=2` has not been seen working by then.
+Expected: all pass, the check exits 0. The Postgres e2e case is what proves the path against a real server.
 
 - [ ] **Step 6: Run the `devpowers:shortify` checklist** on the touched doc pages.
 
