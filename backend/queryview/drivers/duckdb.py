@@ -30,6 +30,7 @@ from .base import (
     TextResult,
     build_order_by,
     error_message,
+    parse_read_only,
     run_script,
     to_csv,
     to_json_value,
@@ -40,13 +41,14 @@ from .base import (
 @dataclass(frozen=True)
 class DuckConfig:
     path: str
+    read_only: bool = False  # scripts run read-only too (docs/user_guide/connect.md)
 
 
 def parse_duck_config(body: Any) -> tuple[DuckConfig | None, str | None]:
     b = body if isinstance(body, dict) else {}
     raw = b.get("path")
     path = raw.strip() if isinstance(raw, str) else ""
-    return DuckConfig(path=path or ":memory:"), None
+    return DuckConfig(path=path or ":memory:", read_only=parse_read_only(body)), None
 
 
 def _is_folder(path: str) -> bool:

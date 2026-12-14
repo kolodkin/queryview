@@ -49,6 +49,7 @@ class MySqlConfig:
     username: str
     password: str
     database: str = ""  # the only database listed and opened; blank lists them all
+    read_only: bool = False  # scripts run read-only too (docs/user_guide/connect.md)
 
 
 def parse_mysql_config(body: Any) -> tuple[MySqlConfig | None, str | None]:

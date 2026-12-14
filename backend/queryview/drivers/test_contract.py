@@ -139,3 +139,19 @@ def test_sorting_by_a_name_with_the_quote_character_is_an_error(type_, method):
     order_by = [{"name": f"a{d.ident_quote}b", "dir": "ASC"}]
     r = asyncio.run(getattr(d, method)(SAMPLES[type_].config, "SELECT 1", None, 10, 0, order_by))
     assert isinstance(r, Err) and "cannot sort by" in r.message, r
+
+
+# req: architecture/overview/read-only-connection
+@pytest.mark.parametrize("name", ALL)
+def test_read_only_parses_only_from_true_and_round_trips(name):
+    d, sample = DRIVERS[name], SAMPLES[name]
+    assert sample.config.read_only is False
+    for raw in ("true", 1, None):
+        parsed, _ = d.parse_config({**sample.valid_body, "read_only": raw})
+        assert parsed.read_only is False
+    on, _ = d.parse_config({**sample.valid_body, "read_only": True})
+    assert on.read_only is True
+    assert d.config_from_dict(d.config_to_dict(on)) == on
+    stored = d.config_to_dict(sample.config)
+    del stored["read_only"]  # a connection saved before the setting existed
+    assert d.config_from_dict(stored).read_only is False

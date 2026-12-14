@@ -49,6 +49,7 @@ class Neo4jConfig:
     username: str  # blank connects without a login (a server with auth off)
     password: str
     database: str = ""  # the only database listed and opened; blank lists them all
+    read_only: bool = False  # scripts run read-only too (docs/user_guide/connect.md)
 
 
 def parse_neo4j_config(body: Any) -> tuple[Neo4jConfig | None, str | None]:

@@ -210,6 +210,11 @@ def _parse_port(raw: Any) -> int | None:
     return port if 1 <= port <= 65535 else None
 
 
+def parse_read_only(body: Any) -> bool:
+    """The connection-wide **Read-only** setting: on only for JSON `true`."""
+    return isinstance(body, dict) and body.get("read_only") is True
+
+
 def parse_host_port_config(body: Any) -> tuple[dict[str, Any] | None, str | None]:
     """Validate the fields shared by network drivers (ClickHouse, Postgres):
     host/port/username/password, plus an optional `database`: the only one the
@@ -226,7 +231,14 @@ def parse_host_port_config(body: Any) -> tuple[dict[str, Any] | None, str | None
         return None, "host required"
     if port is None:
         return None, "valid port required"
-    return {"host": host, "port": port, "username": username, "password": password, "database": database}, None
+    return {
+        "host": host,
+        "port": port,
+        "username": username,
+        "password": password,
+        "database": database,
+        "read_only": parse_read_only(body),
+    }, None
 
 
 def select_all_sql(table: str, quote: str) -> str:

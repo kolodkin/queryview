@@ -65,6 +65,13 @@ Persisted dashboards are shared via SQLite and keyed by name within their
 is untrusted and confined to the sandbox; it never sees connection secrets or
 the session id.
 
+## Read-only connections
+
+<!-- req: read-only-connection -->
+Every driver config carries `read_only`, off unless the body sends JSON
+`true`. With it on, the driver's script run asks the database to refuse
+writes; every other driver method is read-only already.
+
 ## Related docs
 
 - [api.md](./api.md) — the HTTP endpoint reference.

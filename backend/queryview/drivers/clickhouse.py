@@ -42,6 +42,7 @@ class ChConfig:
     username: str
     password: str
     database: str = ""  # the only database listed and opened; blank lists them all
+    read_only: bool = False  # scripts run read-only too (docs/user_guide/connect.md)
 
 
 # JSONCompact output settings: values a JS number would mangle are quoted by

@@ -29,6 +29,7 @@ from .base import (
     TextResult,
     build_order_by,
     error_message,
+    parse_read_only,
     query_timeout,
     run_script,
     to_csv,
@@ -40,6 +41,7 @@ from .base import (
 @dataclass(frozen=True)
 class SqliteConfig:
     path: str
+    read_only: bool = False  # scripts run read-only too (docs/user_guide/connect.md)
 
 
 def parse_sqlite_config(body: Any) -> tuple[SqliteConfig | None, str | None]:
@@ -50,7 +52,7 @@ def parse_sqlite_config(body: Any) -> tuple[SqliteConfig | None, str | None]:
         return None, "path required"
     if path == ":memory:":  # each request opens a fresh connection, so it would always be empty
         return None, "in-memory SQLite isn't supported; give a file path"
-    return SqliteConfig(path=path), None
+    return SqliteConfig(path=path, read_only=parse_read_only(body)), None
 
 
 class _NoAttach(sqlite3.Connection):
