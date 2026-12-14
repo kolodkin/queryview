@@ -30,6 +30,8 @@ from .base import (
     TextResult,
     build_order_by,
     error_message,
+    parse_read_only,
+    run_read_only_script,
     run_script,
     to_csv,
     to_json_value,
@@ -40,13 +42,17 @@ from .base import (
 @dataclass(frozen=True)
 class DuckConfig:
     path: str
+    read_only: bool = False  # scripts run read-only too (docs/user_guide/connect.md)
 
 
 def parse_duck_config(body: Any) -> tuple[DuckConfig | None, str | None]:
     b = body if isinstance(body, dict) else {}
     raw = b.get("path")
     path = raw.strip() if isinstance(raw, str) else ""
-    return DuckConfig(path=path or ":memory:"), None
+    read_only, err = parse_read_only(body)
+    if err:
+        return None, err
+    return DuckConfig(path=path or ":memory:", read_only=read_only), None
 
 
 def _is_folder(path: str) -> bool:
@@ -487,7 +493,10 @@ class DuckDBDriver:
             return Err(error_message(e))
 
     async def execute_script(self, config: DuckConfig, sql: str, database: str | None) -> list[StatementResult]:
-        # Read-write, unlike every other open: this is the one path that writes.
+        if config.read_only:
+            return await run_read_only_script(self, config, sql, database)
+
+        # Otherwise read-write, unlike every other open: the one path that writes.
         # Statements share the connection (temp tables, BEGIN/COMMIT), each run
         # in the worker thread so the event loop never blocks.
         def run_one_sync(con: duckdb.DuckDBPyConnection, stmt: str) -> StatementResult:

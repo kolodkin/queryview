@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 
+import duckdb
 import pytest
 from fastapi.testclient import TestClient
 
@@ -248,7 +249,7 @@ def test_edit_reads_the_config_back_without_the_password_and_a_blank_one_keeps_i
     body = {"type": "clickhouse", "name": "edit-ch", "host": "h", "port": 8123, "username": "u", "password": "p"}
     assert c.post("/api/db/connect", json=body).json()["ok"]
     r = c.get("/api/db/connections/edit-ch").json()
-    config = {"host": "h", "port": 8123, "username": "u", "password": "", "database": ""}
+    config = {"host": "h", "port": 8123, "username": "u", "password": "", "database": "", "read_only": False}
     assert r == {"ok": True, "name": "edit-ch", "type": "clickhouse", "config": config}
     # A re-save with a blank password keeps the saved one; a new one replaces it.
     assert c.post("/api/db/connect", json={**body, "host": "h2", "password": ""}).json()["ok"]
@@ -264,7 +265,7 @@ def test_a_locked_connection_hides_its_config_from_a_tab_without_the_token():
     r = c.get("/api/db/connections/edit-locked-duck")
     assert r.status_code == 403 and r.json()["message"] == "connection is locked"
     c.headers["X-QV-Token"] = token
-    assert c.get("/api/db/connections/edit-locked-duck").json()["config"] == {"path": ":memory:"}
+    assert c.get("/api/db/connections/edit-locked-duck").json()["config"] == {"path": ":memory:", "read_only": False}
 
 
 def test_delete_disconnects_every_session_on_it_and_a_locked_one_takes_the_passphrase():
@@ -376,3 +377,18 @@ def test_a_saved_target_of_a_locked_connection_is_refused_whoever_unlocked_it():
     assert c.post("/api/db/unlock", json={"name": "lock-hook-duck", "passphrase": "pw"}).json()["ok"]
     assert _run(connect.saved_target("lock-hook-duck", None)) == ("locked", 'connection "lock-hook-duck" is locked')
     assert _run(connect.saved_target("lock-nowhere", None)) == ("unknown", 'unknown connection "lock-nowhere"')
+
+
+# req: architecture/overview/read-only-connection
+def test_a_re_save_reaches_the_tabs_already_on_the_connection(tmp_path):
+    path = str(tmp_path / "shared.duckdb")
+    duckdb.connect(path).close()
+    body = {"type": "duckdb", "name": "shared-ro", "path": path}
+    a, b = _client(), _client()
+    assert a.post("/api/db/connect", json=body).json()["ok"]
+    assert b.post("/api/db/connect", json={**body, "read_only": True}).json()["ok"]
+    # Tab A never reopened it, yet its next script is read-only too.
+    r = a.post("/api/db/execute", json={"sql": "CREATE TABLE t (id INTEGER)"}).json()
+    assert r["results"][0]["ok"] is False
+    assert b.post("/api/db/connect", json=body).json()["ok"]
+    assert a.post("/api/db/execute", json={"sql": "CREATE TABLE t (id INTEGER)"}).json()["results"][0]["ok"]

@@ -31,6 +31,7 @@ A **New connection** card shows its driver's form in place of the cards
 | Password | *(empty)*   | ClickHouse password.                           |
 | Show all | on          | Checked while **Database** is blank; checking it clears it. |
 | Database | *(empty)*   | The only database listed, opened on connect.   |
+| Read-only| off         | Scripts cannot write: see [Read-only connections](#read-only-connections). |
 
 Two actions:
 
@@ -147,6 +148,29 @@ cards -- "New connection" card --> connection form
 cards -- saved card --> opens <name>, activates it --> last visited database
                                                      (else the picker --> pick)
 ```
+
+## Read-only connections
+
+<!-- req: read-only -->
+You can mark a connection **Read-only**, so that a script run on it cannot
+write.
+
+- The connection form of every driver has a **Read-only** checkbox, off by
+  default and saved with the connection.
+- With it on, a [Scripts](./scripts.md) run, the agent's included, is
+  refused its writes, and the error shows on the statement.
+
+Every other page reads only, so the whole connection is then read-only. It
+guards against slips (a script run on the wrong connection, an agent's script
+that writes by mistake) and is no substitute for a read-only login: anyone
+who can edit the connection can untick it. Ticking or unticking it reaches
+every tab already on the connection.
+
+A script on such a connection runs differently: each statement gets its own
+connection and at most 60 seconds, so `SET`, `USE`, `BEGIN … COMMIT` and
+temporary tables do not carry from one statement to the next, and a statement
+the agent's `run_sql` would refuse is refused. The
+[architecture page](../architecture/overview.md#read-only-connections) lists them.
 
 ## Session connections
 

@@ -112,7 +112,9 @@ async def run_script(
     database, or on `connection` / `database` without switching the session,
     like the Scripts page's Run all, returning each statement's result.
     The default way to run SQL, reads and writes alike: WRITES ARE ALLOWED, so
-    apply them once (run_sql is the read-only alternative). Stops at the first
+    apply them once (run_sql is the read-only alternative). On a connection
+    marked read-only each statement runs as run_sql's instead, on its own
+    connection: writes are refused and SET or BEGIN do not carry. Stops at the first
     error; rows per statement are capped and the script has a timeout.
 
     Returns {"ok": True, "database", "results": [{sql, ok, status, message,
@@ -273,7 +275,8 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
         name: A name no saved or session connection uses yet.
         type: "clickhouse", "postgres", "mysql" or "neo4j" (DuckDB and SQLite are refused: they read local files).
         config: {host, port, username, password}, plus an optional `database` to
-            list and open only that one.
+            list and open only that one, and an optional `read_only: true` so
+            that run_script cannot write on it.
 
     Returns {"ok": True, "name", "type", "databases"} or {"ok": False, "message"}.
     """
@@ -928,7 +931,7 @@ async def new_connection(
     session_name: str, name: str, type: str, config: dict[str, Any], ctx: Context | None = None
 ) -> dict[str, Any]:
     """add_connection to a new tab of your own and open it there, in one call.
-    Arguments as add_connection's; reply too, plus "session_id" and "url". A
+    Arguments as add_connection's (`read_only` in `config` included); reply too, plus "session_id" and "url". A
     refusal creates no tab.
     Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """

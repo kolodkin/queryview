@@ -46,6 +46,28 @@ test("edit reopens the form on the saved values", async ({ page, seeds }) => {
   await expect(card(page, DUCK.id)).toHaveCount(1);
 });
 
+// req: user_guide/connect/read-only
+test("read-only is saved with the connection and can be switched off", async ({ page, seeds }) => {
+  await connect(page, DUCK, await seeds.duckdb(), true);
+  const reopen = async () => {
+    await openConnect(page);
+    await card(page, DUCK.id).getByTestId("conn-edit").click();
+    await expect(page.getByTestId("duckdb-form")).toBeVisible();
+  };
+  await reopen();
+  await expect(page.getByTestId("conn-read-only")).toBeChecked();
+  // Re-saving without touching the box keeps it on.
+  await page.getByTestId("duck-connect").click();
+  await page.waitForURL("**/explorer");
+  await reopen();
+  await expect(page.getByTestId("conn-read-only")).toBeChecked();
+  await page.getByTestId("conn-read-only").uncheck();
+  await page.getByTestId("duck-connect").click();
+  await page.waitForURL("**/explorer");
+  await reopen();
+  await expect(page.getByTestId("conn-read-only")).not.toBeChecked();
+});
+
 test("delete drops the card and disconnects", async ({ page, seeds }) => {
   await connect(page, DUCK, await seeds.duckdb());
   await openConnect(page);

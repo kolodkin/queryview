@@ -21,7 +21,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   `list_databases(session_id, connection?)` lists the databases of each listed
   connection, or of `connection` only.
   `add_connection(session_id, name, type, config)` adds a ClickHouse,
-  Postgres, MySQL or Neo4j session connection, `new_connection(session_name, name,
+  Postgres, MySQL or Neo4j session connection (`read_only: true` in `config`
+  makes it [read-only](../user_guide/connect.md#read-only-connections)), `new_connection(session_name, name,
   type, config)` adds one to a new tab and opens it there, and
   `remove_connection(session_id, name)` works only on the agent's own. In the browser, an add/remove refreshes an armed tab's
   connection lists (pill menu, Connect).
@@ -50,7 +51,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   <!-- req: run-script -->
 - `run_script(session_id, sql, connection?, database?)` — run a script like
   the [Scripts](../user_guide/scripts.md) page's Run all, on a target chosen as
-  `run_sql`'s, **writes included**, returning `{ok, database, results: [{sql,
+  `run_sql`'s, **writes included** unless the connection is
+  [read-only](./overview.md#read-only-connections), returning `{ok, database, results: [{sql,
   ok, status, message, columns, types, rows, truncated, elapsed_ms}]}` to the
   agent. Stops at the first failure; `columns`/`types`/`rows` are null for a
   statement without rows.
