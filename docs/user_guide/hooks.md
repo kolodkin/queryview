@@ -31,6 +31,9 @@ page needs no open connection.
 The hook shown is in the URL, `/hooks?name=<name>`, so a reload or a shared
 link opens it.
 
+<!-- req: copy-name -->
+A saved hook shows a copy icon beside the drop-down that copies its name.
+
 ## Write a hook
 
 <!-- req: write-hook -->

@@ -42,3 +42,6 @@ backend/db.sqlite*
 
 # Demo-movie scenarios and seed data (local only)
 /demo/
+
+# Local environment (secrets, tenant names): read by `queryview` at start
+.env
