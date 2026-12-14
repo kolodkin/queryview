@@ -9,10 +9,11 @@ from typing import Any, TypeVar
 
 from queryview import connect, remote, sessions
 from queryview.connect import _save_active_connection, open_saved
-from queryview.drivers.base import DatabasesResult
+from queryview.drivers import DRIVERS
+from queryview.drivers.base import DatabasesResult, Err
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
-from queryview.mcp_server import _AGENT_DRIVERS, push_dashboard, run_dashboard
+from queryview.mcp_server import _AGENT_DRIVERS, add_connection, push_dashboard, run_dashboard, run_script
 
 T = TypeVar("T")
 
@@ -391,3 +392,24 @@ def test_a_locked_connection_named_by_a_query_reads_as_unknown():
         assert out["ok"] is False and out["message"] == 'orders: unknown connection "warehouse"'
         assert "locked" not in str(out)
     assert [c["status"] for c in ran["connections"]] == ["unknown"]
+
+
+# req: architecture/mcp/connections, architecture/mcp/run-script
+def test_a_read_only_connection_the_agent_adds_runs_scripts_through_run_sql(monkeypatch):
+    seen = []
+
+    async def one_db(config, limit=1000, current=None):
+        return DatabasesResult(databases=["a"])
+
+    async def refuse(config, sql, database, max_rows):
+        seen.append((sql, database, config.read_only))
+        return Err("Cannot execute query in readonly mode")
+
+    monkeypatch.setattr(DRIVERS["clickhouse"], "list_databases", one_db)
+    monkeypatch.setattr(DRIVERS["clickhouse"], "run_sql", refuse)
+    sid = _run(sessions.create_session()).id
+    cfg = {"host": "db.example.internal", "port": 8123, "username": "u", "password": "p", "read_only": True}
+    assert _run(add_connection(sid, "ag-ro", "clickhouse", cfg))["ok"]
+    out = _run(run_script(sid, "INSERT INTO t VALUES (1); SELECT 1", connection="ag-ro", database="a"))
+    assert seen == [("INSERT INTO t VALUES (1)", "a", True)]
+    assert [(r["ok"], r["message"]) for r in out["results"]] == [(False, "Cannot execute query in readonly mode")]

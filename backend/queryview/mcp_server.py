@@ -273,7 +273,8 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
         name: A name no saved or session connection uses yet.
         type: "clickhouse", "postgres", "mysql" or "neo4j" (DuckDB and SQLite are refused: they read local files).
         config: {host, port, username, password}, plus an optional `database` to
-            list and open only that one.
+            list and open only that one, and an optional `read_only: true` so
+            that run_script cannot write on it.
 
     Returns {"ok": True, "name", "type", "databases"} or {"ok": False, "message"}.
     """

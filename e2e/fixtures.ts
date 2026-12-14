@@ -374,12 +374,13 @@ export const caseById = (id: string) => CASES.find((c) => c.id === id)!;
 export const DUCK = caseById("duckdb");
 export const CH = caseById("clickhouse");
 
-export async function connect(page: Page, c: DriverCase, seed: string): Promise<void> {
+export async function connect(page: Page, c: DriverCase, seed: string, readOnly = false): Promise<void> {
   await openConnect(page);
   await startNewConnection(page, c.id);
   const form = page.getByTestId(`${c.id}-form`);
   await expect(form).toBeVisible();
   if (c.pathField) await page.getByTestId(c.pathField).fill(seed);
+  if (readOnly) await page.getByTestId("conn-read-only").check();
   await page.getByTestId(c.connectTestid).click();
   // The status pill can already read "connected" from the session the shell
   // auto-resumed on load, so wait for the form to close: only the connect

@@ -628,9 +628,11 @@ function ConnectionForm({
   const [busy, setBusy] = useState(false)
   // Session only: kept in this session's memory, never saved.
   const [sessionOnly, setSessionOnly] = useState(false)
+  // Read-only: scripts cannot write on it either (docs/user_guide/connect.md).
+  const [readOnly, setReadOnly] = useState(editing?.read_only === 'true')
 
   function body() {
-    return { type: meta.type, ...values, session: sessionOnly }
+    return { type: meta.type, ...values, read_only: readOnly, session: sessionOnly }
   }
 
   async function testConnection() {
@@ -719,6 +721,16 @@ function ConnectionForm({
           </label>
         </Fragment>
       ))}
+
+      <label className="flex items-center gap-2 text-sm text-slate-300">
+        <input
+          type="checkbox"
+          checked={readOnly}
+          onChange={(e) => setReadOnly(e.target.checked)}
+          data-testid="conn-read-only"
+        />
+        Read-only
+      </label>
 
       {!editing && (
         <label className="flex items-center gap-2 text-sm text-slate-300">

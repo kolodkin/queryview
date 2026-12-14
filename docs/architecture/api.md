@@ -4,7 +4,9 @@ The FastAPI backend exposes a small JSON API under `/api/*`. ClickHouse queries
 run over the HTTP interface with HTTP Basic auth, within the session's
 [query timeout](../user_guide/queryview.md#query-timeout). All
 connection-config bodies validate `host` (non-empty) and `port` (integer
-`1..65535`); validation errors return `400`.
+`1..65535`); validation errors return `400`. Every one takes an optional
+`read_only` ([overview.md](./overview.md#read-only-connections)), on only
+for JSON `true`.
 
 **Locked connections:** a request on a session whose active connection is
 [locked](../user_guide/connect.md#locked-connections) must also carry the tab's unlock
