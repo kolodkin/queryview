@@ -248,7 +248,7 @@ def test_edit_reads_the_config_back_without_the_password_and_a_blank_one_keeps_i
     body = {"type": "clickhouse", "name": "edit-ch", "host": "h", "port": 8123, "username": "u", "password": "p"}
     assert c.post("/api/db/connect", json=body).json()["ok"]
     r = c.get("/api/db/connections/edit-ch").json()
-    config = {"host": "h", "port": 8123, "username": "u", "password": "", "database": ""}
+    config = {"host": "h", "port": 8123, "username": "u", "password": "", "database": "", "read_only": False}
     assert r == {"ok": True, "name": "edit-ch", "type": "clickhouse", "config": config}
     # A re-save with a blank password keeps the saved one; a new one replaces it.
     assert c.post("/api/db/connect", json={**body, "host": "h2", "password": ""}).json()["ok"]
@@ -264,7 +264,7 @@ def test_a_locked_connection_hides_its_config_from_a_tab_without_the_token():
     r = c.get("/api/db/connections/edit-locked-duck")
     assert r.status_code == 403 and r.json()["message"] == "connection is locked"
     c.headers["X-QV-Token"] = token
-    assert c.get("/api/db/connections/edit-locked-duck").json()["config"] == {"path": ":memory:"}
+    assert c.get("/api/db/connections/edit-locked-duck").json()["config"] == {"path": ":memory:", "read_only": False}
 
 
 def test_delete_disconnects_every_session_on_it_and_a_locked_one_takes_the_passphrase():
