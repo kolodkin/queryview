@@ -182,18 +182,18 @@ jobs:
 
       - name: Smoke-test rc image
         run: |
-          docker run -d --name queryview -p 8000:8000 \
+          docker run -d --name queryview -p 8312:8312 \
             "ghcr.io/kolodkin/queryview:${{ inputs.tag }}-rc"
           for i in $(seq 1 30); do
-            curl -sf http://localhost:8000/api/health > /dev/null && break
+            curl -sf http://localhost:8312/api/health > /dev/null && break
             if [ "$i" -eq 30 ]; then
               echo "Server failed to start"; docker logs queryview; exit 1
             fi
             sleep 1
           done
-          curl -sf http://localhost:8000/ | grep -q "<!doctype html>" \
+          curl -sf http://localhost:8312/ | grep -q "<!doctype html>" \
             || { echo "/ did not serve the bundled SPA"; docker logs queryview; exit 1; }
-          test "$(curl -sf -o /dev/null -w '%{http_code}' http://localhost:8000/some/client/route)" = "200" \
+          test "$(curl -sf -o /dev/null -w '%{http_code}' http://localhost:8312/some/client/route)" = "200" \
             || { echo "SPA fallback route did not return 200"; docker logs queryview; exit 1; }
           docker rm -f queryview
 
@@ -224,15 +224,15 @@ jobs:
           DATA_DIR="$PWD/qv-data" "$GITHUB_WORKSPACE/.venv/bin/queryview" > server.log 2>&1 &
           pid=$!
           for i in $(seq 1 30); do
-            curl -sf http://localhost:8000/api/health > /dev/null && break
+            curl -sf http://localhost:8312/api/health > /dev/null && break
             if [ "$i" -eq 30 ]; then
               echo "Server failed to start"; cat server.log; exit 1
             fi
             sleep 1
           done
-          curl -sf http://localhost:8000/ | grep -q "<!doctype html>" \
+          curl -sf http://localhost:8312/ | grep -q "<!doctype html>" \
             || { echo "/ did not serve the bundled SPA"; cat server.log; exit 1; }
-          test "$(curl -sf -o /dev/null -w '%{http_code}' http://localhost:8000/some/client/route)" = "200" \
+          test "$(curl -sf -o /dev/null -w '%{http_code}' http://localhost:8312/some/client/route)" = "200" \
             || { echo "SPA fallback route did not return 200"; cat server.log; exit 1; }
           kill "$pid"
 

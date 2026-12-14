@@ -1,7 +1,7 @@
 # MCP server
 
 Let an AI agent query your databases and drive your open tab. QueryView serves
-an MCP server (Streamable HTTP) at `http://localhost:8000/mcp/`, inside the
+an MCP server (Streamable HTTP) at `http://localhost:8312/mcp/`, inside the
 same process, so there is nothing extra to start. Sessions and agent tabs are
 in [session.md](./session.md); what an agent can build is in
 [dashboard.md](./dashboard.md).
@@ -11,10 +11,10 @@ in [session.md](./session.md); what an agent can build is in
 Register the server once with your agent:
 
 ```bash
-claude mcp add --scope user --transport http queryview http://localhost:8000/mcp/
+claude mcp add --scope user --transport http queryview http://localhost:8312/mcp/
 ```
 
-- **Match the port:** `--port 9000` or `docker run -p 127.0.0.1:9000:8000`
+- **Match the port:** `--port 9000` or `docker run -p 127.0.0.1:9000:8312`
   means `http://localhost:9000/mcp/`.
 - **Start QueryView first:** a client that finds nothing listening stays failed
   until you reconnect it.

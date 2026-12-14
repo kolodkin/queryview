@@ -6,7 +6,7 @@ Every release publishes `ghcr.io/kolodkin/queryview` (`linux/amd64`,
 ```bash
 mkdir -p ~/.queryview
 docker run -d --name queryview \
-  -p 127.0.0.1:8000:8000 \
+  -p 127.0.0.1:8312:8312 \
   -v ~/.queryview:/var/lib/queryview \
   ghcr.io/kolodkin/queryview:latest
 ```
@@ -20,8 +20,8 @@ docker run -d --name queryview \
   Docker doesn't make it root-owned; if `id -u` isn't 1000, add
   `--user "$(id -u):$(id -g)"`. A named volume (`-v queryview-data:/var/lib/queryview`)
   avoids this but no longer shares state with `uvx`.
-- **Port:** the container listens on 8000; remap the host side,
-  `-p 127.0.0.1:9000:8000`. Keep `127.0.0.1` — QueryView has no login.
+- **Port:** the container listens on 8312; remap the host side,
+  `-p 127.0.0.1:9000:8312`. Keep `127.0.0.1` — QueryView has no login.
 
 ## Connecting to databases on your machine
 
@@ -46,7 +46,7 @@ dedicated deploy key, not your whole `.ssh`, readable by UID 1000:
 
 ```bash
 docker run -d --name queryview \
-  -p 127.0.0.1:8000:8000 \
+  -p 127.0.0.1:8312:8312 \
   -v ~/.queryview:/var/lib/queryview \
   -v ~/.ssh/queryview_deploy:/home/queryview/.ssh/id_ed25519:ro \
   -v ~/.ssh/known_hosts:/home/queryview/.ssh/known_hosts:ro \

@@ -418,7 +418,7 @@ outside QueryView can set a workspace parameter with
 nobody types over it. Every 10 minutes from cron:
 
 ```sh
-*/10 * * * * v=$(psql -Atc "SELECT string_agg(name, ',') FROM watch" "$DSN") && curl -fsS -X PUT -H 'Content-Type: application/json' --data "$(jq -n --arg v "$v" '{value:$v}')" http://queryview.example.internal:8000/api/workspaces/sales_reporting/values/watchlist
+*/10 * * * * v=$(psql -Atc "SELECT string_agg(name, ',') FROM watch" "$DSN") && curl -fsS -X PUT -H 'Content-Type: application/json' --data "$(jq -n --arg v "$v" '{value:$v}')" http://queryview.example.internal:8312/api/workspaces/sales_reporting/values/watchlist
 ```
 
 ## Changing parameters: `window.params` and `setParams`
