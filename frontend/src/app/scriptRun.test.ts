@@ -22,10 +22,10 @@ const base: StatementResult = {
 
 // req: architecture/scripts/same-split
 describe('statementSpans', () => {
-  type Case = { name: string; mysql: boolean; script: string; statements: string[] }
+  type Case = { name: string; dialect: string; script: string; statements: string[] }
   for (const c of JSON.parse(cases) as Case[]) {
     it(`matches the server's split: ${c.name}`, () => {
-      const spans = statementSpans(c.script, c.mysql)
+      const spans = statementSpans(c.script, c.dialect)
       expect(spans.map((s) => c.script.slice(s.start, s.end))).toEqual(c.statements)
     })
   }

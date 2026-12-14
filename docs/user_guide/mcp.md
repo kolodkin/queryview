@@ -40,14 +40,24 @@ You can have an agent run a query in your open tab over MCP.
 
 <!-- req: tabs -->
 An agent works in browser tabs of its own, one per task, and leaves your
-sessions alone unless you hand it an id. `new_tab(name)` creates a
-[tab session](./session.md#tabs) and returns its `session_id` and `url`,
-`<origin>/?session=<id>`. The agent opens the link in your browser (`open` on
-macOS, `xdg-open` on Linux) or gives it to you; the tab lists as
-**Agent › orders**, arms itself on load, and is gone once closed. The agent
-connects it with `use_connection` or `add_connection`, then pushes into it as
-into any session; a push made before the link is opened waits for it, a minute
-at most, and every reply about a tab carries its `url`.
+sessions alone unless you hand it an id. One call opens a tab and fills it:
+`new_script`, `new_dashboard`, `new_hook` and `new_explorer` create a
+[tab session](./session.md#tabs) named `session_name`, on their `connection`
+and `database` when given, and push into it as `push_script`,
+`push_dashboard`, `push_hook` and `open_explorer` would; `new_connection`
+opens one on a connection the agent adds. Every reply about the tab, this
+one included, carries its `session_id` and `url`, `<origin>/?session=<id>`. The agent opens the link in
+your browser (`open` on macOS, `xdg-open` on Linux) or gives it to you; the tab
+lists as **Agent › orders**, arms itself on load, and is gone once closed.
+Later pushes go to its `session_id`; a push made before the link is opened
+waits for it, a minute at most.
+
+<!-- req: no-switch -->
+The agent never switches the connection or database of a session, yours or
+its own: a tab keeps the one its `new_*` tool opened, and for another the
+agent opens another tab. To read another connection it names it in
+`run_sql`, `run_script` or `run_dashboard`, which leave every session as it
+is.
 
 ## Arming a session
 

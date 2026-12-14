@@ -100,6 +100,21 @@ test("the hook shown is in the URL", async ({ page, baseURL }) => {
   }
 });
 
+// req: user_guide/hooks/copy-name
+test("a saved hook's name can be copied", async ({ page, context, baseURL }) => {
+  await openHooks(page);
+  await expect(page.getByTestId("hook-copy")).toHaveCount(0); // a new hook has no name yet
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByTestId("hook-copy").click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(name);
+  } finally {
+    await dropHook(baseURL, name);
+  }
+});
+
 // req: user_guide/hooks/write-hook
 test("a bad interval is refused before saving", async ({ page }) => {
   await openHooks(page);
@@ -128,7 +143,7 @@ test("an agent's push lands on the page as a draft", async ({ page, seeds, baseU
   const sid = await armRemote(page);
   const pushed = await mcpCall(baseURL!, "push_hook", { session_id: sid, script: OK, every: 120 });
   expect(pushed.ok).toBeTruthy();
-  await expect(page).toHaveURL(/\/hooks$/);
+  await expect(page).toHaveURL(/\/hooks\?connection=duckdb$/);
   await expect(page.getByTestId("hook-script")).toHaveValue(OK);
   await expect(page.getByTestId("hook-every")).toHaveValue("120");
   await expect(page.getByTestId("hook-select")).toHaveValue("");

@@ -1,6 +1,6 @@
 // Sessions survive a refresh, are one-per-tab, and are switchable. Uses DuckDB
 // throughout: it needs no server, so these run anywhere the SPA does.
-import { DUCK, api, connect, expect, sessionId, test as base } from "./fixtures";
+import { CH, DUCK, api, chDb, connect, expect, openConnect, sessionId, startNewConnection, tableRow, test as base, uid } from "./fixtures";
 
 /** An earlier test's session: named, state saved, then released by its closing
  * tab, so it is the most recently active unheld named session — what a new tab
@@ -140,9 +140,8 @@ test("each test starts on a fresh session", async ({ leftBehind, page }) => {
 
 // req: user_guide/session/switch-elsewhere
 test("a switch made elsewhere names the new connection", async ({ page, seeds, baseURL }) => {
-  // A session connection opened outside this tab (the agent's path) shows in
-  // the pill and the pill's connection list (no badge: the user added it);
-  // only the agent's use_connection toasts.
+  // A session connection opened outside this tab shows in the pill and the
+  // pill's connection list (no badge: the user added it).
   const seed = await seeds.duckdb();
   await connect(page, DUCK, seed);
   const r = await api(`${baseURL}/api/db/connect`, {
@@ -159,4 +158,70 @@ test("a switch made elsewhere names the new connection", async ({ page, seeds, b
   await expect(entry).toHaveAttribute("data-active", "true");
   await expect(entry.getByTestId("conn-agent-badge")).toHaveCount(0);
   await expect(page.locator('[data-testid="pill-conn"][data-conn="duckdb"]')).toHaveAttribute("data-active", "false");
+});
+
+// req: user_guide/session/url-connection, user_guide/session/url-open
+test("the explorer URL carries connection, columns and sort, and opens them in a new tab", async ({ page, context, seeds }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "items").click();
+  await expect(page.getByTestId("explorer-output")).toContainText("alpha");
+  await page.getByTestId("fields-menu").click();
+  await page.locator('[data-testid="field-toggle"][data-col="name"]').click();
+  await page.getByTestId("orderby-menu").click();
+  await page.locator('[data-testid="orderby-add"][data-col="id"]').click();
+  await page.locator('[data-testid="orderby-chip"][data-col="id"]').getByTestId("orderby-dir").click();
+  await expect
+    .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+    .toEqual({ table: "items", field: "id", order: "id:desc", connection: "duckdb" });
+  const link = page.url();
+
+  // A new tab while this one holds its session is a new session.
+  const second = await context.newPage();
+  try {
+    await second.goto(link, { waitUntil: "networkidle" });
+    expect(await sessionId(second)).not.toBe(await sessionId(page));
+    await expect(second.getByTestId("connection-status")).toContainText("duckdb");
+    await expect(second.getByTestId("fields-count")).toHaveText("1/2");
+    await expect(second.getByTestId("explorer-output").locator("tbody tr").first()).toContainText("3");
+    await expect(second).toHaveURL(link);
+  } finally {
+    await second.close();
+  }
+});
+
+// req: user_guide/session/url-connection, user_guide/session/url-open
+test("a link's database is selected and its page kept; a bare link lands on the Explorer", async ({ page, context, seeds }) => {
+  await connect(page, CH, await seeds.testDb());
+  await page.getByTestId("nav-scripts").click();
+  await expect(page).toHaveURL(new RegExp(`/scripts\\?connection=clickhouse&db=${chDb()}$`));
+
+  // A bare `/?connection=` link lands on the Explorer, not the session's page.
+  await page.goto("/?connection=clickhouse&db=system", { waitUntil: "networkidle" });
+  await expect(page).toHaveURL(/\/explorer\?connection=clickhouse&db=system$/);
+  await page.getByTestId("nav-scripts").click();
+
+  const second = await context.newPage();
+  try {
+    await second.goto("/scripts?connection=clickhouse&db=system", { waitUntil: "networkidle" });
+    await expect(second.getByTestId("connection-status")).toContainText("· system");
+    await expect(second).toHaveURL(/\/scripts\?connection=clickhouse&db=system$/);
+  } finally {
+    await second.close();
+  }
+});
+
+// req: user_guide/session/url-connection
+test("a connection with a Database set carries no db in its links", async ({ page, seeds, baseURL }) => {
+  await seeds.testDb();
+  await openConnect(page);
+  await startNewConnection(page, "clickhouse");
+  const name = `pinned-${uid(6)}`;
+  await page.getByTestId("ch-name").fill(name);
+  await page.getByTestId("ch-database").fill(chDb());
+  await page.getByTestId("ch-connect").click();
+  await expect(page.getByTestId("connection-status")).toContainText(`${name} · ${chDb()}`);
+  await page.getByTestId("nav-scripts").click();
+  await expect(page).toHaveURL(new RegExp(`/scripts\\?connection=${name}$`));
+  await api(`${baseURL}/api/db/connections`, { method: "DELETE", json: { name }, ok: false });
 });

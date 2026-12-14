@@ -127,6 +127,7 @@ class PostgresDriver:
     requires_database: bool = True
     ident_quote: str = '"'
     backslash_escapes: bool = False
+    doubles_quotes: bool = True
 
     def parse_config(self, body: Any) -> tuple[PgConfig | None, str | None]:
         return parse_pg_config(body)

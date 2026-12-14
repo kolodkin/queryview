@@ -3,7 +3,8 @@
 QueryView is an agent-first data viewer for data and backend engineers. Your
 agent queries, explores and builds views; you watch and steer in the same tab.
 
-A local SQL workbench for **ClickHouse**, **Postgres**, **MySQL**, **DuckDB** and **SQLite**.
+A local SQL workbench for **ClickHouse**, **Postgres**, **MySQL**, **DuckDB** and **SQLite**,
+with Cypher for **Neo4j**.
 
 Ask an agent over the built-in MCP server, or click through yourself: run SQL
 and scripts, browse tables, build live dashboards. Saved work lives in
@@ -24,6 +25,7 @@ uvx queryview
 ```
 
 `--port` (or the `PORT` env var) picks the listen port, default 8000: `uvx queryview --port 9000`.
+A `.env` file in the folder you start it from sets env vars the shell leaves unset.
 
 Then follow the two startup guides:
 
@@ -69,7 +71,7 @@ http://localhost:8000. Or do it by hand on that page:
 
 | Ask your agent | Or open this page | What happens |
 |---|---|---|
-| *Use queryview to add a Postgres connection to db.example.internal:5432 as readonly user* | **Connect** → *New connection* card | Create a ClickHouse, Postgres, MySQL, DuckDB or SQLite connection — host, port and credentials, or a file path for DuckDB and SQLite. Passwords are encrypted at rest. |
+| *Use queryview to add a Postgres connection to db.example.internal:5432 as readonly user* | **Connect** → *New connection* card | Create a ClickHouse, Postgres, MySQL, Neo4j, DuckDB or SQLite connection — host, port and credentials, or a file path for DuckDB and SQLite. Passwords are encrypted at rest. |
 | *Use queryview to switch to the sales_reporting database* | **Connect** → a saved card | Open a saved connection and pick a database — that opens the explorer. The last one reconnects automatically next time. |
 | *Use queryview to show me the top 10 customers by revenue this month, revenue in bold and each name linked to its CRM page* | **Dashboards** | Run SQL: paginated results, column picker, per-column cell design, download the page as CSV; save it as a dashboard. |
 | *Use queryview to create a staging table and copy last week's orders into it* | **Scripts** | A flat SQL scratchpad: run the statement under the cursor or the whole `;`-separated script as written — writes and DDL included, stopping at the first error — see the last statement's rows; save it by name to open again later. |
@@ -107,6 +109,7 @@ The user guide:
 - [query.md](docs/user_guide/query.md) — querying: pagination, the results grid, CSV.
 - [scripts.md](docs/user_guide/scripts.md) — the SQL scratchpad: scripts run as written.
 - [explorer.md](docs/user_guide/explorer.md) — the table navigator.
+- [graph.md](docs/user_guide/graph.md) — Neo4j graph results and travelling the graph.
 - [dashboard.md](docs/user_guide/dashboard.md) — dashboards and how agents author them.
 - [hooks.md](docs/user_guide/hooks.md) — scripts that set a workspace parameter on a schedule.
 - [workspace.md](docs/user_guide/workspace.md) — workspaces.

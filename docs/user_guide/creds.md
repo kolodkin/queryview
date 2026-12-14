@@ -92,7 +92,7 @@ runtime, so a script cannot turn it back on; each query reopens the connection
 fresh.
 
 A folder connection must keep external access on to read its own data files,
-and DuckDB 1.5.4 enforces no runtime directory scope, so it can read any local
+and DuckDB 2.0.1 enforces no runtime directory scope, so it can read any local
 file. That is not a driver defect: QueryView is a local, single-user tool whose
 driving agent already has the user's filesystem read, `encryption.key` included
 — no in-tool setting makes a local file private from it.

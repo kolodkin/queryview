@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { CopyName } from './controls/CopyName'
 import ExportImportControls from './controls/ExportImportControls'
 import TextareaSizes from './controls/TextareaSizes'
 import {
@@ -206,6 +207,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
             </option>
           ))}
         </select>
+        {name && <CopyName name={name} testid="hook-copy" />}
         <button
           type="button"
           data-testid="hook-save"
