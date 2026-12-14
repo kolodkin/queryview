@@ -48,6 +48,19 @@ no picker and lists only what `SHOW TABLES` returns.
   one in the repo. Refuse Save when the dashboard is behind, until the user
   takes the repo's copy with **Restore**.
 
+## Connections
+
+- **Read-only flag.** Neo4j Community has no read-only users, so a Neo4j
+  login can always write. A **Read-only** checkbox on the connection form,
+  for every database and off by default, would make a
+  [Scripts](./user_guide/scripts.md) run (and the agent's `run_script`) ask
+  the database itself to refuse writes: read transactions on Neo4j,
+  `readonly` on ClickHouse, the file opened read-only on DuckDB and SQLite,
+  read-only session transactions on Postgres and MySQL. No statement parsing
+  in QueryView. A guard against slips, not a security boundary: `ATTACH` or
+  `SET … READ WRITE` gets round it, so it is no substitute for a read-only
+  login.
+
 ## Deferred
 
 Out of scope by design, not planned yet.
@@ -66,5 +79,6 @@ Out of scope by design, not planned yet.
 - [gitsync.md](./user_guide/gitsync.md) — git backup & restore, whose follow-ups live here.
 - [workspace.md](./user_guide/workspace.md) — workspaces and their git remotes.
 - [session.md](./user_guide/session.md) — sessions and what they remember.
+- [scripts.md](./user_guide/scripts.md) — script runs, which the read-only flag would guard.
 - [queryview.md](./user_guide/queryview.md) — the Connect page and the app's pages.
 - [query.md](./user_guide/query.md) — querying: pagination, the results grid, CSV.
