@@ -120,6 +120,19 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 A pushed dashboard's queries run through the browser's own `/api/runqueries`
 and `/api/db/query` calls; the push layer never talks to a database.
 
+## Result view
+
+<!-- req: run-sql-view -->
+`run_sql` is an [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps)
+tool: its `_meta.ui.resourceUri` names `ui://queryview/result.html`, served as
+`text/html;profile=mcp-app`. A client that negotiates the extension renders
+that page in a sandboxed frame and hands it the tool result, which it shows in
+the results grid with a row count; a refusal shows its message. Other clients
+get the same result, unchanged. The page is one document with the built grid
+bundle (`mcp_app.js`) inlined, so it fetches nothing and declares no CSP
+domains; it reads the bundle when a client asks for it, so it needs a built
+frontend.
+
 ## Federated drafts
 
 Both dashboard tools take a query as SQL or as a

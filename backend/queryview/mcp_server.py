@@ -10,7 +10,9 @@ from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from mcp.server.apps import Apps
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.resources import FunctionResource
 
 from . import dashboard_entries, dashboard_queries, gitsync, hook_run, hooks, remote, sessions
 from .connect import (
@@ -37,7 +39,22 @@ from .dashboards import _dashboard_event, get_dashboard
 from .drivers import DRIVERS
 from .drivers.base import RUN_SQL_TIMEOUT_SECONDS
 from .mcp_skills import SkillsExtension
+from .serving import static_root
 from .validation import MAX_LIMIT, dashboard_params_error
+
+RESULT_VIEW = "ui://queryview/result.html"
+
+
+def _result_view() -> str:
+    """run_sql's result view (docs/architecture/mcp.md#result-view): one HTML
+    document with the built grid bundle inlined, so it loads nothing."""
+    js = (static_root() / "mcp_app.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
+    return f'<!doctype html><meta charset="utf-8"><div id="root"></div><script>{js}</script>'
+
+
+apps = Apps()
+# Read on demand: the server starts without a built frontend.
+apps.add_resource(FunctionResource(uri=RESULT_VIEW, name="run_sql result", fn=_result_view))
 
 mcp = MCPServer(
     "queryview",
@@ -47,11 +64,11 @@ mcp = MCPServer(
         "Run SQL, reads and writes, with run_script (apply writes once), then push the final SQL with "
         "run=False. Dashboards only when asked. Full workflow: the queryview skill (skill://queryview/SKILL.md)."
     ),
-    extensions=[SkillsExtension()],
+    extensions=[SkillsExtension(), apps],
 )
 
 
-@mcp.tool()
+@mcp.tool(meta={"ui": {"resourceUri": RESULT_VIEW}})
 async def run_sql(
     session_id: str, sql: str, limit: int = 1000, connection: str | None = None, database: str | None = None
 ) -> dict[str, Any]:

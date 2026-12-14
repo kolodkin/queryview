@@ -7,7 +7,10 @@ import asyncio
 from collections.abc import Coroutine
 from typing import Any, TypeVar
 
-from queryview import connect, remote, sessions
+import mcp_types as types
+from mcp import Client
+
+from queryview import connect, mcp_server, remote, sessions
 from queryview.connect import _save_active_connection, open_saved
 from queryview.drivers.base import DatabasesResult
 from queryview.drivers.clickhouse import ChConfig
@@ -391,3 +394,23 @@ def test_a_locked_connection_named_by_a_query_reads_as_unknown():
         assert out["ok"] is False and out["message"] == 'orders: unknown connection "warehouse"'
         assert "locked" not in str(out)
     assert [c["status"] for c in ran["connections"]] == ["unknown"]
+
+
+# req: architecture/mcp/run-sql-view
+def test_run_sql_is_bound_to_its_result_view(tmp_path, monkeypatch):
+    (tmp_path / "mcp_app.js").write_text("render('</script>')", encoding="utf-8")
+    monkeypatch.setattr(mcp_server, "static_root", lambda: tmp_path)
+
+    async def go():
+        async with Client(mcp_server.mcp) as c:
+            tools = {t.name: t for t in (await c.list_tools()).tools}
+            content = (await c.read_resource(mcp_server.RESULT_VIEW)).contents[0]
+            return c.server_capabilities.extensions, tools["run_sql"].meta, content
+
+    extensions, meta, content = asyncio.run(go())
+    assert "io.modelcontextprotocol/ui" in (extensions or {})
+    assert meta == {"ui": {"resourceUri": "ui://queryview/result.html"}}
+    assert isinstance(content, types.TextResourceContents)
+    assert content.mime_type == "text/html;profile=mcp-app"
+    # One document, the bundle inlined; a "</script>" inside it can't end the tag early.
+    assert content.text.count("</script>") == 1 and r"render('<\/script>')" in content.text
