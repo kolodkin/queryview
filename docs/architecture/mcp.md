@@ -146,6 +146,18 @@ renders MCP Apps keeps it from the model. The view's first page is the tool
 result itself, so it runs nothing until a control changes; it has no
 **Download CSV**, since the frame can't download.
 
+## Dashboard view
+
+<!-- req: dashboard-view -->
+`push_dashboard` and `new_dashboard` name `ui://queryview/dashboard.html`: a
+page that frames the reply's `url`, the agent tab, so a client that renders
+MCP Apps shows QueryView's own dashboard page, live, inline. Its
+`_meta.ui.csp.frameDomains` lists `http://localhost:*` and `http://127.0.0.1:*`.
+A reply without a `url` (a push to your own session) shows its message instead.
+The framed tab needs a same-origin sandbox and a browser that can reach the
+server; where either is missing, the frame stays blank and the reply's text and
+link still work.
+
 ## Federated drafts
 
 Both dashboard tools take a query as SQL or as a

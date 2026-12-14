@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from mcp.server.apps import Apps
+from mcp.server.apps import Apps, ResourceCsp
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.resources import FunctionResource
 
@@ -53,9 +53,18 @@ def _result_view() -> str:
     return f'<!doctype html><meta charset="utf-8"><div id="root"></div><script>{js}</script>'
 
 
+DASHBOARD_VIEW = "ui://queryview/dashboard.html"
+
 apps = Apps()
 # Read on demand: the server starts without a built frontend.
 apps.add_resource(FunctionResource(uri=RESULT_VIEW, name="run_sql result", fn=_result_view))
+# shortcut: frames only a local server, list the public origin when QueryView is served over HTTPS
+apps.add_html_resource(
+    DASHBOARD_VIEW,
+    (Path(__file__).parent / "dashboard_view.html").read_text(encoding="utf-8"),
+    name="push_dashboard tab",
+    csp=ResourceCsp(frame_domains=["http://localhost:*", "http://127.0.0.1:*"]),
+)
 
 mcp = MCPServer(
     "queryview",
@@ -511,7 +520,7 @@ async def list_dashboards(session_id: str | None = None) -> dict[str, Any]:
     return {"dashboards": await _list_dashboards(ws.id)}
 
 
-@mcp.tool()
+@mcp.tool(meta={"ui": {"resourceUri": DASHBOARD_VIEW}})
 async def push_dashboard(
     session_id: str,
     html: str | None = None,
@@ -928,7 +937,7 @@ async def new_script(
     return await _in_new_tab(session_name, connection, database, ctx, _failed, lambda sid: push_script(sid, sql, run))
 
 
-@mcp.tool()
+@mcp.tool(meta={"ui": {"resourceUri": DASHBOARD_VIEW}})
 async def new_dashboard(
     session_name: str,
     html: str | None = None,

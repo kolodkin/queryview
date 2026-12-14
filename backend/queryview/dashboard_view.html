@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- push_dashboard's MCP Apps view (docs/architecture/mcp.md#dashboard-view):
+     frames the reply's agent-tab url, else shows its message. -->
+<style>
+  html, body { margin: 0; background: transparent; font: 14px/1.5 system-ui, sans-serif; }
+  iframe { display: block; width: 100%; height: 640px; border: 0; }
+  p { margin: 0; padding: 8px 12px; }
+</style>
+<body>
+<script>
+  function post(msg) { parent.postMessage(Object.assign({ jsonrpc: '2.0' }, msg), '*') }
+  function reply(params) {
+    var r = params.structuredContent
+    if (!r) { try { r = JSON.parse(params.content.filter(function (c) { return c.type === 'text' })[0].text) } catch (e) { r = {} } }
+    document.body.textContent = ''
+    if (r.ok && r.url) {
+      var f = document.createElement('iframe')
+      f.title = 'QueryView dashboard'
+      f.src = r.url
+      document.body.append(f)
+      post({ method: 'ui/notifications/size-changed', params: { height: 640 } })
+      return
+    }
+    var p = document.createElement('p')
+    p.textContent = r.ok ? 'Pushed to your QueryView tab.' : (r.message || 'push failed')
+    document.body.append(p)
+    post({ method: 'ui/notifications/size-changed', params: { height: document.body.offsetHeight } })
+  }
+  addEventListener('message', function (e) {
+    var m = e.data
+    if (e.source !== parent || !m) return
+    if (m.id === 1 && !m.method) post({ method: 'ui/notifications/initialized' })
+    else if (m.method === 'ui/notifications/tool-result') reply(m.params || {})
+    else if (m.method && m.id !== undefined) post({ id: m.id, result: {} })
+  })
+  post({ id: 1, method: 'ui/initialize', params: { protocolVersion: '2026-01-26', appInfo: { name: 'queryview', version: '1' }, appCapabilities: {} } })
+</script>

@@ -445,3 +445,22 @@ def test_run_sql_page_pages_and_orders_for_the_view_only():
     assert last["rows"] == [[9, 1]] and last["truncated"] is False
     # Wrapped, so only a query runs: a write is refused.
     assert raw["ok"] is False
+
+
+# req: architecture/mcp/dashboard-view
+def test_dashboard_tools_are_bound_to_a_view_that_frames_the_tab():
+    async def go():
+        async with Client(mcp_server.mcp) as c:
+            tools = {t.name: t for t in (await c.list_tools()).tools}
+            listed = {str(r.uri): r for r in (await c.list_resources()).resources}
+            content = (await c.read_resource(mcp_server.DASHBOARD_VIEW)).contents[0]
+            return tools, listed, content
+
+    tools, listed, content = _run(go())
+    for name in ("push_dashboard", "new_dashboard"):
+        assert tools[name].meta == {"ui": {"resourceUri": "ui://queryview/dashboard.html"}}
+    assert isinstance(content, types.TextResourceContents)
+    assert content.mime_type == "text/html;profile=mcp-app"
+    frames = {"csp": {"frameDomains": ["http://localhost:*", "http://127.0.0.1:*"]}}
+    assert listed["ui://queryview/dashboard.html"].meta == {"ui": frames}
+    assert "ui/notifications/tool-result" in content.text and "iframe" in content.text
