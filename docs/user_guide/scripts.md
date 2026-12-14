@@ -98,8 +98,7 @@ its statements **in order** on it, so `BEGIN; …; COMMIT;`, `SET` and temporary
 tables carry across statements of the same run but not from one Run to the
 next. A statement may run for up to **10 minutes** before it is given up on,
 unlike the 5-second limit of the other pages. A
-[read-only connection](./connect.md#read-only-connections) runs each statement
-on its own connection instead, and refuses writes.
+[read-only connection](./connect.md#read-only-connections) runs differently.
 
 <!-- req: error-stops -->
 **An error stops the run.** Nothing after the failing statement is sent, and

@@ -69,23 +69,22 @@ the session id.
 
 <!-- req: read-only-connection -->
 Every driver config carries `read_only`, off unless the body sends JSON
-`true`; a value that is no boolean is refused. With it on, the driver's script run refuses writes; every other
-driver method is read-only already. Re-saving a connection changes it for
-the tabs already on it.
+`true`; a value that is no boolean is refused. With it on, the driver's
+script run hands each statement to its own `run_sql`
+([mcp.md](./mcp.md)); every other driver method is read-only already. A
+re-save drops the cached state of every session on the connection, so each
+rebuilds from the saved row.
 
-Such a script runs each statement through the driver's `run_sql`, so it runs
-under that tool's rules ([mcp.md](./mcp.md)) and gives up the script run's:
+What a user sees of it is in
+[connect.md](../user_guide/connect.md#read-only-connections). What `run_sql`
+refuses, a read-only script statement is refused too:
 
-- Each statement runs on its own connection: `SET`, `USE`, `BEGIN … COMMIT`
-  and temporary tables do not carry to the next statement, and no statement
-  can switch the mode back.
-- A statement may run 60 seconds, not 10 minutes.
-- A statement `run_sql` refuses is refused: `COPY` and `DO` on Postgres,
-  `INTO OUTFILE` and `INTO DUMPFILE` on MySQL, `TERMINATE TRANSACTIONS` on
-  Neo4j, anything but one query-shaped statement on DuckDB, and a `SET` or a
-  statement naming its own `FORMAT` on ClickHouse.
-- On ClickHouse a statement travels in the URL, so one longer than the
-  server's URI limit fails.
+- Postgres: `COPY` and `DO`.
+- MySQL: `INTO OUTFILE` and `INTO DUMPFILE`.
+- Neo4j: `TERMINATE TRANSACTIONS`.
+- DuckDB: anything but one query-shaped statement.
+- ClickHouse: a `SET`, a statement naming its own `FORMAT`, and one longer
+  than the server's URI limit, since it travels in the URL.
 
 The split, the row cap and the stop at the first failure stay the script
 run's.

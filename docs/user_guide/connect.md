@@ -163,7 +163,8 @@ write.
 Every other page reads only, so the whole connection is then read-only. It
 guards against slips (a script run on the wrong connection, an agent's script
 that writes by mistake) and is no substitute for a read-only login: anyone
-who can edit the connection can untick it.
+who can edit the connection can untick it. Ticking or unticking it reaches
+every tab already on the connection.
 
 A script on such a connection runs differently: each statement gets its own
 connection and at most 60 seconds, so `SET`, `USE`, `BEGIN … COMMIT` and
