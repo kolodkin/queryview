@@ -6,14 +6,14 @@ its [config file](./viewer_server.md#the-config-file):
 
 ```bash
 docker run -d --name queryview-server \
-  -p 127.0.0.1:8000:8000 \
+  -p 127.0.0.1:8312:8312 \
   -v ./server.yaml:/etc/queryview/server.yaml:ro \
   ghcr.io/kolodkin/queryview:latest queryview-server
 ```
 
 - **Config:** `QV_CONFIG` names the file, default `/etc/queryview/server.yaml`.
   Mount it as a secret: it holds the passwords and the git token.
-- **Port:** `--port`, else `PORT`, else 8000.
+- **Port:** `--port`, else `PORT`, else 8312.
 - **State:** none to keep. `DATA_DIR` holds only the repo's clone, made afresh
   at every start, so replicas need no shared disk.
 - **Startup fails loudly:** a malformed config, an invalid connection or a

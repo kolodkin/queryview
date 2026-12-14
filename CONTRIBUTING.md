@@ -74,14 +74,14 @@ npm run dev
 Or individually:
 
 ```bash
-npm run backend    # the API alone, reloading: `queryview --api-only --reload --host 127.0.0.1` on http://localhost:8000
+npm run backend    # the API alone, reloading: `queryview --api-only --reload --host 127.0.0.1` on http://localhost:8312
 npm run frontend   # http://localhost:5173
 ```
 
 The Vite dev server proxies `/api/*` to the FastAPI backend, so the SPA can call the API on the same origin.
 
 To serve everything from one backend on any port, run `PORT=<port> npm run debug`
-(default 8000): the backend reloads on Python changes and `frontend/dist` is
+(default 8312): the backend reloads on Python changes and `frontend/dist` is
 rebuilt on save (refresh the browser to see frontend changes). It uses the same
 `~/.queryview` state as an installed QueryView; set `DATA_DIR` for a throwaway one.
 
@@ -93,7 +93,7 @@ scope against that port.
 
 ```bash
 npm run build      # produces frontend/dist/
-npm run start      # `queryview`: FastAPI serves dist/ + /api on :8000
+npm run start      # `queryview`: FastAPI serves dist/ + /api on :8312
 npm run preview    # build && start in one shot
 ```
 

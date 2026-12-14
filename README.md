@@ -24,7 +24,7 @@ agent can run any statement the credentials allow, writes included; see
 uvx queryview
 ```
 
-`--port` (or the `PORT` env var) picks the listen port, default 8000: `uvx queryview --port 9000`.
+`--port` (or the `PORT` env var) picks the listen port, default 8312: `uvx queryview --port 9000`.
 A `.env` file in the folder you start it from sets env vars the shell leaves unset.
 
 Then follow the two startup guides:
@@ -36,11 +36,11 @@ You connect; the agent explores and writes scripts in your tab.
 1. Register the MCP server with Claude Code, once:
 
    ```bash
-   claude mcp add --scope user --transport http queryview http://localhost:8000/mcp/
+   claude mcp add --scope user --transport http queryview http://localhost:8312/mcp/
    ```
 
    `--scope user` makes the one local server available in every project.
-2. Open http://localhost:8000, add a connection on the **Connect** page and
+2. Open http://localhost:8312, add a connection on the **Connect** page and
    pick a database: [connect.md](docs/user_guide/connect.md).
 3. Click the **agent icon** beside the connection pill: the session opens to
    your agent and a prompt naming it is copied to the clipboard
@@ -67,7 +67,7 @@ Prefer Docker? See [docker.md](docs/user_guide/docker.md).
 ## What you can do
 
 Ask your agent ([MCP usage](docs/user_guide/mcp.md)) — it drives the page for you in your open tab at
-http://localhost:8000. Or do it by hand on that page:
+http://localhost:8312. Or do it by hand on that page:
 
 | Ask your agent | Or open this page | What happens |
 |---|---|---|

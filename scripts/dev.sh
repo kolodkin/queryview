@@ -4,7 +4,7 @@
 #
 #   1. uv sync      — backend Python deps (idempotent; fast when unchanged)
 #   2. npm install  — frontend workspace deps (idempotent)
-#   3. npm run dev  — uvicorn :8000 (--reload) + Vite :5173, color-labeled
+#   3. npm run dev  — uvicorn :8312 (--reload) + Vite :5173, color-labeled
 #
 # Usage:
 #   scripts/dev.sh
@@ -23,5 +23,5 @@ if [[ "${SKIP_INSTALL:-}" != "1" ]]; then
   npm install
 fi
 
-echo "==> starting backend (:8000) + frontend (:5173)"
+echo "==> starting backend (:8312) + frontend (:5173)"
 exec npm run dev
