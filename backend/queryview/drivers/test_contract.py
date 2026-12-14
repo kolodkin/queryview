@@ -156,9 +156,9 @@ def test_read_only_parses_only_from_true_and_round_trips(name):
     assert sample.config.read_only is False
     for raw in ("true", 1, None):
         parsed, _ = d.parse_config({**sample.valid_body, "read_only": raw})
-        assert parsed.read_only is False
+        assert parsed is not None and parsed.read_only is False
     on, _ = d.parse_config({**sample.valid_body, "read_only": True})
-    assert on.read_only is True
+    assert on is not None and on.read_only is True
     assert d.config_from_dict(d.config_to_dict(on)) == on
     stored = d.config_to_dict(sample.config)
     del stored["read_only"]  # a connection saved before the setting existed

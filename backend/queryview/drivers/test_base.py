@@ -7,12 +7,14 @@ import dataclasses
 import datetime as dt
 import uuid
 from decimal import Decimal
+from typing import cast
 
 import pytest
 
 from queryview.drivers.base import (
     SCRIPT_ROW_CAP,
     Column,
+    Driver,
     Err,
     QueryRows,
     RowsResult,
@@ -179,7 +181,7 @@ class _ReadStub:
 
 def test_a_read_only_script_runs_each_statement_through_run_sql_and_stops_at_a_refusal():
     stub = _ReadStub()
-    out = asyncio.run(run_read_only_script(stub, None, "SELECT 1; COPY t TO 'f'; SELECT 2", "shop"))
+    out = asyncio.run(run_read_only_script(cast(Driver, stub), None, "SELECT 1; COPY t TO 'f'; SELECT 2", "shop"))
     assert [(r.sql, r.ok, r.message) for r in out] == [("SELECT 1", True, ""), ("COPY t TO 'f'", False, "refused")]
     assert stub.calls == [("SELECT 1", "shop", SCRIPT_ROW_CAP + 1), ("COPY t TO 'f'", "shop", SCRIPT_ROW_CAP + 1)]
     # The script run's row cap, not run_sql's caller's.
@@ -191,5 +193,5 @@ def test_a_read_only_statement_without_columns_reports_ok_not_an_empty_table():
         async def run_sql(self, config, sql, database, max_rows):
             return RowsResult(QueryRows([], []))
 
-    (r,) = asyncio.run(run_read_only_script(NoRows(), None, "BEGIN", None))
+    (r,) = asyncio.run(run_read_only_script(cast(Driver, NoRows()), None, "BEGIN", None))
     assert (r.ok, r.rows, r.status) == (True, None, "OK")
