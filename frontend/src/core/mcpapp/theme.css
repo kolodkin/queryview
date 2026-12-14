@@ -1,0 +1,44 @@
+/* The page of run_sql's MCP Apps view. The kernel draws dark; under
+   data-theme="light" the palette its grid and cell popup use flips: white
+   tints become black ones, light slate text dark slate, and the glass rules
+   with literal colors get light ones. Unlayered, so it beats the kernel's. */
+html {
+  color-scheme: dark;
+  background: #0b1020;
+}
+body {
+  margin: 0;
+}
+html[data-theme='light'] {
+  color-scheme: light;
+  background: #fff;
+  --color-white: #000;
+  --color-black: #fff;
+  --color-slate-100: oklch(20.8% 0.042 265.755);
+  --color-slate-200: oklch(27.9% 0.041 260.031);
+  --color-slate-300: oklch(37.2% 0.044 257.287);
+  --color-slate-400: oklch(44.6% 0.043 257.281);
+  --color-rose-300: oklch(51.4% 0.222 16.935);
+  --color-red-300: oklch(50.5% 0.213 27.518);
+  --color-red-400: oklch(57.7% 0.245 27.325);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --qv-accent-text: #4338ca;
+}
+html[data-theme='light'] thead {
+  background: rgba(248, 250, 252, 0.85);
+}
+html[data-theme='light'] .glass-popover {
+  border-color: rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.3);
+}
+html[data-theme='light'] .glass-btn {
+  border-color: rgba(0, 0, 0, 0.12);
+  background: rgba(0, 0, 0, 0.04);
+  color: #1e293b;
+}
+html[data-theme='light'] .glass-btn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.08);
+  border-color: rgba(0, 0, 0, 0.22);
+}

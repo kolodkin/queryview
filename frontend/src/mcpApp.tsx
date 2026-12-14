@@ -7,7 +7,9 @@
 import { createRoot } from 'react-dom/client'
 
 import css from './core/kernel.css?inline'
+import { hostTheme, type Theme } from './core/mcpapp/hostContext'
 import { ResultView } from './core/mcpapp/ResultView'
+import pageCss from './core/mcpapp/theme.css?inline'
 import { parseToolResult } from './core/mcpapp/toolResult'
 
 const INIT_ID = 1
@@ -17,8 +19,14 @@ function post(msg: Record<string, unknown>): void {
 }
 
 const style = document.createElement('style')
-style.textContent = `${css}\nhtml{color-scheme:dark;background:#0b1020}body{margin:0}`
+style.textContent = `${css}\n${pageCss}`
 document.head.append(style)
+
+function applyTheme(theme: Theme | null): void {
+  if (theme) document.documentElement.dataset.theme = theme
+}
+// The system's theme until the host names one.
+applyTheme(matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
 const root = createRoot(document.getElementById('root')!)
 
 // The frame can't size itself: the host is told the content's height.
@@ -32,6 +40,7 @@ new ResizeObserver(() =>
 window.addEventListener('message', (e) => {
   if (e.source !== window.parent) return
   const msg = e.data
+  applyTheme(hostTheme(msg ?? {}))
   if (msg?.id === INIT_ID && !msg.method) post({ method: 'ui/notifications/initialized' })
   else if (msg?.method === 'ui/notifications/tool-result')
     root.render(<ResultView result={parseToolResult(msg.params ?? {})} />)

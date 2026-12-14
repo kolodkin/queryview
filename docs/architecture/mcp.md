@@ -127,8 +127,9 @@ and `/api/db/query` calls; the push layer never talks to a database.
 tool: its `_meta.ui.resourceUri` names `ui://queryview/result.html`, served as
 `text/html;profile=mcp-app`. A client that negotiates the extension renders
 that page in a sandboxed frame and hands it the tool result, which it shows in
-the results grid with a row count; a refusal shows its message. Other clients
-get the same result, unchanged. The page is one document with the built grid
+the results grid with a row count; a refusal shows its message. It follows the
+light or dark theme the host names, at start and on change, and the system's
+until the host names one. Other clients get the same result, unchanged. The page is one document with the built grid
 bundle (`mcp_app.js`) inlined, so it fetches nothing and declares no CSP
 domains; it reads the bundle when a client asks for it, so it needs a built
 frontend.
