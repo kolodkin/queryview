@@ -3,6 +3,8 @@ the port and which app factory uvicorn imports."""
 
 from __future__ import annotations
 
+import os
+
 import pytest
 import uvicorn
 
@@ -62,3 +64,13 @@ def test_host_is_an_argument(started):
     # machine does not serve it to the network.
     run(["--host", "127.0.0.1"])
     assert started[0][1]["host"] == "127.0.0.1"
+
+
+def test_reads_a_dotenv_in_the_working_folder_without_overriding(started, tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("QV_TEST_FROM_FILE=file\nQV_TEST_ALREADY_SET=file\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("QV_TEST_FROM_FILE", raising=False)
+    monkeypatch.setenv("QV_TEST_ALREADY_SET", "shell")
+    run([])
+    assert os.environ.pop("QV_TEST_FROM_FILE") == "file"
+    assert os.environ["QV_TEST_ALREADY_SET"] == "shell"

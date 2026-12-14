@@ -23,6 +23,7 @@ uvx queryview
 ```
 
 `--port` (or the `PORT` env var) picks the listen port, default 8000: `uvx queryview --port 9000`.
+A `.env` file in the folder you start it from sets env vars the shell leaves unset.
 
 Then follow one of three startup guides, each ending on a saved dashboard:
 

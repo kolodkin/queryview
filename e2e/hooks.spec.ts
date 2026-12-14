@@ -100,6 +100,21 @@ test("the hook shown is in the URL", async ({ page, baseURL }) => {
   }
 });
 
+// req: user_guide/hooks/copy-name
+test("a saved hook's name can be copied", async ({ page, context, baseURL }) => {
+  await openHooks(page);
+  await expect(page.getByTestId("hook-copy")).toHaveCount(0); // a new hook has no name yet
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByTestId("hook-copy").click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(name);
+  } finally {
+    await dropHook(baseURL, name);
+  }
+});
+
 // req: user_guide/hooks/write-hook
 test("a bad interval is refused before saving", async ({ page }) => {
   await openHooks(page);
