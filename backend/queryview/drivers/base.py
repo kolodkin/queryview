@@ -406,6 +406,8 @@ async def run_read_only_script(
         r = await driver.run_sql(config, stmt, database, SCRIPT_ROW_CAP + 1)
         if isinstance(r, Err):
             return StatementResult(stmt, False, message=r.message)
+        if not r.rows.meta:  # no columns: a status, as on the write path
+            return StatementResult(stmt, True, status="OK")
         return StatementResult(stmt, True, rows=r.rows)
 
     return await run_script(sql, run_one, dialect)

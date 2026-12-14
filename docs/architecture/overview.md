@@ -69,8 +69,9 @@ the session id.
 
 <!-- req: read-only-connection -->
 Every driver config carries `read_only`, off unless the body sends JSON
-`true`. With it on, the driver's script run asks the database to refuse
-writes; every other driver method is read-only already.
+`true`. With it on, the driver's script run refuses writes; every other
+driver method is read-only already. Re-saving a connection changes it for
+the tabs already on it.
 
 Such a script runs each statement through the driver's `run_sql`, so it runs
 under that tool's rules ([mcp.md](./mcp.md)) and gives up the script run's:
@@ -81,7 +82,8 @@ under that tool's rules ([mcp.md](./mcp.md)) and gives up the script run's:
 - A statement may run 60 seconds, not 10 minutes.
 - A statement `run_sql` refuses is refused: `COPY` and `DO` on Postgres,
   `INTO OUTFILE` and `INTO DUMPFILE` on MySQL, `TERMINATE TRANSACTIONS` on
-  Neo4j, anything but one query-shaped statement on DuckDB.
+  Neo4j, anything but one query-shaped statement on DuckDB, and a `SET` or a
+  statement naming its own `FORMAT` on ClickHouse.
 
 The split, the row cap and the stop at the first failure stay the script
 run's.

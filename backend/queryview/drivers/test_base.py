@@ -184,3 +184,12 @@ def test_a_read_only_script_runs_each_statement_through_run_sql_and_stops_at_a_r
     assert stub.calls == [("SELECT 1", "shop", SCRIPT_ROW_CAP + 1), ("COPY t TO 'f'", "shop", SCRIPT_ROW_CAP + 1)]
     # The script run's row cap, not run_sql's caller's.
     assert out[0].rows is not None and len(out[0].rows.data) == SCRIPT_ROW_CAP and out[0].truncated
+
+
+def test_a_read_only_statement_without_columns_reports_ok_not_an_empty_table():
+    class NoRows:
+        async def run_sql(self, config, sql, database, max_rows):
+            return RowsResult(QueryRows([], []))
+
+    (r,) = asyncio.run(run_read_only_script(NoRows(), None, "BEGIN", None))
+    assert (r.ok, r.rows, r.status) == (True, None, "OK")

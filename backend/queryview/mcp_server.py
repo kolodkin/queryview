@@ -929,7 +929,7 @@ async def new_connection(
     session_name: str, name: str, type: str, config: dict[str, Any], ctx: Context | None = None
 ) -> dict[str, Any]:
     """add_connection to a new tab of your own and open it there, in one call.
-    Arguments as add_connection's; reply too, plus "session_id" and "url". A
+    Arguments as add_connection's (`read_only` in `config` included); reply too, plus "session_id" and "url". A
     refusal creates no tab.
     Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """
