@@ -151,12 +151,13 @@ def test_sorting_by_a_name_with_the_quote_character_is_an_error(type_, method):
 
 # req: architecture/overview/read-only-connection
 @pytest.mark.parametrize("name", ALL)
-def test_read_only_parses_only_from_true_and_round_trips(name):
+def test_read_only_takes_only_a_boolean_and_round_trips(name):
     d, sample = DRIVERS[name], SAMPLES[name]
     assert sample.config.read_only is False
-    for raw in ("true", 1, None):
-        parsed, _ = d.parse_config({**sample.valid_body, "read_only": raw})
-        assert parsed is not None and parsed.read_only is False
+    for raw in ("true", 1):  # not handed a writable connection by a slip
+        assert d.parse_config({**sample.valid_body, "read_only": raw}) == (None, "read_only must be true or false")
+    off, _ = d.parse_config({**sample.valid_body, "read_only": None})
+    assert off is not None and off.read_only is False
     on, _ = d.parse_config({**sample.valid_body, "read_only": True})
     assert on is not None and on.read_only is True
     assert d.config_from_dict(d.config_to_dict(on)) == on

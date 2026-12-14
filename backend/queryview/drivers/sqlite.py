@@ -53,7 +53,10 @@ def parse_sqlite_config(body: Any) -> tuple[SqliteConfig | None, str | None]:
         return None, "path required"
     if path == ":memory:":  # each request opens a fresh connection, so it would always be empty
         return None, "in-memory SQLite isn't supported; give a file path"
-    return SqliteConfig(path=path, read_only=parse_read_only(body)), None
+    read_only, err = parse_read_only(body)
+    if err:
+        return None, err
+    return SqliteConfig(path=path, read_only=read_only), None
 
 
 class _NoAttach(sqlite3.Connection):

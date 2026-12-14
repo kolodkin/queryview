@@ -69,7 +69,7 @@ the session id.
 
 <!-- req: read-only-connection -->
 Every driver config carries `read_only`, off unless the body sends JSON
-`true`. With it on, the driver's script run refuses writes; every other
+`true`; a value that is no boolean is refused. With it on, the driver's script run refuses writes; every other
 driver method is read-only already. Re-saving a connection changes it for
 the tabs already on it.
 
@@ -84,6 +84,8 @@ under that tool's rules ([mcp.md](./mcp.md)) and gives up the script run's:
   `INTO OUTFILE` and `INTO DUMPFILE` on MySQL, `TERMINATE TRANSACTIONS` on
   Neo4j, anything but one query-shaped statement on DuckDB, and a `SET` or a
   statement naming its own `FORMAT` on ClickHouse.
+- On ClickHouse a statement travels in the URL, so one longer than the
+  server's URI limit fails.
 
 The split, the row cap and the stop at the first failure stay the script
 run's.

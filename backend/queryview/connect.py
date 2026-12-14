@@ -668,10 +668,9 @@ async def connect_new(
             return LOCKED
         await _save_active_connection(name, config, conn_type)
         # Tabs already on it take the new config too (a host, **Read-only**):
-        # a saved name is no session connection's, so the name alone finds them.
-        for other in _sessions.values():
-            if other.name == name:
-                other.config, other.type = config, conn_type
+        # their cache goes, and _ensure_session rebuilds it from the saved row.
+        for other in [k for k, s in _sessions.items() if s.name == name]:
+            _sessions.pop(other)
     _set_session_entry(sid, state)
     await sessions.set_connection(sid, name)
     if state.database:  # folder mode's "." default: the tab reads it back from the row

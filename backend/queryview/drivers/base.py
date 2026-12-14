@@ -210,9 +210,14 @@ def _parse_port(raw: Any) -> int | None:
     return port if 1 <= port <= 65535 else None
 
 
-def parse_read_only(body: Any) -> bool:
-    """The connection-wide **Read-only** setting: on only for JSON `true`."""
-    return isinstance(body, dict) and body.get("read_only") is True
+def parse_read_only(body: Any) -> tuple[bool, str | None]:
+    """The connection-wide **Read-only** setting: (value, None), off when
+    absent, or (False, message) for anything but a JSON boolean, so that a
+    caller who wrote `"true"` is not handed a writable connection."""
+    raw = body.get("read_only") if isinstance(body, dict) else None
+    if raw is None or isinstance(raw, bool):
+        return bool(raw), None
+    return False, "read_only must be true or false"
 
 
 def parse_host_port_config(body: Any) -> tuple[dict[str, Any] | None, str | None]:
@@ -231,13 +236,16 @@ def parse_host_port_config(body: Any) -> tuple[dict[str, Any] | None, str | None
         return None, "host required"
     if port is None:
         return None, "valid port required"
+    read_only, err = parse_read_only(body)
+    if err:
+        return None, err
     return {
         "host": host,
         "port": port,
         "username": username,
         "password": password,
         "database": database,
-        "read_only": parse_read_only(body),
+        "read_only": read_only,
     }, None
 
 

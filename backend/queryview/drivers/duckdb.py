@@ -49,7 +49,10 @@ def parse_duck_config(body: Any) -> tuple[DuckConfig | None, str | None]:
     b = body if isinstance(body, dict) else {}
     raw = b.get("path")
     path = raw.strip() if isinstance(raw, str) else ""
-    return DuckConfig(path=path or ":memory:", read_only=parse_read_only(body)), None
+    read_only, err = parse_read_only(body)
+    if err:
+        return None, err
+    return DuckConfig(path=path or ":memory:", read_only=read_only), None
 
 
 def _is_folder(path: str) -> bool:

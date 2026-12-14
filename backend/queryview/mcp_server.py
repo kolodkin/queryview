@@ -112,7 +112,9 @@ async def run_script(
     database, or on `connection` / `database` without switching the session,
     like the Scripts page's Run all, returning each statement's result.
     The default way to run SQL, reads and writes alike: WRITES ARE ALLOWED, so
-    apply them once (run_sql is the read-only alternative). Stops at the first
+    apply them once (run_sql is the read-only alternative). On a connection
+    marked read-only each statement runs as run_sql's instead, on its own
+    connection: writes are refused and SET or BEGIN do not carry. Stops at the first
     error; rows per statement are capped and the script has a timeout.
 
     Returns {"ok": True, "database", "results": [{sql, ok, status, message,
