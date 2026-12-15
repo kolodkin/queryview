@@ -30,11 +30,26 @@ the endpoint plus its auth credentials.
   no such list gives one row, a column per root field. Nested values stay
   JSON in the cell. A column's type is named after its first non-null
   value, as Neo4j.
-- **Paging**: a query that declares `$limit` and `$offset` has them filled
-  from the page, so the API returns only that page. The Explorer's
-  generated query uses them when the field takes `limit`/`first`/`take`
-  with `offset`/`skip`. Any other query is paged on the response after it
-  arrives.
+- **Paging** by the API, through variables the query declares; QueryView
+  fills them from the page being shown:
+
+  | Style | Variables | Filled with |
+  | --- | --- | --- |
+  | Offset | `$limit`, `$offset` | page size, rows to skip |
+  | Page number | `$page`, `$perPage` | page number from 1, page size |
+  | Cursor | `$first`, `$after` | page size, the previous page's `endCursor` |
+
+  - **Auto-detect**: the Explorer's generated query picks the style from
+    the field's own arguments (`limit`/`take` with `offset`/`skip`;
+    `page` with `perPage`/`pageSize`/`limit`; `first` with `after`).
+  - **Or else**: a hand-written query opts in by declaring the variables,
+    wherever the API wants them (also nested, `options: {paginate: {page:
+    $page}}`).
+  - A cursor API cannot jump: page N is reached by walking from the first
+    page, one request per page, reading `pageInfo.endCursor` each time, up
+    to a fixed number of hops.
+  - A query declaring none of them is paged on the response after it
+    arrives.
 - **Size cap**: a response over a fixed size stops downloading, with an
   error naming the API's limit argument as the fix.
 - **Order by** sorts the rows that arrived: the whole result when paged on
@@ -49,8 +64,9 @@ the endpoint plus its auth credentials.
 
 - Graph view: results are trees without node ids.
 - Root fields with required arguments in the Explorer: write the query.
-- Server-side paging for `page`/`perPage` and cursor (`first`/`after`)
-  APIs: they show what the query asks for.
+- Auto-detecting paging arguments nested inside an input object, or under
+  other names: declare the variables in the query.
+- A paging-style setting on the connection or in the UI.
 - OAuth user login (authorization code), signed-JWT client auth.
 - User-set variables, multiple headers, subscriptions, schema-aware
   autocomplete.
@@ -89,7 +105,7 @@ Not checked: an authenticated endpoint, OAuth against a real provider.
 - No new runtime dependency: `httpx` is already installed.
 - How the operation type is read for the read-only check (comments and
   strings blanked first, as `mask_sql` does for the other dialects).
-- The cap's size (20 MB proposed).
+- The cap's size (20 MB proposed) and the cursor hop limit (100 proposed).
 - Builder's call: no database picker (`requires_database = False`).
 - Tests run against a live mock GraphQL server, started like the other
   backing services (CI and `claudeai/run.sh`); a real small server from a
