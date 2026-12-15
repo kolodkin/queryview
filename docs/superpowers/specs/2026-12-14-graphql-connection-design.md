@@ -8,33 +8,57 @@ the endpoint plus its auth credentials.
 
 ## Goals
 
-- A **GraphQL** connection type: **URL**, **Header** (default
-  `Authorization`) and a secret **Value** (e.g. `Bearer …`); blank value
-  sends no header.
-- **Explorer**, modelled on Neo4j's labels: introspection lists the root
-  query fields that need no arguments, sorted, no counts or sizes. Picking
-  one runs a generated query of its scalar fields.
-- **Results** in the shared `meta`/`data` shape: a query whose one root field
-  is a list of objects gives a row per item and a column per key; anything
-  else gives one row, a column per root field. Nested values stay JSON in the
-  cell. A column's type is named after its first non-null value, as Neo4j.
-- **Paging and Order by** apply to the response after it arrives.
+- A **GraphQL** connection type: a **URL** and one of two ways to sign in.
+  - **Header**: a name (default `Authorization`) and a secret **Value**
+    (e.g. `Bearer …`); a blank value sends no header.
+  - **OAuth client credentials**: **Token URL**, **Client ID**, secret
+    **Client secret**, optional **Scope** and **Audience**. QueryView
+    exchanges them for an access token and sends it as a bearer token. The
+    token lives in memory only, is reused until it expires, and is fetched
+    again on a 401. It is never saved and no tool returns it.
+- **Explorer**, modelled on Neo4j's labels: the root query fields that need
+  no arguments, sorted, no counts or sizes. Picking one runs a generated
+  query of its scalar fields.
+  - Introspection asks shallowly: the root field list first, one type when
+    a field is picked, never the whole schema.
+  - When the API refuses introspection the Explorer says so; queries still
+    run.
+- **Results** in the shared `meta`/`data` shape. Rows are the first list of
+  objects in the response, searched from the root through single objects
+  (so `characters { results }`, `Page { media }`, `posts { data }` and
+  Relay `edges` give a row per item); a column per key. A response holding
+  no such list gives one row, a column per root field. Nested values stay
+  JSON in the cell. A column's type is named after its first non-null
+  value, as Neo4j.
+- **Paging**: a query that declares `$limit` and `$offset` has them filled
+  from the page, so the API returns only that page. The Explorer's
+  generated query uses them when the field takes `limit`/`first`/`take`
+  with `offset`/`skip`. Any other query is paged on the response after it
+  arrives.
+- **Size cap**: a response over a fixed size stops downloading, with an
+  error naming the API's limit argument as the fix.
+- **Order by** sorts the rows that arrived: the whole result when paged on
+  the response, one page when the API paged it.
 - **Read-only**: a query, CSV export, dashboard query and the agent's
   `run_sql` refuse a `mutation` or `subscription` before sending. Scripts
   send the text as one document, mutations allowed, no `;` split.
-- GraphQL `errors` show as the request's error.
+- GraphQL `errors` show as the request's error, whatever the HTTP status.
 - The agent may add a GraphQL connection (`add_connection`).
 
 ## Non-goals
 
 - Graph view: results are trees without node ids.
 - Root fields with required arguments in the Explorer: write the query.
-- Variables, multiple headers, subscriptions, server-side paging (Relay
-  cursors), schema-aware autocomplete.
+- Server-side paging for `page`/`perPage` and cursor (`first`/`after`)
+  APIs: they show what the query asks for.
+- OAuth user login (authorization code), signed-JWT client auth.
+- User-set variables, multiple headers, subscriptions, schema-aware
+  autocomplete.
 
 ## Anti-goals
 
-- Presenting the response-side paging as cheap: a huge list is fetched whole.
+- Presenting response-side paging as cheap: without `$limit` the list is
+  fetched whole, up to the cap.
 
 ## Approaches
 
@@ -44,15 +68,34 @@ the endpoint plus its auth credentials.
   `LIMIT`/`ORDER BY`. GraphQL has no generic wrap, and its fields nest.
 - **C. Schema browser:** list every type, not data. Nothing to run on click.
 
+## Checked against public APIs
+
+Eight live endpoints, introspection plus the generated browse queries:
+
+- Lists wrapped in one object on four of them, hence the row rule.
+- Introspection refused on one and depth-limited on another, hence the
+  shallow, per-type requests.
+- One click returned 10.6 MB and 23,919 rows from an API with no limit
+  argument, hence the cap.
+- A schema of 327 root fields and 2 MB, hence no whole-schema fetch.
+- `$limit`/`$offset` returned exactly the page asked for.
+- A bad query answers HTTP 200 with `errors`; a `mutation` writes over the
+  same endpoint.
+
+Not checked: an authenticated endpoint, OAuth against a real provider.
+
 ## Left to the builder
 
 - No new runtime dependency: `httpx` is already installed.
 - How the operation type is read for the read-only check (comments and
   strings blanked first, as `mask_sql` does for the other dialects).
+- The cap's size (20 MB proposed).
 - Builder's call: no database picker (`requires_database = False`).
 - Tests run against a live mock GraphQL server, started like the other
   backing services (CI and `claudeai/run.sh`); a real small server from a
-  test-only dependency, so introspection is genuine. Layers per `vmodel`;
-  one e2e spec: connect, browse a field, run a query, mutation refused.
+  test-only dependency, so introspection is genuine, with a token endpoint
+  for the OAuth mode. Layers per `vmodel`; one e2e spec: connect, browse a
+  field, run a query, mutation refused.
 - Docs of record: `docs/architecture/graphql.md`, plus the GraphQL parts of
-  `connect.md`, `explorer.md`, `query.md`, `scripts.md`, `mcp.md`.
+  `connect.md`, `creds.md`, `explorer.md`, `query.md`, `scripts.md`,
+  `mcp.md`.
