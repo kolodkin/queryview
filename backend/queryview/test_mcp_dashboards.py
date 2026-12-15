@@ -220,14 +220,15 @@ def test_new_dashboard_is_bound_to_a_view_that_frames_the_tab():
 
 # req: architecture/mcp/dashboard-view
 def test_new_dashboard_says_shown_inline_only_to_a_client_that_renders_the_view(monkeypatch):
-    async def made(*_):
-        return {"ok": True, "session_id": "s", "url": "http://localhost:8312/?session=s"}
+    async def go(extensions, host="localhost"):
+        async def made(*_):
+            return {"ok": True, "session_id": "s", "url": f"http://{host}:8312/?session=s"}
 
-    monkeypatch.setattr(mcp_server, "_in_new_tab", made)
-
-    async def go(extensions):
+        monkeypatch.setattr(mcp_server, "_in_new_tab", made)
         async with Client(mcp, extensions=extensions) as c:
             return (await c.call_tool("new_dashboard", {"session_name": "inline"})).structured_content
 
     assert _run(go([APPS]))["shown_inline"] is True
     assert "shown_inline" not in _run(go(None))
+    # A host outside frameDomains leaves the frame blank: the agent still opens the link.
+    assert "shown_inline" not in _run(go([APPS], "db.example.internal"))

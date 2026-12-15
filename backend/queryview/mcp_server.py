@@ -9,6 +9,7 @@ import os
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from mcp.server.apps import Apps, ResourceCsp, client_supports_apps
 from mcp.server.mcpserver import Context, MCPServer
@@ -41,6 +42,7 @@ from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
 
 DASHBOARD_VIEW = "ui://queryview/dashboard.html"
+FRAMED_HOSTS = ("localhost", "127.0.0.1")
 
 apps = Apps()
 # shortcut: frames only localhost / 127.0.0.1, list the origin when QueryView is reached by another host
@@ -48,7 +50,7 @@ apps.add_html_resource(
     DASHBOARD_VIEW,
     (Path(__file__).parent / "dashboard_view.html").read_text(encoding="utf-8"),
     name="new_dashboard tab",
-    csp=ResourceCsp(frame_domains=["http://localhost:*", "http://127.0.0.1:*"]),
+    csp=ResourceCsp(frame_domains=[f"http://{h}:*" for h in FRAMED_HOSTS]),
 )
 
 mcp = MCPServer(
@@ -891,8 +893,9 @@ async def new_dashboard(
     """push_dashboard into a new tab of your own, in one call: on `connection` /
     `database`, or on none for a federated draft. Arguments and reply as
     push_dashboard's, plus "session_id" and "url"; a refused push creates no tab.
-    With "shown_inline" the tab already shows in the chat: don't open it again,
-    a second copy would contend for the session. Otherwise open its `url` in the
+    With "shown_inline" the tab already shows in the chat: don't open it again
+    (a second copy would contend for the session) unless the user says it's
+    blank. Otherwise open its `url` in the
     user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """
     r = await _in_new_tab(
@@ -903,7 +906,8 @@ async def new_dashboard(
         _push_failed,
         lambda sid: push_dashboard(sid, html, queries, params, name, dir),
     )
-    if r["ok"] and ctx is not None and client_supports_apps(ctx):
+    # Only where the view's frameDomains let the tab show.
+    if r["ok"] and ctx is not None and client_supports_apps(ctx) and urlsplit(r["url"]).hostname in FRAMED_HOSTS:
         r["shown_inline"] = True
     return r
 
