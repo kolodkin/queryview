@@ -457,8 +457,9 @@ def test_dashboard_tools_are_bound_to_a_view_that_frames_the_tab():
             return tools, listed, content
 
     tools, listed, content = _run(go())
-    for name in ("push_dashboard", "new_dashboard"):
-        assert tools[name].meta == {"ui": {"resourceUri": "ui://queryview/dashboard.html"}}
+    assert tools["new_dashboard"].meta == {"ui": {"resourceUri": "ui://queryview/dashboard.html"}}
+    # A later push updates the framed tab in place: a second frame of it would contend for the session.
+    assert tools["push_dashboard"].meta is None
     assert isinstance(content, types.TextResourceContents)
     assert content.mime_type == "text/html;profile=mcp-app"
     frames = {"csp": {"frameDomains": ["http://localhost:*", "http://127.0.0.1:*"]}}

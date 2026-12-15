@@ -62,7 +62,7 @@ apps.add_resource(FunctionResource(uri=RESULT_VIEW, name="run_sql result", fn=_r
 apps.add_html_resource(
     DASHBOARD_VIEW,
     (Path(__file__).parent / "dashboard_view.html").read_text(encoding="utf-8"),
-    name="push_dashboard tab",
+    name="new_dashboard tab",
     csp=ResourceCsp(frame_domains=["http://localhost:*", "http://127.0.0.1:*"]),
 )
 
@@ -520,7 +520,7 @@ async def list_dashboards(session_id: str | None = None) -> dict[str, Any]:
     return {"dashboards": await _list_dashboards(ws.id)}
 
 
-@mcp.tool(meta={"ui": {"resourceUri": DASHBOARD_VIEW}})
+@mcp.tool()
 async def push_dashboard(
     session_id: str,
     html: str | None = None,

@@ -149,11 +149,13 @@ result itself, so it runs nothing until a control changes; it has no
 ## Dashboard view
 
 <!-- req: dashboard-view -->
-`push_dashboard` and `new_dashboard` name `ui://queryview/dashboard.html`: a
-page that frames the reply's `url`, the agent tab, so a client that renders
-MCP Apps shows QueryView's own dashboard page, live, inline. Its
-`_meta.ui.csp.frameDomains` lists `http://localhost:*` and `http://127.0.0.1:*`.
-A reply without a `url` (a push to your own session) shows its message instead.
+`new_dashboard` names `ui://queryview/dashboard.html`: a page that frames the
+reply's `url`, the agent tab, so a client that renders MCP Apps shows
+QueryView's own dashboard page, live, inline. A refused call shows its message.
+Its `_meta.ui.csp.frameDomains` lists `http://localhost:*` and
+`http://127.0.0.1:*`. `push_dashboard` names no view: a later push to that tab
+updates the frame in place, and a second frame of the tab would contend for its
+session.
 The framed tab needs a same-origin sandbox and a browser that can reach the
 server; where either is missing, the frame stays blank and the reply's text and
 link still work.

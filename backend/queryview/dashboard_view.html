@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<!-- push_dashboard's MCP Apps view (docs/architecture/mcp.md#dashboard-view):
+<!-- new_dashboard's MCP Apps view (docs/architecture/mcp.md#dashboard-view):
      frames the reply's agent-tab url, else shows its message. -->
 <style>
   /* The host's scheme (set below), so the frame stays transparent and the message reads. */
@@ -25,7 +25,7 @@
       return
     }
     var p = document.createElement('p')
-    p.textContent = r.ok ? 'Pushed to your QueryView tab.' : (r.message || 'push failed')
+    p.textContent = r.message || 'push failed'
     document.body.append(p)
     post({ method: 'ui/notifications/size-changed', params: { height: document.body.offsetHeight } })
   }
