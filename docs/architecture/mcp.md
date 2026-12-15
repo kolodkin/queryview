@@ -129,9 +129,7 @@ and `/api/db/query` calls; the push layer never talks to a database.
 tool: its `_meta.ui.resourceUri` names `ui://queryview/dashboard.html`, served
 as `text/html;profile=mcp-app`, a page that frames the reply's `url`, the agent
 tab, so a client that renders MCP Apps shows QueryView's own dashboard page,
-live, inline. A refused call shows its message; a `url` that isn't absolute
-(no request origin, as over stdio) shows as a link instead. To such a client the
-reply adds `"shown_inline": true`, so the agent doesn't open the tab a second
+live, inline. A refused call shows its message. To such a client the reply adds `"shown_inline": true`, so the agent doesn't open the tab a second
 time; other clients get the reply unchanged. Its `_meta.ui.csp.frameDomains` lists `http://localhost:*`
 and `http://127.0.0.1:*`. `push_dashboard` names no view: a later push to that
 tab updates the frame in place, and a second frame of the tab would contend for
