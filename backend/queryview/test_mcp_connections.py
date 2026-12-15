@@ -12,10 +12,11 @@ from mcp import Client
 
 from queryview import connect, mcp_server, remote, sessions
 from queryview.connect import _save_active_connection, open_saved
-from queryview.drivers.base import DatabasesResult
+from queryview.drivers import DRIVERS
+from queryview.drivers.base import DatabasesResult, Err
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
-from queryview.mcp_server import _AGENT_DRIVERS, push_dashboard, run_dashboard
+from queryview.mcp_server import _AGENT_DRIVERS, add_connection, push_dashboard, run_dashboard, run_script
 
 T = TypeVar("T")
 
@@ -396,67 +397,38 @@ def test_a_locked_connection_named_by_a_query_reads_as_unknown():
     assert [c["status"] for c in ran["connections"]] == ["unknown"]
 
 
-# req: architecture/mcp/run-sql-view
-def test_run_sql_is_bound_to_its_result_view(tmp_path, monkeypatch):
-    (tmp_path / "mcp_app.js").write_text("render('</script>')", encoding="utf-8")
-    monkeypatch.setattr(mcp_server, "static_root", lambda: tmp_path)
+# req: architecture/mcp/connections, architecture/mcp/run-script
+def test_a_read_only_connection_the_agent_adds_runs_scripts_through_run_sql(monkeypatch):
+    seen = []
 
-    async def go():
-        async with Client(mcp_server.mcp) as c:
-            tools = {t.name: t for t in (await c.list_tools()).tools}
-            content = (await c.read_resource(mcp_server.RESULT_VIEW)).contents[0]
-            return c.server_capabilities.extensions, tools["run_sql"].meta, content
+    async def one_db(config, limit=1000, current=None):
+        return DatabasesResult(databases=["a"])
 
-    extensions, meta, content = asyncio.run(go())
-    assert "io.modelcontextprotocol/ui" in (extensions or {})
-    assert meta == {"ui": {"resourceUri": "ui://queryview/result.html"}}
-    assert isinstance(content, types.TextResourceContents)
-    assert content.mime_type == "text/html;profile=mcp-app"
-    # One document, the bundle inlined; a "</script>" inside it can't end the tag early.
-    assert content.text.count("</script>") == 1 and r"render('<\/script>')" in content.text
+    async def refuse(config, sql, database, max_rows):
+        seen.append((sql, database, config.read_only))
+        return Err("Cannot execute query in readonly mode")
 
-
-# req: architecture/mcp/result-view-paging
-def test_run_sql_page_pages_and_orders_for_the_view_only():
-    sid = _connected_session("paged")
-    sql = "select i, 10 - i as rev from range(10) t(i)"
-
-    async def go():
-        async with Client(mcp_server.mcp) as c:
-            tools = {t.name: t for t in (await c.list_tools()).tools}
-            page = await c.call_tool(
-                "run_sql_page",
-                {"session_id": sid, "sql": sql, "limit": 3, "offset": 2, "order_by": [{"name": "rev", "dir": "ASC"}]},
-            )
-            last = await c.call_tool("run_sql_page", {"session_id": sid, "sql": sql, "limit": 3, "offset": 9})
-            raw = await c.call_tool("run_sql_page", {"session_id": sid, "sql": "create table made as select 1"})
-            return tools["run_sql_page"].meta, page.structured_content, last.structured_content, raw.structured_content
-
-    meta, page, last, raw = _run(go())
-    assert meta == {"ui": {"visibility": ["app"]}}
-    assert page == {
-        "ok": True,
-        "database": page["database"],
-        "columns": ["i", "rev"],
-        "types": page["types"],
-        "rows": [[7, 3], [6, 4], [5, 5]],
-        "truncated": True,
-    }
-    assert last["rows"] == [[9, 1]] and last["truncated"] is False
-    # Wrapped, so only a query runs: a write is refused.
-    assert raw["ok"] is False
+    monkeypatch.setattr(DRIVERS["clickhouse"], "list_databases", one_db)
+    monkeypatch.setattr(DRIVERS["clickhouse"], "run_sql", refuse)
+    sid = _run(sessions.create_session()).id
+    cfg = {"host": "db.example.internal", "port": 8123, "username": "u", "password": "p", "read_only": True}
+    assert _run(add_connection(sid, "ag-ro", "clickhouse", cfg))["ok"]
+    out = _run(run_script(sid, "INSERT INTO t VALUES (1); SELECT 1", connection="ag-ro", database="a"))
+    assert seen == [("INSERT INTO t VALUES (1)", "a", True)]
+    assert [(r["ok"], r["message"]) for r in out["results"]] == [(False, "Cannot execute query in readonly mode")]
 
 
 # req: architecture/mcp/dashboard-view
-def test_dashboard_tools_are_bound_to_a_view_that_frames_the_tab():
+def test_new_dashboard_is_bound_to_a_view_that_frames_the_tab():
     async def go():
         async with Client(mcp_server.mcp) as c:
             tools = {t.name: t for t in (await c.list_tools()).tools}
             listed = {str(r.uri): r for r in (await c.list_resources()).resources}
             content = (await c.read_resource(mcp_server.DASHBOARD_VIEW)).contents[0]
-            return tools, listed, content
+            return c.server_capabilities.extensions, tools, listed, content
 
-    tools, listed, content = _run(go())
+    extensions, tools, listed, content = _run(go())
+    assert "io.modelcontextprotocol/ui" in (extensions or {})
     assert tools["new_dashboard"].meta == {"ui": {"resourceUri": "ui://queryview/dashboard.html"}}
     # A later push updates the framed tab in place: a second frame of it would contend for the session.
     assert tools["push_dashboard"].meta is None

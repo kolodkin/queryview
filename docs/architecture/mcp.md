@@ -21,7 +21,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   `list_databases(session_id, connection?)` lists the databases of each listed
   connection, or of `connection` only.
   `add_connection(session_id, name, type, config)` adds a ClickHouse,
-  Postgres, MySQL or Neo4j session connection, `new_connection(session_name, name,
+  Postgres, MySQL or Neo4j session connection (`read_only: true` in `config`
+  makes it [read-only](../user_guide/connect.md#read-only-connections)), `new_connection(session_name, name,
   type, config)` adds one to a new tab and opens it there, and
   `remove_connection(session_id, name)` works only on the agent's own. In the browser, an add/remove refreshes an armed tab's
   connection lists (pill menu, Connect).
@@ -50,7 +51,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   <!-- req: run-script -->
 - `run_script(session_id, sql, connection?, database?)` — run a script like
   the [Scripts](../user_guide/scripts.md) page's Run all, on a target chosen as
-  `run_sql`'s, **writes included**, returning `{ok, database, results: [{sql,
+  `run_sql`'s, **writes included** unless the connection is
+  [read-only](./overview.md#read-only-connections), returning `{ok, database, results: [{sql,
   ok, status, message, columns, types, rows, truncated, elapsed_ms}]}` to the
   agent. Stops at the first failure; `columns`/`types`/`rows` are null for a
   statement without rows.
@@ -120,42 +122,18 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 A pushed dashboard's queries run through the browser's own `/api/runqueries`
 and `/api/db/query` calls; the push layer never talks to a database.
 
-## Result view
-
-<!-- req: run-sql-view -->
-`run_sql` is an [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps)
-tool: its `_meta.ui.resourceUri` names `ui://queryview/result.html`, served as
-`text/html;profile=mcp-app`. A client that negotiates the extension renders
-that page in a sandboxed frame and hands it the tool result, which it shows in
-the results grid with a row count; a refusal shows its message. It follows the
-light or dark theme the host names, at start and on change, and the system's
-until the host names one. Other clients get the same result, unchanged. The page is one document with the built grid
-bundle (`mcp_app.js`) inlined, so it fetches nothing and declares no CSP
-domains; it reads the bundle when a client asks for it, so it needs a built
-frontend.
-
-<!-- req: result-view-paging -->
-The view is the [dashboard grid](../user_guide/dashboard.md#widgets) over the
-tool's SQL: **Fields** picks the shown columns of the result in hand, and
-**Order by**, **Limit**, **Offset** and **← Previous** / **Next →** re-run it
-through `run_sql_page(session_id, sql, limit?, offset?, order_by?, connection?,
-database?)`. That tool wraps the SQL as the dashboard grid does, so it runs
-only what the dialect accepts as a subquery, and no write; it returns
-`run_sql`'s shape, and its `_meta.ui.visibility` is `["app"]`, so a client that
-renders MCP Apps keeps it from the model. The view's first page is the tool
-result itself, so it runs nothing until a control changes; it has no
-**Download CSV**, since the frame can't download.
-
 ## Dashboard view
 
 <!-- req: dashboard-view -->
-`new_dashboard` names `ui://queryview/dashboard.html`: a page that frames the
-reply's `url`, the agent tab, so a client that renders MCP Apps shows
-QueryView's own dashboard page, live, inline. A refused call shows its message.
-Its `_meta.ui.csp.frameDomains` lists `http://localhost:*` and
-`http://127.0.0.1:*`. `push_dashboard` names no view: a later push to that tab
-updates the frame in place, and a second frame of the tab would contend for its
-session.
+`new_dashboard` is an [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps)
+tool: its `_meta.ui.resourceUri` names `ui://queryview/dashboard.html`, served
+as `text/html;profile=mcp-app`, a page that frames the reply's `url`, the agent
+tab, so a client that renders MCP Apps shows QueryView's own dashboard page,
+live, inline. A refused call shows its message. Other clients get the same
+reply, unchanged. Its `_meta.ui.csp.frameDomains` lists `http://localhost:*`
+and `http://127.0.0.1:*`. `push_dashboard` names no view: a later push to that
+tab updates the frame in place, and a second frame of the tab would contend for
+its session.
 The framed tab needs a same-origin sandbox and a browser that can reach the
 server; where either is missing, the frame stays blank and the reply's text and
 link still work.

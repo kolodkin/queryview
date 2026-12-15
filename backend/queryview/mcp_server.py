@@ -12,7 +12,6 @@ from typing import Any
 
 from mcp.server.apps import Apps, ResourceCsp
 from mcp.server.mcpserver import Context, MCPServer
-from mcp.server.mcpserver.resources import FunctionResource
 
 from . import dashboard_entries, dashboard_queries, gitsync, hook_run, hooks, remote, sessions
 from .connect import (
@@ -31,7 +30,6 @@ from .connect import (
     parse_driver_config,
     push,
     remove_session_connection,
-    run_query_at,
     run_sql_at,
 )
 from .dashboard_entries import Entry
@@ -40,24 +38,11 @@ from .dashboards import _dashboard_event, get_dashboard
 from .drivers import DRIVERS
 from .drivers.base import RUN_SQL_TIMEOUT_SECONDS
 from .mcp_skills import SkillsExtension
-from .serving import static_root
 from .validation import MAX_LIMIT, dashboard_params_error
-
-RESULT_VIEW = "ui://queryview/result.html"
-
-
-def _result_view() -> str:
-    """run_sql's result view (docs/architecture/mcp.md#result-view): one HTML
-    document with the built grid bundle inlined, so it loads nothing."""
-    js = (static_root() / "mcp_app.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
-    return f'<!doctype html><meta charset="utf-8"><div id="root"></div><script>{js}</script>'
-
 
 DASHBOARD_VIEW = "ui://queryview/dashboard.html"
 
 apps = Apps()
-# Read on demand: the server starts without a built frontend.
-apps.add_resource(FunctionResource(uri=RESULT_VIEW, name="run_sql result", fn=_result_view))
 # shortcut: frames only a local server, list the public origin when QueryView is served over HTTPS
 apps.add_html_resource(
     DASHBOARD_VIEW,
@@ -78,7 +63,7 @@ mcp = MCPServer(
 )
 
 
-@mcp.tool(meta={"ui": {"resourceUri": RESULT_VIEW}})
+@mcp.tool()
 async def run_sql(
     session_id: str, sql: str, limit: int = 1000, connection: str | None = None, database: str | None = None
 ) -> dict[str, Any]:
@@ -105,60 +90,11 @@ async def run_sql(
         database: Run on this database (of `connection`, else the session's).
     """
     limit = max(0, min(limit, MAX_LIMIT))
-    return await _agent_rows(
-        session_id, connection, database, limit, lambda t: run_sql_at(t.driver, t.config, t.database, sql, limit + 1)
-    )
-
-
-@mcp.tool(meta={"ui": {"visibility": ["app"]}})
-async def run_sql_page(
-    session_id: str,
-    sql: str,
-    limit: int = 1000,
-    offset: int = 0,
-    order_by: list[dict[str, str]] | None = None,
-    connection: str | None = None,
-    database: str | None = None,
-) -> dict[str, Any]:
-    """For run_sql's result view, which pages and orders a result with it;
-    agents use run_sql. One page of `sql`, wrapped as the dashboard grid wraps
-    a query, so only what the dialect accepts as a subquery runs, and no write.
-
-    Returns run_sql's shape.
-
-    Args:
-        session_id: The session id shown in the QueryView popover.
-        sql: The query to page.
-        limit: Most rows to return (default 1000, max 10000).
-        offset: Rows to skip.
-        order_by: [{"name", "dir": "ASC" | "DESC"}], applied before paging.
-        connection: Run on this connection list_connections shows instead.
-        database: Run on this database (of `connection`, else the session's).
-    """
-    limit = max(1, min(limit, MAX_LIMIT))
-    return await _agent_rows(
-        session_id,
-        connection,
-        database,
-        limit,
-        lambda t: run_query_at(t.driver, t.config, t.database, sql, limit + 1, max(0, offset), order_by),
-    )
-
-
-async def _agent_rows(
-    session_id: str,
-    connection: str | None,
-    database: str | None,
-    limit: int,
-    fetch: Callable[[dashboard_queries.Target], Awaitable[dict[str, Any]]],
-) -> dict[str, Any]:
-    """Run `fetch` (asking for limit + 1 rows) on the target run_sql would use,
-    as run_sql replies."""
     deadline = RUN_SQL_TIMEOUT_SECONDS + 10  # past the drivers' own limits: a backstop
     try:
         async with asyncio.timeout(deadline):
             t = await _target(session_id, connection, database)
-            r = t if isinstance(t, dict) else await fetch(t)
+            r = t if isinstance(t, dict) else await run_sql_at(t.driver, t.config, t.database, sql, limit + 1)
     except TimeoutError:
         return {"ok": False, "message": f"query timed out after {deadline}s"}
     if not r["ok"]:
@@ -188,7 +124,9 @@ async def run_script(
     database, or on `connection` / `database` without switching the session,
     like the Scripts page's Run all, returning each statement's result.
     The default way to run SQL, reads and writes alike: WRITES ARE ALLOWED, so
-    apply them once (run_sql is the read-only alternative). Stops at the first
+    apply them once (run_sql is the read-only alternative). On a connection
+    marked read-only each statement runs as run_sql's instead, on its own
+    connection: writes are refused and SET or BEGIN do not carry. Stops at the first
     error; rows per statement are capped and the script has a timeout.
 
     Returns {"ok": True, "database", "results": [{sql, ok, status, message,
@@ -349,7 +287,8 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
         name: A name no saved or session connection uses yet.
         type: "clickhouse", "postgres", "mysql" or "neo4j" (DuckDB and SQLite are refused: they read local files).
         config: {host, port, username, password}, plus an optional `database` to
-            list and open only that one.
+            list and open only that one, and an optional `read_only: true` so
+            that run_script cannot write on it.
 
     Returns {"ok": True, "name", "type", "databases"} or {"ok": False, "message"}.
     """
@@ -1004,7 +943,7 @@ async def new_connection(
     session_name: str, name: str, type: str, config: dict[str, Any], ctx: Context | None = None
 ) -> dict[str, Any]:
     """add_connection to a new tab of your own and open it there, in one call.
-    Arguments as add_connection's; reply too, plus "session_id" and "url". A
+    Arguments as add_connection's (`read_only` in `config` included); reply too, plus "session_id" and "url". A
     refusal creates no tab.
     Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """

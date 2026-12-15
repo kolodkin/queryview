@@ -499,6 +499,12 @@ def _get_session_entry(sid: str) -> _SessionState | None:
     return s
 
 
+def _drop_cached(name: str) -> None:
+    """Forget every session's cached state of the saved connection `name`."""
+    for sid in [k for k, state in _sessions.items() if state.name == name]:
+        _sessions.pop(sid)
+
+
 def _set_session_entry(sid: str, state: _SessionState) -> None:
     _sessions[sid] = state
     _sessions.move_to_end(sid)
@@ -667,6 +673,9 @@ async def connect_new(
         if state.locked and not _is_unlocked(sid, name):
             return LOCKED
         await _save_active_connection(name, config, conn_type)
+        # Tabs already on it take the new config too (a host, **Read-only**):
+        # _ensure_session rebuilds their state from the saved row.
+        _drop_cached(name)
     _set_session_entry(sid, state)
     await sessions.set_connection(sid, name)
     if state.database:  # folder mode's "." default: the tab reads it back from the row
@@ -794,8 +803,7 @@ async def delete_connection(sid: str, name: str, passphrase: str) -> dict[str, A
         await s.commit()
     for names in _unlocked.values():
         names.discard(name)
-    for other in [k for k, state in _sessions.items() if state.name == name]:
-        _sessions.pop(other)
+    _drop_cached(name)
     await sessions.clear_connection(name)
     return {"ok": True}
 
@@ -1033,22 +1041,6 @@ async def run_sql_at(
     """Run one read-only statement as written (the agent's MCP run_sql):
     `{ok, database, meta, data}`, at most `max_rows` rows."""
     return _rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
-
-
-async def run_query_at(
-    driver: Driver,
-    config: DriverConfig,
-    database: str | None,
-    sql: str,
-    limit: int,
-    offset: int,
-    order_by: list[dict[str, Any]] | None,
-) -> dict[str, Any]:
-    """One wrapped page of `sql` (run_sql's result view, MCP run_sql_page), as
-    `run_sql_at` replies."""
-    return _rows_reply(
-        database, await driver.run_query(config, sql.rstrip().rstrip(";"), database, limit, offset, order_by)
-    )
 
 
 def _rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
