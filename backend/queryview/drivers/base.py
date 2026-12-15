@@ -190,6 +190,7 @@ class Driver(Protocol):
     ) -> RowsResult | Err: ...
     # Run a `;`-separated script as written (no pagination wrapper, writes and
     # DDL included) on one connection — see run_script for the shared policy.
+    # A read-only config goes through run_read_only_script instead.
     async def execute_script(
         self,
         config: DriverConfig,
@@ -210,6 +211,16 @@ def _parse_port(raw: Any) -> int | None:
     return port if 1 <= port <= 65535 else None
 
 
+def parse_read_only(body: Any) -> tuple[bool, str | None]:
+    """The connection-wide **Read-only** setting: (value, None), off when
+    absent, or (False, message) for anything but a JSON boolean, so that a
+    caller who wrote `"true"` is not handed a writable connection."""
+    raw = body.get("read_only") if isinstance(body, dict) else None
+    if raw is None or isinstance(raw, bool):
+        return bool(raw), None
+    return False, "read_only must be true or false"
+
+
 def parse_host_port_config(body: Any) -> tuple[dict[str, Any] | None, str | None]:
     """Validate the fields shared by network drivers (ClickHouse, Postgres):
     host/port/username/password, plus an optional `database`: the only one the
@@ -226,7 +237,17 @@ def parse_host_port_config(body: Any) -> tuple[dict[str, Any] | None, str | None
         return None, "host required"
     if port is None:
         return None, "valid port required"
-    return {"host": host, "port": port, "username": username, "password": password, "database": database}, None
+    read_only, err = parse_read_only(body)
+    if err:
+        return None, err
+    return {
+        "host": host,
+        "port": port,
+        "username": username,
+        "password": password,
+        "database": database,
+        "read_only": read_only,
+    }, None
 
 
 def select_all_sql(table: str, quote: str) -> str:
@@ -381,6 +402,24 @@ async def run_script(
         if not r.ok:
             break
     return results
+
+
+async def run_read_only_script(
+    driver: Driver, config: DriverConfig, sql: str, database: str | None, dialect: str = ""
+) -> list[StatementResult]:
+    """A script on a **Read-only** connection: run_script's policy, each
+    statement through the driver's run_sql, so on its own connection, read-only
+    and with that method's refusals (docs/architecture/overview.md)."""
+
+    async def run_one(stmt: str) -> StatementResult:
+        r = await driver.run_sql(config, stmt, database, SCRIPT_ROW_CAP + 1)
+        if isinstance(r, Err):
+            return StatementResult(stmt, False, message=r.message)
+        if not r.rows.meta:  # no columns: a status, as on the write path
+            return StatementResult(stmt, True, status="OK")
+        return StatementResult(stmt, True, rows=r.rows)
+
+    return await run_script(sql, run_one, dialect)
 
 
 # The largest integer a JS number holds exactly; beyond it values travel as strings.

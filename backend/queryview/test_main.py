@@ -24,7 +24,7 @@ def started(monkeypatch):
 def test_runs_the_full_app_by_default(started):
     run([])
     assert started == [
-        ("queryview.app:create_app", {"factory": True, "host": "0.0.0.0", "port": 8000, "reload": False})
+        ("queryview.app:create_app", {"factory": True, "host": "0.0.0.0", "port": 8312, "reload": False})
     ]
 
 
@@ -54,9 +54,9 @@ def test_port_env_used_without_flag(monkeypatch, started):
     assert started[0][1]["port"] == 7777
 
 
-def test_port_defaults_to_8000(monkeypatch):
+def test_port_defaults_to_8312(monkeypatch):
     monkeypatch.delenv("PORT", raising=False)
-    assert serving.resolve_port([]) == 8000
+    assert serving.resolve_port([]) == 8312
 
 
 def test_host_is_an_argument(started):

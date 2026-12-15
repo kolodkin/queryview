@@ -1,10 +1,10 @@
 ---
 name: debug
-description: Run this repo's QueryView on a port (default 8000) via `npm run debug` and point the queryview MCP server at it, e.g. "/debug 9000".
+description: Run this repo's QueryView on a port (default 8312) via `npm run debug` and point the queryview MCP server at it, e.g. "/debug 9000".
 argument-hint: "[port]"
 ---
 
-Port: `$ARGUMENTS`, or `8000` if empty.
+Port: `$ARGUMENTS`, or `8312` if empty.
 
 1. Unless `curl -sf http://localhost:<port>/api/health` already succeeds, run
    `npm ci` if `node_modules` is missing, then start it with

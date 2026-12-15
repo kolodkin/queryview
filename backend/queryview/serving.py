@@ -55,13 +55,13 @@ async def serve_static(full_path: str, versioned: bool = False, index: str | Non
 def port_parser(prog: str) -> argparse.ArgumentParser:
     """A command's argument parser with the `--port` every entry point takes."""
     parser = argparse.ArgumentParser(prog=prog)
-    parser.add_argument("--port", type=int, help="listen port (default: $PORT or 8000)")
+    parser.add_argument("--port", type=int, help="listen port (default: $PORT or 8312)")
     return parser
 
 
 def port_of(args: argparse.Namespace) -> int:
-    """Listen port: --port beats the PORT env var, which beats 8000."""
-    return args.port if args.port is not None else int(os.environ.get("PORT", "8000"))
+    """Listen port: --port beats the PORT env var, which beats 8312."""
+    return args.port if args.port is not None else int(os.environ.get("PORT", "8312"))
 
 
 def resolve_port(argv: list[str] | None = None, prog: str = "queryview") -> int:

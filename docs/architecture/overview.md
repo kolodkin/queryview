@@ -65,6 +65,30 @@ Persisted dashboards are shared via SQLite and keyed by name within their
 is untrusted and confined to the sandbox; it never sees connection secrets or
 the session id.
 
+## Read-only connections
+
+<!-- req: read-only-connection -->
+Every driver config carries `read_only`, off unless the body sends JSON
+`true`; a value that is no boolean is refused. With it on, the driver's
+script run hands each statement to its own `run_sql`
+([mcp.md](./mcp.md)); every other driver method is read-only already. A
+re-save drops the cached state of every session on the connection, so each
+rebuilds from the saved row.
+
+What a user sees of it is in
+[connect.md](../user_guide/connect.md#read-only-connections). What `run_sql`
+refuses, a read-only script statement is refused too:
+
+- Postgres: `COPY` and `DO`.
+- MySQL: `INTO OUTFILE` and `INTO DUMPFILE`.
+- Neo4j: `TERMINATE TRANSACTIONS`.
+- DuckDB: anything but one query-shaped statement.
+- ClickHouse: a `SET`, a statement naming its own `FORMAT`, and one longer
+  than the server's URI limit, since it travels in the URL.
+
+The split, the row cap and the stop at the first failure stay the script
+run's.
+
 ## Related docs
 
 - [api.md](./api.md) — the HTTP endpoint reference.

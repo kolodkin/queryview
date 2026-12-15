@@ -49,7 +49,8 @@ Each dilemma, how neighbouring tools resolve it, and the choice taken.
   ticked; [DataGrip](https://www.jetbrains.com/help/datagrip/mcp-server.html)
   lists every data source, with no read-only switch. QueryView follows the
   IDEs: the lock hides the connections you choose; on the rest the agent runs
-  anything the credentials allow, writes included. The lock protects
+  anything the credentials allow, writes included, unless the connection is
+  [read-only](./connect.md#read-only-connections). The lock protects
   connections, not tables. Avoid giving QueryView privileged user
   credentials, since it has write capability.
 - **Who enforces read-only?** The database user, per every vendor. DataGrip:
