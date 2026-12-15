@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <!-- new_dashboard's MCP Apps view (docs/architecture/mcp.md#dashboard-view):
-     frames the reply's agent-tab url, else shows its message. -->
+     frames the reply's agent-tab url, else shows its message or link. -->
 <style>
   /* The host's scheme (set below), so the frame stays transparent and the message reads. */
   :root { color-scheme: light dark; }
@@ -13,10 +13,12 @@
 <script>
   function post(msg) { parent.postMessage(Object.assign({ jsonrpc: '2.0' }, msg), '*') }
   function reply(params) {
+    var text = ((params.content || []).filter(function (c) { return c.type === 'text' })[0] || {}).text
     var r = params.structuredContent
-    if (!r) { try { r = JSON.parse(params.content.filter(function (c) { return c.type === 'text' })[0].text) } catch (e) { r = {} } }
+    if (!r) { try { r = JSON.parse(text) } catch (e) { r = { message: text } } }
     document.body.textContent = ''
-    if (r.ok && r.url) {
+    // Only an absolute url frames: with no request origin (stdio) it is relative to this sandbox.
+    if (r.ok && /^https?:\/\//.test(r.url || '')) {
       var f = document.createElement('iframe')
       f.title = 'QueryView dashboard'
       f.src = r.url
@@ -25,7 +27,11 @@
       return
     }
     var p = document.createElement('p')
-    p.textContent = r.message || 'push failed'
+    p.textContent = r.ok ? 'Open ' + r.url : r.message || 'push failed'
+    show(p)
+  }
+  function show(p) {
+    document.body.textContent = ''
     document.body.append(p)
     post({ method: 'ui/notifications/size-changed', params: { height: document.body.offsetHeight } })
   }
@@ -39,6 +45,7 @@
     if (m.method === 'ui/notifications/host-context-changed') theme(m.params)
     if (m.id === 1 && !m.method) post({ method: 'ui/notifications/initialized' })
     else if (m.method === 'ui/notifications/tool-result') reply(m.params || {})
+    else if (m.method === 'ui/notifications/tool-cancelled') { var c = document.createElement('p'); c.textContent = 'cancelled'; show(c) }
     else if (m.method && m.id !== undefined) post({ id: m.id, result: {} })
   })
   post({ id: 1, method: 'ui/initialize', params: { protocolVersion: '2026-01-26', appInfo: { name: 'queryview', version: '1' }, appCapabilities: {} } })

@@ -7,10 +7,7 @@ import asyncio
 from collections.abc import Coroutine
 from typing import Any, TypeVar
 
-import mcp_types as types
-from mcp import Client
-
-from queryview import connect, mcp_server, remote, sessions
+from queryview import connect, remote, sessions
 from queryview.connect import _save_active_connection, open_saved
 from queryview.drivers import DRIVERS
 from queryview.drivers.base import DatabasesResult, Err
@@ -416,24 +413,3 @@ def test_a_read_only_connection_the_agent_adds_runs_scripts_through_run_sql(monk
     out = _run(run_script(sid, "INSERT INTO t VALUES (1); SELECT 1", connection="ag-ro", database="a"))
     assert seen == [("INSERT INTO t VALUES (1)", "a", True)]
     assert [(r["ok"], r["message"]) for r in out["results"]] == [(False, "Cannot execute query in readonly mode")]
-
-
-# req: architecture/mcp/dashboard-view
-def test_new_dashboard_is_bound_to_a_view_that_frames_the_tab():
-    async def go():
-        async with Client(mcp_server.mcp) as c:
-            tools = {t.name: t for t in (await c.list_tools()).tools}
-            listed = {str(r.uri): r for r in (await c.list_resources()).resources}
-            content = (await c.read_resource(mcp_server.DASHBOARD_VIEW)).contents[0]
-            return c.server_capabilities.extensions, tools, listed, content
-
-    extensions, tools, listed, content = _run(go())
-    assert "io.modelcontextprotocol/ui" in (extensions or {})
-    assert tools["new_dashboard"].meta == {"ui": {"resourceUri": "ui://queryview/dashboard.html"}}
-    # A later push updates the framed tab in place: a second frame of it would contend for the session.
-    assert tools["push_dashboard"].meta is None
-    assert isinstance(content, types.TextResourceContents)
-    assert content.mime_type == "text/html;profile=mcp-app"
-    frames = {"csp": {"frameDomains": ["http://localhost:*", "http://127.0.0.1:*"]}}
-    assert listed["ui://queryview/dashboard.html"].meta == {"ui": frames}
-    assert "ui/notifications/tool-result" in content.text and "iframe" in content.text

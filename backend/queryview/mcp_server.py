@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from mcp.server.apps import Apps, ResourceCsp
+from mcp.server.apps import Apps, ResourceCsp, client_supports_apps
 from mcp.server.mcpserver import Context, MCPServer
 
 from . import dashboard_entries, dashboard_queries, gitsync, hook_run, hooks, remote, sessions
@@ -43,7 +43,7 @@ from .validation import MAX_LIMIT, dashboard_params_error
 DASHBOARD_VIEW = "ui://queryview/dashboard.html"
 
 apps = Apps()
-# shortcut: frames only a local server, list the public origin when QueryView is served over HTTPS
+# shortcut: frames only localhost / 127.0.0.1, list the origin when QueryView is reached by another host
 apps.add_html_resource(
     DASHBOARD_VIEW,
     (Path(__file__).parent / "dashboard_view.html").read_text(encoding="utf-8"),
@@ -891,9 +891,11 @@ async def new_dashboard(
     """push_dashboard into a new tab of your own, in one call: on `connection` /
     `database`, or on none for a federated draft. Arguments and reply as
     push_dashboard's, plus "session_id" and "url"; a refused push creates no tab.
-    Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
+    With "shown_inline" the tab already shows in the chat: don't open it again,
+    a second copy would contend for the session. Otherwise open its `url` in the
+    user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """
-    return await _in_new_tab(
+    r = await _in_new_tab(
         session_name,
         connection,
         database,
@@ -901,6 +903,9 @@ async def new_dashboard(
         _push_failed,
         lambda sid: push_dashboard(sid, html, queries, params, name, dir),
     )
+    if r["ok"] and ctx is not None and client_supports_apps(ctx):
+        r["shown_inline"] = True
+    return r
 
 
 @mcp.tool()
