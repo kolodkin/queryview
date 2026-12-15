@@ -47,7 +47,8 @@ and `database` when given, and push into it as `push_script`,
 `push_dashboard`, `push_hook` and `open_explorer` would; `new_connection`
 opens one on a connection the agent adds. Every reply about the tab, this
 one included, carries its `session_id` and `url`, `<origin>/?session=<id>`. The agent opens the link in
-your browser (`open` on macOS, `xdg-open` on Linux) or gives it to you; the tab
+your browser (`open` on macOS, `xdg-open` on Linux) or gives it to you, unless a
+chat app [shows the dashboard inline](../architecture/mcp.md#dashboard-view); the tab
 lists as **Agent › orders**, arms itself on load, and is gone once closed.
 Later pushes go to its `session_id`; a push made before the link is opened
 waits for it, a minute at most.

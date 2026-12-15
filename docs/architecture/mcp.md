@@ -126,18 +126,17 @@ and `/api/db/query` calls; the push layer never talks to a database.
 
 <!-- req: dashboard-view -->
 `new_dashboard` is an [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps)
-tool: its `_meta.ui.resourceUri` names `ui://queryview/dashboard.html`, served
-as `text/html;profile=mcp-app`, a page that frames the reply's `url`, the agent
-tab, so a client that renders MCP Apps shows QueryView's own dashboard page,
-live, inline. A refused call shows its message. To such a client, when the
-`url` is on a framed host, the reply adds `"shown_inline": true`, so the agent
-doesn't open the tab a second time; other replies are unchanged. Its `_meta.ui.csp.frameDomains` lists `http://localhost:*`
-and `http://127.0.0.1:*`. `push_dashboard` names no view: a later push to that
-tab updates the frame in place, and a second frame of the tab would contend for
-its session.
-The framed tab needs a same-origin sandbox and a browser that can reach the
-server; where either is missing, the frame stays blank and the reply's text and
-link still work.
+tool: its `_meta.ui.resourceUri` names `ui://queryview/dashboard.html`
+(`text/html;profile=mcp-app`), a page that frames the reply's `url`, so a
+client that renders MCP Apps shows the live agent tab inline. A refused call
+shows its message. The page's `_meta.ui.csp.frameDomains` are
+`http://localhost:*` and `http://127.0.0.1:*`; when the `url` is on one of
+them, the reply to such a client adds `"shown_inline": true`, so the agent
+doesn't open the tab a second time. Other replies are unchanged.
+`push_dashboard` names no view: a push updates the framed tab in place, and a
+second frame would contend for its session. The frame also needs a
+same-origin sandbox and a browser that can reach the server; without either
+it stays blank and the reply's link still works.
 
 ## Federated drafts
 
