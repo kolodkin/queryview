@@ -39,6 +39,7 @@ queryview-server = "queryview.server.main:run"
 
 [dependency-groups]
 test = [
+    "graphql-core>=3.2",
     "pytest>=8",
 ]
 dev = [
