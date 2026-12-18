@@ -1,7 +1,8 @@
 # Dashboard query runs
 
-How a dashboard's queries run and which connection each runs on. Building and
-using a dashboard is in [dashboard.md](../user_guide/dashboard.md); the request
+How a dashboard's queries run and which connection each runs on. Building a
+dashboard is in [dashboard_authoring.md](../user_guide/dashboard_authoring.md)
+and using one in [dashboard.md](../user_guide/dashboard.md); the request
 and reply are in [api.md](./api.md).
 
 ## Running the queries: `/api/runqueries`

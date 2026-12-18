@@ -79,7 +79,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   against a process on the server's machine that swaps a file for a link in
   between. Returns `{ok, pushed, message, database}`; a disconnected session fails with
   `not connected` unless the draft is [federated](#federated-drafts). See
-  [dashboard.md](../user_guide/dashboard.md).
+  [dashboard_authoring.md](../user_guide/dashboard_authoring.md).
   <!-- req: run-dashboard -->
 - `run_dashboard(session_id, queries?, params?, values?, dir?, limit?=100,
   connection?, database?)` — run

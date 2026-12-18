@@ -68,7 +68,7 @@ within the session's [query timeout](../user_guide/queryview.md#query-timeout).
 `run_sql`, `run_script`, `list_dashboards`
 and `git_history` / `git_restore`. They delegate to the in-process
 hubs the matching REST endpoints call. See [mcp.md](../user_guide/mcp.md) and
-[dashboard.md](../user_guide/dashboard.md).
+[dashboard_authoring.md](../user_guide/dashboard_authoring.md).
 
 <!-- req: mcp-mount -->
 A slashless `/mcp` redirects to `/mcp/` for every MCP method (`POST`, `GET`,

@@ -4,7 +4,7 @@ Let an AI agent query your databases and drive your open tab. QueryView serves
 an MCP server (Streamable HTTP) at `http://localhost:8312/mcp/`, inside the
 same process, so there is nothing extra to start. Sessions and agent tabs are
 in [session.md](./session.md); what an agent can build is in
-[dashboard.md](./dashboard.md).
+[dashboard_authoring.md](./dashboard_authoring.md).
 
 ## Connect your agent
 
