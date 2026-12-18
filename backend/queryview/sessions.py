@@ -159,12 +159,7 @@ def _merge_ui(current: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any
 def _last_named_query():
     """The session a new tab resumes if no tab holds it: the most recently
     active named one. An unnamed session lives only in the tab that holds it."""
-    return (
-        select(Session)
-        .where(col(Session.label).is_not(None))
-        .order_by(col(Session.last_active_at).desc())
-        .limit(1)
-    )
+    return select(Session).where(col(Session.label).is_not(None)).order_by(col(Session.last_active_at).desc()).limit(1)
 
 
 async def _new_row(s: AsyncSession, now: int) -> Session:
