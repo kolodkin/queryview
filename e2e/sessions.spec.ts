@@ -3,7 +3,7 @@
 import { CH, DUCK, api, chDb, connect, expect, openConnect, sessionId, startNewConnection, tableRow, test as base, uid } from "./fixtures";
 
 /** An earlier test's session: named, state saved, then released by its closing
- * tab, so it is the most recently active unheld named session — what a new tab
+ * tab, so it is the last named session, unheld — what a new tab
  * resumes. Listed before `page`, so it exists when `context` seeds this test's. */
 const test = base.extend<{ leftBehind: string }>({
   leftBehind: async ({ baseURL }, use) => {

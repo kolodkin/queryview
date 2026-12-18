@@ -673,7 +673,7 @@ export const test = base.extend<
   context: async ({ context, baseURL }, use) => {
     const tab = `e2e-${crypto.randomUUID()}`;
     // `select` with no id always creates a session; `attach` would resume the
-    // most recent unheld one — the previous test's, once its tab has released.
+    // last named one — the previous test's, once its tab has released.
     const { body } = await api(`${baseURL}/api/sessions/select`, { json: { tab } });
     expect(body.session.ui, "the context fixture resumed a used session").toEqual({});
     // Release it so the page's own tab token can claim it on load.
