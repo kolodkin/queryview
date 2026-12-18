@@ -35,9 +35,9 @@ A **New connection** card shows its driver's form in place of the cards
 
 Two actions:
 
-- **Test connection** — `POST /api/db/test`. Shows a pass/fail message
+- **Test connection** — shows a pass/fail message
   inline. No side effects.
-- **Connect** — `POST /api/db/connect`. On success the picker opens.
+- **Connect** — on success the picker opens.
 
 ## Open a database
 
@@ -59,7 +59,7 @@ substring; **Enter** selects the first remaining match, and an empty result
 shows "No databases match". Each row has a copy icon for its name. Selecting a database:
 
 - sets the session's selected database,
-- persists it on the saved connection (`POST /api/db/database`),
+- persists it on the saved connection,
 - collapses the picker and shows the top-left indicator `🟢 <connection> · <database>`,
 - makes the [Scripts](./scripts.md) page available,
 - and lands on the explorer (see
@@ -221,7 +221,7 @@ server issues for the passphrase and keeps in memory per session, kept in
 `sessionStorage` (`qv_token`) and sent as `X-QV-Token` on every request.
 Locking hands the locking tab its token, so the connection it is on keeps
 working.
-A [federated dashboard](./dashboard.md#federated-dashboards) naming a
+A [federated dashboard](./dashboard_authoring.md#federated-dashboards) naming a
 locked connection runs its queries only from a tab holding that token; the
 [federated pill](./queryview.md#whats-on-the-page) marks it 🔒 with **Unlock**.
 

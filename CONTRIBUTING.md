@@ -35,10 +35,6 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [hooks.md](docs/architecture/hooks.md) — how a hook's script runs in a sandbox.
 - [neo4j.md](docs/architecture/neo4j.md) — how the Neo4j driver turns a graph into rows.
 
-### Other
-
-- [contributor.md](docs/contributor.md) — what CI exercises.
-
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/) — runs the Python backend and its tests

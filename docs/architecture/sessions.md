@@ -116,10 +116,3 @@ The row is also the truth for the connection and its database. Every row the tab
 adopts is checked against the connection it shows. A switch the tab makes itself
 holds the heartbeat off, so no beat that read the row before it lands after it
 with the old database.
-
-## Related docs
-
-- [session.md](../user_guide/session.md) — sessions: what a tab remembers, refresh and the claim.
-- [storage.md](./storage.md) — the SQLite data directory and migrations.
-- [mcp.md](./mcp.md) — the MCP tools and channels.
-- [api.md](./api.md) — backend JSON API.

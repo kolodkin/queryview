@@ -108,9 +108,3 @@ Browsing and queries open the database file read-only, with `ATTACH` and
 SQLite has no `read_text`-style function, so there is nothing to read an
 arbitrary file with. The Scripts page opens the file read-write so a script's
 own statements can write; `ATTACH` is available there.
-
-## Related docs
-
-- [connect.md](./connect.md) — creating, saving, and locking connections.
-- [mcp.md](./mcp.md) — the agent's tools and what they expose.
-- [storage.md](../architecture/storage.md#config-encryption) — how configs are encrypted.

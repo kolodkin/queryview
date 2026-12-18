@@ -46,7 +46,7 @@ html: |
   <html>...</html>
 queries:
   panel1: SELECT ...
-params: # optional selectors, see dashboard.md#dashboard-parameters
+params: # optional selectors, see dashboard_authoring.md#dashboard-parameters
   - { name: region, options: [eu, us] }
 ```
 
@@ -87,15 +87,6 @@ bundle carrying a non-empty `queries` list, is refused with
 imports into whichever one you choose.
 
 A query entry is written as stored: a SQL string, or a
-[federated](./dashboard.md#federated-dashboards) map
+[federated](./dashboard_authoring.md#federated-dashboards) map
 `{connection, sql, database?}`. A dashboard mixing the two is refused with
 `every query and options_sql names a connection, or none does`.
-
-## Related docs
-
-- [gitsync.md](./gitsync.md) — versioned backup/restore of the same entities via git.
-- [hooks.md](./hooks.md) — hooks.
-- [scripts.md](./scripts.md) — saved scripts.
-- [dashboard.md](./dashboard.md) — dashboards.
-- [workspace.md](./workspace.md) — workspaces: entity ownership.
-- [api.md](../architecture/api.md) — the export and import endpoints.

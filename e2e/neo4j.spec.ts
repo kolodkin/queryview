@@ -560,7 +560,7 @@ test("a snapshot keeps the graph as an image", async ({ page, seeds, baseURL, br
   await context.close();
 });
 
-// req: user_guide/dashboard/param-casts
+// req: user_guide/dashboard_authoring/param-casts
 test("a Cypher map is not taken for a cast", async ({ page, seeds, baseURL }) => {
   await seeds.graph();
   await connectNeo4j(page);

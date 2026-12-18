@@ -4,7 +4,7 @@ Let an AI agent query your databases and drive your open tab. QueryView serves
 an MCP server (Streamable HTTP) at `http://localhost:8312/mcp/`, inside the
 same process, so there is nothing extra to start. Sessions and agent tabs are
 in [session.md](./session.md); what an agent can build is in
-[dashboard.md](./dashboard.md).
+[dashboard_authoring.md](./dashboard_authoring.md).
 
 ## Connect your agent
 
@@ -109,11 +109,3 @@ The agent drafts and edits; you name and save. No tool saves.
 - **No tool renames or deletes.** The store's names are yours: **Rename**
   and **Delete** live on the dashboard, Hooks and Scripts pages. An agent asked to rename
   says so; pushing the same dashboard under a new name is not a rename.
-
-## Related docs
-
-- [session.md](./session.md) — sessions and agent tabs.
-- [dashboard.md](./dashboard.md) — how agents author dashboards.
-- [query.md](./query.md) — querying: pagination, the results grid, CSV.
-- [docker.md](./docker.md) — port mapping when running the container.
-- [architecture/mcp.md](../architecture/mcp.md) — the tools and what a locked connection refuses.

@@ -1,7 +1,7 @@
 # Querying — results, paging & the grid
 
 How a query runs and how its rows render, wherever the app shows a results
-grid: the [`<qv-select-view>`](./dashboard.md#widgets) widget on
+grid: the [`<qv-select-view>`](./dashboard_authoring.md#widgets) widget on
 [dashboards](./dashboard.md) (ad-hoc SQL is a dashboard's **New query** draft),
 the [explorer](./explorer.md), and the [Scripts](./scripts.md) page.
 
@@ -97,7 +97,7 @@ first 3 with a `… (+N more)` expander; expanding reveals the rest plus a
 
 Values arrive structured (see [Results & CSV](#results--csv)); the column type
 from the result's own metadata only decides map (`→`) versus tuple (`:`)
-labelling. A [`<template column>`](./dashboard.md#widgets) for a column **takes precedence**
+labelling. A [`<template column>`](./dashboard_authoring.md#widgets) for a column **takes precedence**
 over its default view (and is the way to opt out). Default views apply to the
 on-screen table only — **Download CSV** keeps the database's own serialized
 value.
@@ -165,10 +165,3 @@ memory).
 The lock and channels live in one process's memory (like the SSE relay), so this
 assumes a single backend process; multi-worker deployments would need a shared
 backplane.
-
-## Related docs
-
-- [dashboard.md](./dashboard.md) — dashboards, the SQL panel and the widgets.
-- [scripts.md](./scripts.md) — the Scripts page: a `;`-separated script run as written, writes included.
-- [explorer.md](./explorer.md) — browsing tables with the same grid.
-- [api.md](../architecture/api.md) — the full backend JSON API.

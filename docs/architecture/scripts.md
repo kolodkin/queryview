@@ -21,8 +21,3 @@ version is `mask_sql` in the `queryview/drivers/` package, the page's is in
 The page splits for itself because **▶ Run** must know the statement before
 anything is sent, without a round trip. The server splits again rather than
 trust the page's, because an agent's `run_script` has no page.
-
-## Related docs
-
-- [scripts.md](../user_guide/scripts.md) — the Scripts page and its statements.
-- [mcp.md](./mcp.md) — `run_script`, the agent's way in.

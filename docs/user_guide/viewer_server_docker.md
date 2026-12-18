@@ -18,8 +18,3 @@ docker run -d --name queryview-server \
   at every start, so replicas need no shared disk.
 - **Startup fails loudly:** a malformed config, an invalid connection or a
   failed first clone exits non-zero, naming the connection or the git error.
-
-## Related docs
-
-- [viewer_server.md](./viewer_server.md) — the viewer server and its config file.
-- [docker.md](docker.md) — the image, and running the app from it.
