@@ -81,13 +81,13 @@ def _message(e: BaseException) -> str:
 
 # OAuth access tokens, in process memory only: (token URL, client ID, scope,
 # audience) -> (token, the monotonic time it stops being reused).
-TOKENS: dict[tuple[str, str, str, str], tuple[str, float]] = {}
+TOKENS: dict[tuple[str, ...], tuple[str, float]] = {}
 
 
 async def access_token(config: GraphqlConfig, timeout: float, fresh: bool = False) -> str:
     """The client-credentials access token for `config`, from memory unless
     `fresh` or within 30 seconds of expiring."""
-    key = (config.token_url, config.client_id, config.scope, config.audience)
+    key = (config.token_url, config.client_id, config.password, config.scope, config.audience)
     held = TOKENS.get(key)
     if held and not fresh and held[1] > time.monotonic():
         return held[0]
@@ -148,13 +148,18 @@ async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], tim
     return payload["data"]
 
 
-_NOT_CODE = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|#[^\n]*')
+_NOT_CODE = re.compile(r'"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*')
 _REFUSED = Err("refused: only a query runs here, not a mutation or subscription")
+
+
+def _code(text: str) -> str:
+    """`text` with its comments and strings blanked."""
+    return _NOT_CODE.sub(lambda m: " " * len(m.group()), text)
 
 
 def _top_level(text: str, pattern: str) -> list[re.Match[str]]:
     """Matches of `pattern` outside every `{ }`, comments and strings blanked."""
-    code = _NOT_CODE.sub(lambda m: " " * len(m.group()), text)
+    code = _code(text)
     depth, found = 0, []
     for m in re.finditer(r"[{}]|" + pattern, code):
         if m.group() == "{":
@@ -167,8 +172,21 @@ def _top_level(text: str, pattern: str) -> list[re.Match[str]]:
 
 
 def operation_refusal(text: str) -> Err | None:
-    """The refusal for a document holding a mutation or subscription operation."""
-    return _REFUSED if _top_level(text, r"\b(?:mutation|subscription)\b") else None
+    """The refusal for a document holding a mutation or subscription operation:
+    the word opening a definition, not one used as a name."""
+    depth, opens = 0, True
+    for m in re.finditer(r"[{}()]|[A-Za-z_]\w*", _code(text)):
+        token = m.group()
+        if token in "{(":
+            depth += 1
+        elif token in "})":
+            depth -= 1
+            opens = token == "}" and depth == 0
+        elif depth == 0:
+            if opens and token in ("mutation", "subscription"):
+                return _REFUSED
+            opens = False
+    return None
 
 
 def declared_variables(text: str) -> set[str]:
@@ -196,18 +214,24 @@ def page_variables(declared: set[str], limit: int, offset: int, cursor: str | No
 
 def rows_of(data: Any) -> tuple[list[Any] | None, dict[str, Any] | None]:
     """The first list of objects in `data`, breadth-first through single
-    objects, and the `pageInfo` beside it. Relay edges become their nodes."""
+    objects, and the `pageInfo` beside it. Relay `edges` become their nodes.
+    With none, an empty list counts as no rows unless a value sits beside it."""
     queue = [data] if isinstance(data, dict) else []
+    empty: tuple[list[Any], dict[str, Any] | None] | None = None
     while queue:
         d = queue.pop(0)
-        for v in d.values():
-            if isinstance(v, list) and all(isinstance(x, dict) for x in v):
-                if v and all(isinstance(x.get("node"), dict) for x in v):
+        info = d.get("pageInfo") if isinstance(d.get("pageInfo"), dict) else None
+        for k, v in d.items():
+            if not isinstance(v, list):
+                continue
+            if v and all(isinstance(x, dict) for x in v):
+                if k == "edges" and all(isinstance(x.get("node"), dict) for x in v):
                     v = [x["node"] for x in v]
-                info = d.get("pageInfo")
-                return v, info if isinstance(info, dict) else None
+                return v, info
+            if not v and empty is None and all(x is None or isinstance(x, (list, dict)) for x in d.values()):
+                empty = (v, info)
         queue += [v for v in d.values() if isinstance(v, dict)]
-    return None, None
+    return empty or (None, None)
 
 
 _TYPE_NAMES = {bool: "Boolean", int: "Integer", float: "Float", str: "String", list: "List", dict: "Map"}
@@ -255,7 +279,6 @@ _TYPE = "kind name ofType { kind name ofType { kind name ofType { kind name } } 
 _ARG_TYPE = "kind name ofType { kind name ofType { kind name } }"
 _FIELDS = f"fields {{ name args {{ name defaultValue type {{ {_ARG_TYPE} }} }} type {{ {_TYPE} }} }}"
 _TYPES_PER_REQUEST = 50
-_NO_INTROSPECTION = "the API does not allow introspection: write the query on the Query page"
 
 
 def _named(type_ref: dict[str, Any]) -> dict[str, Any]:
@@ -412,7 +435,9 @@ class GraphqlDriver:
                     break
                 types |= fetched
         except GraphqlError as e:
-            return Err(_NO_INTROSPECTION if str(e).startswith("GraphQLError:") else str(e))
+            if str(e).startswith("GraphQLError:"):
+                return Err(f"the API refused introspection ({e}): write the query on the Dashboard page")
+            return Err(str(e))
         except Exception as e:  # noqa: BLE001
             return Err(_message(e))
         return TablesResult([{"name": n, "rows": None, "bytes": None, "query": q} for n, q in queries if q])
@@ -430,6 +455,10 @@ class GraphqlDriver:
         else cut from the response. Sorting is of the rows that arrived."""
         sort_rows(QueryRows([], []), order_by)  # a bad sort column is refused before the request
         variables, mode = page_variables(declared_variables(text), limit, offset, page_cursor.get())
+        if mode == "cursor" and offset and page_cursor.get() is None:
+            raise GraphqlError(
+                "a query paged by cursor ($after) has no page at an offset: only its first page shows here"
+            )
         data = await post(config, text, variables, timeout)
         rows = sort_rows(to_rows(data), order_by)
         if mode == "client":

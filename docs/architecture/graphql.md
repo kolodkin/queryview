@@ -20,7 +20,8 @@ A connection with a **Token URL** signs in with OAuth client credentials
 instead: the driver posts `grant_type=client_credentials`, the client ID, the
 **Secret** as `client_secret`, and `scope` and `audience` when set, and sends
 the access token it gets as `Authorization: Bearer …`. The token is held in
-process memory only, reused until 30 seconds before it expires (an hour when
+process memory only, for the client, secret, scope and audience that got it,
+reused until 30 seconds before it expires (an hour when
 the answer names no lifetime), and fetched afresh, once, when the API answers
 401. A failed sign-in reads `token request failed: HTTP <status>`.
 
@@ -44,17 +45,18 @@ fields of the type it returns.
 Introspection never asks for the whole schema: the query type's name, its
 fields, then only the types the list needs, 50 to a request, each request
 shallow enough for an API that limits query depth. An API that refuses
-introspection gives an error saying so; queries still run.
+introspection gives an error quoting its refusal; queries still run.
 
 ## Values
 
 <!-- req: values -->
 A result is the same `meta` and row-major `data` every driver returns. The
-rows are the first list of objects in the response's `data`, searched
-breadth-first from the root through single objects, so `itemPage { results }`
-gives a row per result. A Relay `edges` list gives a row per `node`. Each key
-is a column, in first-seen order. A response holding no such list is one row,
-a column per root field.
+rows are the first non-empty list of objects in the response's `data`,
+searched breadth-first from the root through single objects, so
+`itemPage { results }` gives a row per result. A Relay `edges` list gives a
+row per `node`. Each key is a column, in first-seen order. A response holding
+no such list is one row, a column per root field; or no rows, when it holds an
+empty list with no plain value beside it.
 
 Nested objects and lists stay JSON in the cell, and as JSON text in a CSV. A
 column's `type` is named after its first non-null value in the page (`String`,
@@ -99,7 +101,9 @@ A query declaring `$after` is cursor-paged: the page's result is marked so and
 carries the next cursor, `pageInfo.endCursor` of the object holding the rows,
 when `pageInfo.hasNextPage` is true and the page has rows; otherwise none. The
 cursor for a page reaches the driver beside the request, not in its arguments
-(`page_cursor` in `drivers/base.py`), so no other driver changes.
+(`page_cursor` in `drivers/base.py`), so no other driver changes. A page past
+the first asked for by offset, with no cursor, is an error: the first page is
+not repeated.
 
 ## Order by
 
@@ -114,8 +118,9 @@ name holds a double quote or a backslash is refused before the request.
 <!-- req: read-only -->
 A query, a CSV export, a dashboard query and the MCP `run_sql` tool send only
 queries: a document holding a `mutation` or `subscription` operation is
-refused before the request. Comments and strings are blanked first, so the
-word inside one, or as a field name, is not an operation.
+refused before the request. Only the word opening a definition counts:
+comments and strings are blanked first, and a field, operation, variable,
+fragment or directive may bear the name.
 
 ## Scripts
 

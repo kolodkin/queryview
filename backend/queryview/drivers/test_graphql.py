@@ -269,8 +269,9 @@ def test_list_tables_lists_root_fields_with_their_browse_query(gql):
 # req: architecture/graphql/browse
 @pytest.mark.parametrize("name", sorted(BROWSE))
 def test_every_browse_query_runs_and_pages(gql, name):
-    r = _page(gql, BROWSE[name], limit=5, offset=5)
-    assert r.cursor_paged is (name == "itemsConnection")
+    cursor_paged = name == "itemsConnection"  # a cursor query has no page at an offset
+    r = _page(gql, BROWSE[name], limit=5, offset=0 if cursor_paged else 5)
+    assert r.cursor_paged is cursor_paged
     if name.startswith("item") and name not in ("items", "itemsConnection"):
         assert _ids(r) == _span(6, 10)
 
@@ -278,7 +279,9 @@ def test_every_browse_query_runs_and_pages(gql, name):
 # req: architecture/graphql/browse
 def test_refused_introspection_says_so_and_queries_still_run(gql):
     r = _run(D.list_tables(_cfg(gql, "/noschema"), None))
-    assert r == Err("the API does not allow introspection: write the query on the Query page")
+    assert r == Err(
+        "the API refused introspection (GraphQLError: introspection is disabled): write the query on the Dashboard page"
+    )
     assert isinstance(_run(D.run_query(_cfg(gql, "/noschema"), "{ shop { name } }", None, 10, 0, None)), RowsResult)
 
 
@@ -323,3 +326,48 @@ def test_a_script_is_one_document_and_may_mutate(gql):
 def test_a_failed_script_reports_the_error(gql):
     (r,) = _run(D.execute_script(_cfg(gql), "{ failing }", None))
     assert not r.ok and r.message == "GraphQLError: boom"
+
+
+# req: architecture/graphql/read-only
+def test_a_mutation_cannot_hide_behind_a_carriage_return_comment_or_an_escaped_block_quote(gql):
+    hidden = '#\rmutation { addItem(name: "x") { id } }'
+    assert _run(D.run_sql(_cfg(gql), hidden, None, 10)) == graphql._REFUSED
+    assert len(graphql_mock.ITEMS) == 250  # nothing was sent
+    assert operation_refusal('fragment F on Item { name(x: """ \\""" """) } mutation { addItem(name: "x") { ...F } }')
+
+
+# req: architecture/graphql/read-only
+@pytest.mark.parametrize(
+    "query",
+    [
+        "query mutation { items { id } }",
+        "query ($mutation: String) { item(id: $mutation) { id } }",
+        "fragment subscription on Item { id } { items { ...subscription } }",
+        "query @mutation { items { id } }",
+    ],
+)
+def test_the_word_is_an_operation_only_where_a_definition_starts(query):
+    assert operation_refusal(query) is None
+
+
+# req: architecture/graphql/oauth
+def test_a_token_is_not_reused_for_another_secret(gql):
+    graphql.TOKENS.clear()
+    assert _run(D.test(_oauth(gql)))["ok"] is True
+    assert _run(D.test(_oauth(gql, "wrong"))) == {"ok": False, "message": "token request failed: HTTP 401"}
+
+
+# req: architecture/graphql/cursor
+def test_a_cursor_query_asked_for_an_offset_says_it_cannot_instead_of_repeating_page_one(gql):
+    r = _run(D.run_query(_cfg(gql), CONNECTION, None, 100, 100, None))
+    assert r == Err("a query paged by cursor ($after) has no page at an offset: only its first page shows here")
+
+
+# req: architecture/graphql/values
+def test_rows_are_the_first_list_that_holds_objects():
+    assert rows_of({"warnings": [], "items": [{"id": 1}]})[0] == [{"id": 1}]
+    # An empty list beside a value is that object's field, not an empty result.
+    assert graphql.to_rows({"viewer": {"name": "ann", "roles": []}}).data == [[{"name": "ann", "roles": []}]]
+    # Only a Relay `edges` list is unwrapped: a field that happens to be called `node` is a column.
+    assert rows_of({"links": [{"id": 1, "node": {"x": 2}}]})[0] == [{"id": 1, "node": {"x": 2}}]
+    assert rows_of({"c": {"edges": [{"cursor": "a", "node": {"x": 2}}]}})[0] == [{"x": 2}]

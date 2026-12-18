@@ -11,11 +11,11 @@ whichever one it was last on. How credentials are kept is in
 ## Add a connection
 
 <!-- req: add-connection -->
-You can save a connection to a ClickHouse, Postgres, MySQL, Neo4j, GraphQL, DuckDB or
-SQLite database.
+You can save a connection to a ClickHouse, Postgres, MySQL, Neo4j, DuckDB or
+SQLite database, or to a GraphQL API.
 
-- Each of the six drivers offers a new-connection form: host, port and
-  credentials, or a file path for DuckDB and SQLite.
+- Each of the seven drivers offers a new-connection form: host, port and
+  credentials, a URL for GraphQL, or a file path for DuckDB and SQLite.
 - Connecting saves the connection under the name given; it is listed among the
   saved connections when you come back.
 
