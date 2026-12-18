@@ -15,6 +15,15 @@ database picker.
 A connection with a **Secret** sends it as the value of its **Header**
 (`Authorization` unless named otherwise); a blank secret sends no header.
 
+<!-- req: oauth -->
+A connection with a **Token URL** signs in with OAuth client credentials
+instead: the driver posts `grant_type=client_credentials`, the client ID, the
+**Secret** as `client_secret`, and `scope` and `audience` when set, and sends
+the access token it gets as `Authorization: Bearer …`. The token is held in
+process memory only, reused until 30 seconds before it expires (an hour when
+the answer names no lifetime), and fetched afresh, once, when the API answers
+401. A failed sign-in reads `token request failed: HTTP <status>`.
+
 ## Values
 
 <!-- req: values -->

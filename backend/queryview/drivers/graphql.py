@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -74,16 +75,43 @@ def _message(e: BaseException) -> str:
     return str(e) if isinstance(e, GraphqlError) else error_message(e)
 
 
-async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], timeout: float) -> dict[str, Any]:
-    """The response's `data`. Raises when the request fails, the body passes
-    MAX_RESPONSE_BYTES (read as it arrives, then abandoned), it carries
-    `errors`, or it is not a GraphQL answer."""
-    headers = {config.header: config.password} if config.password else {}
+# OAuth access tokens, in process memory only: (token URL, client ID, scope,
+# audience) -> (token, the monotonic time it stops being reused).
+TOKENS: dict[tuple[str, str, str, str], tuple[str, float]] = {}
+
+
+async def access_token(config: GraphqlConfig, timeout: float, fresh: bool = False) -> str:
+    """The client-credentials access token for `config`, from memory unless
+    `fresh` or within 30 seconds of expiring."""
+    key = (config.token_url, config.client_id, config.scope, config.audience)
+    held = TOKENS.get(key)
+    if held and not fresh and held[1] > time.monotonic():
+        return held[0]
+    form = {"grant_type": "client_credentials", "client_id": config.client_id, "client_secret": config.password}
+    form |= {k: v for k, v in (("scope", config.scope), ("audience", config.audience)) if v}
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        r = await client.post(config.token_url, data=form)
+    try:
+        answer = r.json()
+        token = answer["access_token"]
+    except (ValueError, KeyError, TypeError):
+        token = None
+    if r.status_code != 200 or not isinstance(token, str):
+        raise GraphqlError(f"token request failed: HTTP {r.status_code}")
+    lifetime = answer.get("expires_in")
+    TOKENS[key] = (token, time.monotonic() + (lifetime if isinstance(lifetime, (int, float)) else 3600) - 30)
+    return token
+
+
+async def _send(config: GraphqlConfig, payload: dict[str, Any], timeout: float, fresh: bool) -> tuple[int, bytes]:
+    """One POST: its status and body, read as it arrives and abandoned past MAX_RESPONSE_BYTES."""
+    if config.token_url:
+        headers = {"Authorization": f"Bearer {await access_token(config, timeout, fresh)}"}
+    else:
+        headers = {config.header: config.password} if config.password else {}
     body = bytearray()
     async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream(
-            "POST", config.url, json={"query": query, "variables": variables}, headers=headers
-        ) as r:
+        async with client.stream("POST", config.url, json=payload, headers=headers) as r:
             async for chunk in r.aiter_bytes():
                 body += chunk
                 if len(body) > MAX_RESPONSE_BYTES:
@@ -91,7 +119,17 @@ async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], tim
                         f"response over {MAX_RESPONSE_BYTES // 2**20} MB: add the API's limit argument, "
                         "or declare $limit and $offset"
                     )
-            status = r.status_code
+            return r.status_code, bytes(body)
+
+
+async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], timeout: float) -> dict[str, Any]:
+    """The response's `data`. Raises when the request or the sign-in fails,
+    the body is too large, it carries `errors`, or it is not a GraphQL answer.
+    An OAuth connection answered 401 signs in afresh and asks once more."""
+    payload = {"query": query, "variables": variables}
+    status, body = await _send(config, payload, timeout, fresh=False)
+    if status == 401 and config.token_url:
+        status, body = await _send(config, payload, timeout, fresh=True)
     try:
         payload = json.loads(body)
     except ValueError:
@@ -102,7 +140,7 @@ async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], tim
             "GraphQLError: " + "; ".join(str(e.get("message", e)) if isinstance(e, dict) else str(e) for e in errors)
         )
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
-        raise GraphqlError(f"HTTP {status}: {bytes(body[:800]).decode('utf-8', 'replace')[:200]}")
+        raise GraphqlError(f"HTTP {status}: {body[:800].decode('utf-8', 'replace')[:200]}")
     return payload["data"]
 
 

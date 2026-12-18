@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import base64
 
+import httpx
 import pytest
 
-from queryview.drivers import graphql
+from queryview.drivers import graphql, graphql_mock
 from queryview.drivers.base import Err, RowsResult, page_cursor
 from queryview.drivers.graphql import GraphqlConfig, GraphqlDriver, operation_refusal, parse_graphql_config, rows_of
 
@@ -214,3 +215,32 @@ def test_nulls_sort_last_both_ways():
     rows = graphql.to_rows({"l": [{"n": 2}, {"n": None}, {"n": 10}, {"n": 1}]})
     assert [r[0] for r in graphql.sort_rows(rows, [{"name": "n", "dir": "ASC"}]).data] == [1, 2, 10, None]
     assert [r[0] for r in graphql.sort_rows(rows, [{"name": "n", "dir": "DESC"}]).data] == [10, 2, 1, None]
+
+
+def _oauth(gql: str, secret: str = "s3cret") -> GraphqlConfig:
+    return _cfg(gql, "/secure", password=secret, token_url=gql + "/token", client_id="qv")
+
+
+# req: architecture/graphql/oauth
+def test_client_credentials_fetch_one_token_and_reuse_it(gql):
+    graphql.TOKENS.clear()
+    assert _run(D.test(_oauth(gql)))["ok"] is True
+    for _ in range(2):
+        assert isinstance(_run(D.run_query(_oauth(gql), "{ shop { name } }", None, 10, 0, None)), RowsResult)
+    assert graphql_mock.issued == 1
+
+
+# req: architecture/graphql/oauth
+def test_a_401_fetches_a_fresh_token_once(gql):
+    graphql.TOKENS.clear()
+    assert _run(D.test(_oauth(gql)))["ok"] is True
+    httpx.post(gql + "/revoke")
+    assert isinstance(_run(D.run_query(_oauth(gql), "{ shop { name } }", None, 10, 0, None)), RowsResult)
+    assert graphql_mock.issued == 2
+
+
+# req: architecture/graphql/oauth
+def test_a_refused_sign_in_names_the_status(gql):
+    graphql.TOKENS.clear()
+    r = _run(D.run_query(_oauth(gql, "wrong"), "{ shop { name } }", None, 10, 0, None))
+    assert r == Err("token request failed: HTTP 401")
