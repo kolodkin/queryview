@@ -363,8 +363,8 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     setLinkParams('field', cols.length === fields.length ? [] : cols.length ? cols : [''])
   }
 
-  function page(nextOffset: number) {
-    if (selected) void runQuery(selected.query, limit, Math.max(0, nextOffset), orderBy)
+  function page(nextOffset: number, cur: string | null = null) {
+    if (selected) void runQuery(selected.query, limit, Math.max(0, nextOffset), orderBy, cur)
   }
 
   // Edge drag. Each move paints the width straight onto the panel rather than
@@ -679,11 +679,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  cursorPaged && selected
-                    ? void runQuery(selected.query, limit, 0, orderBy, nextCursor)
-                    : page(offset + limit)
-                }
+                onClick={() => (cursorPaged ? page(0, nextCursor) : page(offset + limit))}
                 disabled={busy || (cursorPaged && !nextCursor)}
                 data-testid="explorer-next"
                 className="glass-btn px-3 py-2 text-sm"

@@ -400,3 +400,9 @@ def test_an_empty_page_is_not_filled_from_another_list():
 def test_connecting_to_an_endpoint_that_does_not_answer_fails(gql):
     assert _run(D.list_databases(_cfg(gql, "/nowhere"))) == Err("HTTP 404: " + '{"detail":"Not Found"}')
     assert _run(D.list_databases(_cfg(gql))).databases == []
+
+
+# req: architecture/graphql/paging
+def test_a_variable_is_declared_where_a_colon_follows_it():
+    q = 'query ($limit: Int = 5, $where: In = {a: "$offset:"}) { f(limit: $limit, w: {k: $page}, l: [$after]) { id } }'
+    assert graphql.declared_variables(q) == {"limit", "where"}

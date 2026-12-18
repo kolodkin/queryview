@@ -12,19 +12,13 @@ import {
 } from "./fixtures";
 
 // req: user_guide/connect/graphql-connect
-test("connects to a GraphQL API by URL, with no database to pick", async ({
-  page,
-  seeds,
-  shot,
-}) => {
+test("connects to a GraphQL API by URL, with no database to pick", async ({ page, seeds, shot }) => {
   const url = await seeds.graphql();
   await openConnect(page);
   await startNewConnection(page, "graphql");
   await page.getByTestId("gql-url").fill(`${url}/graphql`);
   await page.getByTestId("gql-test").click();
-  await expect(page.getByTestId("gql-result")).toContainText(
-    "__typename returned Query",
-  );
+  await expect(page.getByTestId("gql-result")).toContainText("__typename returned Query");
   await shot("graphql form tested");
 
   await page.getByTestId("gql-connect").click();
@@ -34,10 +28,7 @@ test("connects to a GraphQL API by URL, with no database to pick", async ({
 });
 
 // req: user_guide/connect/graphql-connect
-test("signs in with a header, or with OAuth client credentials", async ({
-  page,
-  seeds,
-}) => {
+test("signs in with a header, or with OAuth client credentials", async ({ page, seeds }) => {
   const url = await seeds.graphql();
   await openConnect(page);
   await startNewConnection(page, "graphql");
@@ -62,11 +53,7 @@ test("signs in with a header, or with OAuth client credentials", async ({
 });
 
 // req: user_guide/explorer/graphql-fields
-test("the Explorer lists root query fields and browses one", async ({
-  page,
-  seeds,
-  shot,
-}) => {
+test("the Explorer lists root query fields and browses one", async ({ page, seeds, shot }) => {
   await connectGraphql(page, await seeds.graphql());
   await page.getByTestId("nav-explorer").click();
   await expect(tableRow(page, "itemsConnection")).toBeVisible();
@@ -82,20 +69,12 @@ test("the Explorer lists root query fields and browses one", async ({
 });
 
 // req: user_guide/explorer/cursor-paging
-test("a cursor-paged field offers Next and shows the cursor, not an offset", async ({
-  page,
-  seeds,
-  shot,
-}) => {
+test("a cursor-paged field offers Next and shows the cursor, not an offset", async ({ page, seeds, shot }) => {
   await connectGraphql(page, await seeds.graphql());
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "itemsConnection").click();
   const rows = page.getByTestId("explorer-output").locator("tbody tr");
-  const [label, prev, next] = [
-    "explorer-offset",
-    "explorer-prev",
-    "explorer-next",
-  ].map((id) => page.getByTestId(id));
+  const [label, prev, next] = ["explorer-offset", "explorer-prev", "explorer-next"].map((id) => page.getByTestId(id));
   await expect(rows.first()).toContainText("item-001");
   await expect(label).toHaveText("cursor");
   await expect(prev).toBeDisabled();
@@ -130,10 +109,7 @@ test("an offset-paged field keeps the usual pager", async ({ page, seeds }) => {
 });
 
 // req: user_guide/query/graphql-query
-test("a GraphQL query runs as written, pages by its variables, and cannot mutate", async ({
-  page,
-  seeds,
-}) => {
+test("a GraphQL query runs as written, pages by its variables, and cannot mutate", async ({ page, seeds }) => {
   await connectGraphql(page, await seeds.graphql());
   const frame = await openNewQuery(page);
   await executeSql(
@@ -146,33 +122,20 @@ test("a GraphQL query runs as written, pages by its variables, and cannot mutate
   await frame.getByTestId("qv-limit").press("Enter");
   await expect(output.locator("tbody tr")).toHaveCount(2);
   await frame.getByTestId("qv-next").click();
-  await expect(output.locator("tbody tr")).toContainText([
-    "item-003",
-    "item-004",
-  ]);
+  await expect(output.locator("tbody tr")).toContainText(["item-003", "item-004"]);
 
   await executeSql(page, 'mutation { addItem(name: "x") { id } }');
-  await expect(frame.getByTestId("qv-error")).toContainText(
-    "only a query runs here",
-  );
+  await expect(frame.getByTestId("qv-error")).toContainText("only a query runs here");
 });
 
 // req: user_guide/scripts/graphql-script
-test("a script sends one document, and may mutate", async ({
-  page,
-  seeds,
-  shot,
-}) => {
+test("a script sends one document, and may mutate", async ({ page, seeds, shot }) => {
   await connectGraphql(page, await seeds.graphql());
   await page.getByTestId("nav-scripts").click();
   // The `;` inside the string does not split the document.
-  await page
-    .getByTestId("scripts-input")
-    .fill('mutation { addItem(name: "made; by script") { name } }');
+  await page.getByTestId("scripts-input").fill('mutation { addItem(name: "made; by script") { name } }');
   await page.getByTestId("scripts-run-all").click();
   await expect(page.getByTestId("scripts-status")).toContainText("1 row");
-  await expect(page.getByTestId("scripts-output")).toContainText(
-    "made; by script",
-  );
+  await expect(page.getByTestId("scripts-output")).toContainText("made; by script");
   await shot("graphql script");
 });

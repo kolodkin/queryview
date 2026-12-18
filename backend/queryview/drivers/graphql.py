@@ -157,20 +157,6 @@ def _code(text: str) -> str:
     return _NOT_CODE.sub(lambda m: " " * len(m.group()), text)
 
 
-def _top_level(text: str, pattern: str) -> list[re.Match[str]]:
-    """Matches of `pattern` outside every `{ }`, comments and strings blanked."""
-    code = _code(text)
-    depth, found = 0, []
-    for m in re.finditer(r"[{}]|" + pattern, code):
-        if m.group() == "{":
-            depth += 1
-        elif m.group() == "}":
-            depth -= 1
-        elif depth == 0:
-            found.append(m)
-    return found
-
-
 def operation_refusal(text: str) -> Err | None:
     """The refusal for a document holding a mutation or subscription operation:
     the word opening a definition, not one used as a name."""
@@ -190,9 +176,9 @@ def operation_refusal(text: str) -> Err | None:
 
 
 def declared_variables(text: str) -> set[str]:
-    """The variable names the document's operations declare: `$name:` outside
-    the selection braces (a use, `limit: $limit`, sits inside them)."""
-    return {m.group(1) for m in _top_level(text, r"\$(\w+)\s*:")}
+    """The variable names the document's operations declare: `$name:` (a use,
+    `limit: $limit`, has no colon after it)."""
+    return {m.group(1) for m in re.finditer(r"\$(\w+)\s*:", _code(text))}
 
 
 def page_variables(declared: set[str], limit: int, offset: int, cursor: str | None) -> tuple[dict[str, Any], str]:
@@ -461,20 +447,21 @@ class GraphqlDriver:
         """One page: paged by the API when the query declares where to start,
         else cut from the response. Sorting is of the rows that arrived."""
         sort_rows(QueryRows([], []), order_by)  # a bad sort column is refused before the request
-        variables, mode = page_variables(declared_variables(text), limit, offset, page_cursor.get())
-        if mode == "cursor" and offset and page_cursor.get() is None:
+        cursor = page_cursor.get()
+        variables, mode = page_variables(declared_variables(text), limit, offset, cursor)
+        if mode == "cursor" and offset and cursor is None:
             raise GraphqlError(
                 "a query paged by cursor ($after) has no page at an offset: only its first page shows here"
             )
         data = await post(config, text, variables, timeout)
         rows = to_rows(data)
-        if mode == "client" and variables:  # a size was sent: only the page's rows are all here, so cut first
-            rows = sort_rows(QueryRows(rows.meta, rows.data[offset : offset + limit]), order_by)
-        elif mode == "client":
-            rows = sort_rows(rows, order_by)
-            rows = QueryRows(rows.meta, rows.data[offset : offset + limit])
-        else:
-            rows = sort_rows(rows, order_by)
+        # With a size sent, only the page's own rows are all here: cut, then sort.
+        cut = slice(offset, offset + limit) if mode == "client" else slice(None)
+        if variables:
+            rows = QueryRows(rows.meta, rows.data[cut])
+        rows = sort_rows(rows, order_by)
+        if not variables:
+            rows = QueryRows(rows.meta, rows.data[cut])
         if mode != "cursor":
             return RowsResult(rows)
         items, info = rows_of(data)
