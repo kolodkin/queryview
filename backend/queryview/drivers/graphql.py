@@ -29,6 +29,7 @@ from .base import (
     TextResult,
     build_order_by,
     error_message,
+    mask_sql,
     page_cursor,
     query_timeout,
     run_script,
@@ -148,20 +149,14 @@ async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], tim
     return payload["data"]
 
 
-_NOT_CODE = re.compile(r'"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*')
 _REFUSED = Err("refused: only a query runs here, not a mutation or subscription")
-
-
-def _code(text: str) -> str:
-    """`text` with its comments and strings blanked."""
-    return _NOT_CODE.sub(lambda m: " " * len(m.group()), text)
 
 
 def operation_refusal(text: str) -> Err | None:
     """The refusal for a document holding a mutation or subscription operation:
     the word opening a definition, not one used as a name."""
     depth, opens = 0, True
-    for m in re.finditer(r"[{}()]|[A-Za-z_]\w*", _code(text)):
+    for m in re.finditer(r"[{}()]|[A-Za-z_]\w*", mask_sql(text, "graphql")):
         token = m.group()
         if token in "{(":
             depth += 1
@@ -178,7 +173,7 @@ def operation_refusal(text: str) -> Err | None:
 def declared_variables(text: str) -> set[str]:
     """The variable names the document's operations declare: `$name:` (a use,
     `limit: $limit`, has no colon after it)."""
-    return {m.group(1) for m in re.finditer(r"\$(\w+)\s*:", _code(text))}
+    return {m.group(1) for m in re.finditer(r"\$(\w+)\s*:", mask_sql(text, "graphql"))}
 
 
 def page_variables(declared: set[str], limit: int, offset: int, cursor: str | None) -> tuple[dict[str, Any], str]:

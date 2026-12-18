@@ -129,13 +129,15 @@ test("a GraphQL query runs as written, pages by its variables, and cannot mutate
 });
 
 // req: user_guide/scripts/graphql-script
-test("a script sends one document, and may mutate", async ({ page, seeds, shot }) => {
+test("a script runs a document per ;, and may mutate", async ({ page, seeds, shot }) => {
   await connectGraphql(page, await seeds.graphql());
   await page.getByTestId("nav-scripts").click();
-  // The `;` inside the string does not split the document.
-  await page.getByTestId("scripts-input").fill('mutation { addItem(name: "made; by script") { name } }');
+  // The `;` inside the string does not split; the one after the mutation does.
+  await page
+    .getByTestId("scripts-input")
+    .fill('mutation { addItem(name: "made; by script") { name } };\n{ shop { name } }');
   await page.getByTestId("scripts-run-all").click();
-  await expect(page.getByTestId("scripts-status")).toContainText("1 row");
+  await expect(page.getByTestId("scripts-status")).toContainText("2 statements");
   await expect(page.getByTestId("scripts-output")).toContainText("made; by script");
   await shot("graphql script");
 });

@@ -106,11 +106,13 @@
     ]
   },
   {
-    "name": "GraphQL: a document is one statement",
+    "name": "GraphQL: strings, block strings and # comments hide a ;",
     "dialect": "graphql",
-    "script": "mutation { addItem(name: \"a; b\") { id } };\n# c; d\n{ items { id } }\n",
+    "script": "mutation { addItem(name: \"a; \\\"b\") { id } };\n# c; d\n{ items(note: \"\"\"e; \\\"\"\" f\"\"\") { id } } ; ;\n{ shop { name } }\n",
     "statements": [
-      "mutation { addItem(name: \"a; b\") { id } };\n# c; d\n{ items { id } }"
+      "mutation { addItem(name: \"a; \\\"b\") { id } }",
+      "# c; d\n{ items(note: \"\"\"e; \\\"\"\" f\"\"\") { id } }",
+      "{ shop { name } }"
     ]
   }
 ]

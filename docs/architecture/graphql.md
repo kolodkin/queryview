@@ -129,9 +129,10 @@ fragment or directive may bear the name.
 ## Scripts
 
 <!-- req: script -->
-A script is one GraphQL document, sent as written with no variables: it is not
-split at `;` ([scripts.md](./scripts.md#one-split-twice)), and a `mutation`
-runs here and nowhere else. Its result shows as rows, capped like any script
+A script is split at `;` like any other
+([scripts.md](./scripts.md#one-split-twice)), and each statement is sent as
+one GraphQL document, as written, with no variables. A `mutation` runs here
+and nowhere else. A document's result shows as rows, capped like any script
 statement's.
 
 ## Dashboard values

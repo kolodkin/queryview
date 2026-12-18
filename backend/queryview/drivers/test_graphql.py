@@ -313,7 +313,16 @@ def test_list_tables_copes_with_a_complexity_limit_and_a_cached_schema(gql, path
 
 
 # req: architecture/graphql/script
-def test_a_script_is_one_document_and_may_mutate(gql):
+def test_a_script_runs_a_document_per_semicolon_and_stops_at_the_first_error(gql):
+    script = 'mutation { addItem(name: "a; b") { name } }; { failing }; mutation { addItem(name: "c") { name } }'
+    first, second = _run(D.execute_script(_cfg(gql), script, None))
+    assert first.ok and first.sql == 'mutation { addItem(name: "a; b") { name } }'
+    assert not second.ok and second.message == "GraphQLError: boom"
+    assert len(graphql_mock.ITEMS) == 251  # the document after the failure was not sent
+
+
+# req: architecture/graphql/script
+def test_a_script_document_may_mutate_and_its_rows_are_capped(gql):
     script = 'mutation { addItem(name: "new; one") { id name } }'
     (r,) = _run(D.execute_script(_cfg(gql), script, None))
     assert r.ok and r.sql == script
