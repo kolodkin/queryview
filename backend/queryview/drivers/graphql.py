@@ -245,6 +245,120 @@ def sort_rows(rows: QueryRows, order_by: list[dict[str, Any]] | None) -> QueryRo
     return QueryRows(rows.meta, data)
 
 
+# Introspection, kept shallow for APIs that limit query depth: a field's type
+# three wrappers deep (`[Item!]!`), an argument's two.
+_TYPE = "kind name ofType { kind name ofType { kind name ofType { kind name } } }"
+_ARG_TYPE = "kind name ofType { kind name ofType { kind name } }"
+_FIELDS = f"fields {{ name args {{ name defaultValue type {{ {_ARG_TYPE} }} }} type {{ {_TYPE} }} }}"
+_TYPES_PER_REQUEST = 50
+_NO_INTROSPECTION = "the API does not allow introspection: write the query on the Query page"
+
+
+def _named(type_ref: dict[str, Any]) -> dict[str, Any]:
+    """The named type under a reference's NON_NULL and LIST wrappers."""
+    while type_ref.get("ofType"):
+        type_ref = type_ref["ofType"]
+    return type_ref
+
+
+def _sdl(type_ref: dict[str, Any]) -> str:
+    """A type reference as written in a variable declaration: `Int!`, `[ID!]`."""
+    inner = type_ref.get("ofType")
+    if type_ref["kind"] == "NON_NULL" and inner:
+        return _sdl(inner) + "!"
+    if type_ref["kind"] == "LIST" and inner:
+        return f"[{_sdl(inner)}]"
+    return type_ref.get("name") or ""
+
+
+def _paging_arguments(args: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """(argument, paging variable) pairs for a field's paging arguments, by name."""
+    names = {a["name"] for a in args}
+
+    def pick(*candidates: str) -> str | None:
+        return next((c for c in candidates if c in names), None)
+
+    if {"first", "after"} <= names:
+        return [("first", "first"), ("after", "after")]
+    if "page" in names and (size := pick("perPage", "pageSize", "limit")):
+        return [("page", "page"), (size, "perPage")]
+    if (size := pick("limit", "take")) and (start := pick("offset", "skip")):
+        return [(size, "limit"), (start, "offset")]
+    return []
+
+
+def _needs_argument(field: dict[str, Any], filled: tuple[str, ...] = ()) -> bool:
+    return any(
+        a["type"]["kind"] == "NON_NULL" and a["defaultValue"] is None and a["name"] not in filled for a in field["args"]
+    )
+
+
+def _selection(name: str | None, types: dict[str, dict[str, Any]], missing: set[str], descend: bool) -> str:
+    """What to select of type `name`: its scalars; a connection's page info and
+    nodes; with `descend`, a scalar-less type's object fields, one level down.
+    A type not yet in `types` is added to `missing` and selects nothing."""
+    if not name:
+        return ""
+    if name not in types:
+        missing.add(name)
+        return ""
+    fields = {f["name"]: f for f in types[name].get("fields") or [] if not _needs_argument(f)}
+
+    def of(field: str, deeper: bool = False) -> str:
+        return _selection(_named(fields[field]["type"]).get("name"), types, missing, deeper)
+
+    if "pageInfo" in fields and "nodes" in fields:
+        return f"pageInfo {{ endCursor hasNextPage }} nodes {{ {of('nodes')} }}" if of("nodes") else ""
+    if "pageInfo" in fields and "edges" in fields:
+        edge = types.get(_named(fields["edges"]["type"]).get("name") or "")
+        node = next((f for f in (edge or {}).get("fields") or [] if f["name"] == "node"), None)
+        if edge is None:
+            return of("edges")  # only to report the edge type missing
+        inner = _selection(_named(node["type"]).get("name"), types, missing, False) if node else ""
+        return f"pageInfo {{ endCursor hasNextPage }} edges {{ node {{ {inner} }} }}" if inner else ""
+    scalars = [n for n, f in fields.items() if _named(f["type"])["kind"] in ("SCALAR", "ENUM")]
+    if scalars or not descend:
+        return " ".join(scalars)
+    return " ".join(f"{n} {{ {of(n)} }}" for n in fields if of(n))
+
+
+def browse_query(field: dict[str, Any], types: dict[str, dict[str, Any]], missing: set[str]) -> str | None:
+    """The query that browses root field `field`, or None when it has nothing
+    to select or needs an argument that is not a paging one."""
+    paging = _paging_arguments(field["args"])
+    if _needs_argument(field, tuple(arg for arg, _ in paging)):
+        return None
+    selection = _selection(_named(field["type"]).get("name"), types, missing, True)
+    if not selection:
+        return None
+    if not paging:
+        return f"{{ {field['name']} {{ {selection} }} }}"
+    arg_types = {a["name"]: _sdl(a["type"]) for a in field["args"]}
+    declared = ", ".join(f"${var}: {arg_types[arg]}" for arg, var in paging)
+    passed = ", ".join(f"{arg}: ${var}" for arg, var in paging)
+    return f"query ({declared}) {{ {field['name']}({passed}) {{ {selection} }} }}"
+
+
+async def _fetch_types(config: GraphqlConfig, names: list[str], timeout: float) -> dict[str, dict[str, Any]]:
+    """The named types' fields, at most 50 to a request; a refused request is
+    asked again as two halves (a complexity limit), down to one type."""
+    if len(names) > _TYPES_PER_REQUEST:
+        head = await _fetch_types(config, names[:_TYPES_PER_REQUEST], timeout)
+        return head | await _fetch_types(config, names[_TYPES_PER_REQUEST:], timeout)
+    aliases = " ".join(f"t{j}: __type(name: {json.dumps(n)}) {{ name {_FIELDS} }}" for j, n in enumerate(names))
+    try:
+        data = await post(config, f"{{ {aliases} }}", {}, timeout)
+    except GraphqlError:
+        if len(names) < 2:
+            raise
+        half = len(names) // 2
+        return await _fetch_types(config, names[:half], timeout) | await _fetch_types(config, names[half:], timeout)
+    # Some APIs answer any introspection with their one cached copy of the whole schema.
+    whole = data.get("__schema")
+    types = whole.get("types") or [] if isinstance(whole, dict) else data.values()
+    return {t["name"]: t for t in types if isinstance(t, dict) and t.get("name")}
+
+
 class GraphqlDriver:
     type: str = "graphql"
     requires_database: bool = False
@@ -276,7 +390,27 @@ class GraphqlDriver:
     async def list_tables(
         self, config: GraphqlConfig, database: str | None, union: bool = False, limit: int = DEFAULT_LIST_LIMIT
     ) -> TablesResult | Err:
-        return Err("not implemented")
+        # The "tables" are the root query fields. Types are fetched as the
+        # browse queries turn out to need them: the fields' own, then at most
+        # twice more (a wrapper's lists, a connection's edges and nodes).
+        timeout = query_timeout.get()
+        try:
+            schema = await post(config, "{ __schema { queryType { name } } }", {}, timeout)
+            root = schema["__schema"]["queryType"]["name"]
+            types = await _fetch_types(config, [root], timeout)
+            fields = sorted(types[root].get("fields") or [], key=lambda f: f["name"])
+            for fetches_left in (3, 2, 1, 0):
+                missing: set[str] = set()
+                queries = [(f["name"], browse_query(f, types, missing)) for f in fields]
+                fetched = await _fetch_types(config, sorted(missing), timeout) if missing and fetches_left else {}
+                if not fetched:  # nothing more to learn: an unknown name comes back as no type
+                    break
+                types |= fetched
+        except GraphqlError as e:
+            return Err(_NO_INTROSPECTION if str(e).startswith("GraphQLError:") else str(e))
+        except Exception as e:  # noqa: BLE001
+            return Err(_message(e))
+        return TablesResult([{"name": n, "rows": None, "bytes": None, "query": q} for n, q in queries if q])
 
     async def _page(
         self,

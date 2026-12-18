@@ -244,3 +244,66 @@ def test_a_refused_sign_in_names_the_status(gql):
     graphql.TOKENS.clear()
     r = _run(D.run_query(_oauth(gql, "wrong"), "{ shop { name } }", None, 10, 0, None))
     assert r == Err("token request failed: HTTP 401")
+
+
+ITEM = "id name price tags"
+BROWSE = {
+    "itemPage": "query ($page: Int, $perPage: Int) { itemPage(page: $page, perPage: $perPage) "
+    f"{{ info {{ count }} results {{ {ITEM} }} }} }}",
+    "items": f"{{ items {{ {ITEM} }} }}",
+    "itemsConnection": "query ($first: Int, $after: String) { itemsConnection(first: $first, after: $after) "
+    f"{{ pageInfo {{ endCursor hasNextPage }} edges {{ node {{ {ITEM} }} }} }} }}",
+    "itemsPaged": f"query ($limit: Int, $offset: Int) {{ itemsPaged(limit: $limit, offset: $offset) {{ {ITEM} }} }}",
+    "itemsTake": f"query ($limit: Int, $offset: Int) {{ itemsTake(take: $limit, skip: $offset) {{ {ITEM} }} }}",
+    "shop": "{ shop { name open } }",
+}
+
+
+# req: architecture/graphql/browse
+def test_list_tables_lists_root_fields_with_their_browse_query(gql):
+    r = _run(D.list_tables(_cfg(gql), None))
+    assert [(t["name"], t["query"]) for t in r.tables] == list(BROWSE.items())  # no `item`, no `failing`
+    assert all(t["rows"] is None and t["bytes"] is None for t in r.tables)
+
+
+# req: architecture/graphql/browse
+@pytest.mark.parametrize("name", sorted(BROWSE))
+def test_every_browse_query_runs_and_pages(gql, name):
+    r = _page(gql, BROWSE[name], limit=5, offset=5)
+    assert r.cursor_paged is (name == "itemsConnection")
+    if name.startswith("item") and name not in ("items", "itemsConnection"):
+        assert _ids(r) == _span(6, 10)
+
+
+# req: architecture/graphql/browse
+def test_refused_introspection_says_so_and_queries_still_run(gql):
+    r = _run(D.list_tables(_cfg(gql, "/noschema"), None))
+    assert r == Err("the API does not allow introspection: write the query on the Query page")
+    assert isinstance(_run(D.run_query(_cfg(gql, "/noschema"), "{ shop { name } }", None, 10, 0, None)), RowsResult)
+
+
+# req: architecture/graphql/browse
+def test_a_required_paging_argument_is_filled_not_a_reason_to_hide_the_field():
+    non_null_int = {"kind": "NON_NULL", "name": None, "ofType": {"kind": "SCALAR", "name": "Int", "ofType": None}}
+    string = {"kind": "SCALAR", "name": "String", "ofType": None}
+    field = {
+        "name": "orders",
+        "args": [
+            {"name": "first", "defaultValue": None, "type": non_null_int},
+            {"name": "after", "defaultValue": None, "type": string},
+        ],
+        "type": {"kind": "OBJECT", "name": "Order", "ofType": None},
+    }
+    types = {"Order": {"name": "Order", "fields": [{"name": "id", "args": [], "type": string}]}}
+    assert graphql.browse_query(field, types, set()) == (
+        "query ($first: Int!, $after: String) { orders(first: $first, after: $after) { id } }"
+    )
+    field["args"].append({"name": "region", "defaultValue": None, "type": non_null_int})
+    assert graphql.browse_query(field, types, set()) is None
+
+
+# req: architecture/graphql/browse
+@pytest.mark.parametrize("path", ["/limited", "/cached"])
+def test_list_tables_copes_with_a_complexity_limit_and_a_cached_schema(gql, path):
+    r = _run(D.list_tables(_cfg(gql, path), None))
+    assert [(t["name"], t["query"]) for t in r.tables] == list(BROWSE.items())

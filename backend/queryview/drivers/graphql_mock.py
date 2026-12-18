@@ -138,6 +138,29 @@ async def graphql_noschema(request: Request) -> JSONResponse:
     return await _run(request)
 
 
+@app.post("/limited")
+async def graphql_limited(request: Request) -> JSONResponse:
+    """An API with a complexity limit: at most two types to a request."""
+    query = (await request.json()).get("query") or ""
+    if query.count("__type(") > 2:
+        return JSONResponse({"errors": [{"message": "Max query complexity should be 2"}]})
+    return await _run(request)
+
+
+_WHOLE_SCHEMA = """{ __schema { queryType { name } types { name fields {
+  name args { name defaultValue type { kind name ofType { kind name ofType { kind name } } } }
+  type { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } } } }"""
+
+
+@app.post("/cached")
+async def graphql_cached(request: Request) -> JSONResponse:
+    """An API that answers any introspection with its one cached copy of the whole schema."""
+    query = (await request.json()).get("query") or ""
+    if "__schema" in query or "__type(" in query:
+        return JSONResponse(graphql_sync(SCHEMA, _WHOLE_SCHEMA).formatted)
+    return await _run(request)
+
+
 @app.post("/token")
 async def token(request: Request) -> JSONResponse:
     global issued
