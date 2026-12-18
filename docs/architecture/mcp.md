@@ -21,7 +21,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   `list_databases(session_id, connection?)` lists the databases of each listed
   connection, or of `connection` only.
   `add_connection(session_id, name, type, config)` adds a ClickHouse,
-  Postgres, MySQL or Neo4j session connection, `new_connection(session_name, name,
+  Postgres, MySQL, Neo4j or GraphQL session connection, `new_connection(session_name, name,
   type, config)` adds one to a new tab and opens it there, and
   `remove_connection(session_id, name)` works only on the agent's own. In the browser, an add/remove refreshes an armed tab's
   connection lists (pill menu, Connect).

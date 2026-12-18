@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from queryview.app import create_app
+from queryview.drivers import graphql_mock
 
 # The one app the API tests share, as one process serves one.
 app = create_app()
@@ -98,3 +100,17 @@ def _isolated_db(tmp_path_factory: pytest.TempPathFactory):
     _c._schema_ready = False  # type: ignore[attr-defined]
     _c._key = None  # type: ignore[attr-defined]
     yield
+
+
+@pytest.fixture(scope="session")
+def _gql_server() -> Iterator[str]:
+    server, port = graphql_mock.serve()
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+
+
+@pytest.fixture
+def gql(_gql_server: str) -> str:
+    """Base URL of the live mock GraphQL server, its data reset for this test."""
+    graphql_mock.reset()
+    return _gql_server

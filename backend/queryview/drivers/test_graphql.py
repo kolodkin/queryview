@@ -307,3 +307,19 @@ def test_a_required_paging_argument_is_filled_not_a_reason_to_hide_the_field():
 def test_list_tables_copes_with_a_complexity_limit_and_a_cached_schema(gql, path):
     r = _run(D.list_tables(_cfg(gql, path), None))
     assert [(t["name"], t["query"]) for t in r.tables] == list(BROWSE.items())
+
+
+# req: architecture/graphql/script
+def test_a_script_is_one_document_and_may_mutate(gql):
+    script = 'mutation { addItem(name: "new; one") { id name } }'
+    (r,) = _run(D.execute_script(_cfg(gql), script, None))
+    assert r.ok and r.sql == script
+    assert r.rows.data == [[{"id": "251", "name": "new; one"}]] and [c.name for c in r.rows.meta] == ["addItem"]
+    (r,) = _run(D.execute_script(_cfg(gql), "{ itemsPaged(limit: 250) { id } }", None))
+    assert len(r.rows.data) == 100 and r.truncated  # the script row cap
+
+
+# req: architecture/graphql/script
+def test_a_failed_script_reports_the_error(gql):
+    (r,) = _run(D.execute_script(_cfg(gql), "{ failing }", None))
+    assert not r.ok and r.message == "GraphQLError: boom"

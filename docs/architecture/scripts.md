@@ -11,6 +11,7 @@ runs each one; the page uses the split to find the statement under the cursor
 (**▶ Run**) and to mark the k-th statement when the k-th result failed. Both
 first blank every quote and comment to spaces, keeping the text's length, then
 cut at each `;` left; on MySQL both read MySQL's comments, on Neo4j Cypher's.
+A GraphQL script is never cut: a document is one statement.
 The backend's
 version is `mask_sql` in the `queryview/drivers/` package, the page's is in
 `frontend/src/app/scriptRun.ts`; one list of scripts and their statements,

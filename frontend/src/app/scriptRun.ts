@@ -42,6 +42,8 @@ function skipQuoted(text: string, i: number): number {
 // backslash escapes. The backend's mask_sql; split_cases.json in the drivers
 // package checks both.
 function maskSql(text: string, dialect: string): string {
+  // A GraphQL document is one statement: no `;` is left to split at.
+  if (dialect === 'graphql') return text.replaceAll(';', ' ')
   const mysql = dialect === 'mysql'
   const cypher = dialect === 'neo4j'
   let out = ''

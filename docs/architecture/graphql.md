@@ -116,3 +116,23 @@ A query, a CSV export, a dashboard query and the MCP `run_sql` tool send only
 queries: a document holding a `mutation` or `subscription` operation is
 refused before the request. Comments and strings are blanked first, so the
 word inside one, or as a field name, is not an operation.
+
+## Scripts
+
+<!-- req: script -->
+A script is one GraphQL document, sent as written with no variables: it is not
+split at `;` ([scripts.md](./scripts.md#one-split-twice)), and a `mutation`
+runs here and nowhere else. Its result shows as rows, capped like any script
+statement's.
+
+## Dashboard values
+
+A text value is substituted as a GraphQL string: double-quoted, a `"` or `\`
+inside it backslash-escaped (the driver's `string_quote`).
+
+## Related docs
+
+- [neo4j.md](./neo4j.md): the driver this one is modelled on.
+- [scripts.md](./scripts.md): how a script is split and run.
+- [api.md](./api.md): the query endpoint and its cursor.
+- [query.md](../user_guide/query.md#graphql): writing a GraphQL query.

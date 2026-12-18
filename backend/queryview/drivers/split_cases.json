@@ -104,5 +104,13 @@
       "RETURN 1 # 2",
       "RETURN 3"
     ]
+  },
+  {
+    "name": "GraphQL: a document is one statement",
+    "dialect": "graphql",
+    "script": "mutation { addItem(name: \"a; b\") { id } };\n# c; d\n{ items { id } }\n",
+    "statements": [
+      "mutation { addItem(name: \"a; b\") { id } };\n# c; d\n{ items { id } }"
+    ]
   }
 ]

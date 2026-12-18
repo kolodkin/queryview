@@ -12,7 +12,7 @@ from queryview.connect import _save_active_connection, open_saved
 from queryview.drivers.base import DatabasesResult
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
-from queryview.mcp_server import _AGENT_DRIVERS, push_dashboard, run_dashboard
+from queryview.mcp_server import _AGENT_DRIVERS, add_connection, push_dashboard, run_dashboard, run_sql
 
 T = TypeVar("T")
 
@@ -146,6 +146,15 @@ def test_add_connection_refuses_duckdb_and_adds_a_network_one_directly(monkeypat
     assert out == {"ok": True, "name": "ag-ch", "type": "clickhouse", "databases": ["a", "b"]}
     entry = _names(_run(list_connections(sid)))["ag-ch"]
     assert entry["scope"] == "session" and entry["created_by"] == "agent"
+
+
+# req: architecture/mcp/connections
+def test_add_connection_adds_a_graphql_endpoint(gql):
+    sid = _run(sessions.create_session()).id
+    out = _run(add_connection(sid, "ag-gql", "graphql", {"url": gql + "/graphql"}))
+    assert out == {"ok": True, "name": "ag-gql", "type": "graphql", "databases": []}
+    rows = _run(run_sql(sid, "{ items { id } }", connection="ag-gql"))
+    assert rows["ok"] and rows["rows"] == [["1"], ["2"], ["3"]]
 
 
 def _names(out):

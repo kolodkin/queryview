@@ -155,6 +155,8 @@ class Driver(Protocol):
     # Whether a quote inside a string literal is written doubled (`''`), as SQL
     # does; False (Cypher) backslash-escapes it.
     doubles_quotes: bool
+    # The quote around a string literal: `'` in SQL and Cypher, `"` in GraphQL.
+    string_quote: str
 
     def parse_config(self, body: Any) -> tuple[DriverConfig | None, str | None]: ...
     def config_to_dict(self, config: DriverConfig) -> dict[str, Any]: ...
@@ -307,9 +309,12 @@ def mask_sql(sql: str, dialect: str = "") -> str:
     version are blanked, so `/*!50000INTO` leaves `INTO`), `$` is part of a
     name and `"…"` takes backslash escapes. `"neo4j"` reads Cypher: `//` starts
     a comment, `--` (a relationship) and `$` (a parameter) are code, and `"…"`
-    takes backslash escapes. An unterminated quote blanks the rest. Mirrored
+    takes backslash escapes. `"graphql"` blanks only each `;`: a document is one
+    statement. An unterminated quote blanks the rest. Mirrored
     by maskSql in the frontend (docs/architecture/scripts.md, "One split,
     twice"); split_cases.json checks both."""
+    if dialect == "graphql":  # a document is one statement: no `;` is left to split at
+        return sql.replace(";", " ")
     mysql, cypher = dialect == "mysql", dialect == "neo4j"
     parts: list[str] = []
     last = i = 0

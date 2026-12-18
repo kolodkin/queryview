@@ -16,6 +16,8 @@ import httpx
 from .base import (
     DEFAULT_LIST_LIMIT,
     RUN_SQL_TIMEOUT_SECONDS,
+    SCRIPT_ROW_CAP,
+    SCRIPT_TIMEOUT_SECONDS,
     Column,
     DatabasesResult,
     Err,
@@ -29,6 +31,7 @@ from .base import (
     error_message,
     page_cursor,
     query_timeout,
+    run_script,
     to_csv,
     to_json_value,
 )
@@ -365,6 +368,7 @@ class GraphqlDriver:
     ident_quote: str = '"'
     backslash_escapes: bool = True
     doubles_quotes: bool = False
+    string_quote: str = '"'
 
     def parse_config(self, body: Any) -> tuple[GraphqlConfig | None, str | None]:
         return parse_graphql_config(body)
@@ -481,4 +485,12 @@ class GraphqlDriver:
         return FieldsResult([{"name": c.name, "type": c.type} for c in r.rows.meta])
 
     async def execute_script(self, config: GraphqlConfig, sql: str, database: str | None) -> list[StatementResult]:
-        return [StatementResult(sql, False, message="not implemented")]
+        # One document, sent as written: mutations run here and nowhere else.
+        async def run_one(stmt: str) -> StatementResult:
+            try:
+                rows = to_rows(await post(config, stmt, {}, SCRIPT_TIMEOUT_SECONDS))
+            except Exception as e:  # noqa: BLE001
+                return StatementResult(stmt, False, message=_message(e))
+            return StatementResult(stmt, True, rows=QueryRows(rows.meta, rows.data[: SCRIPT_ROW_CAP + 1]))
+
+        return await run_script(sql, run_one, dialect="graphql")

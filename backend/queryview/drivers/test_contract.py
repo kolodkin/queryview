@@ -88,6 +88,7 @@ def test_protocol_type_and_requires_database(type_):
     assert d.type == type_
     assert d.requires_database is SAMPLES[type_].requires_database
     assert isinstance(d.doubles_quotes, bool)
+    assert d.string_quote == ('"' if type_ == "graphql" else "'")
 
 
 @pytest.mark.parametrize("type_", ALL)
