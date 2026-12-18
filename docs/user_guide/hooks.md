@@ -94,7 +94,7 @@ async def hook():  # env: [WATCH_API_TOKEN]
   read-only statement on a saved connection, at most 1,000; a locked
   connection is refused.
 - `await fetch(url, params=None, headers=None)`: an HTTP GET to a host the
-  operator lists in `HOOK_FETCH_HOSTS`, returning parsed JSON or text.
+  operator lists in [`HOOK_FETCH_HOSTS`](./docker.md#hooks), returning parsed JSON or text.
 - A script reads an environment variable only when the operator lists it in
   `HOOK_ENV_VARS` and the hook names it in **Env**.
 - It opens no file, socket or process, and stops after 10 s of CPU, 64 MB of

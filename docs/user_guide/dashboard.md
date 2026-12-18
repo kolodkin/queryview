@@ -9,7 +9,8 @@ viewers is the [viewer server](./viewer_server.md).
 
 The agent never receives query results back: your **browser** runs the queries
 on your session's connection and feeds the results into the agent's HTML,
-which renders inside an [isolated iframe](../architecture/overview.md#isolation--security).
+which renders inside an [isolated iframe](../architecture/overview.md#isolation--security). How the
+queries run is in [dashboards.md](../architecture/dashboards.md).
 
 ## Open a dashboard
 

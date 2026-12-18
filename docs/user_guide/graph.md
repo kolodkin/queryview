@@ -4,7 +4,8 @@ A Neo4j page holding nodes, relationships or paths is shown as a graph and a
 table of its nodes and relationships, in the [dashboard](./dashboard.md)
 widget, the [Explorer](./explorer.md#neo4j-labels) and
 [Scripts](./scripts.md). How the query runs is in
-[query.md](./query.md#cypher-on-neo4j).
+[query.md](./query.md#cypher-on-neo4j); how graph values arrive in the rows is
+in [neo4j.md](../architecture/neo4j.md).
 
 ## Graph results
 

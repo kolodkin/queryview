@@ -15,7 +15,7 @@ database is selected the page redirects to Connect.
 You can run a multi-statement script, writes included, that stops at the
 first error.
 
-- A `;`-separated script runs as written, `CREATE` and `INSERT` included, and
+- A `;`-separated script ([how it is split](../architecture/scripts.md)) runs as written, `CREATE` and `INSERT` included, and
   shows the last statement's rows.
 - A failing statement stops the run: you are told which one failed and
   why, and the statements after it do not run.
