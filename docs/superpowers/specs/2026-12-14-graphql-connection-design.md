@@ -46,7 +46,9 @@ the endpoint plus its auth credentials.
     wherever the API wants them (also nested, `options: {paginate: {page:
     $page}}`).
   - A cursor API cannot jump or go back, so a cursor-paged result offers
-    only **Limit** and **Next**; **Previous** is greyed out. Each page's
+    only **Limit** and **Next**; **Previous** is greyed out, and the
+    `offset N` label reads `cursor <value>`: the cursor the page was
+    fetched after, blank on the first page. Each page's
     answer carries its `pageInfo.endCursor`, and **Next** sends it back as
     `$after`: one request per page, no walking. **Next** greys out when the
     API reports no next page. Changing **Limit**, sorting, refreshing or
