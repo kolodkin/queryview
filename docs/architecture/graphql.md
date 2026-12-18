@@ -1,0 +1,87 @@
+# GraphQL driver
+
+How a GraphQL API fits an app built around SQL rows. It follows the
+[Neo4j driver](./neo4j.md): untyped nested values, nothing wrapped around the
+query. What a user sees is in [query.md](../user_guide/query.md#graphql) and
+[explorer.md](../user_guide/explorer.md).
+
+## Connection
+
+The driver posts `{query, variables}` as JSON to the connection's URL with
+`httpx`, one request per page, under the session's query timeout. There is no
+database picker.
+
+<!-- req: auth-header -->
+A connection with a **Secret** sends it as the value of its **Header**
+(`Authorization` unless named otherwise); a blank secret sends no header.
+
+## Values
+
+<!-- req: values -->
+A result is the same `meta` and row-major `data` every driver returns. The
+rows are the first list of objects in the response's `data`, searched
+breadth-first from the root through single objects, so `itemPage { results }`
+gives a row per result. A Relay `edges` list gives a row per `node`. Each key
+is a column, in first-seen order. A response holding no such list is one row,
+a column per root field.
+
+Nested objects and lists stay JSON in the cell, and as JSON text in a CSV. A
+column's `type` is named after its first non-null value in the page (`String`,
+`Integer`, `Float`, `Boolean`, `List`, `Map`) and is blank when every value is
+null. Describing a query runs it for one row.
+
+## Errors
+
+<!-- req: errors -->
+A response carrying `errors` fails with `GraphQLError:` and its messages,
+whatever the HTTP status and whatever `data` came with it. A response that is
+not a GraphQL answer fails with `HTTP <status>:` and its first 200 characters.
+
+## Size cap
+
+<!-- req: size-cap -->
+A response is read as it arrives and abandoned past 20 MB, with an error
+naming the fix: the API's limit argument, or the paging variables below.
+
+## Paging
+
+<!-- req: paging -->
+The API pages a query that declares paging variables; the driver fills each
+one it finds declared:
+
+| Variable | Filled with |
+| --- | --- |
+| `$limit`, `$perPage`, `$first` | the page size |
+| `$offset` | the rows to skip |
+| `$page` | the page number, from 1 |
+| `$after` | the cursor, null on the first page |
+
+A query declaring none of `$offset`, `$page` and `$after` cannot be told where
+to start, so it is paged on the response: a size variable it does declare is
+filled with the page's last row number, and the rows before the page are
+dropped.
+
+## Cursor
+
+<!-- req: cursor -->
+A query declaring `$after` is cursor-paged: the page's result is marked so and
+carries the next cursor, `pageInfo.endCursor` of the object holding the rows,
+when `pageInfo.hasNextPage` is true and the page has rows; otherwise none. The
+cursor for a page reaches the driver beside the request, not in its arguments
+(`page_cursor` in `drivers/base.py`), so no other driver changes.
+
+## Order by
+
+<!-- req: order-by -->
+**Order by** sorts the rows that arrived: the whole result when it is paged on
+the response, one page when the API paged it. Numbers sort as numbers, other
+values by their JSON text, nulls last in both directions. A sort column whose
+name holds a double quote or a backslash is refused before the request.
+
+## Read-only
+
+<!-- req: read-only -->
+A query, a CSV export, a dashboard query and the MCP `run_sql` tool send only
+queries: a document holding a `mutation` or `subscription` operation is
+refused before the request. Comments and strings are blanked first, so the
+word inside one, or as a field name, is not an operation.

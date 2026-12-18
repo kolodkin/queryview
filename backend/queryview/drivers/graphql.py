@@ -1,0 +1,312 @@
+"""GraphQL driver (`httpx`, one POST per page). No database picker; the
+Explorer lists the root query fields. A response's first list of objects is
+the rows, nested values stay JSON, and paging rides on variables the query
+declares (docs/architecture/graphql.md)."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass
+from typing import Any
+
+import httpx
+
+from .base import (
+    DEFAULT_LIST_LIMIT,
+    RUN_SQL_TIMEOUT_SECONDS,
+    Column,
+    DatabasesResult,
+    Err,
+    FieldsResult,
+    QueryRows,
+    RowsResult,
+    StatementResult,
+    TablesResult,
+    TextResult,
+    build_order_by,
+    error_message,
+    page_cursor,
+    query_timeout,
+    to_csv,
+    to_json_value,
+)
+
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class GraphqlConfig:
+    url: str
+    header: str = "Authorization"
+    # The header's value, or the OAuth client secret when `token_url` is set.
+    # Named `password` so the connection store blanks and keeps it like any other.
+    password: str = ""
+    token_url: str = ""
+    client_id: str = ""
+    scope: str = ""
+    audience: str = ""
+
+
+def parse_graphql_config(body: Any) -> tuple[GraphqlConfig | None, str | None]:
+    b = body if isinstance(body, dict) else {}
+
+    def text(key: str) -> str:
+        v = b.get(key)
+        return v.strip() if isinstance(v, str) else ""
+
+    url, token_url = text("url"), text("token_url")
+    if not url.startswith(("http://", "https://")):
+        return None, "valid URL required"
+    if token_url and not token_url.startswith(("http://", "https://")):
+        return None, "valid token URL required"
+    password = b.get("password") if isinstance(b.get("password"), str) else ""
+    return GraphqlConfig(
+        url, text("header") or "Authorization", password, token_url, text("client_id"), text("scope"), text("audience")
+    ), None
+
+
+class GraphqlError(Exception):
+    """A failure whose message is already what the user should read."""
+
+
+def _message(e: BaseException) -> str:
+    return str(e) if isinstance(e, GraphqlError) else error_message(e)
+
+
+async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], timeout: float) -> dict[str, Any]:
+    """The response's `data`. Raises when the request fails, the body passes
+    MAX_RESPONSE_BYTES (read as it arrives, then abandoned), it carries
+    `errors`, or it is not a GraphQL answer."""
+    headers = {config.header: config.password} if config.password else {}
+    body = bytearray()
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream(
+            "POST", config.url, json={"query": query, "variables": variables}, headers=headers
+        ) as r:
+            async for chunk in r.aiter_bytes():
+                body += chunk
+                if len(body) > MAX_RESPONSE_BYTES:
+                    raise GraphqlError(
+                        f"response over {MAX_RESPONSE_BYTES // 2**20} MB: add the API's limit argument, "
+                        "or declare $limit and $offset"
+                    )
+            status = r.status_code
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        payload = None
+    if isinstance(payload, dict) and payload.get("errors"):
+        errors = payload["errors"] if isinstance(payload["errors"], list) else [payload["errors"]]
+        raise GraphqlError(
+            "GraphQLError: " + "; ".join(str(e.get("message", e)) if isinstance(e, dict) else str(e) for e in errors)
+        )
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
+        raise GraphqlError(f"HTTP {status}: {bytes(body[:800]).decode('utf-8', 'replace')[:200]}")
+    return payload["data"]
+
+
+_NOT_CODE = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|#[^\n]*')
+_REFUSED = Err("refused: only a query runs here, not a mutation or subscription")
+
+
+def _top_level(text: str, pattern: str) -> list[re.Match[str]]:
+    """Matches of `pattern` outside every `{ }`, comments and strings blanked."""
+    code = _NOT_CODE.sub(lambda m: " " * len(m.group()), text)
+    depth, found = 0, []
+    for m in re.finditer(r"[{}]|" + pattern, code):
+        if m.group() == "{":
+            depth += 1
+        elif m.group() == "}":
+            depth -= 1
+        elif depth == 0:
+            found.append(m)
+    return found
+
+
+def operation_refusal(text: str) -> Err | None:
+    """The refusal for a document holding a mutation or subscription operation."""
+    return _REFUSED if _top_level(text, r"\b(?:mutation|subscription)\b") else None
+
+
+def declared_variables(text: str) -> set[str]:
+    """The variable names the document's operations declare: `$name:` outside
+    the selection braces (a use, `limit: $limit`, sits inside them)."""
+    return {m.group(1) for m in _top_level(text, r"\$(\w+)\s*:")}
+
+
+def page_variables(declared: set[str], limit: int, offset: int, cursor: str | None) -> tuple[dict[str, Any], str]:
+    """The paging variables to send, and who pages: `cursor` or `server` (the
+    API), or `client` when the query cannot be told where to start; then a
+    size variable asks for everything up to the page's last row."""
+    mode = "cursor" if "after" in declared else "server" if declared & {"offset", "page"} else "client"
+    size = offset + limit if mode == "client" else limit
+    values = {
+        "limit": size,
+        "perPage": size,
+        "first": size,
+        "offset": offset,
+        "page": offset // max(limit, 1) + 1,
+        "after": cursor,
+    }
+    return {k: v for k, v in values.items() if k in declared}, mode
+
+
+def rows_of(data: Any) -> tuple[list[Any] | None, dict[str, Any] | None]:
+    """The first list of objects in `data`, breadth-first through single
+    objects, and the `pageInfo` beside it. Relay edges become their nodes."""
+    queue = [data] if isinstance(data, dict) else []
+    while queue:
+        d = queue.pop(0)
+        for v in d.values():
+            if isinstance(v, list) and all(isinstance(x, dict) for x in v):
+                if v and all(isinstance(x.get("node"), dict) for x in v):
+                    v = [x["node"] for x in v]
+                info = d.get("pageInfo")
+                return v, info if isinstance(info, dict) else None
+        queue += [v for v in d.values() if isinstance(v, dict)]
+    return None, None
+
+
+_TYPE_NAMES = {bool: "Boolean", int: "Integer", float: "Float", str: "String", list: "List", dict: "Map"}
+
+
+def to_rows(data: dict[str, Any]) -> QueryRows:
+    """A row per item of the response's list of objects; with none, one row of
+    the root fields. A column is typed after its first non-null value."""
+    items, _ = rows_of(data)
+    if items is None:
+        items = [data]
+    names = list(dict.fromkeys(k for item in items for k in item))
+    types = []
+    for name in names:
+        first = next((item[name] for item in items if item.get(name) is not None), None)
+        types.append(_TYPE_NAMES.get(type(first), ""))
+    rows = [[to_json_value(item.get(n)) for n in names] for item in items]
+    return QueryRows([Column(n, t) for n, t in zip(names, types, strict=True)], rows)
+
+
+def _sort_key(v: Any) -> tuple[int, float, str]:
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return (0, v, "")
+    return (1, 0, json.dumps(v, ensure_ascii=False, sort_keys=True))
+
+
+def sort_rows(rows: QueryRows, order_by: list[dict[str, Any]] | None) -> QueryRows:
+    """`rows` sorted by `[{"name","dir"}]`, nulls last in both directions."""
+    order = build_order_by(order_by, '"', backslash_escapes=True)  # its refusal, and whether there is any
+    if not order:
+        return rows
+    names = [c.name for c in rows.meta]
+    data = rows.data
+    for col in reversed([c for c in order_by or [] if isinstance(c, dict) and c.get("name") in names]):
+        i = names.index(col["name"])
+        desc = str(col.get("dir", "")).upper() == "DESC"
+        filled = sorted((r for r in data if r[i] is not None), key=lambda r: _sort_key(r[i]), reverse=desc)
+        data = filled + [r for r in data if r[i] is None]
+    return QueryRows(rows.meta, data)
+
+
+class GraphqlDriver:
+    type: str = "graphql"
+    requires_database: bool = False
+    ident_quote: str = '"'
+    backslash_escapes: bool = True
+    doubles_quotes: bool = False
+
+    def parse_config(self, body: Any) -> tuple[GraphqlConfig | None, str | None]:
+        return parse_graphql_config(body)
+
+    def config_to_dict(self, config: GraphqlConfig) -> dict[str, Any]:
+        return asdict(config)
+
+    def config_from_dict(self, data: dict[str, Any]) -> GraphqlConfig:
+        return GraphqlConfig(**{k: v for k, v in data.items() if k in GraphqlConfig.__dataclass_fields__})
+
+    async def test(self, config: GraphqlConfig) -> dict[str, Any]:
+        try:
+            data = await post(config, "{ __typename }", {}, query_timeout.get())
+            return {"ok": True, "message": f"Connected — __typename returned {data.get('__typename')}"}
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "message": _message(e)}
+
+    async def list_databases(
+        self, config: GraphqlConfig, limit: int = DEFAULT_LIST_LIMIT, current: str | None = None
+    ) -> DatabasesResult | Err:
+        return DatabasesResult([])  # no picker: an endpoint is one schema
+
+    async def list_tables(
+        self, config: GraphqlConfig, database: str | None, union: bool = False, limit: int = DEFAULT_LIST_LIMIT
+    ) -> TablesResult | Err:
+        return Err("not implemented")
+
+    async def _page(
+        self,
+        config: GraphqlConfig,
+        text: str,
+        limit: int,
+        offset: int,
+        order_by: list[dict[str, Any]] | None,
+        timeout: float,
+    ) -> RowsResult:
+        """One page: paged by the API when the query declares where to start,
+        else cut from the response. Sorting is of the rows that arrived."""
+        sort_rows(QueryRows([], []), order_by)  # a bad sort column is refused before the request
+        variables, mode = page_variables(declared_variables(text), limit, offset, page_cursor.get())
+        data = await post(config, text, variables, timeout)
+        rows = sort_rows(to_rows(data), order_by)
+        if mode == "client":
+            rows = QueryRows(rows.meta, rows.data[offset : offset + limit])
+        if mode != "cursor":
+            return RowsResult(rows)
+        items, info = rows_of(data)
+        more = bool(info and info.get("hasNextPage") and items)
+        return RowsResult(rows, cursor_paged=True, next_cursor=info.get("endCursor") if info and more else None)
+
+    async def run_query(
+        self,
+        config: GraphqlConfig,
+        sql: str,
+        database: str | None,
+        limit: int,
+        offset: int,
+        order_by: list[dict[str, Any]] | None,
+    ) -> RowsResult | Err:
+        try:
+            return operation_refusal(sql) or await self._page(config, sql, limit, offset, order_by, query_timeout.get())
+        except Exception as e:  # noqa: BLE001
+            return Err(_message(e))
+
+    async def run_sql(self, config: GraphqlConfig, sql: str, database: str | None, max_rows: int) -> RowsResult | Err:
+        try:
+            return operation_refusal(sql) or await self._page(config, sql, max_rows, 0, None, RUN_SQL_TIMEOUT_SECONDS)
+        except Exception as e:  # noqa: BLE001
+            return Err(_message(e))
+
+    async def export_csv(
+        self,
+        config: GraphqlConfig,
+        sql: str,
+        database: str | None,
+        limit: int,
+        offset: int,
+        order_by: list[dict[str, Any]] | None,
+    ) -> TextResult | Err:
+        r = await self.run_query(config, sql, database, limit, offset, order_by)
+        if isinstance(r, Err):
+            return r
+        cells = [
+            [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in row]
+            for row in r.rows.data
+        ]
+        return TextResult(to_csv([c.name for c in r.rows.meta], cells))
+
+    async def describe_query(self, config: GraphqlConfig, sql: str, database: str | None) -> FieldsResult | Err:
+        # GraphQL names a selection's fields but the rows are found in the answer: ask for one.
+        r = await self.run_query(config, sql, database, 1, 0, None)
+        if isinstance(r, Err):
+            return r
+        return FieldsResult([{"name": c.name, "type": c.type} for c in r.rows.meta])
+
+    async def execute_script(self, config: GraphqlConfig, sql: str, database: str | None) -> list[StatementResult]:
+        return [StatementResult(sql, False, message="not implemented")]

@@ -46,6 +46,10 @@ class Err(Result):
 @dataclass(frozen=True)
 class RowsResult(Result):
     rows: QueryRows
+    # A cursor-paged page (docs/architecture/graphql.md#cursor): the cursor that
+    # fetches the next one, None on the last. False and None for every other driver.
+    cursor_paged: bool = False
+    next_cursor: str | None = None
 
 
 @dataclass(frozen=True)
@@ -99,6 +103,9 @@ RUN_SQL_TIMEOUT_SECONDS = 60
 DEFAULT_QUERY_TIMEOUT_SECONDS = 30
 MAX_QUERY_TIMEOUT_SECONDS = SCRIPT_TIMEOUT_SECONDS
 query_timeout: ContextVar[int] = ContextVar("query_timeout", default=DEFAULT_QUERY_TIMEOUT_SECONDS)
+# The cursor a cursor-paged query's page is fetched after, set per request by
+# the query route; None asks for the first page. Only the GraphQL driver reads it.
+page_cursor: ContextVar[str | None] = ContextVar("page_cursor", default=None)
 
 
 def error_message(e: BaseException) -> str:
