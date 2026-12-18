@@ -156,17 +156,11 @@ def _merge_ui(current: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any
     return merged
 
 
-def _unheld_query(now: int):
-    """The session a new tab should resume: the most recently active named one
-    that is not held. An unnamed session lives only in the tab that holds it."""
-    stale = now - SESSION_CLAIM_TTL_MS
+def _last_named_query():
+    """The session a new tab resumes if no tab holds it: the most recently
+    active named one. An unnamed session lives only in the tab that holds it."""
     return (
         select(Session)
-        .where(
-            col(Session.claimed_by).is_(None)
-            | col(Session.claim_seen_at).is_(None)
-            | (col(Session.claim_seen_at) < stale)
-        )
         .where(col(Session.label).is_not(None))
         .order_by(col(Session.last_active_at).desc())
         .limit(1)
@@ -360,7 +354,8 @@ async def attach(
     tab: str, session_id: str | None, force_new: bool = False, keep: bool = False
 ) -> tuple[SessionRec, bool]:
     """Resolve and claim the session this tab should show: the id it already has,
-    else the most recently active unheld session, else a fresh one.
+    else the last named session if no tab holds it, else a fresh one. A held
+    last session is not passed over for an older one.
 
     Decided in one server-side pass so concurrent tabs can't race. The first
     case falls through when another live tab holds that id — a duplicated tab
@@ -379,8 +374,8 @@ async def attach(
         if keep and row is not None:
             raise SessionTaken
 
-        free = None if force_new else (await s.exec(_unheld_query(now))).first()
-        if free is not None:
+        free = None if force_new else (await s.exec(_last_named_query())).first()
+        if free is not None and not _is_held(free, now):
             await _claim(s, free, tab, now)
             await s.commit()
             return _to_rec(free, now), False

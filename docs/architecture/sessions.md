@@ -100,7 +100,8 @@ browsers throttle a hidden tab's timers to about one run a minute.
 <!-- req: attach -->
 `POST /api/sessions/attach` decides in one server-side pass, so two tabs opening
 at once cannot race: the id the tab already has if it is free or already this
-tab's, else the most recently active unheld session, else a new one. The first
+tab's, else the most recently active named session if no tab holds it, else a
+new one — a held last session is not passed over for an older one. The first
 case falls through when a *different* live tab holds that id — duplicating a tab
 copies its `sessionStorage`, and the copy must not hijack the original.
 
