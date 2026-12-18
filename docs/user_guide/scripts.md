@@ -72,7 +72,7 @@ The header keeps scripts by name, per workspace; every connection lists them.
   characters — and refuses one already taken.
 - **Rename** — renames the script shown.
 - **Delete** — deletes it; its text stays on the scratchpad.
-- **Export** / **Import** — the script as YAML ([export-import.md](./export-import.md)).
+- **Export** / **Import** — the script as YAML ([export_import.md](./export_import.md)).
 
 While a script loads, saves, renames or deletes, the list and these buttons wait for it.
 

@@ -85,7 +85,7 @@ Beyond those pages:
   [workspace.md](docs/user_guide/workspace.md), [gitsync.md](docs/user_guide/gitsync.md).
 - **YAML export/import** moves a single query, a dashboard, or a whole
   workspace between instances with no git involved —
-  [export-import.md](docs/user_guide/export-import.md).
+  [export_import.md](docs/user_guide/export_import.md).
 - **MCP** lets an agent query your databases and author dashboards — see
   [mcp.md](docs/user_guide/mcp.md).
 
@@ -110,11 +110,12 @@ The user guide:
 - [scripts.md](docs/user_guide/scripts.md) — the SQL scratchpad: scripts run as written.
 - [explorer.md](docs/user_guide/explorer.md) — the table navigator.
 - [graph.md](docs/user_guide/graph.md) — Neo4j graph results and travelling the graph.
-- [dashboard.md](docs/user_guide/dashboard.md) — dashboards and how agents author them.
+- [dashboard.md](docs/user_guide/dashboard.md) — the dashboard page: open, edit, save, snapshot.
+- [dashboard_authoring.md](docs/user_guide/dashboard_authoring.md) — what a dashboard's author writes: queries, widgets, parameters.
 - [hooks.md](docs/user_guide/hooks.md) — scripts that set a workspace parameter on a schedule.
 - [workspace.md](docs/user_guide/workspace.md) — workspaces.
 - [gitsync.md](docs/user_guide/gitsync.md) — git backup, history and restore.
-- [export-import.md](docs/user_guide/export-import.md) — YAML export and import.
+- [export_import.md](docs/user_guide/export_import.md) — YAML export and import.
 - [mcp.md](docs/user_guide/mcp.md) — connecting an agent, arming a session, and who names and saves.
 - [viewer_server.md](docs/user_guide/viewer_server.md) — the display-only viewer server.
 - [docker.md](docs/user_guide/docker.md) — running the container image and persisting its state.

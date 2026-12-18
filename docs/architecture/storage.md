@@ -77,7 +77,7 @@ tokens until each remote is entered again.
 ## Workspace values
 
 <!-- req: workspace-values -->
-A [workspace parameter](../user_guide/dashboard.md#workspace-parameters)'s
+A [workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters)'s
 value is one row of `workspace_values`: `workspace_id`, `name` (without the
 `workspace.` prefix) and `value`, one row per workspace and name. The rows
 follow a renamed workspace, are deleted with it, and are not among the

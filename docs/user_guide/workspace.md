@@ -4,9 +4,9 @@ A **workspace** groups your dashboards, and each one can back up to its own git
 remote ([gitsync.md](./gitsync.md)). Names are unique per workspace, so two
 workspaces can each have a "daily revenue" dashboard. Connections are shared:
 any workspace can use any connection. A workspace also keeps the values of its
-[workspace parameters](./dashboard.md#workspace-parameters), shared by its
+[workspace parameters](./dashboard_authoring.md#workspace-parameters), shared by its
 dashboards. To copy a workspace as a file instead, see
-[export-import.md](./export-import.md).
+[export_import.md](./export_import.md).
 
 A `default` workspace exists from the start, with no remote and on branch
 `main`; you can rename it like any other. The **fallback** workspace, used for

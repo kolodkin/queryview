@@ -3,7 +3,7 @@
 Back your dashboards up to a git repository (e.g. GitHub) and restore any past
 revision, from the dashboard page (`/dashboard`) and the workspace manage
 panel. Each [workspace](./workspace.md) has its own remote; to copy dashboards
-as a file instead, see [export-import.md](./export-import.md). Connections are
+as a file instead, see [export_import.md](./export_import.md). Connections are
 never written to the repo (their config holds credentials).
 
 ## Back up a workspace to git
@@ -57,7 +57,7 @@ skips a folder the encoding would not write, such as `a%41` for `aA`, with a
 warning in the server log.
 
 `queries.yaml` holds each entry as written: a SQL string, or a
-[federated](./dashboard.md#federated-dashboards) map, so an untouched
+[federated](./dashboard_authoring.md#federated-dashboards) map, so an untouched
 repo produces no diff. A folder mixing the two is refused with
 `malformed dashboard file: every query and options_sql names a connection, or none does`.
 

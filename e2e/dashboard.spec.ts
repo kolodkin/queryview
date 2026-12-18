@@ -58,7 +58,7 @@ test("dashboard push and reopen", async ({ page, seeds, baseURL, shot }) => {
   await shot("reopened from store");
 });
 
-// req: user_guide/dashboard/malformed-param
+// req: user_guide/dashboard_authoring/malformed-param
 test("a malformed param is named above the dashboard, which still renders", async ({ page, seeds, baseURL, shot }) => {
   await connect(page, DUCK, await seeds.duckdb());
   const name = `odd ${uid(6)}`;
@@ -95,7 +95,7 @@ test("dashboard runqueries error shows banner", async ({ page, seeds, baseURL, s
   await shot("fail-fast error banner");
 });
 
-// req: user_guide/dashboard/viewing-connection
+// req: user_guide/dashboard_authoring/viewing-connection
 test("a dashboard runs on the viewing sessions connection", async ({ page, seeds, baseURL }) => {
   // A saved dashboard names no connection: a disconnected session is told to
   // connect rather than failing on some connection the dashboard remembers.
@@ -129,7 +129,7 @@ const PARAMS_HTML =
   "window.onQueryResults = function(q){show(q);};" +
   "</script>";
 
-// req: user_guide/dashboard/set-params
+// req: user_guide/dashboard_authoring/set-params
 test("dashboard params resolve and rerun through setParams", async ({ page, seeds, baseURL }) => {
   await connect(page, DUCK, await seeds.duckdb());
   await api(`${baseURL}/api/dashboards`, {
@@ -152,7 +152,7 @@ test("dashboard params resolve and rerun through setParams", async ({ page, seed
   await expect(frame.locator("#out")).toHaveText("beta");
 });
 
-// req: user_guide/dashboard/each-param
+// req: user_guide/dashboard_authoring/each-param
 test("a query naming an each param is the rows of every value", async ({ page, seeds, baseURL }) => {
   await connect(page, DUCK, await seeds.duckdb());
   await openDashboard(page, baseURL, {
@@ -421,7 +421,7 @@ test("a re-run answering after the page was left leaves no federated pill", asyn
   await expect(page.getByTestId("connection-status")).toContainText(`clickhouse · ${chDb()}`);
 });
 
-// req: user_guide/dashboard/federated
+// req: user_guide/dashboard_authoring/federated
 test("a dashboard mixing SQL strings and connection entries is refused", async ({ baseURL }) => {
   const r = await api(`${baseURL}/api/dashboards`, {
     json: {

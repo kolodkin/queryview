@@ -45,7 +45,7 @@ export type DashboardPush = {
   name: string
   html: string
   queries: Record<string, QueryEntry>
-  // Selector specs (docs/user_guide/dashboard.md, "Dashboard parameters").
+  // Selector specs (docs/user_guide/dashboard_authoring.md, "Dashboard parameters").
   params?: unknown[]
 }
 

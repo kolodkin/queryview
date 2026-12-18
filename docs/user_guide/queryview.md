@@ -64,7 +64,7 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
     these two).
   <!-- req: federated-pill -->
   - **Federated** — while `/dashboard` shows a
-    [federated dashboard](./dashboard.md#federated-dashboards), in any session
+    [federated dashboard](./dashboard_authoring.md#federated-dashboards), in any session
     state: **⛓ Federated · N connections**, whose list has a row per
     connection (status icon, name, database, query count). The session's
     connection is unchanged, and leaving the page restores the session pill.

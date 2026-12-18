@@ -19,10 +19,10 @@ endpoints. For how dashboards reach the repo see [gitsync.md](gitsync.md).
 ```
 
 <!-- req: same-rendering -->
-- **Same rendering:** [parameters](dashboard.md#dashboard-parameters),
-  [widgets](dashboard.md#widgets) (paging, sorting, CSV) and
+- **Same rendering:** [parameters](dashboard_authoring.md#dashboard-parameters),
+  [widgets](dashboard_authoring.md#widgets) (paging, sorting, CSV) and
   [**Snapshot**](dashboard.md#snapshot) work as in the app, except a
-  [workspace parameter](dashboard.md#workspace-parameters): the server keeps
+  [workspace parameter](dashboard_authoring.md#workspace-parameters): the server keeps
   no workspace values, so its box opens on `default` and an edit lasts the visit
   (a read-only one takes none).
   <!-- req: shareable -->
@@ -30,7 +30,7 @@ endpoints. For how dashboards reach the repo see [gitsync.md](gitsync.md).
   connection. Without it the page reopens the browser's last pick (kept in its
   local storage), else the first connection.
   <!-- req: federated -->
-- **Federated:** a [federated dashboard](./dashboard.md#federated-dashboards) names
+- **Federated:** a [federated dashboard](./dashboard_authoring.md#federated-dashboards) names
   its connections from the config file's `connections`, so the connection
   picker is hidden and the page lists them (without **Unlock**; there are no
   locks). An unknown name fails that query.

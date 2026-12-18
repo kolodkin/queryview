@@ -74,7 +74,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   `name` the push is an unnamed draft; `name` selects a saved dashboard to
   [edit](../user_guide/mcp.md#naming-and-saving): it must be one `list_dashboards`
   returns, and any other is refused. `dir` reads the draft from
-  [a folder](../user_guide/dashboard.md#pushing-from-a-folder) instead of `html` and
+  [a folder](../user_guide/dashboard_authoring.md#pushing-from-a-folder) instead of `html` and
   `queries`, ignoring a `name` in its `meta.yaml`; the symlink check runs just before the read, so it does not hold
   against a process on the server's machine that swaps a file for a link in
   between. Returns `{ok, pushed, message, database}`; a disconnected session fails with
@@ -84,11 +84,11 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 - `run_dashboard(session_id, queries?, params?, values?, dir?, limit?=100,
   connection?, database?)` — run
   a draft's queries with `values` substituted into their
-  [placeholders](../user_guide/dashboard.md#dashboard-parameters), as the page would,
+  [placeholders](../user_guide/dashboard_authoring.md#dashboard-parameters), as the page would,
   returning `{ok, database, results, meta, params}` to the agent: `results` in
   the `window.queries` shape, at most `limit` rows a query (max 1000). A param
   without a value takes its default (a
-  [workspace parameter](../user_guide/dashboard.md#workspace-parameters) its
+  [workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters) its
   stored value first); a number or boolean value is read as its
   text (`2`, `true`); see [why](#why-a-param-value-is-matched-as-the-pages-text). Stops at the first failing query, whose
   name opens the `message`, and after 60s; nothing reaches the browser. A
@@ -125,7 +125,7 @@ and `/api/db/query` calls; the push layer never talks to a database.
 ## Federated drafts
 
 Both dashboard tools take a query as SQL or as a
-[federated](../user_guide/dashboard.md#federated-dashboards)
+[federated](../user_guide/dashboard_authoring.md#federated-dashboards)
 `{connection, sql, database?}` map, and refuse a malformed entry or a mixed
 dashboard before anything runs. A pushed page's script can send
 `window.queries` anywhere, so either tool reads data, and a named connection

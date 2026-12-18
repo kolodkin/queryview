@@ -2,9 +2,9 @@
 
 The **Hooks** page (`/hooks`) holds a workspace's hooks: small Python scripts
 QueryView runs on a schedule, each setting the
-[workspace parameter](./dashboard.md#workspace-parameters) of its own name. A
+[workspace parameter](./dashboard_authoring.md#workspace-parameters) of its own name. A
 hook replaces the cron job of
-[Pushing a workspace value](./dashboard.md#pushing-a-workspace-value). The
+[Pushing a workspace value](./dashboard_authoring.md#pushing-a-workspace-value). The
 page needs no open connection.
 
 ## What's on the page
@@ -66,7 +66,7 @@ the line reads `⚠ Not updated; its hook is failing`.
 parameter of its new name; the old parameter keeps its last value. In a
 workspace with a git remote, Save, Rename and Delete each commit, as
 [gitsync.md](./gitsync.md#repository-layout) describes. **Export** and
-**Import** move a hook as YAML ([export-import.md](./export-import.md)).
+**Import** move a hook as YAML ([export_import.md](./export_import.md)).
 
 ## Agent pushes
 
