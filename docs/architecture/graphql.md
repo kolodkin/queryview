@@ -56,7 +56,8 @@ searched breadth-first from the root through single objects, so
 `itemPage { results }` gives a row per result. A Relay `edges` list gives a
 row per `node`. Each key is a column, in first-seen order. A response holding
 no such list is one row, a column per root field; or no rows, when it holds an
-empty list with no plain value beside it.
+empty `edges` or `nodes`, an empty list beside `pageInfo`, or one with no
+plain value beside it.
 
 Nested objects and lists stay JSON in the cell, and as JSON text in a CSV. A
 column's `type` is named after its first non-null value in the page (`String`,
@@ -69,6 +70,8 @@ null. Describing a query runs it for one row.
 A response carrying `errors` fails with `GraphQLError:` and its messages,
 whatever the HTTP status and whatever `data` came with it. A response that is
 not a GraphQL answer fails with `HTTP <status>:` and its first 200 characters.
+Connecting sends `{ __typename }`, so an endpoint that does not answer it is
+not saved.
 
 ## Size cap
 
@@ -101,15 +104,16 @@ A query declaring `$after` is cursor-paged: the page's result is marked so and
 carries the next cursor, `pageInfo.endCursor` of the object holding the rows,
 when `pageInfo.hasNextPage` is true and the page has rows; otherwise none. The
 cursor for a page reaches the driver beside the request, not in its arguments
-(`page_cursor` in `drivers/base.py`), so no other driver changes. A page past
+(`page_cursor` in `drivers/base.py`), so no other driver changes. A cursor
+that is not a string is passed on as one. A page past
 the first asked for by offset, with no cursor, is an error: the first page is
 not repeated.
 
 ## Order by
 
 <!-- req: order-by -->
-**Order by** sorts the rows that arrived: the whole result when it is paged on
-the response, one page when the API paged it. Numbers sort as numbers, other
+**Order by** sorts the rows that arrived: the whole result when the query
+declares no paging variable, otherwise one page. Numbers sort as numbers, other
 values by their JSON text, nulls last in both directions. A sort column whose
 name holds a double quote or a backslash is refused before the request.
 

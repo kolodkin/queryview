@@ -80,7 +80,8 @@ On a GraphQL connection the query is a GraphQL query, sent as written:
   [Explorer](./explorer.md) pages through it.
 - A query declaring none of them is fetched whole and paged afterwards, so
   give a large list the API's own limit. An answer over 20 MB is refused.
-- **Order by** sorts the rows that arrived: one page when the API paged it.
+- **Order by** sorts the rows that arrived: one page when the query declares
+  a paging variable.
 
 How the driver does it is in [graphql.md](../architecture/graphql.md).
 

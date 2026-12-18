@@ -371,3 +371,32 @@ def test_rows_are_the_first_list_that_holds_objects():
     # Only a Relay `edges` list is unwrapped: a field that happens to be called `node` is a column.
     assert rows_of({"links": [{"id": 1, "node": {"x": 2}}]})[0] == [{"id": 1, "node": {"x": 2}}]
     assert rows_of({"c": {"edges": [{"cursor": "a", "node": {"x": 2}}]}})[0] == [{"x": 2}]
+
+
+# req: architecture/graphql/order-by
+def test_a_sorted_query_with_only_a_size_variable_still_pages(gql):
+    q = "query ($limit: Int) { itemsPaged(limit: $limit) { id } }"
+    order = [{"name": "id", "dir": "DESC"}]
+    assert _ids(_page(gql, q, limit=100, offset=100, order_by=order)) == _span(101, 200)[::-1]
+
+
+# req: architecture/graphql/cursor
+def test_a_cursor_that_is_not_a_string_is_passed_on_as_one(monkeypatch):
+    async def post(*_):
+        return {"c": {"pageInfo": {"endCursor": 7, "hasNextPage": True}, "nodes": [{"id": 1}]}}
+
+    monkeypatch.setattr(graphql, "post", post)
+    q = "query ($after: String) { c(after: $after) { nodes { id } } }"
+    assert _run(D.run_query(GraphqlConfig("http://example.internal"), q, None, 10, 0, None)).next_cursor == "7"
+
+
+# req: architecture/graphql/values
+def test_an_empty_page_is_not_filled_from_another_list():
+    data = {"search": {"pageInfo": {"hasNextPage": False}, "edges": [], "facets": [{"name": "a", "count": 1}]}}
+    assert rows_of(data)[0] == []
+
+
+# req: architecture/graphql/errors
+def test_connecting_to_an_endpoint_that_does_not_answer_fails(gql):
+    assert _run(D.list_databases(_cfg(gql, "/nowhere"))) == Err("HTTP 404: " + '{"detail":"Not Found"}')
+    assert _run(D.list_databases(_cfg(gql))).databases == []

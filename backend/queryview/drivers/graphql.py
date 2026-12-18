@@ -228,6 +228,8 @@ def rows_of(data: Any) -> tuple[list[Any] | None, dict[str, Any] | None]:
                 if k == "edges" and all(isinstance(x.get("node"), dict) for x in v):
                     v = [x["node"] for x in v]
                 return v, info
+            if not v and (k in ("edges", "nodes") or info):
+                return v, info  # a page with no rows, whatever lists sit beside it
             if not v and empty is None and all(x is None or isinstance(x, (list, dict)) for x in d.values()):
                 empty = (v, info)
         queue += [v for v in d.values() if isinstance(v, dict)]
@@ -413,7 +415,12 @@ class GraphqlDriver:
     async def list_databases(
         self, config: GraphqlConfig, limit: int = DEFAULT_LIST_LIMIT, current: str | None = None
     ) -> DatabasesResult | Err:
-        return DatabasesResult([])  # no picker: an endpoint is one schema
+        # No picker: an endpoint is one schema. Connecting checks through this, so ask the API something.
+        try:
+            await post(config, "{ __typename }", {}, query_timeout.get())
+        except Exception as e:  # noqa: BLE001
+            return Err(_message(e))
+        return DatabasesResult([])
 
     async def list_tables(
         self, config: GraphqlConfig, database: str | None, union: bool = False, limit: int = DEFAULT_LIST_LIMIT
@@ -460,14 +467,19 @@ class GraphqlDriver:
                 "a query paged by cursor ($after) has no page at an offset: only its first page shows here"
             )
         data = await post(config, text, variables, timeout)
-        rows = sort_rows(to_rows(data), order_by)
-        if mode == "client":
+        rows = to_rows(data)
+        if mode == "client" and variables:  # a size was sent: only the page's rows are all here, so cut first
+            rows = sort_rows(QueryRows(rows.meta, rows.data[offset : offset + limit]), order_by)
+        elif mode == "client":
+            rows = sort_rows(rows, order_by)
             rows = QueryRows(rows.meta, rows.data[offset : offset + limit])
+        else:
+            rows = sort_rows(rows, order_by)
         if mode != "cursor":
             return RowsResult(rows)
         items, info = rows_of(data)
-        more = bool(info and info.get("hasNextPage") and items)
-        return RowsResult(rows, cursor_paged=True, next_cursor=info.get("endCursor") if info and more else None)
+        end = info.get("endCursor") if info and info.get("hasNextPage") and items else None
+        return RowsResult(rows, cursor_paged=True, next_cursor=None if end is None else str(end))
 
     async def run_query(
         self,
