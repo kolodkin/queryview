@@ -87,8 +87,9 @@ column in `order` shows the query error.
 What you get:
 
 - **Refresh** → the same session, same page, same everything.
-- **New tab** → your last named session comes back. If another tab holds it,
-  or there is none, the tab starts a new `Session <n>`.
+- **New tab** → your last session comes back: the most recently active named
+  session. If another tab holds it, or there is none, the tab starts a new
+  `Session <n>`.
 
 A session is **held** while its tab has been heard from within 90 seconds; a
 crashed tab simply stops being heard and frees its session.

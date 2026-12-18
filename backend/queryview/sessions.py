@@ -354,7 +354,8 @@ async def attach(
     tab: str, session_id: str | None, force_new: bool = False, keep: bool = False
 ) -> tuple[SessionRec, bool]:
     """Resolve and claim the session this tab should show: the id it already has,
-    else the last named session if no tab holds it, else a fresh one. A held
+    else the most recently active named session if no tab holds it, else a fresh
+    one. A held
     last session is not passed over for an older one.
 
     Decided in one server-side pass so concurrent tabs can't race. The first
