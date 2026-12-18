@@ -11,7 +11,7 @@ whichever one it was last on. How credentials are kept is in
 ## Add a connection
 
 <!-- req: add-connection -->
-You can save a connection to a ClickHouse, Postgres, MySQL, Neo4j, DuckDB or
+You can save a connection to a ClickHouse, Postgres, MySQL, Neo4j, GraphQL, DuckDB or
 SQLite database.
 
 - Each of the six drivers offers a new-connection form: host, port and
@@ -86,6 +86,19 @@ lists the server's databases but `system`. Its queries are Cypher
 QueryView supports the Neo4j versions that still get hotfixes, as listed on
 [Neo4j Supported Versions](https://support.neo4j.com/s/article/115013134648-Neo4j-Supported-Versions):
 today 5.26 LTS (until June 2028) and the latest calendar release (2026.11).
+
+<!-- req: graphql-connect -->
+GraphQL takes the API's **URL** and has **no picker**: connecting goes straight
+to the explorer. Its queries are GraphQL ([query.md](./query.md#graphql)). It
+signs in one of two ways:
+
+- **Header** and **Secret**: the secret is sent as that header's value, e.g.
+  `Authorization` and `Bearer …`, or `X-Api-Key` and the key. A blank
+  **Secret** sends no header.
+- **Token URL**, **Client ID** and **Secret** (OAuth client credentials):
+  QueryView exchanges the client ID and the secret for an access token and
+  sends that. **Scope** and **Audience** are added to the exchange when
+  filled. **Header** is not used.
 
 DuckDB takes a **path** (or `:memory:`) and has no network. A `.duckdb` file
 has **no picker** — connecting goes straight to the explorer; schema-qualify
@@ -162,9 +175,9 @@ restarts (the session then reads as disconnected).
 - You add one with **Session only — don't save** on the new-connection form.
 - Names are unique across saved connections and all sessions' ones.
 - The agent may open its own tabs on, and query, any unlocked ClickHouse,
-  Postgres, MySQL or Neo4j connection, but never switches yours
+  Postgres, MySQL, Neo4j or GraphQL connection, but never switches yours
   ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)); it may add (also
-  ClickHouse, Postgres, MySQL or Neo4j only: DuckDB and SQLite read local files) and
+  those only: DuckDB and SQLite read local files) and
   remove only its own. See [mcp.md](../architecture/mcp.md#tools).
 - This keeps a cooperating agent in its lane; it is not a security boundary.
   For one, lock the connection, and give a connection the agent may use a

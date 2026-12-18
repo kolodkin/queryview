@@ -9,6 +9,7 @@ import {
   type Around,
   columnNames,
   columnTypes,
+  cursorLabel,
   filterNames,
   shownColumnIndices,
   type Field,
@@ -163,6 +164,11 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [orderBy, setOrderBy] = useState<OrderCol[]>([])
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
+  // A cursor-paged result (docs/user_guide/explorer.md, "Cursor paging"): the
+  // cursor this page was fetched after, and the one that fetches the next.
+  const [cursorPaged, setCursorPaged] = useState(false)
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [result, setResult] = useState<QueryRows | null>(null)
   const around = useAround(result)
   const [error, setError] = useState<string | null>(null)
@@ -248,33 +254,40 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, scope, union, maxEntries])
 
-  const runQuery = useCallback(async (sql: string, lim: number, off: number, ord: OrderCol[]) => {
-    const ticket = ++runSeq.current
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await postJson('/api/db/query', {
-        query: sql,
-        limit: lim,
-        offset: off,
-        order_by: ord,
-      })
-      const data = await res.json()
-      if (ticket !== runSeq.current) return
-      if (data.ok) {
-        setResult({ meta: data.meta ?? [], data: data.data ?? [] })
-        setOffset(off)
-        appliedLimit.current = lim
-      } else {
-        setError((data.message as string) ?? 'query failed')
+  const runQuery = useCallback(
+    async (sql: string, lim: number, off: number, ord: OrderCol[], cur: string | null = null) => {
+      const ticket = ++runSeq.current
+      setBusy(true)
+      setError(null)
+      try {
+        const res = await postJson('/api/db/query', {
+          query: sql,
+          limit: lim,
+          offset: off,
+          order_by: ord,
+          cursor: cur ?? undefined,
+        })
+        const data = await res.json()
+        if (ticket !== runSeq.current) return
+        if (data.ok) {
+          setResult({ meta: data.meta ?? [], data: data.data ?? [] })
+          setOffset(off)
+          setCursorPaged(data.cursor_paged === true)
+          setCursor(cur)
+          setNextCursor((data.next_cursor as string | null | undefined) ?? null)
+          appliedLimit.current = lim
+        } else {
+          setError((data.message as string) ?? 'query failed')
+        }
+      } catch (err) {
+        if (ticket !== runSeq.current) return
+        setError(err instanceof Error ? err.message : 'request failed')
+      } finally {
+        if (ticket === runSeq.current) setBusy(false)
       }
-    } catch (err) {
-      if (ticket !== runSeq.current) return
-      setError(err instanceof Error ? err.message : 'request failed')
-    } finally {
-      if (ticket === runSeq.current) setBusy(false)
-    }
-  }, [])
+    },
+    [],
+  )
 
   // A confirmed selection (also after a database switch reloads the list):
   // reset the presentation, then describe and load the first page — the two
@@ -295,6 +308,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     const linkOrder = decodeOrder(link.getAll('order'))
     setOrderBy(linkOrder)
     setOffset(0)
+    setCursorPaged(false)
     /* eslint-enable react-hooks/set-state-in-effect */
     void (async () => {
       try {
@@ -665,15 +679,23 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               </button>
               <button
                 type="button"
-                onClick={() => page(offset + limit)}
-                disabled={busy}
+                onClick={() =>
+                  cursorPaged && selected
+                    ? void runQuery(selected.query, limit, 0, orderBy, nextCursor)
+                    : page(offset + limit)
+                }
+                disabled={busy || (cursorPaged && !nextCursor)}
                 data-testid="explorer-next"
                 className="glass-btn px-3 py-2 text-sm"
               >
                 Next →
               </button>
-              <span data-testid="explorer-offset" className="text-xs text-slate-400">
-                offset {offset}
+              <span
+                data-testid="explorer-offset"
+                title={cursorPaged ? (cursor ?? '') : undefined}
+                className="text-xs text-slate-400"
+              >
+                {cursorPaged ? cursorLabel(cursor) : `offset ${offset}`}
               </span>
             </div>
 

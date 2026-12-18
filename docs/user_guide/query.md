@@ -58,6 +58,30 @@ On a Neo4j connection the query is Cypher, and it runs exactly as written:
 
 How the driver does it is in [neo4j.md](../architecture/neo4j.md).
 
+## GraphQL
+
+<!-- req: graphql-query -->
+On a GraphQL connection the query is a GraphQL query, sent as written:
+
+- The rows are the first list of objects in the answer, a column per field;
+  nested objects and lists show as JSON. An answer with no list is one row.
+- Only queries run here. A `mutation` or `subscription` is refused before it
+  is sent; a mutation runs from [Scripts](./scripts.md).
+- The API pages the query when it declares paging variables, which QueryView
+  fills from the page shown:
+
+  | The API pages by | Declare | Example |
+  | --- | --- | --- |
+  | offset | `$limit`, `$offset` | `query ($limit: Int, $offset: Int) { orders(limit: $limit, offset: $offset) { id } }` |
+  | page number | `$page`, `$perPage` | `query ($page: Int, $perPage: Int) { orders(page: $page, perPage: $perPage) { id } }` |
+  | cursor | `$first`, `$after` | `query ($first: Int, $after: String) { orders(first: $first, after: $after) { pageInfo { endCursor hasNextPage } nodes { id } } }` |
+
+- A query declaring none of them is fetched whole and paged afterwards, so
+  give a large list the API's own limit. An answer over 20 MB is refused.
+- **Order by** sorts the rows that arrived: one page when the API paged it.
+
+How the driver does it is in [graphql.md](../architecture/graphql.md).
+
 ## Fields, selection & ordering
 
 <!-- req: fields -->

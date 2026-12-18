@@ -111,6 +111,7 @@ engine doesn't track them:
 | Postgres   | `pg_class` for the `public` schema, tables and views — what an unqualified name resolves to under the default `search_path`; `view: true` for `relkind` `v`/`m`; other schemas need explicit SQL on the query page | planner's `reltuples` (null until first ANALYZE/VACUUM) / `pg_total_relation_size` |
 | MySQL      | `information_schema.TABLES` for the selected database; `view: true` for `TABLE_TYPE` `VIEW` / `SYSTEM VIEW` | `TABLE_ROWS` (estimate, null for views) / `DATA_LENGTH + INDEX_LENGTH` |
 | Neo4j      | the selected database's node labels (`CALL db.labels()`) | node count from the count store, no scan; no size |
+| GraphQL    | the API's root query fields that need no argument (no database picker) | none (both null) |
 | DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) |
 | DuckDB folder | the selected folder's data files and `*.<ext>` globs (below) | rows null (never scanned); bytes = file size, summed for a glob |
 | SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) |
@@ -131,6 +132,28 @@ on the [Dashboard page](./query.md#cypher-on-neo4j).
 A label page opens with its table on the left and an empty graph on the
 right; picking a node draws its neighbourhood
 ([graph.md](./graph.md#a-nodes-neighbourhood)).
+
+## GraphQL fields
+
+<!-- req: graphql-fields -->
+On a GraphQL connection the sidebar lists the API's root query fields. Picking
+one runs a query of that field's plain values; a field that only wraps a list
+shows the list's rows. An API that does not allow introspection shows an error
+there, and its queries still run on the [Dashboard page](./query.md#graphql).
+
+## Cursor paging
+
+<!-- req: cursor-paging -->
+Some GraphQL fields page by cursor: the API hands out an opaque marker for the
+next page and cannot jump to a page or go back. On such a result:
+
+- **Next →** fetches the page after this one, and is disabled on the last.
+- **← Previous** is disabled.
+- `offset N` reads `cursor …` and the cursor's last 5 characters, the part
+  that changes from page to page; hover it for the whole value. The first page
+  reads `cursor`.
+- **Refresh**, a new **Limit** and a change of **Order by** start again from
+  the first page.
 
 ## DuckDB folder mode
 

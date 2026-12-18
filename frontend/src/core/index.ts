@@ -77,3 +77,4 @@ export {
   type WidgetReply,
   type WidgetRequest,
 } from './dashboard/widgetChannel'
+export { cursorLabel } from './results/cursorLabel'

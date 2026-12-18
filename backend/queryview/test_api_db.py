@@ -464,3 +464,35 @@ def test_a_server_connection_picks_its_database_only_with_show_all():
 
     assert opened("")["picks_database"] is True
     assert opened("sales_reporting")["picks_database"] is False
+
+
+CONNECTION_QUERY = """query($first: Int, $after: String) {
+  itemsConnection(first: $first, after: $after) { pageInfo { endCursor hasNextPage } edges { node { id } } }
+}"""
+
+
+# req: architecture/api/query-cursor
+def test_a_cursor_paged_query_hands_back_the_next_cursor_and_takes_it(gql):
+    c = TestClient(app, headers={"X-QV-Session": "gql-cursor"})
+    assert c.post("/api/db/connect", json={"type": "graphql", "name": "gql-cursor", "url": gql + "/graphql"}).json()[
+        "ok"
+    ]
+    first = c.post("/api/db/query", json={"query": CONNECTION_QUERY, "limit": 100}).json()
+    assert first["cursor_paged"] is True and first["data"][0] == ["1"] and first["next_cursor"]
+    second = c.post("/api/db/query", json={"query": CONNECTION_QUERY, "limit": 100, "cursor": first["next_cursor"]})
+    assert second.json()["data"][0] == ["101"]
+    csv = c.post(
+        "/api/db/query",
+        json={"query": CONNECTION_QUERY, "limit": 2, "cursor": first["next_cursor"], "format": "csv"},
+    )
+    assert csv.json()["output"].splitlines() == ["id", "101", "102"]
+    named = c.post(
+        "/api/db/query",
+        json={"query": CONNECTION_QUERY, "limit": 100, "cursor": first["next_cursor"], "connection": "gql-cursor"},
+    ).json()
+    assert named["data"][0] == ["101"] and named["cursor_paged"] is True
+    # The last page says so, and any other query carries neither field.
+    last = c.post("/api/db/query", json={"query": CONNECTION_QUERY, "limit": 100, "cursor": named["next_cursor"]})
+    assert last.json()["cursor_paged"] is True and last.json()["next_cursor"] is None
+    plain = c.post("/api/db/query", json={"query": "{ items { id } }"}).json()
+    assert plain["ok"] and "cursor_paged" not in plain and "next_cursor" not in plain
