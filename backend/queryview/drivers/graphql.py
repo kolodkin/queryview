@@ -64,7 +64,8 @@ def parse_graphql_config(body: Any) -> tuple[GraphqlConfig | None, str | None]:
         return None, "valid URL required"
     if token_url and not token_url.startswith(("http://", "https://")):
         return None, "valid token URL required"
-    password = b.get("password") if isinstance(b.get("password"), str) else ""
+    raw_password = b.get("password")
+    password = raw_password if isinstance(raw_password, str) else ""
     return GraphqlConfig(
         url, text("header") or "Authorization", password, token_url, text("client_id"), text("scope"), text("audience")
     ), None

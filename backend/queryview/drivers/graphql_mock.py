@@ -10,6 +10,8 @@ from __future__ import annotations
 import base64
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import uvicorn
@@ -182,16 +184,24 @@ async def revoke() -> JSONResponse:
     return JSONResponse({"ok": True})
 
 
-def serve(port: int = 0) -> tuple[uvicorn.Server, int]:
-    """Start the server on a daemon thread; returns it and its port once it listens."""
+@contextmanager
+def running(port: int = 0) -> Iterator[int]:
+    """The server on a daemon thread for the length of the block; yields its
+    port once it listens. Stopped and joined on exit: a server left running
+    spins when a later test replaces `asyncio.sleep`."""
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    threading.Thread(target=server.run, daemon=True).start()
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
     while not server.started:
         time.sleep(0.01)
-    return server, server.servers[0].sockets[0].getsockname()[1]
+    try:
+        yield server.servers[0].sockets[0].getsockname()[1]
+    finally:
+        server.should_exit = True
+        thread.join()
 
 
 if __name__ == "__main__":
-    _server, _port = serve()
-    print(f"listening on {_port}", flush=True)
-    threading.Event().wait()
+    with running() as _port:
+        print(f"listening on {_port}", flush=True)
+        threading.Event().wait()

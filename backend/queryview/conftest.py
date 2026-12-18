@@ -102,11 +102,11 @@ def _isolated_db(tmp_path_factory: pytest.TempPathFactory):
     yield
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def _gql_server() -> Iterator[str]:
-    server, port = graphql_mock.serve()
-    yield f"http://127.0.0.1:{port}"
-    server.should_exit = True
+    # Per module, not per session: see graphql_mock.running.
+    with graphql_mock.running() as port:
+        yield f"http://127.0.0.1:{port}"
 
 
 @pytest.fixture
