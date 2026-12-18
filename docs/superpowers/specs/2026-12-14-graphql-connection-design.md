@@ -45,9 +45,12 @@ the endpoint plus its auth credentials.
   - **Or else**: a hand-written query opts in by declaring the variables,
     wherever the API wants them (also nested, `options: {paginate: {page:
     $page}}`).
-  - A cursor API cannot jump: page N is reached by walking from the first
-    page, one request per page, reading `pageInfo.endCursor` each time, up
-    to a fixed number of hops.
+  - A cursor API cannot jump or go back, so a cursor-paged result offers
+    only **Limit** and **Next**; **Previous** is greyed out. Each page's
+    answer carries its `pageInfo.endCursor`, and **Next** sends it back as
+    `$after`: one request per page, no walking. **Next** greys out when the
+    API reports no next page. Changing **Limit**, sorting, refreshing or
+    reloading starts again from the first page.
   - A query declaring none of them is paged on the response after it
     arrives.
 - **Size cap**: a response over a fixed size stops downloading, with an
@@ -105,7 +108,10 @@ Not checked: an authenticated endpoint, OAuth against a real provider.
 - No new runtime dependency: `httpx` is already installed.
 - How the operation type is read for the read-only check (comments and
   strings blanked first, as `mask_sql` does for the other dialects).
-- The cap's size (20 MB proposed) and the cursor hop limit (100 proposed).
+- The cap's size (20 MB proposed).
+- How the cursor travels: an optional field on the query request and its
+  answer, and on the driver's `run_query` and result, ignored by the other
+  drivers (as DuckDB's folder-mode arguments are).
 - Builder's call: no database picker (`requires_database = False`).
 - Tests run against a live mock GraphQL server, started like the other
   backing services (CI and `claudeai/run.sh`); a real small server from a
