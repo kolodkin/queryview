@@ -108,3 +108,10 @@ read mode instead.
 A server error is shown as its type and plain message
 (``CypherSyntaxError: Variable `x` not defined``), not the driver's
 `{neo4j_code: …} {gql_status: …}` rendering.
+
+## Related docs
+
+- [overview.md](./overview.md) — the driver contract and read-only connections.
+- [scripts.md](./scripts.md) — how a script is split into statements.
+- [query.md](../user_guide/query.md) — what a user sees of a Cypher result.
+- [explorer.md](../user_guide/explorer.md) — labels in the Explorer.

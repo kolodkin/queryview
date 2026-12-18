@@ -158,3 +158,10 @@ session as the switcher would (one held elsewhere or gone shows a toast, and
 the tab attaches as any new tab does) and drops the parameter from the URL. A
 tab session arms itself whenever a browser tab loads it. Any unheld session
 opens from such a link.
+
+## Related docs
+
+- [connect.md](./connect.md) — the connection a session holds.
+- [explorer.md](./explorer.md) — the Explorer state a session keeps.
+- [mcp.md](./mcp.md) — arming a session for the agent.
+- [sessions.md](../architecture/sessions.md) — how a session is stored and claimed.

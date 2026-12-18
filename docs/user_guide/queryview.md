@@ -40,8 +40,7 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
   menu; either opens that driver's form in place (see
   [connect.md](./connect.md)).
   <!-- req: many-connections -->
-- **Many connections** — past six, the page reorganizes
-  (`savedConnections.ts`):
+- **Many connections** — past six, the page reorganizes:
   - the three most recent sit in a **Recent** row; the rest scroll in a
     height-capped **All connections** box, so the page never grows;
   - a **search** box (`/` focuses it) matches every typed term against name,
@@ -135,3 +134,13 @@ The app follows four design principles:
   makes the active connection and database obvious from anywhere.
 - **Resumable.** A session restores where you left off — page, connection and
   query — so a refresh costs nothing and the common case needs no typing at all.
+
+## Related docs
+
+- [connect.md](./connect.md) — connections, drivers, locking and reconnecting.
+- [session.md](./session.md) — what a session restores.
+- [explorer.md](./explorer.md) — the landing page after a database is picked.
+- [scripts.md](./scripts.md) — the Scripts page.
+- [dashboard.md](./dashboard.md) — dashboards.
+- [hooks.md](./hooks.md) — hooks.
+- [mcp.md](./mcp.md) — connecting an agent.

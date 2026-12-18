@@ -46,6 +46,28 @@ Every registered driver answers the shared operations (parse, config round trip,
 <!-- req: static-spa -->
 The backend serves the built SPA's files, falls back to `index.html` for client-side routes, and answers `404` for a missing file.
 
+## Table listing per driver
+
+<!-- req: table-listing -->
+[`GET /api/db/tables`](./api.md) lists tables through the driver's
+`list_tables`. The session layer attaches each entry's `query`, the browse
+SELECT quoted with the driver's own identifier quote, so the frontend never
+guesses dialect quoting; a driver with a database picker answers `no-database`
+until one is selected.
+
+Rows and bytes are cheap engine estimates, never a `COUNT(*)` scan, and null
+when the engine doesn't track them:
+
+| Driver     | Names                                                       | Estimates |
+| ---------- | ----------------------------------------------------------- | --------- |
+| ClickHouse | `system.tables` for the selected database (same set as `SHOW TABLES`); `view: true` for the `View`, `MaterializedView`, `LiveView` and `WindowView` engines | `total_rows` / `total_bytes` (null for views) |
+| Postgres   | `pg_class` for the `public` schema, tables and views — what an unqualified name resolves to under the default `search_path`; `view: true` for `relkind` `v`/`m`; other schemas need explicit SQL on the query page | planner's `reltuples` (null until first ANALYZE/VACUUM) / `pg_total_relation_size` |
+| MySQL      | `information_schema.TABLES` for the selected database; `view: true` for `TABLE_TYPE` `VIEW` / `SYSTEM VIEW` | `TABLE_ROWS` (estimate, null for views) / `DATA_LENGTH + INDEX_LENGTH` |
+| Neo4j      | the selected database's node labels (`CALL db.labels()`) | node count from the count store, no scan; no size |
+| DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) |
+| DuckDB folder | the selected folder's data files and `*.<ext>` globs ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)) | rows null (never scanned); bytes = file size, summed for a glob |
+| SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) |
+
 ## Isolation & security
 
 The HTML renders in

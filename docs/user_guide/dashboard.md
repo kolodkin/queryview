@@ -258,8 +258,7 @@ frame with the rest of the page.
   change re-runs the dashboard.
 
 <!-- req: widget-owns-query -->
-A query a `<qv-select-view>` names belongs to that widget: it runs per page
-through `/api/db/query`, is **not** in `window.queries`, and a failure shows in
+A query a `<qv-select-view>` names belongs to that widget: it runs per page, is **not** in `window.queries`, and a failure shows in
 the widget, leaving the rest of the dashboard up. A name the dashboard doesn't
 declare shows `Unknown query “…”`.
 

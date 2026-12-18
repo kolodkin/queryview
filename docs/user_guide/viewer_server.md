@@ -99,7 +99,7 @@ repo appears within `sync_interval`, with nothing to click.
   as a quoted string, at most 10,000 characters.
 - **The repo decides the SQL.** Whoever can push to it chooses what runs, so
   give each connection a read-only database login without file privileges
-  (see [future.md](../future.md#run_sql-server-side-file-access)).
+  (see [scripts.md](./scripts.md#file-writes)).
 
 ## Related docs
 

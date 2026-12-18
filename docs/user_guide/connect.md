@@ -35,9 +35,9 @@ A **New connection** card shows its driver's form in place of the cards
 
 Two actions:
 
-- **Test connection** — `POST /api/db/test`. Shows a pass/fail message
+- **Test connection** — shows a pass/fail message
   inline. No side effects.
-- **Connect** — `POST /api/db/connect`. On success the picker opens.
+- **Connect** — on success the picker opens.
 
 ## Open a database
 
@@ -59,7 +59,7 @@ substring; **Enter** selects the first remaining match, and an empty result
 shows "No databases match". Each row has a copy icon for its name. Selecting a database:
 
 - sets the session's selected database,
-- persists it on the saved connection (`POST /api/db/database`),
+- persists it on the saved connection,
 - collapses the picker and shows the top-left indicator `🟢 <connection> · <database>`,
 - makes the [Scripts](./scripts.md) page available,
 - and lands on the explorer (see
@@ -271,3 +271,14 @@ To open a **specific** connection on load, pass `…/?connection=<name>`
 (equivalent to clicking its card). Every page's URL keeps the connection and
 database, so a copied link reopens them
 ([session.md](./session.md#links-carry-the-connection)).
+
+## Related docs
+
+- [queryview.md](./queryview.md) — the Connect page and its cards.
+- [creds.md](./creds.md) — how connection credentials are stored and protected.
+- [session.md](./session.md) — what a session remembers, and links that carry the connection.
+- [scripts.md](./scripts.md) — running scripts, and file writes.
+- [mcp.md](./mcp.md) — connecting an agent.
+- [docker.md](./docker.md) — connecting to databases on your machine from the container.
+- [overview.md](../architecture/overview.md) — the driver contract.
+- [sessions.md](../architecture/sessions.md) — how a session is stored.
