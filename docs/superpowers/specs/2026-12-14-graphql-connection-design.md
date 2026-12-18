@@ -48,8 +48,9 @@ the endpoint plus its auth credentials.
   - A cursor API cannot jump or go back, so a cursor-paged result offers
     only **Limit** and **Next**; **Previous** is greyed out, and the
     `offset N` label reads `cursor <value>`: the cursor the page was
-    fetched after, blank on the first page, cut to 24 characters with the
-    whole value on hover. Each page's
+    fetched after, blank on the first page, cut to `…` and its last 5
+    characters (the start repeats from page to page), the whole value on
+    hover. Each page's
     answer carries its `pageInfo.endCursor`, and **Next** sends it back as
     `$after`: one request per page, no walking. **Next** greys out when the
     API reports no next page. Changing **Limit**, sorting, refreshing or
