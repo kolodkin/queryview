@@ -181,12 +181,3 @@ scanned across the whole tree at connect:
   deleted folder leaves you as close as possible to where you were.
 - The cost: the menu re-reads a level on each pick, and an agent listing
   folders without a selection sees only the root's top level.
-
-## Related docs
-
-- [query.md](./query.md) — the results grid and the cell popup the rows panel shares.
-- [scripts.md](./scripts.md) — running SQL you write yourself.
-- [graph.md](./graph.md) — the graph view a Neo4j label opens in.
-- [queryview.md](./queryview.md) — the Connect page and the landing page.
-- [session.md](./session.md) — what a session remembers of the Explorer.
-- [overview.md](../architecture/overview.md#table-listing-per-driver) — how each driver lists its tables.

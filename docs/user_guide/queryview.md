@@ -134,13 +134,3 @@ The app follows four design principles:
   makes the active connection and database obvious from anywhere.
 - **Resumable.** A session restores where you left off — page, connection and
   query — so a refresh costs nothing and the common case needs no typing at all.
-
-## Related docs
-
-- [connect.md](./connect.md) — connections, drivers, locking and reconnecting.
-- [session.md](./session.md) — what a session restores.
-- [explorer.md](./explorer.md) — the landing page after a database is picked.
-- [scripts.md](./scripts.md) — the Scripts page.
-- [dashboard.md](./dashboard.md) — dashboards.
-- [hooks.md](./hooks.md) — hooks.
-- [mcp.md](./mcp.md) — connecting an agent.
