@@ -90,12 +90,3 @@ A query entry is written as stored: a SQL string, or a
 [federated](./dashboard.md#federated-dashboards) map
 `{connection, sql, database?}`. A dashboard mixing the two is refused with
 `every query and options_sql names a connection, or none does`.
-
-## Related docs
-
-- [gitsync.md](./gitsync.md) — versioned backup/restore of the same entities via git.
-- [hooks.md](./hooks.md) — hooks.
-- [scripts.md](./scripts.md) — saved scripts.
-- [dashboard.md](./dashboard.md) — dashboards.
-- [workspace.md](./workspace.md) — workspaces: entity ownership.
-- [api.md](../architecture/api.md) — the export and import endpoints.

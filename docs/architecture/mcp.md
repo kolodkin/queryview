@@ -201,10 +201,3 @@ an error:
 - The cost: a mistyped value runs the default silently. The reply's `params`
   carries each param's `options` and chosen `value`, which is where a caller
   sees it.
-
-## Related docs
-
-- [mcp.md](../user_guide/mcp.md) — connecting an agent, arming a session, naming and saving.
-- [session.md](../user_guide/session.md) — sessions and agent tabs.
-- [api.md](./api.md) — backend JSON API.
-- [dashboard.md](../user_guide/dashboard.md#dashboard-parameters) — dashboard parameters.

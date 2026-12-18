@@ -471,14 +471,3 @@ stands at the current parameters. Print the file for a PDF.
 - A WebGL chart or a canvas holding a cross-origin image comes out blank; a
   password field, empty.
 - It holds rendered query results: treat the file as data.
-
-## Related docs
-
-- [queryview.md](./queryview.md) — the pages and the Connect page.
-- [query.md](./query.md) — pagination, the results grid, CSV, the edit lock.
-- [mcp.md](./mcp.md) — arming a session, the session id, the MCP server.
-- [api.md](../architecture/api.md) — `/api/runqueries`, `/api/dashboards`, the `dashboard` SSE event.
-- [connect.md](./connect.md) — connections and their stored database.
-- [graph.md](./graph.md) — graph results and travelling the graph.
-- [overview.md](../architecture/overview.md#isolation--security) — the sandbox the dashboard HTML runs in.
-- [architecture/dashboards.md](../architecture/dashboards.md) — how a dashboard's queries run.

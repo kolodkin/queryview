@@ -110,12 +110,3 @@ refuses, a read-only script statement is refused too:
 
 The split, the row cap and the stop at the first failure stay the script
 run's.
-
-## Related docs
-
-- [api.md](./api.md) — the HTTP endpoint reference.
-- [sessions.md](./sessions.md) — how a session is stored.
-- [dashboards.md](./dashboards.md) — how a dashboard's queries run.
-- [mcp.md](./mcp.md) — MCP tools and the channel behind arming.
-- [storage.md](./storage.md) — the data directory and migrations.
-- [viewer_server_api.md](./viewer_server_api.md) — the viewer server's endpoints.

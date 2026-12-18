@@ -117,11 +117,3 @@ graph starts empty and is drawn around the nodes you pick:
 
 **Why:** a label page holds no relationships, so drawing it alone draws
 unlinked dots.
-
-## Related docs
-
-- [dashboard.md](./dashboard.md) — the widget a dashboard shows a graph in.
-- [explorer.md](./explorer.md) — browsing a label.
-- [scripts.md](./scripts.md) — a script's last statement.
-- [query.md](./query.md) — Cypher, paging and the default views.
-- [neo4j.md](../architecture/neo4j.md) — how graph values arrive in the rows.

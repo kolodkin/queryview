@@ -165,15 +165,3 @@ the UI.
 `kind` is `"dashboard"`. MCP tools `git_history` and
 `git_restore` mirror the same surface, resolving the workspace from an
 optional `session_id` (see [workspace.md](../user_guide/workspace.md)).
-
-## Related docs
-
-- [queryview.md](../user_guide/queryview.md) — the Connect page and the app's pages.
-- [connect.md](../user_guide/connect.md) — connecting (new and saved connection cards), storage, sessions.
-- [query.md](../user_guide/query.md) — querying: pagination, the results grid, CSV.
-- [mcp.md](../user_guide/mcp.md) — driving a live session over MCP.
-- [dashboard.md](../user_guide/dashboard.md) — the dashboard page, `upsert_dashboard`, and the `window.queries` contract.
-- [gitsync.md](../user_guide/gitsync.md) — backing up and restoring dashboards via git.
-- [export-import.md](../user_guide/export-import.md) — YAML export/import of dashboards and workspaces.
-- [workspace.md](../user_guide/workspace.md) — workspaces: entity ownership and per-workspace remotes.
-- [viewer_server_api.md](./viewer_server_api.md) — the viewer server's own API.

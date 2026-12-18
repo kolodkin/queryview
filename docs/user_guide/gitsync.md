@@ -178,13 +178,3 @@ With a remote, the dashboard picker marks a dashboard no commit holds
 (`commit_sha` is `NULL`) as `<name> · not in git`. A row whose content
 matches the repo but has no `commit_sha` recorded yet gets one on the next
 [merge-in](#merge-in), e.g. **Sync**.
-
-## Related docs
-
-- [workspace.md](./workspace.md) — workspaces: per-workspace remotes.
-- [export-import.md](./export-import.md) — one-shot YAML export/import of the same entities, no git needed.
-- [dashboard.md](./dashboard.md) — dashboards.
-- [hooks.md](./hooks.md) — hooks, kept beside dashboards.
-- [scripts.md](./scripts.md) — saved scripts, kept beside them.
-- [api.md](../architecture/api.md) — backend JSON API.
-- [future.md](../future.md) — planned follow-ups to git sync.

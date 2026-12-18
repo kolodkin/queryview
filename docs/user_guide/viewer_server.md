@@ -100,11 +100,3 @@ repo appears within `sync_interval`, with nothing to click.
 - **The repo decides the SQL.** Whoever can push to it chooses what runs, so
   give each connection a read-only database login without file privileges
   (see [scripts.md](./scripts.md#file-writes)).
-
-## Related docs
-
-- [dashboard.md](dashboard.md) — what a dashboard is and how it renders.
-- [gitsync.md](gitsync.md) — how dashboards reach the repo, and its URL form.
-- [connect.md](connect.md) — drivers and their connection fields.
-- [viewer_server_docker.md](./viewer_server_docker.md) — running the server.
-- [viewer_server_api.md](../architecture/viewer_server_api.md) — its endpoints.

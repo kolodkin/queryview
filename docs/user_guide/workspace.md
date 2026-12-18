@@ -47,10 +47,3 @@ workspaces stays in the app, since a remote can carry a secret.
 Connections are shared across workspaces rather than owned by one: a workspace
 is then a cheap namespace for one team's dashboards, with no connection to
 re-enter per workspace.
-
-## Related docs
-
-- [gitsync.md](./gitsync.md) — backup & restore mechanics.
-- [dashboard.md](./dashboard.md) — dashboards.
-- [export-import.md](./export-import.md) — copying a workspace as YAML.
-- [mcp.md](./mcp.md) — connecting an agent and arming a session.

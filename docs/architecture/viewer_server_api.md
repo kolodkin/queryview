@@ -34,9 +34,3 @@ unnamed queries is not served.
 Every POST resolves the selectors first, so a value outside a param's options
 falls back to its default and never reaches the SQL
 ([why](./mcp.md#why-a-param-value-is-matched-as-the-pages-text)).
-
-## Related docs
-
-- [viewer_server.md](../user_guide/viewer_server.md) — the viewer server.
-- [api.md](api.md) — the app's API.
-- [dashboard.md](../user_guide/dashboard.md#dashboard-parameters) — parameters and how they are substituted.

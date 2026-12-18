@@ -93,9 +93,3 @@ keep it from being deleted.
 A saved script is one row of `scripts`: `workspace_id`, `name`, `sql` and
 `updated_at`, unique per workspace and name. The rows follow a renamed
 workspace and, like dashboards and hooks, keep it from being deleted.
-
-## Related docs
-
-- [connect.md](../user_guide/connect.md) — connections, drivers and the Connect page.
-- [creds.md](../user_guide/creds.md) — how credentials are protected.
-- [api.md](./api.md) — backend JSON API.

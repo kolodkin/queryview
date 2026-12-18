@@ -208,12 +208,3 @@ can be dodged, and scripts get none: give an agent's connection a login
 without file privileges — no FILE on MySQL; no superuser,
 `pg_read_server_files`, `pg_write_server_files` or
 `pg_execute_server_program` on Postgres.
-
-## Related docs
-
-- [query.md](./query.md) — querying: pagination, the results grid, CSV.
-- [dashboard.md](./dashboard.md) — dashboards and **New query**.
-- [queryview.md](./queryview.md) — the Connect page and the app's pages.
-- [session.md](./session.md) — what a session remembers.
-- [export-import.md](./export-import.md) — scripts as YAML.
-- [scripts.md](../architecture/scripts.md) — how this page and the server split a script alike.

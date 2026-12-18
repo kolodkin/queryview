@@ -165,10 +165,3 @@ memory).
 The lock and channels live in one process's memory (like the SSE relay), so this
 assumes a single backend process; multi-worker deployments would need a shared
 backplane.
-
-## Related docs
-
-- [dashboard.md](./dashboard.md) — dashboards, the SQL panel and the widgets.
-- [scripts.md](./scripts.md) — the Scripts page: a `;`-separated script run as written, writes included.
-- [explorer.md](./explorer.md) — browsing tables with the same grid.
-- [api.md](../architecture/api.md) — the full backend JSON API.

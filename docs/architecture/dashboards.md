@@ -85,9 +85,3 @@ since a newer value would leave the other blocks on the older one.
 
 **Why:** sent as is, a page opened before someone else's edit would write its
 old text back on its next re-run of any other selector.
-
-## Related docs
-
-- [dashboard.md](../user_guide/dashboard.md) — dashboards and how agents author them.
-- [api.md](./api.md) — `/api/runqueries`, `/api/db/query` and `/api/db/describe`.
-- [overview.md](./overview.md#isolation--security) — how a dashboard's HTML is isolated.
