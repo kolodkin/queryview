@@ -87,7 +87,7 @@ What the Explorer draws is in
 at its other end, and a row with none is a single `[n, null, null]`.
 
 - A node is `{id, labels: [table], properties}`, its properties the row's
-  columns. Its `id` is a compact JSON array of the table name and the key
+  columns, in the table's order. Its `id` is a compact JSON array of the table name and the key
   values as text, in key order: `["orders","42"]`.
 - A relationship is `{id, type, start, end, properties: {}}`: `type` is the
   foreign key's constraint name, `start` the referencing row, `end` the

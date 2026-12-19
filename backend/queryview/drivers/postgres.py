@@ -276,7 +276,7 @@ class PostgresDriver:
                     return Err("no such table or key")
                 fks = [_Fk(**r) for r in await conn.fetch(_FK_SQL)]
                 picked = " AND ".join(f"t.{_q(c)} = ${i}::text::{t}" for i, (c, t) in enumerate(key, 1))
-                found = await conn.fetchrow(f"SELECT to_jsonb(t) AS row FROM {_q(table)} t WHERE {picked}", *values)
+                found = await conn.fetchrow(f"SELECT to_json(t) AS row FROM {_q(table)} t WHERE {picked}", *values)
                 if found is None:
                     return Err("row not found")
                 here = _node_id(table, values)
@@ -290,7 +290,7 @@ class PostgresDriver:
                     on = " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in zip(mine, theirs, strict=True))
                     other_key = ", ".join(f"o.{_q(c)}::text" for c, _ in keys[other])
                     selects.append(
-                        f'SELECT {i} AS i, to_jsonb(o) AS "row", ARRAY[{other_key}] AS key '
+                        f'SELECT {i} AS i, to_json(o) AS "row", ARRAY[{other_key}] AS key '
                         f"FROM {_q(table)} t JOIN {_q(other)} o ON {on} WHERE {picked}"
                     )
                 links = (

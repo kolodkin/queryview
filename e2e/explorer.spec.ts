@@ -285,6 +285,7 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await clickDrawn('["qv_sales","20"]');
   await expect(details).toContainText("9007199254740993");
   await expect(details).toContainText("1234.50");
+  await expect(details).toHaveText(/id.*title.*ref.*amount.*author_id/s); // the table's column order
   await shot("postgres explorer: Ben's sale added");
 
   // A row with a NULL foreign key is drawn alone, without an error.
