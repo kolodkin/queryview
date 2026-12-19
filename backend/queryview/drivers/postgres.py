@@ -1,12 +1,18 @@
 """Postgres driver (asyncpg). Short-lived connections per request; the picker
-lists real databases and the selected one is where queries run."""
+lists real databases and the selected one is where queries run.
+
+Rows as a graph (docs/architecture/api.md, "Rows as a graph (Postgres)"): the
+`public` schema's primary and foreign keys are read from `pg_constraint`;
+`around` fetches the picked row, then one `UNION ALL` of a SELECT per foreign
+key touching its table, each joining the row to the one at the other end."""
 
 from __future__ import annotations
 
+import json
 import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 import asyncpg
 
@@ -114,6 +120,63 @@ def _to_rows(attrs: Any, records: list[Any], decode_json: bool = True) -> QueryR
     )
 
 
+# shortcut: keys of int, text, varchar or uuid columns only; widen when a text
+# form the browser can reproduce exists for other types.
+_KEY_TYPES = {"int2", "int4", "int8", "text", "varchar", "uuid"}
+_GRAPH_META = [Column("n", "Node"), Column("r", "Relationship"), Column("m", "Node")]
+
+_PK_SQL = (
+    'SELECT c.relname AS "table", a.attname AS "column", '
+    "format_type(a.atttypid, a.atttypmod) AS type, t.typname AS typname "
+    "FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid "
+    "JOIN pg_namespace n ON n.oid = c.relnamespace "
+    "CROSS JOIN LATERAL unnest(k.conkey) WITH ORDINALITY AS u(attnum, ord) "
+    "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.attnum "
+    "JOIN pg_type t ON t.oid = a.atttypid "
+    "WHERE k.contype = 'p' AND n.nspname = 'public' ORDER BY c.relname, u.ord"
+)
+_FK_COLS = (
+    "(SELECT array_agg(a.attname::text ORDER BY u.ord) FROM unnest(k.{key}) WITH ORDINALITY AS u(attnum, ord) "
+    "JOIN pg_attribute a ON a.attrelid = k.{rel} AND a.attnum = u.attnum)"
+)
+_FK_SQL = (
+    "SELECT k.conname AS name, c.relname AS child, p.relname AS parent, "
+    f"{_FK_COLS.format(key='conkey', rel='conrelid')} AS child_cols, "
+    f"{_FK_COLS.format(key='confkey', rel='confrelid')} AS parent_cols "
+    "FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class p ON p.oid = k.confrelid "
+    "JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_namespace pn ON pn.oid = p.relnamespace "
+    "WHERE k.contype = 'f' AND n.nspname = 'public' AND pn.nspname = 'public' ORDER BY k.conname"
+)
+
+
+class _Fk(NamedTuple):
+    name: str
+    child: str
+    child_cols: list[str]
+    parent: str
+    parent_cols: list[str]
+
+
+def _q(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _node_id(table: str, key: list[str]) -> str:
+    # Compact, as the browser's JSON.stringify writes it.
+    return json.dumps([table, *key], separators=(",", ":"), ensure_ascii=False)
+
+
+async def _primary_keys(conn: Any) -> dict[str, list[tuple[str, str]]]:
+    """Each public table's usable key: `{table: [(column, type), ...]}` in key order."""
+    keys: dict[str, list[tuple[str, str]]] = {}
+    unusable = set()
+    for r in await conn.fetch(_PK_SQL):
+        keys.setdefault(r["table"], []).append((r["column"], r["type"]))
+        if r["typname"] not in _KEY_TYPES:
+            unusable.add(r["table"])
+    return {t: k for t, k in keys.items() if t not in unusable}
+
+
 @asynccontextmanager
 async def _connect_bootstrap(c: PgConfig):
     """Short-lived connection to a maintenance database, closed on exit."""
@@ -186,7 +249,68 @@ class PostgresDriver:
                     "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm') "
                     "ORDER BY c.relname"
                 )
-                return TablesResult([dict(r) for r in rows])
+                keys = await _primary_keys(conn)
+                return TablesResult(
+                    [{**r, **({"key": [c for c, _ in keys[r["name"]]]} if r["name"] in keys else {})} for r in rows]
+                )
+        except Exception as e:  # noqa: BLE001
+            return Err(error_message(e))
+
+    async def around(self, config: PgConfig, database: str | None, node_id: str, limit: int) -> RowsResult | Err:
+        """The row `node_id` names and the rows one foreign key away, as the
+        `n, r, m` rows the Explorer's Cypher returns."""
+        try:
+            parsed = json.loads(node_id)
+        except ValueError:
+            parsed = None
+        if not isinstance(parsed, list) or len(parsed) < 2 or not all(isinstance(v, str) for v in parsed):
+            return Err("invalid node id")
+        table, values = parsed[0], parsed[1:]
+        try:
+            async with _connect(config, database) as conn, conn.transaction(readonly=True):
+                keys = await _primary_keys(conn)
+                key = keys.get(table)
+                if key is None or len(key) != len(values):
+                    return Err("no such table or key")
+                fks = [_Fk(**r) for r in await conn.fetch(_FK_SQL)]
+                picked = " AND ".join(f"t.{_q(c)} = ${i}::text::{t}" for i, (c, t) in enumerate(key, 1))
+                found = await conn.fetchrow(f"SELECT to_jsonb(t) AS row FROM {_q(table)} t WHERE {picked}", *values)
+                if found is None:
+                    return Err("row not found")
+                here = _node_id(table, values)
+                n = {"id": here, "labels": [table], "properties": parse_json_text(found["row"])}
+                # One branch per foreign key end the table sits at: (key, other table, the row is the child).
+                ends = [(f, f.parent, True) for f in fks if f.child == table and f.parent in keys]
+                ends += [(f, f.child, False) for f in fks if f.parent == table and f.child in keys]
+                selects = []
+                for i, (f, other, is_child) in enumerate(ends):
+                    mine, theirs = (f.child_cols, f.parent_cols) if is_child else (f.parent_cols, f.child_cols)
+                    on = " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in zip(mine, theirs, strict=True))
+                    other_key = ", ".join(f"o.{_q(c)}::text" for c, _ in keys[other])
+                    selects.append(
+                        f'SELECT {i} AS i, to_jsonb(o) AS "row", ARRAY[{other_key}] AS key '
+                        f"FROM {_q(table)} t JOIN {_q(other)} o ON {on} WHERE {picked}"
+                    )
+                links = (
+                    await conn.fetch(" UNION ALL ".join(selects) + f" LIMIT ${len(key) + 1}", *values, limit)
+                    if selects
+                    else []
+                )
+                data = []
+                for link in links:
+                    f, other, is_child = ends[link["i"]]
+                    there = _node_id(other, list(link["key"]))
+                    start, end = (here, there) if is_child else (there, here)
+                    r = {
+                        "id": f"[{json.dumps(f.name, ensure_ascii=False)},{start},{end}]",
+                        "type": f.name,
+                        "start": start,
+                        "end": end,
+                        "properties": {},
+                    }
+                    m = {"id": there, "labels": [other], "properties": parse_json_text(link["row"])}
+                    data.append([n, r, m])
+                return RowsResult(QueryRows(_GRAPH_META, data or [[n, None, None]]))
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 
