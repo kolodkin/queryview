@@ -14,8 +14,8 @@ On a Postgres connection, an Explorer table page whose table has a primary key
 behaves like a Neo4j label page:
 
 - It has the same three views as a Neo4j page, **Table**, **Graph** and
-  **Side by side**, with the same toggle, and opens **Side by side**: the
-  table on the left and an empty graph on the right.
+  **Side by side**, with the same toggle. It opens on **Table** (a Neo4j page
+  opens **Side by side**); the graph is empty until a row is picked.
 - **Picking a row** draws that row, the rows it references and the rows that
   reference it, fetched from Postgres: up to 300 relationships, with the same
   "there may be more" note at 300.
