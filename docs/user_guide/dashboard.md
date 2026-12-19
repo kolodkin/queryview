@@ -120,7 +120,8 @@ stands at the current parameters. Print the file for a PDF.
 
 - Each widget shows every row it holds, without controls or a scroll box,
   under a caption of its row count, limit, offset and order. Raise its
-  **Limit** first for more rows.
+  **Limit** first for more rows. A long value wraps between words; a word
+  is broken only when it is wider than its cell.
 - A canvas chart becomes an image; a dropdown, its chosen value.
 - A [graph](./graph.md#graph-results) becomes an image as it was drawn; the details of
   what was clicked stay under it.

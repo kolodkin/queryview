@@ -250,6 +250,35 @@ test("Snapshot downloads the dashboard as a static file", async ({ page, seeds, 
 });
 
 // req: user_guide/dashboard/snapshot
+test("Snapshot wraps a long value between words, not inside them", async ({ page, seeds, baseURL, browser }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  // Half a dashboard's width, as in a two-column layout.
+  const frame = await openDashboard(page, baseURL, {
+    name: "wrap",
+    html: '<div style="width: 640px"><qv-select-view query="rows"></qv-select-view></div>',
+    queries: { rows: "SELECT 'Shakshuka' AS dish, 'Middle Eastern' AS cuisine, 1 AS n, repeat('x', 200) AS note" },
+  });
+  await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(1);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("dashboard-snapshot").click()]);
+  const path = test.info().outputPath("wrap.html");
+  await download.saveAs(path);
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const still = await context.newPage();
+  await still.goto(`file://${path}`);
+  const cell = (text: string) => still.getByTestId("qv-results").locator(".cell-scroll", { hasText: text });
+  const height = async (text: string) => (await cell(text).boundingBox())!.height;
+  const line = await height("1");
+  // One word stays on one line: the column is never narrower than it.
+  expect(await height("Shakshuka")).toBe(line);
+  expect(await height("Middle Eastern")).toBeLessThanOrEqual(2 * line);
+  // A word wider than its cell is the one thing broken, and the table still fits.
+  expect(await height("xxxx")).toBeGreaterThan(2 * line);
+  expect((await still.getByTestId("qv-results").locator("table").boundingBox())!.width).toBeLessThanOrEqual(640);
+  await context.close();
+});
+
+// req: user_guide/dashboard/snapshot
 test("Snapshot is refused while a widget is loading", async ({ page, seeds, baseURL }) => {
   await connect(page, DUCK, await seeds.duckdb());
   const release = await holdRoute(page, "**/api/db/query");
