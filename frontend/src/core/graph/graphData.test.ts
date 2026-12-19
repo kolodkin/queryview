@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Cell, QueryRows } from '../results/rows'
-import { caption, edgeTable, extractGraph, nodeTable } from './graphData'
+import { caption, edgeTable, extractGraph, nodeTable, rowsGraph } from './graphData'
 import { chipTables } from './travel'
 
 const ada = { id: 'n1', labels: ['Person'], properties: { name: 'Ada', age: 34 } }
@@ -167,5 +167,32 @@ describe('caption', () => {
 
   test('skips a null name', () => {
     expect(caption({ id: 'x', labels: ['P'], properties: { name: null, title: 'T' } })).toBe('T')
+  })
+})
+
+describe('rowsGraph', () => {
+  const page = rows(
+    { order_id: 'int8', line_no: 'int4', sku: 'text' },
+    [42, 1, 'A-1'],
+    [42, 2, 'B-7'],
+  )
+
+  test('makes a node of each row, identified by table and key', () => {
+    const g = rowsGraph(page, 'order_lines', ['order_id', 'line_no'])!
+    expect(g.nodes.map((n) => n.id)).toEqual([
+      '["order_lines","42","1"]',
+      '["order_lines","42","2"]',
+    ])
+    expect(g.nodes[0]).toMatchObject({
+      labels: ['order_lines'],
+      properties: { order_id: 42, line_no: 1, sku: 'A-1' },
+    })
+    expect(g.edges).toEqual([])
+    expect(g.labels).toEqual(['order_lines'])
+  })
+
+  test('is null without a key, or when the page lacks a key column', () => {
+    expect(rowsGraph(page, 'order_lines', [])).toBeNull()
+    expect(rowsGraph(page, 'order_lines', ['id'])).toBeNull()
   })
 })
