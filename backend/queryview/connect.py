@@ -1035,6 +1035,19 @@ async def run_query(
     return _rows_reply(s.database, r)
 
 
+async def around(sid: str, node_id: str, limit: int) -> dict[str, Any]:
+    """The row `node_id` names and the rows one foreign key away, on this
+    session's selected database (docs/architecture/api.md, "Rows as a graph
+    (Postgres)"). Only a driver with an `around` method has one."""
+    s, err = await _gated_session(sid)
+    if s is None:
+        return err  # type: ignore[return-value]
+    fetch = getattr(DRIVERS[s.type], "around", None)
+    if fetch is None:
+        return {"ok": False, "message": "this connection has no row graph"}
+    return _rows_reply(s.database, await fetch(s.config, s.database, node_id, limit))
+
+
 async def run_sql_at(
     driver: Driver, config: DriverConfig, database: str | None, sql: str, max_rows: int
 ) -> dict[str, Any]:

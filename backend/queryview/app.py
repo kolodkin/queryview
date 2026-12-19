@@ -21,6 +21,7 @@ from fastapi.responses import (
 from . import gitsync, hook_run, hook_schedule, hooks, remote, saved_scripts, sessions, workspaces, yamlio
 from .connect import (
     _ensure_schema,
+    around,
     connect_new,
     delete_connection,
     describe_query,
@@ -468,6 +469,26 @@ async def db_query(request: Request):
     r = await run_query(request.state.sid, sql, limit, offset, order_by)
     if not r["ok"]:
         return _gate_error(r, ("no-session",))
+    return {"ok": True, "meta": r["meta"], "data": r["data"]}
+
+
+# The most relationships one /api/db/around call returns (docs/user_guide/graph.md).
+AROUND_LIMIT = 300
+
+
+# A Postgres row and the rows one foreign key away (the Explorer's graph).
+@router.post("/api/db/around")
+async def db_around(request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    node_id = b.get("id")
+    if not isinstance(node_id, str) or not node_id:
+        return JSONResponse({"ok": False, "message": "id required"}, status_code=400)
+    raw = b.get("limit")
+    limit = max(1, min(raw, AROUND_LIMIT)) if isinstance(raw, int) and not isinstance(raw, bool) else AROUND_LIMIT
+    r = await around(request.state.sid, node_id, limit)
+    if not r["ok"]:
+        return _gate_error(r, ("no-session", "no-database"))
     return {"ok": True, "meta": r["meta"], "data": r["data"]}
 
 
