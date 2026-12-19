@@ -2,7 +2,7 @@
 # Ensure a local ClickHouse server is available for the e2e suite.
 #
 # Reuses one already listening on $CLICKHOUSE_PORT. Otherwise it downloads the
-# standalone `clickhouse` binary into .cache/ and starts a server in the
+# `clickhouse` binary from its GitHub release into .cache/ and starts a server in the
 # background, left running (pid in .cache/clickhouse.pid) so other scripts can
 # use it. Safe to run repeatedly.
 #
@@ -11,13 +11,15 @@
 #   claudeai/setup_clickhouse.sh stop     # stop the server this script started
 #
 # Env:
-#   CLICKHOUSE_PORT   ClickHouse HTTP port (default 8123)
+#   CLICKHOUSE_PORT     ClickHouse HTTP port (default 8123)
+#   CLICKHOUSE_VERSION  release to download (default 24.8.14.39, an LTS)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT/claudeai/_guard.sh"
 CACHE="$ROOT/.cache"
 CLICKHOUSE_PORT="${CLICKHOUSE_PORT:-8123}"
+CLICKHOUSE_VERSION="${CLICKHOUSE_VERSION:-24.8.14.39}"
 PIDFILE="$CACHE/clickhouse.pid"
 
 log() { printf '\033[35m[clickhouse]\033[0m %s\n' "$*"; }
@@ -35,6 +37,9 @@ if [ "${1:-}" = "stop" ]; then
   if [ -f "$PIDFILE" ]; then
     pid=$(cat "$PIDFILE")
     kill_tree "$pid"
+    # Wait for it to exit: a server still shutting down answers /ping, and a
+    # restart right after would take it for "already up".
+    for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
     log "stopped (pid $pid)"
     rm -f "$PIDFILE"
   else
@@ -51,8 +56,14 @@ if curl -sf "http://localhost:$CLICKHOUSE_PORT/ping" >/dev/null 2>&1; then
 fi
 
 if [ ! -x "$CACHE/clickhouse" ]; then
-  log "downloading standalone clickhouse binary"
-  ( cd "$CACHE" && curl -sSf https://clickhouse.com/ | sh )
+  # The official GitHub release, not clickhouse.com: the cloud session's
+  # network policy blocks clickhouse.com. 24.8 LTS matches CI's
+  # clickhouse-server:24 image.
+  url="https://github.com/ClickHouse/ClickHouse/releases/download/v${CLICKHOUSE_VERSION}-lts/clickhouse-common-static-${CLICKHOUSE_VERSION}-amd64.tgz"
+  log "downloading clickhouse $CLICKHOUSE_VERSION from GitHub releases"
+  curl -fsSL "$url" | tar -xz -C "$CACHE" --strip-components=3 --wildcards '*/usr/bin/clickhouse' \
+    || die "download failed: $url"
+  [ -x "$CACHE/clickhouse" ] || die "no clickhouse binary in $url"
 fi
 
 log "starting server on :$CLICKHOUSE_PORT"
