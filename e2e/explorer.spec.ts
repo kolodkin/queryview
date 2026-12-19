@@ -259,6 +259,7 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await expect(graph).toHaveCount(0);
   await expect(page.getByTestId("qv-nodes")).toHaveCount(0);
   await expect(page.getByTestId("fields-count")).toHaveText("2/2");
+  await shot("postgres explorer: a table page opens on Table");
 
   // Picking Ada draws her and the two books that reference her.
   await output.locator("tbody tr", { hasText: "Ada" }).click();
@@ -275,6 +276,7 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await clickDrawn('["qv_books_author_fkey",["qv_books","10"],["qv_authors","1"]]');
   await expect(details).toContainText("qv_books_author_fkey");
   await expect(details).toContainText("Tides → Ada");
+  await shot("postgres explorer: a foreign key's details");
 
   // Ben's sale is one node though its table is partitioned, with the values its own page shows.
   await output.locator("tbody tr", { hasText: "Ben" }).click();
@@ -283,6 +285,7 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await clickDrawn('["qv_sales","20"]');
   await expect(details).toContainText("9007199254740993");
   await expect(details).toContainText("1234.50");
+  await shot("postgres explorer: Ben's sale added");
 
   // A row with a NULL foreign key is drawn alone, without an error.
   await tableRow(page, "qv_books").click();
@@ -302,6 +305,8 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await clickDrawn('["qv_authors","1"]');
   await expect(graph).toHaveAttribute("data-nodes", "4");
   await expect(graph).toHaveAttribute("data-edges", "2");
+  await view("graph").click();
+  await shot("postgres explorer: walked from a book to its author");
 
   // A table without a primary key keeps the table alone.
   await tableRow(page, "qv_notes").click();
