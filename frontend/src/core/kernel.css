@@ -184,7 +184,10 @@
 
 /* A widget in a dashboard snapshot (dashboard/srcDoc.ts marks its host): the
    controls go, the caption shows, nothing is capped or scrolled, and a long
-   value wraps since nothing can open it. Unlayered, to beat the utilities. */
+   value wraps since nothing can open it: between words, breaking a word only
+   wider than its cell. `anywhere` would also break inside short words, since
+   it lets a table column shrink to one character. Unlayered, to beat the
+   utilities. */
 :host([data-qv-snapshotting]) [data-qv-chrome] {
   display: none !important;
 }
@@ -198,5 +201,5 @@
 :host([data-qv-snapshotting]) .cell-scroll {
   overflow: visible !important;
   white-space: pre-wrap !important;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
