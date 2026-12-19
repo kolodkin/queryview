@@ -126,6 +126,8 @@ and its foreign keys as relationships:
 - A table without a primary key, a view, and a table whose key is not made of
   integer, text or uuid columns keep the table alone; such a table is not
   drawn as a neighbour either.
+- Only the `public` schema is read: a foreign key to a table in another
+  schema draws nothing.
 
 Rows that reference the picked one are found by their foreign key column: on a
 large table without an index on it, the fetch runs until it ends or the

@@ -416,6 +416,7 @@ _PKS = [
     ("events", "at", "timestamp with time zone", "timestamptz"),
     ("staff", "id", "integer", "int4"),
     ('Order "Items"', "id", "integer", "int4"),
+    ("line_notes", "id", "integer", "int4"),
 ]  # `notes` has no primary key
 _FKS = [
     ("orders_customer_fkey", "orders", ["customer_id"], "customers", ["id"]),
@@ -423,6 +424,7 @@ _FKS = [
     ("events_order_fkey", "events", ["order_id"], "orders", ["id"]),
     ("items_order_fkey", 'Order "Items"', ["order_id"], "orders", ["id"]),
     ("staff_manager_fkey", "staff", ["manager_id"], "staff", ["id"]),
+    ("notes_line_fkey", "line_notes", ["order_id", "line_no"], "order_lines", ["order_id", "line_no"]),
 ]
 
 
@@ -447,6 +449,7 @@ def _fake_graph(monkeypatch, captured, row=None, links=()):
             if "contype = 'p'" in sql:
                 return [dict(zip(("table", "column", "type", "typname"), r, strict=True)) for r in _PKS]
             if "contype = 'f'" in sql:
+                captured["fk_sql"] = sql
                 return [
                     dict(zip(("name", "child", "child_cols", "parent", "parent_cols"), r, strict=True)) for r in _FKS
                 ]
@@ -525,12 +528,14 @@ def test_around_a_row_with_no_relationships_is_one_row_of_nulls(monkeypatch):
 # req: architecture/api/around
 def test_around_self_reference_draws_manager_and_reports_once(monkeypatch):
     links = [(0, '{"id": 1, "manager_id": null}', ["1"]), (1, '{"id": 3, "manager_id": 2}', ["3"])]
-    d, cfg = _fake_graph(monkeypatch, {}, '{"id": 2, "manager_id": 1}', links)
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, '{"id": 2, "manager_id": 1}', links)
     r = asyncio.run(d.around(cfg, "shop", '["staff","2"]', 300))
     up, down = r.rows.data[0][1], r.rows.data[1][1]
     assert (up["start"], up["end"]) == ('["staff","2"]', '["staff","1"]')
     assert (down["start"], down["end"]) == ('["staff","3"]', '["staff","2"]')
     assert up["id"] != down["id"]
+    assert captured["sql"][1].count("SELECT") == 2  # one branch per end of the key
 
 
 # req: architecture/api/around
@@ -576,3 +581,32 @@ def test_around_a_deleted_row_is_row_not_found(monkeypatch):
     d, cfg = _fake_graph(monkeypatch, {})
     r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
     assert isinstance(r, Err) and r.message == "row not found"
+
+
+# req: architecture/api/around
+def test_around_matches_every_column_of_a_composite_key(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, '{"order_id": 42, "line_no": 1}')
+    asyncio.run(d.around(cfg, "shop", '["order_lines","42","1"]', 300))
+    picked = 't."order_id" = $1::text::bigint AND t."line_no" = $2::text::integer'
+    assert picked in captured["sql"][0] and picked in captured["sql"][1]
+    assert 'ON o."order_id" = t."order_id" AND o."line_no" = t."line_no"' in captured["sql"][1]
+    assert captured["sql"][1].endswith("LIMIT $3")
+    assert captured["args"] == ["42", "1", "42", "1", 300]
+
+
+# req: architecture/api/around
+def test_around_values_survive_the_browser_like_a_page_row(monkeypatch):
+    big = '{"id": 7, "ref": 9007199254740993, "amount": 1234.50}'
+    d, cfg = _fake_graph(monkeypatch, {}, '{"id": 42, "customer_id": 7, "total": 0.10}', [(0, big, ["7"])])
+    n, _, m = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300)).rows.data[0]
+    assert n["properties"]["total"] == "0.10"
+    assert m["properties"] == {"id": 7, "ref": "9007199254740993", "amount": "1234.50"}
+
+
+# req: architecture/api/around
+def test_around_reads_a_partitioned_key_once(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, _ORDER)
+    asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert "k.conparentid = 0" in captured["fk_sql"]  # not once more per partition

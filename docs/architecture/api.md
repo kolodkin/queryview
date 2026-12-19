@@ -96,6 +96,9 @@ at its other end, and a row with none is a single `[n, null, null]`.
   key whose columns are all `int2`, `int4`, `int8`, `text`, `varchar` or
   `uuid`. `/api/db/tables` gives such a table its `key`; a foreign key to or
   from any other table is left out.
+- A foreign key of a partitioned table is read once, on the table itself: a
+  partition's own page draws its rows without relationships.
+- Property values are written as `/api/db/query` writes a row's.
 - The statements run in one read-only transaction; identifiers are quoted and
   key values bound.
 - `{ok:false}` messages: `invalid node id` (not a JSON array of two or more

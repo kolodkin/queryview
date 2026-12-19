@@ -228,13 +228,17 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await dbExec(
     "postgres",
     db,
-    "DROP TABLE IF EXISTS qv_books, qv_authors, qv_notes",
+    "DROP TABLE IF EXISTS qv_sales, qv_books, qv_authors, qv_notes",
     "CREATE TABLE qv_authors (id int PRIMARY KEY, name text)",
     "CREATE TABLE qv_books (id int PRIMARY KEY, title text, author_id int CONSTRAINT qv_books_author_fkey REFERENCES qv_authors(id))",
     "CREATE TABLE qv_notes (body text)",
     "INSERT INTO qv_authors VALUES (1, 'Ada'), (2, 'Ben')",
     "INSERT INTO qv_books VALUES (10, 'Tides', 1), (11, 'Salt', 1), (12, 'Orphan', NULL)",
     "INSERT INTO qv_notes VALUES ('no key')",
+    // A partitioned table: Postgres keeps its foreign key once more per partition.
+    "CREATE TABLE qv_sales (id int PRIMARY KEY, title text, ref bigint, amount numeric(12,2), author_id int REFERENCES qv_authors(id)) PARTITION BY HASH (id)",
+    "CREATE TABLE qv_sales_p0 PARTITION OF qv_sales FOR VALUES WITH (MODULUS 1, REMAINDER 0)",
+    "INSERT INTO qv_sales VALUES (20, 'First sale', 9007199254740993, 1234.50, 2)",
   );
   await connect(page, PG, db);
   await page.getByTestId("nav-explorer").click();
@@ -271,6 +275,14 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await clickDrawn('["qv_books_author_fkey",["qv_books","10"],["qv_authors","1"]]');
   await expect(details).toContainText("qv_books_author_fkey");
   await expect(details).toContainText("Tides → Ada");
+
+  // Ben's sale is one node though its table is partitioned, with the values its own page shows.
+  await output.locator("tbody tr", { hasText: "Ben" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "5");
+  await expect(graph).toHaveAttribute("data-edges", "3");
+  await clickDrawn('["qv_sales","20"]');
+  await expect(details).toContainText("9007199254740993");
+  await expect(details).toContainText("1234.50");
 
   // A row with a NULL foreign key is drawn alone, without an error.
   await tableRow(page, "qv_books").click();

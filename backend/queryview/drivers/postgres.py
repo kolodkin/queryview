@@ -145,7 +145,9 @@ _FK_SQL = (
     f"{_FK_COLS.format(key='confkey', rel='confrelid')} AS parent_cols "
     "FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class p ON p.oid = k.confrelid "
     "JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_namespace pn ON pn.oid = p.relnamespace "
-    "WHERE k.contype = 'f' AND n.nspname = 'public' AND pn.nspname = 'public' ORDER BY k.conname"
+    # conparentid = 0: a partitioned table's key is stored once more per partition.
+    "WHERE k.contype = 'f' AND k.conparentid = 0 AND n.nspname = 'public' AND pn.nspname = 'public' "
+    "ORDER BY k.conname"
 )
 
 
@@ -278,7 +280,7 @@ class PostgresDriver:
                 if found is None:
                     return Err("row not found")
                 here = _node_id(table, values)
-                n = {"id": here, "labels": [table], "properties": parse_json_text(found["row"])}
+                n = {"id": here, "labels": [table], "properties": to_json_value(parse_json_text(found["row"]))}
                 # One branch per foreign key end the table sits at: (key, other table, the row is the child).
                 ends = [(f, f.parent, True) for f in fks if f.child == table and f.parent in keys]
                 ends += [(f, f.child, False) for f in fks if f.parent == table and f.child in keys]
@@ -308,7 +310,7 @@ class PostgresDriver:
                         "end": end,
                         "properties": {},
                     }
-                    m = {"id": there, "labels": [other], "properties": parse_json_text(link["row"])}
+                    m = {"id": there, "labels": [other], "properties": to_json_value(parse_json_text(link["row"]))}
                     data.append([n, r, m])
                 return RowsResult(QueryRows(_GRAPH_META, data or [[n, None, None]]))
         except Exception as e:  # noqa: BLE001
