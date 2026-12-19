@@ -6,6 +6,7 @@ import {
   GraphPanel,
   ResultsTable,
   extractGraph,
+  rowsGraph,
   type Around,
   columnNames,
   columnTypes,
@@ -48,6 +49,8 @@ type TableInfo = {
   query: string
   path?: string | null
   view?: boolean
+  // A Postgres table's primary key columns, when its rows can be graph nodes.
+  key?: string[]
 }
 
 // The "1.2K rows · 3.4MB" subline, or null when the engine knows neither.
@@ -64,7 +67,9 @@ function tableMeta(t: TableInfo): string | null {
 // select / order-by select as the query panel. Field selection is client-side
 // column visibility, order-by and pagination go to the server.
 // A Neo4j label page draws the neighbourhood of the nodes picked in it, fetched
-// here (docs/user_guide/graph.md, "A node's neighbourhood").
+// here (docs/user_guide/graph.md, "A node's neighbourhood"). So does a Postgres
+// table page, whose rows are the nodes (docs/user_guide/explorer.md, "Postgres
+// rows as a graph").
 const AROUND_LIMIT = 300
 const AROUND_QUERY =
   'MATCH (n) WHERE elementId(n) = {id:literal} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m'
@@ -76,7 +81,8 @@ type Fetched = { of: QueryRows; rows: QueryRows | null; capped: boolean; error: 
 const size = (g: ReturnType<typeof extractGraph> | null) =>
   g ? g.nodes.length + g.edges.length : 0
 
-function useAround(page: QueryRows | null): Around {
+// `sql`: the page is a SQL table's, so the server finds what a row is linked to.
+function useAround(page: QueryRows | null, sql: boolean): Around {
   const [fetched, setFetched] = useState<Fetched | null>(null)
   const current = fetched && fetched.of === page ? fetched : null
   const rows = current?.rows ?? null
@@ -104,13 +110,15 @@ function useAround(page: QueryRows | null): Around {
         land((p) => ({ ...p, error: message }))
       }
       try {
-        const res = await postJson('/api/db/query', {
-          query: AROUND_QUERY,
-          limit: AROUND_LIMIT,
-          offset: 0,
-          params: [{ name: 'id', kind: 'text' }],
-          values: { id },
-        })
+        const res = sql
+          ? await postJson('/api/db/around', { id, limit: AROUND_LIMIT })
+          : await postJson('/api/db/query', {
+              query: AROUND_QUERY,
+              limit: AROUND_LIMIT,
+              offset: 0,
+              params: [{ name: 'id', kind: 'text' }],
+              values: { id },
+            })
         const data = await res.json()
         if (!data.ok) return fail(data.message ?? 'query failed')
         const more: unknown[][] = data.data ?? []
@@ -130,7 +138,7 @@ function useAround(page: QueryRows | null): Around {
         fail(err instanceof Error ? err.message : 'request failed')
       }
     },
-    [page],
+    [page, sql],
   )
   const note = current?.error
     ? { text: current.error, error: true }
@@ -164,7 +172,6 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
   const [result, setResult] = useState<QueryRows | null>(null)
-  const around = useAround(result)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The limit the current output was fetched with, so a no-op blur of the
@@ -199,6 +206,14 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   // off this: nothing fires until the table is confirmed present, so a stale
   // selection (e.g. after a database switch) never issues doomed queries.
   const selected = tables.find((t) => t.name === table)
+  // A Postgres table with a primary key: its rows are nodes.
+  const keyed = connection?.type === 'postgres' ? selected : undefined
+  const pageGraph = useMemo(
+    () => (result && keyed?.key ? rowsGraph(result, keyed.name, keyed.key) : undefined),
+    [result, keyed],
+  )
+  const rowIds = useMemo(() => pageGraph?.nodes.map((n) => n.id) ?? [], [pageGraph])
+  const around = useAround(result, !!pageGraph)
   // Tables first, then views (listed under their own heading).
   const shownTables = useMemo(() => {
     const shown = filterNames(tables, tableFilter, (t) => t.name)
@@ -692,7 +707,29 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               <Loading label="Loading rows…" testid="explorer-rows-loading" />
             )}
             {result !== null && (
-              <GraphPanel rows={result} dimmed={busy} around={around}>
+              <GraphPanel
+                rows={result}
+                dimmed={busy}
+                around={around}
+                graph={pageGraph}
+                opens={pageGraph ? 'table' : 'both'}
+                table={
+                  pageGraph
+                    ? ({ picked, onPick }) => (
+                        <ResultsTable
+                          columns={columns}
+                          rows={rows}
+                          types={types}
+                          shownIdx={shownIdx}
+                          testid="explorer-output"
+                          dimmed={busy}
+                          selectedRow={picked === null ? -1 : rowIds.indexOf(picked)}
+                          onRowClick={(i) => onPick(rowIds[i])}
+                        />
+                      )
+                    : undefined
+                }
+              >
                 <ResultsTable
                   columns={columns}
                   rows={rows}

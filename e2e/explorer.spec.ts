@@ -4,6 +4,8 @@
 import type { Route } from "@playwright/test";
 import { CASES, CH, DUCK, chDb, chExec, connect, dbExec, expect, tableRow, test } from "./fixtures";
 
+const PG = CASES.find((c) => c.id === "postgres")!;
+
 // Mirrors DEFAULT_SIDEBAR_WIDTH in frontend/src/app/explorerSettings.ts.
 const DEFAULT_WIDTH = 256;
 
@@ -218,4 +220,79 @@ test("table filter narrows the sidebar", async ({ page, seeds }) => {
 
   await search.fill("");
   await expect(tables).toHaveCount(3);
+});
+
+// req: user_guide/explorer/postgres-graph
+test("a Postgres table page draws a picked row's linked rows", async ({ page, seeds, shot }) => {
+  const db = await seeds.pgDb();
+  await dbExec(
+    "postgres",
+    db,
+    "DROP TABLE IF EXISTS qv_books, qv_authors, qv_notes",
+    "CREATE TABLE qv_authors (id int PRIMARY KEY, name text)",
+    "CREATE TABLE qv_books (id int PRIMARY KEY, title text, author_id int CONSTRAINT qv_books_author_fkey REFERENCES qv_authors(id))",
+    "CREATE TABLE qv_notes (body text)",
+    "INSERT INTO qv_authors VALUES (1, 'Ada'), (2, 'Ben')",
+    "INSERT INTO qv_books VALUES (10, 'Tides', 1), (11, 'Salt', 1), (12, 'Orphan', NULL)",
+    "INSERT INTO qv_notes VALUES ('no key')",
+  );
+  await connect(page, PG, db);
+  await page.getByTestId("nav-explorer").click();
+  const [graph, output, details] = [page.getByTestId("qv-graph"), page.getByTestId("explorer-output"), page.getByTestId("qv-details")];
+  const view = (name: string) => page.getByTestId(`qv-view-${name}`);
+  /** Click the drawn node or relationship `id`. */
+  const clickDrawn = async (id: string) => {
+    await expect(graph).toHaveAttribute("data-positions", /./);
+    const at = JSON.parse((await graph.getAttribute("data-positions"))!)[id];
+    expect(at, `${id} is not drawn`).toBeTruthy();
+    await graph.click({ position: at });
+  };
+
+  // Opens on Table: the usual table, no graph.
+  await tableRow(page, "qv_authors").click();
+  await expect(view("table")).toHaveAttribute("aria-pressed", "true");
+  await expect(output).toContainText("Ada");
+  await expect(graph).toHaveCount(0);
+  await expect(page.getByTestId("qv-nodes")).toHaveCount(0);
+  await expect(page.getByTestId("fields-count")).toHaveText("2/2");
+
+  // Picking Ada draws her and the two books that reference her.
+  await output.locator("tbody tr", { hasText: "Ada" }).click();
+  await view("both").click();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await expect(graph).toHaveAttribute("data-edges", "2");
+  await expect(details).toContainText("qv_authors");
+  await expect(details).toContainText("Ada");
+  const [t, g] = [await output.boundingBox(), await graph.boundingBox()];
+  expect(t!.x).toBeLessThan(g!.x);
+  await shot("postgres explorer: Ada and her books");
+
+  // A relationship is named after its constraint, from the book to the author.
+  await clickDrawn('["qv_books_author_fkey",["qv_books","10"],["qv_authors","1"]]');
+  await expect(details).toContainText("qv_books_author_fkey");
+  await expect(details).toContainText("Tides → Ada");
+
+  // A row with a NULL foreign key is drawn alone, without an error.
+  await tableRow(page, "qv_books").click();
+  await expect(output).toContainText("Orphan");
+  await view("graph").click();
+  await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
+  await view("both").click();
+  await output.locator("tbody tr", { hasText: "Orphan" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "1");
+  await expect(graph).toHaveAttribute("data-edges", "0");
+  await expect(page.getByTestId("qv-around-error")).toHaveCount(0);
+
+  // Tides brings its author; clicking the author brings her other book.
+  await output.locator("tbody tr", { hasText: "Tides" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "3"); // Orphan, Tides, Ada
+  await expect(graph).toHaveAttribute("data-edges", "1");
+  await clickDrawn('["qv_authors","1"]');
+  await expect(graph).toHaveAttribute("data-nodes", "4");
+  await expect(graph).toHaveAttribute("data-edges", "2");
+
+  // A table without a primary key keeps the table alone.
+  await tableRow(page, "qv_notes").click();
+  await expect(output).toContainText("no key");
+  await expect(view("table")).toHaveCount(0);
 });
