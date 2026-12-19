@@ -129,6 +129,11 @@ and its foreign keys as relationships:
 - Only the `public` schema is read: a foreign key to a table in another
   schema draws nothing.
 
+<!-- req: postgres-graph-mark -->
+A row that has linked rows, in either direction, carries a small graph icon
+before its first column; it appears a moment after the rows. A row without
+one draws alone, and a page whose check fails or times out shows none.
+
 Rows that reference the picked one are found by their foreign key column: on a
 large table without an index on it, the fetch runs until it ends or the
 [query timeout](./queryview.md#query-timeout) stops it. The shape of what is

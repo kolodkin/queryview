@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 
 import {
   FieldPickers,
+  GraphIcon,
   GraphPanel,
   ResultsTable,
   extractGraph,
@@ -214,6 +215,25 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   )
   const rowIds = useMemo(() => pageGraph?.nodes.map((n) => n.id) ?? [], [pageGraph])
   const around = useAround(result, !!pageGraph)
+  // Which of the page's rows have linked rows, asked once per page; a failed
+  // ask marks none.
+  const [linked, setLinked] = useState<{ of: string[]; ids: Set<string> } | null>(null)
+  useEffect(() => {
+    if (!rowIds.length) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const data = await (await postJson('/api/db/linked', { ids: rowIds })).json()
+        if (!cancelled && data.ok) setLinked({ of: rowIds, ids: new Set(data.ids as string[]) })
+      } catch {
+        /* no marks */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [rowIds])
+  const marked = linked?.of === rowIds ? linked.ids : null
   // Tables first, then views (listed under their own heading).
   const shownTables = useMemo(() => {
     const shown = filterNames(tables, tableFilter, (t) => t.name)
@@ -725,6 +745,11 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                           dimmed={busy}
                           selectedRow={picked === null ? -1 : rowIds.indexOf(picked)}
                           onRowClick={(i) => onPick(rowIds[i])}
+                          rowMark={(i) =>
+                            marked?.has(rowIds[i]) && (
+                              <GraphIcon label="Has linked rows" testid="qv-row-linked" />
+                            )
+                          }
                         />
                       )
                     : undefined

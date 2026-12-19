@@ -417,6 +417,7 @@ _PKS = [
     ("staff", "id", "integer", "int4"),
     ('Order "Items"', "id", "integer", "int4"),
     ("line_notes", "id", "integer", "int4"),
+    ("tags", "id", "integer", "int4"),  # no foreign key touches it
 ]  # `notes` has no primary key
 _FKS = [
     ("orders_customer_fkey", "orders", ["customer_id"], "customers", ["id"]),
@@ -610,3 +611,52 @@ def test_around_reads_a_partitioned_key_once(monkeypatch):
     d, cfg = _fake_graph(monkeypatch, captured, _ORDER)
     asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
     assert "k.conparentid = 0" in captured["fk_sql"]  # not once more per partition
+
+
+# req: architecture/api/linked
+def test_linked_returns_the_ids_that_have_a_link(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, links=[(None, None, ["42"])])
+    r = asyncio.run(d.linked(cfg, "shop", ['["orders","42"]', '["orders","43"]']))
+    assert r == ['["orders","42"]']
+    (sql,) = captured["sql"]
+    assert "unnest($1::text[]) AS p(c1)" in sql and 't."id" = p.c1::bigint' in sql
+    assert sql.count("EXISTS") == 3  # customers, order_lines, Order "Items"; not events
+    assert captured["args"] == [["42", "43"]] and captured["readonly"] is True
+
+
+# req: architecture/api/linked
+def test_linked_matches_every_column_of_a_composite_key(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, links=[(None, None, ["42", "2"])])
+    r = asyncio.run(d.linked(cfg, "shop", ['["order_lines","42","1"]', '["order_lines","42","2"]']))
+    assert r == ['["order_lines","42","2"]']
+    assert "unnest($1::text[], $2::text[]) AS p(c1, c2)" in captured["sql"][0]
+    assert 't."order_id" = p.c1::bigint AND t."line_no" = p.c2::integer' in captured["sql"][0]
+    assert captured["args"] == [["42", "42"], ["1", "2"]]
+
+
+# req: architecture/api/linked
+def test_linked_asks_nothing_for_no_ids_or_a_table_no_key_touches(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured)
+    assert asyncio.run(d.linked(cfg, "shop", [])) == []
+    assert asyncio.run(d.linked(cfg, "shop", ['["tags","1"]'])) == []
+    assert captured["sql"] == []
+
+
+# req: architecture/api/linked
+@pytest.mark.parametrize(
+    "ids, message",
+    [
+        (["nope"], "invalid node id"),
+        (['["orders","1"]', '["customers","1"]'], "invalid node id"),  # one table a call
+        (['["notes","1"]'], "no such table or key"),
+        (['["orders","1","2"]'], "no such table or key"),
+    ],
+)
+def test_linked_rejects_unusable_ids(monkeypatch, ids, message):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured)
+    r = asyncio.run(d.linked(cfg, "shop", ids))
+    assert isinstance(r, Err) and r.message == message and captured["sql"] == []

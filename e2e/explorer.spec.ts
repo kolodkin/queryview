@@ -222,7 +222,7 @@ test("table filter narrows the sidebar", async ({ page, seeds }) => {
   await expect(tables).toHaveCount(3);
 });
 
-// req: user_guide/explorer/postgres-graph
+// req: user_guide/explorer/postgres-graph, user_guide/explorer/postgres-graph-mark
 test("a Postgres table page draws a picked row's linked rows", async ({ page, seeds, shot }) => {
   const db = await seeds.pgDb();
   await dbExec(
@@ -259,6 +259,9 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await expect(graph).toHaveCount(0);
   await expect(page.getByTestId("qv-nodes")).toHaveCount(0);
   await expect(page.getByTestId("fields-count")).toHaveText("2/2");
+  // Both authors are referenced, so both rows carry the graph mark.
+  const marks = output.getByTestId("qv-row-linked");
+  await expect(marks).toHaveCount(2);
   await shot("postgres explorer: a table page opens on Table");
 
   // Picking Ada draws her and the two books that reference her.
@@ -291,6 +294,9 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   // A row with a NULL foreign key is drawn alone, without an error.
   await tableRow(page, "qv_books").click();
   await expect(output).toContainText("Orphan");
+  // Tides and Salt reference an author; Orphan links to nothing.
+  await expect(marks).toHaveCount(2);
+  await expect(output.locator("tbody tr", { hasText: "Orphan" }).getByTestId("qv-row-linked")).toHaveCount(0);
   await view("graph").click();
   await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
   await view("both").click();
@@ -312,5 +318,6 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   // A table without a primary key keeps the table alone.
   await tableRow(page, "qv_notes").click();
   await expect(output).toContainText("no key");
+  await expect(marks).toHaveCount(0);
   await expect(view("table")).toHaveCount(0);
 });

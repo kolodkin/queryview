@@ -42,6 +42,7 @@ Saved connections are shared (SQLite). See [session.md](../user_guide/session.md
 | POST   | `/api/db/describe`  | `{query, params?, values?, connection?, database?}` | Describe the query's output columns via ClickHouse `DESCRIBE` (no data scanned). `{ok, fields:[{name, type}]}` \| `{ok:false, message}`. `params`, `values`, `connection` and `database` as for `/api/db/query`. Empty query → `400`; without `connection`, no session / no database → `409`. |
 | GET    | `/api/db/tables`    | `?union=1` (optional)                  | Tables of this session's selected database (the Explorer sidebar). `{ok, tables:[{name, rows, bytes, query, key?}]}` — rows/bytes are engine estimates (null when untracked); `key` is a Postgres table's primary key columns ([Rows as a graph](#rows-as-a-graph-postgres)); `query` is the browse SELECT quoted with the driver's identifier quote, or the driver's own `read_*` call for a DuckDB folder, where `union=1` adds `union_by_name` to glob entries and `truncated: true` marks a file list cut at the Explorer's Max entries — \| `{ok:false, message}`. No session / no database → `409`. |
 | POST   | `/api/db/around`    | `{id, limit?}`                         | A row and the rows one foreign key away, on this session's selected Postgres database ([Rows as a graph](#rows-as-a-graph-postgres)). `limit` is clamped to 1..300 (default 300). `{ok, meta, data}` \| `{ok:false, message}`; no `id` → `400`. |
+| POST   | `/api/db/linked`    | `{ids}`                                | Which of a page's rows, given as node ids of one table, have a row one foreign key away ([Rows as a graph](#rows-as-a-graph-postgres)). At most 1000 ids are read. `{ok, ids}` \| `{ok:false, message}`; no `ids` → `400`. |
 | POST   | `/api/sessions/attach`      | `{tab, session_id?, keep?}`            | Resolve and claim this tab's session: its own id if free, else the most recently active named session if no tab holds it, else a new one. Also sweeps unnamed sessions unheld and idle for 90s. Doubles as the 90s-TTL claim heartbeat, sent with `keep`: then a session another live tab holds → `409` instead of a different one. `{ok, created, session}`. Missing `tab` → `400`. |
 | POST   | `/api/sessions/select`      | `{tab, id?, force?}`                   | Switch this tab to session `id`, or to a brand-new session when `id` is omitted; sweeps as `attach` does. `{ok, session}`; a session another live tab holds → `409`, unless `force` takes it over. |
 | GET    | `/api/sessions`             | —                                      | Every session, most recently active first: `{sessions:[{id, label, pinned, connection, database, held, last_active_at}]}`. |
@@ -104,6 +105,11 @@ at its other end, and a row with none is a single `[n, null, null]`.
 - `{ok:false}` messages: `invalid node id` (not a JSON array of two or more
   strings), `no such table or key`, `row not found`, and `this connection has
   no row graph` on any other driver.
+
+<!-- req: linked -->
+`POST /api/db/linked` takes the node ids of one table's rows and returns those
+that `around` would give a relationship: one statement for the page, an
+`EXISTS` per foreign key end. Ids of two tables are an `invalid node id`.
 
 **Why text keys of a few types:** the browser builds the same id from the page
 it already shows, so the id must not depend on how Postgres prints a type.

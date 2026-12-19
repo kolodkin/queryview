@@ -50,6 +50,7 @@ def test_old_clickhouse_path_is_gone():
         ("GET", "/api/db/databases", None),
         ("POST", "/api/db/execute", {"sql": "SELECT 1"}),
         ("POST", "/api/db/around", {"id": "x"}),
+        ("POST", "/api/db/linked", {"ids": ["x"]}),
     ],
 )
 def test_gated_routes_without_session_are_409(method, path, body):
@@ -505,4 +506,31 @@ def test_around_needs_an_id_and_a_driver_that_has_it(tmp_path):
         r = c.post("/api/db/around", json=body)
         assert r.status_code == 400 and r.json() == {"ok": False, "message": "id required"}
     r = c.post("/api/db/around", json={"id": '["t","1"]'}).json()
+    assert r == {"ok": False, "message": "this connection has no row graph"}
+
+
+# req: architecture/api/linked
+def test_linked_passes_the_ids_and_returns_those_with_a_link(monkeypatch, tmp_path):
+    seen = []
+
+    async def linked(config, database, node_ids):
+        seen.append(node_ids)
+        return node_ids[:1]
+
+    monkeypatch.setattr(DRIVERS["duckdb"], "linked", linked, raising=False)
+    c = _duck_session(tmp_path, "linked-duck")
+    r = c.post("/api/db/linked", json={"ids": ['["orders","42"]', '["orders","43"]']}).json()
+    assert r == {"ok": True, "ids": ['["orders","42"]']}
+    assert seen == [['["orders","42"]', '["orders","43"]']]
+    c.post("/api/db/linked", json={"ids": ["x"] * 5000})
+    assert len(seen[-1]) == 1000  # a page is at most PAGE_MAX rows
+
+
+# req: architecture/api/linked
+def test_linked_needs_ids_and_a_driver_that_has_it(tmp_path):
+    c = _duck_session(tmp_path, "no-linked-duck")
+    for body in ({}, {"ids": "x"}, {"ids": [1]}):
+        r = c.post("/api/db/linked", json=body)
+        assert r.status_code == 400 and r.json() == {"ok": False, "message": "ids required"}
+    r = c.post("/api/db/linked", json={"ids": ['["t","1"]']}).json()
     assert r == {"ok": False, "message": "this connection has no row graph"}

@@ -29,6 +29,7 @@ from .connect import (
     execute_script,
     export_csv,
     get_session,
+    linked,
     list_connections_for,
     list_tables,
     lock_connection,
@@ -65,7 +66,7 @@ from .drivers.base import Err
 from .drivers.clickhouse import close_client
 from .mcp_server import mcp
 from .serving import serve_static
-from .validation import dashboard_params_dropped, dashboard_params_error, page_bounds
+from .validation import PAGE_MAX, dashboard_params_dropped, dashboard_params_error, page_bounds
 
 
 async def _read_json(request: Request) -> Any:
@@ -490,6 +491,19 @@ async def db_around(request: Request):
     if not r["ok"]:
         return _gate_error(r, ("no-session", "no-database"))
     return {"ok": True, "meta": r["meta"], "data": r["data"]}
+
+
+# Which of a Postgres page's rows have linked rows (the Explorer's graph mark).
+@router.post("/api/db/linked")
+async def db_linked(request: Request):
+    body = await _read_json(request)
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        return JSONResponse({"ok": False, "message": "ids required"}, status_code=400)
+    r = await linked(request.state.sid, ids[:PAGE_MAX])
+    if not r["ok"]:
+        return _gate_error(r, ("no-session", "no-database"))
+    return r
 
 
 # Run a script as written, one result per statement (the Scripts page).

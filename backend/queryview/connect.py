@@ -1048,6 +1048,18 @@ async def around(sid: str, node_id: str, limit: int) -> dict[str, Any]:
     return _rows_reply(s.database, await fetch(s.config, s.database, node_id, limit))
 
 
+async def linked(sid: str, node_ids: list[str]) -> dict[str, Any]:
+    """Those of a page's rows that have a row one foreign key away: `{ok, ids}`."""
+    s, err = await _gated_session(sid)
+    if s is None:
+        return err  # type: ignore[return-value]
+    ask = getattr(DRIVERS[s.type], "linked", None)
+    if ask is None:
+        return {"ok": False, "message": "this connection has no row graph"}
+    r = await ask(s.config, s.database, node_ids)
+    return {"ok": False, "message": r.message} if isinstance(r, Err) else {"ok": True, "ids": r}
+
+
 async def run_sql_at(
     driver: Driver, config: DriverConfig, database: str | None, sql: str, max_rows: int
 ) -> dict[str, Any]:
