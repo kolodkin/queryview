@@ -178,7 +178,7 @@ async def session_info(session_id: str) -> dict[str, Any]:
         session_id: The session id shown in the QueryView popover.
 
     Returns {"ok": True, "connected", "connection", "type", "scope",
-    "created_by", "locked", "database", "databases", "workspace",
+    "created_by", "locked", "read_only", "database", "databases", "workspace",
     "tables": [{name, ...}]}; a disconnected session
     has "connected": False and no connection fields; "tables" is empty until a
     database is selected. A session on a locked connection, which the agent may
@@ -194,6 +194,7 @@ async def session_info(session_id: str) -> dict[str, Any]:
         info = {"ok": True, "workspace": rec.workspace, "connected": True, "locked": True, "tables": []}
     elif info["connected"]:
         info["connection"] = info.pop("name")
+        info["read_only"] = await _read_only(session_id, info["connection"])
         listed = await list_tables(session_id)  # not ok until a database is picked
         tables: list[dict[str, Any]] = listed.get("tables") or []
         # The browse SELECT is for the Explorer UI; the agent writes its own SQL.
@@ -211,11 +212,12 @@ async def list_connections(session_id: str) -> dict[str, Any]:
     You may open tabs on and query each one with "reachable": true. A DuckDB or
     SQLite one is reachable only inside "file_paths", the operator's
     AGENT_FILE_PATHS (empty: none is), where you may also add one; tell the
-    user so when they ask for one that isn't. remove_connection only
+    user so when they ask for one that isn't. On a "read_only": true one,
+    run_script refuses writes. remove_connection only
     scope="session", created_by="agent" entries.
 
     Returns {"ok": True, "file_paths", "connections": [{name, type, scope,
-    created_by, active, reachable}]} or {"ok": False, "message"} for an unknown session.
+    created_by, active, reachable, read_only}]} or {"ok": False, "message"} for an unknown session.
     """
     rec = await sessions.get_session_rec(session_id)
     if rec is None:
@@ -231,6 +233,7 @@ async def list_connections(session_id: str) -> dict[str, Any]:
                 "created_by": c["created_by"],
                 "active": c["name"] == rec.connection_name,  # names are unique
                 "reachable": not await _file_refused(session_id, c),
+                "read_only": await _read_only(session_id, c["name"]),
             }
             for c in await agent_connections_for(session_id)
         ],
@@ -364,6 +367,11 @@ async def _file_refused(session_id: str, listed: dict[str, Any]) -> bool:
     # shortcut: a DuckDB folder stays refused (its SQL reads any file), until DuckDB scopes it to the folder
     found = await _resolve(session_id, listed["name"])
     return found is None or not in_agent_paths(found[1].path)  # type: ignore[union-attr]
+
+
+async def _read_only(session_id: str, name: str) -> bool:
+    found = await _resolve(session_id, name)
+    return found is not None and found[1].read_only  # type: ignore[attr-defined]
 
 
 def _agent_lookup(session_id: str) -> dashboard_queries.Lookup:

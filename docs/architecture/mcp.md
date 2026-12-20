@@ -9,15 +9,17 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 
 <!-- req: session-info -->
 - `session_info(session_id)` — what the session is on: `{ok, connected,
-  connection, type, database, databases, workspace, tables: [{name, …}]}`
-  (`tables` lists the selected database's). The starting point for schema
+  connection, type, read_only, database, databases, workspace, tables: [{name, …}]}`
+  (`tables` lists the selected database's; `read_only` is the connection's
+  [read-only](../user_guide/connect.md#read-only-connections) setting). The starting point for schema
   discovery. On a
   [locked](../user_guide/connect.md#locked-connections) connection it returns
   only `{ok, connected, locked: true, workspace, tables: []}`.
   <!-- req: connections -->
 - Connections ([access rule](../user_guide/connect.md#session-connections)):
   `list_connections(session_id)` tags each with `scope`, `created_by`,
-  `active` and `reachable` (false for a DuckDB or SQLite one outside
+  `active`, `read_only` (its [read-only](../user_guide/connect.md#read-only-connections)
+  setting) and `reachable` (false for a DuckDB or SQLite one outside
   [`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths), all of them
   when it is unset), leaving out [locked](../user_guide/connect.md#locked-connections) ones,
   and returns those paths as `file_paths`;
