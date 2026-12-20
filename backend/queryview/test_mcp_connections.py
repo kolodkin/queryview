@@ -198,10 +198,10 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
 def test_list_connections_marks_file_connections_outside_agent_file_paths(tmp_path, monkeypatch):
     allowed = tmp_path / "analytics"
     allowed.mkdir()
-    for f in (allowed / "sales.duckdb", tmp_path / "hr.duckdb"):
-        duckdb.connect(str(f)).close()
+    (tmp_path / "hr" / "payroll").mkdir(parents=True)  # a DuckDB folder outside the paths
+    duckdb.connect(str(allowed / "sales.duckdb")).close()
     _run(_save_active_connection("lf-in", DuckConfig(str(allowed / "sales.duckdb")), "duckdb"))
-    _run(_save_active_connection("lf-out", DuckConfig(str(tmp_path / "hr.duckdb")), "duckdb"))
+    _run(_save_active_connection("lf-out", DuckConfig(str(tmp_path / "hr")), "duckdb"))
     sid = _run(sessions.create_session()).id
     reachable = lambda out: {n: c["reachable"] for n, c in _names(out).items() if n.startswith("lf-")}  # noqa: E731
 
@@ -211,8 +211,10 @@ def test_list_connections_marks_file_connections_outside_agent_file_paths(tmp_pa
     monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
     out = _run(list_connections(sid))
     assert out["file_paths"] == [str(allowed)] and reachable(out) == {"lf-in": True, "lf-out": False}
-    # list_databases shows both too, marked the same way.
-    assert reachable(_run(list_databases(sid))) == {"lf-in": True, "lf-out": False}
+    # list_databases shows both too, marked the same way, but never opens the unreachable folder.
+    listed = _run(list_databases(sid))
+    assert reachable(listed) == {"lf-in": True, "lf-out": False}
+    assert _names(listed)["lf-out"] == {"name": "lf-out", "type": "duckdb", "reachable": False}
 
 
 def _names(out):

@@ -244,8 +244,9 @@ async def list_databases(session_id: str, connection: str | None = None) -> dict
     when given.
 
     Returns {"ok": True, "connections": [{name, type, reachable, databases}]},
-    "reachable" as list_connections gives it, where a connection that cannot
-    be reached has "error" in place of "databases";
+    "reachable" as list_connections gives it; an unreachable one is listed
+    without "databases" (never opened), and a server that cannot be reached
+    has "error" in place of them;
     {"ok": False, "message"} for an unknown session, or a `connection` that is
     unknown or locked.
     """
@@ -258,11 +259,14 @@ async def list_databases(session_id: str, connection: str | None = None) -> dict
 
 
 async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
-    """One list_connections entry's {name, type, reachable} plus its "databases" or "error"."""
+    """One list_connections entry's {name, type, reachable} plus its "databases"
+    or "error"; an unreachable one is not opened, so a DuckDB folder outside
+    AGENT_FILE_PATHS shows none of its subfolders."""
+    entry = {"name": c["name"], "type": c["type"], "reachable": not await _file_refused(session_id, c)}
+    if not entry["reachable"]:
+        return entry
     databases, error = await list_databases_of(session_id, c["name"])
-    return {"name": c["name"], "type": c["type"], "reachable": not await _file_refused(session_id, c)} | (
-        {"error": error} if databases is None else {"databases": databases}
-    )
+    return entry | ({"error": error} if databases is None else {"databases": databases})
 
 
 # Network drivers; DuckDB and SQLite read local files, so only inside AGENT_FILE_PATHS.
