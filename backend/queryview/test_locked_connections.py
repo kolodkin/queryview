@@ -303,11 +303,11 @@ def test_delete_drops_a_session_connection_of_this_session():
 def test_list_databases_leaves_out_locked_connections_even_when_unlocked():
     c = _connected("lock-list-duck")
     sid = c.headers["X-QV-Session"]
-    assert {"name": "lock-list-duck", "type": "duckdb", "databases": []} in _run(mcp_server.list_databases(sid))[
-        "connections"
-    ]
+    assert {"name": "lock-list-duck", "type": "duckdb", "reachable": False, "databases": []} in _run(
+        mcp_server.list_databases(sid)
+    )["connections"]
     assert _run(mcp_server.list_databases(sid, "lock-list-duck"))["connections"] == [
-        {"name": "lock-list-duck", "type": "duckdb", "databases": []}
+        {"name": "lock-list-duck", "type": "duckdb", "reachable": False, "databases": []}
     ]
     # The locking tab holds the unlock token, but the lock is the connection's.
     assert c.post("/api/db/lock", json={"name": "lock-list-duck", "passphrase": "pw"}).json()["ok"]
@@ -328,7 +328,9 @@ def test_list_databases_reports_a_failing_connection_without_failing_the_rest(mo
 
     monkeypatch.setattr(connect.DRIVERS["duckdb"], "list_databases", boom)
     out = _run(mcp_server.list_databases(sid, "list-fail-duck"))
-    assert out["connections"] == [{"name": "list-fail-duck", "type": "duckdb", "error": "RuntimeError: server gone"}]
+    assert out["connections"] == [
+        {"name": "list-fail-duck", "type": "duckdb", "reachable": False, "error": "RuntimeError: server gone"}
+    ]
 
 
 # req: architecture/dashboards/named-connection

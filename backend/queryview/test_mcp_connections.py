@@ -22,6 +22,7 @@ from queryview.mcp_server import (
     _FILE_REFUSED,
     add_connection,
     list_connections,
+    list_databases,
     new_explorer,
     new_script,
     push_dashboard,
@@ -210,6 +211,8 @@ def test_list_connections_marks_file_connections_outside_agent_file_paths(tmp_pa
     monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
     out = _run(list_connections(sid))
     assert out["file_paths"] == [str(allowed)] and reachable(out) == {"lf-in": True, "lf-out": False}
+    # list_databases shows both too, marked the same way.
+    assert reachable(_run(list_databases(sid))) == {"lf-in": True, "lf-out": False}
 
 
 def _names(out):

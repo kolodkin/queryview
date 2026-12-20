@@ -22,7 +22,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   when it is unset), leaving out [locked](../user_guide/connect.md#locked-connections) ones,
   and returns those paths as `file_paths`;
   `list_databases(session_id, connection?)` lists the databases of each listed
-  connection, or of `connection` only.
+  connection, or of `connection` only, each marked `reachable` too: a listing
+  shows every connection, and only opening, querying and tabs are refused.
   `add_connection(session_id, name, type, config)` adds a ClickHouse,
   Postgres, MySQL or Neo4j session connection, or a DuckDB or SQLite one inside
   [`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths) (`read_only: true` in `config`

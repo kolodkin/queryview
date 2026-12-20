@@ -243,8 +243,9 @@ async def list_databases(session_id: str, connection: str | None = None) -> dict
     ones are left out), fetched live from each server; only `connection`'s
     when given.
 
-    Returns {"ok": True, "connections": [{name, type, databases}]}, where a
-    connection that cannot be reached has "error" in place of "databases";
+    Returns {"ok": True, "connections": [{name, type, reachable, databases}]},
+    "reachable" as list_connections gives it, where a connection that cannot
+    be reached has "error" in place of "databases";
     {"ok": False, "message"} for an unknown session, or a `connection` that is
     unknown or locked.
     """
@@ -257,9 +258,9 @@ async def list_databases(session_id: str, connection: str | None = None) -> dict
 
 
 async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
-    """One list_connections entry's {name, type} plus its "databases" or "error"."""
+    """One list_connections entry's {name, type, reachable} plus its "databases" or "error"."""
     databases, error = await list_databases_of(session_id, c["name"])
-    return {"name": c["name"], "type": c["type"]} | (
+    return {"name": c["name"], "type": c["type"], "reachable": not await _file_refused(session_id, c)} | (
         {"error": error} if databases is None else {"databases": databases}
     )
 
