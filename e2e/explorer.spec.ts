@@ -6,6 +6,7 @@ import { CASES, CH, DUCK, chDb, chExec, connect, dbExec, expect, tableRow, test 
 
 const PG = CASES.find((c) => c.id === "postgres")!;
 const MY = CASES.find((c) => c.id === "mysql")!;
+const SQ = CASES.find((c) => c.id === "sqlite")!;
 
 // Mirrors DEFAULT_SIDEBAR_WIDTH in frontend/src/app/explorerSettings.ts.
 const DEFAULT_WIDTH = 256;
@@ -384,6 +385,57 @@ test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds
   await output.locator("tbody tr", { hasText: "Tides" }).click();
   await expect(graph).toHaveAttribute("data-nodes", "2");
   await expect(details).toHaveText(/code.*ed.*title.*author_id/s); // the table's column order
+
+  // A keyed table that no foreign key links keeps the table alone.
+  await tableRow(page, "qv_tags").click();
+  await expect(output).toContainText("unlinked");
+  await expect(view("table")).toHaveCount(0);
+});
+
+// req: user_guide/explorer/row-graph, user_guide/explorer/row-graph-mark
+test("a SQLite table page draws a picked row's linked rows", async ({ page, shot }) => {
+  const path = test.info().outputPath("graph.sqlite");
+  await dbExec(
+    "sqlite",
+    path,
+    "CREATE TABLE qv_authors (id INTEGER PRIMARY KEY, name TEXT)",
+    // A composite key, one part text, and a foreign key naming no column.
+    "CREATE TABLE qv_books (code TEXT, ed INT, title TEXT, author_id INTEGER REFERENCES qv_authors, PRIMARY KEY (code, ed))",
+    "CREATE TABLE qv_tags (id INTEGER PRIMARY KEY, label TEXT)", // keyed, but no foreign key links it
+    "INSERT INTO qv_authors VALUES (1, 'Ada'), (2, 'Ben')",
+    "INSERT INTO qv_books VALUES ('it''s', 1, 'Tides', 1), ('salt', 2, 'Salt', 1), ('none', 1, 'Orphan', NULL)",
+    "INSERT INTO qv_tags VALUES (1, 'unlinked')",
+  );
+  await connect(page, SQ, path);
+  await page.getByTestId("nav-explorer").click();
+  const [graph, output, details] = [page.getByTestId("qv-graph"), page.getByTestId("explorer-output"), page.getByTestId("qv-details")];
+  const view = (name: string) => page.getByTestId(`qv-view-${name}`);
+  const marks = output.getByTestId("qv-row-linked");
+
+  // Opens on Table; only Ada is referenced, so only her row carries the mark.
+  await tableRow(page, "qv_authors").click();
+  await expect(view("table")).toHaveAttribute("aria-pressed", "true");
+  await expect(output).toContainText("Ada");
+  await expect(marks).toHaveCount(1);
+  await shot("sqlite explorer: a table page opens on Table");
+
+  // Picking Ada draws her and the two books that reference her, the key named as Postgres would.
+  await output.locator("tbody tr", { hasText: "Ada" }).click();
+  await view("both").click();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await expect(graph).toHaveAttribute("data-edges", "2");
+  await expect(graph).toHaveAttribute("data-positions", /./);
+  const at = JSON.parse((await graph.getAttribute("data-positions"))!);
+  const edge = `["qv_books_author_id_fkey",["qv_books","it's","1"],["qv_authors","1"]]`;
+  expect(at[edge], `${edge} is not drawn`).toBeTruthy();
+  await graph.click({ position: at[edge] });
+  await expect(details).toContainText("Tides → Ada");
+  await shot("sqlite explorer: Ada and her books");
+
+  // The books page marks the two with an author.
+  await tableRow(page, "qv_books").click();
+  await expect(output).toContainText("Orphan");
+  await expect(marks).toHaveCount(2);
 
   // A keyed table that no foreign key links keeps the table alone.
   await tableRow(page, "qv_tags").click();

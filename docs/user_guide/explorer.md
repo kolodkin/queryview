@@ -110,7 +110,7 @@ right; picking a node draws its neighbourhood
 ## Rows as a graph
 
 <!-- req: row-graph -->
-On a Postgres or MySQL connection, a table with a primary key that a foreign
+On a Postgres, MySQL or SQLite connection, a table with a primary key that a foreign
 key links to another such table, in either direction, shows its rows as nodes
 and its foreign keys as relationships; the links are read from the database's
 own catalog:
@@ -130,6 +130,8 @@ own catalog:
   keep the table alone; such a table is not drawn as a neighbour either.
 - Only one schema is read, `public` on Postgres and the selected database on
   MySQL: a foreign key to a table elsewhere draws nothing.
+- SQLite keeps no foreign key names: a relationship is named after its table
+  and columns, `books_author_id_fkey`.
 
 <!-- req: row-graph-mark -->
 A row that has linked rows, in either direction, carries a small graph icon

@@ -136,3 +136,98 @@ def test_a_table_named_like_the_type_view_still_reads(db_path):
 def test_a_path_with_a_doubled_leading_slash_opens(db_path):
     r = _run(SqliteDriver().test(SqliteConfig("/" + db_path)))
     assert r["ok"] is True, r
+
+
+@pytest.fixture
+def graph_path(tmp_path, monkeypatch):
+    """Authors, books with a composite text key, an unkeyed and an unlinked table."""
+    monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
+    path = tmp_path / "graph.sqlite"
+    con = sqlite3.connect(str(path))
+    con.executescript(
+        """
+        CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE books (code VARCHAR(10), ed INT, title TEXT, author_id INTEGER REFERENCES Authors,
+                            PRIMARY KEY (code, ed));
+        CREATE TABLE notes (body TEXT, author_id INTEGER REFERENCES authors(id));
+        CREATE TABLE tags (id INTEGER PRIMARY KEY);
+        CREATE TABLE blobs (k BLOB PRIMARY KEY, author_id INTEGER REFERENCES authors(id));
+        INSERT INTO authors VALUES (1, 'Ada'), (2, 'Ben');
+        INSERT INTO books VALUES ('it''s', 1, 'Tides', 1), ('salt', 2, 'Salt', 1), ('none', 1, 'Orphan', NULL);
+        """
+    )
+    con.close()
+    return SqliteConfig(str(path))
+
+
+# req: architecture/api/around
+def test_sqlite_list_tables_reports_keys_a_foreign_key_links(graph_path):
+    r = _run(SqliteDriver().list_tables(graph_path, None))
+    assert isinstance(r, TablesResult)
+    keys = {t["name"]: t.get("key") for t in r.tables}
+    # A key of no usable type (blobs) or that no foreign key links (tags) is none.
+    assert keys == {"authors": ["id"], "books": ["code", "ed"], "notes": None, "tags": None, "blobs": None}
+
+
+# req: architecture/api/around
+def test_sqlite_around_returns_the_row_and_its_linked_rows_in_column_order(graph_path):
+    r = _run(SqliteDriver().around(graph_path, None, '["authors","1"]', 300))
+    assert isinstance(r, RowsResult)
+    n, rel, m = r.rows.data[0]
+    assert n["properties"] == {"id": 1, "name": "Ada"}
+    # SQLite keeps no constraint names: the key is named as Postgres would by default.
+    assert rel["type"] == "books_author_id_fkey"
+    assert rel["start"] == '["books","it\'s","1"]' and rel["end"] == n["id"]
+    assert list(m["properties"]) == ["code", "ed", "title", "author_id"]
+    assert len(r.rows.data) == 2
+
+
+# req: architecture/api/around
+def test_sqlite_around_follows_a_composite_key_to_its_parent(graph_path):
+    r = _run(SqliteDriver().around(graph_path, None, '["books","it\'s","1"]', 300))
+    assert isinstance(r, RowsResult)
+    [[n, rel, m]] = r.rows.data
+    assert n["properties"]["title"] == "Tides" and m["id"] == '["authors","1"]'
+    assert _run(SqliteDriver().around(graph_path, None, '["books","none","1"]', 300)).rows.data == [
+        [
+            {
+                "id": '["books","none","1"]',
+                "labels": ["books"],
+                "properties": {"code": "none", "ed": 1, "title": "Orphan", "author_id": None},
+            },
+            None,
+            None,
+        ]
+    ]
+
+
+# req: architecture/api/around
+def test_sqlite_around_rejects_bad_ids_and_missing_rows(graph_path):
+    d = SqliteDriver()
+    assert _run(d.around(graph_path, None, "nope", 300)) == Err("invalid node id")
+    assert _run(d.around(graph_path, None, '["notes","x"]', 300)) == Err("no such table or key")
+    assert _run(d.around(graph_path, None, '["authors","9"]', 300)) == Err("row not found")
+    assert len(_run(d.around(graph_path, None, '["authors","1"]', 1)).rows.data) == 1
+
+
+# req: architecture/api/linked
+def test_sqlite_linked_names_the_page_rows_with_linked_rows(graph_path):
+    d = SqliteDriver()
+    assert _run(d.linked(graph_path, None, ['["authors","1"]', '["authors","2"]'])) == ['["authors","1"]']
+    books = ['["books","it\'s","1"]', '["books","none","1"]', '["books","salt","2"]']
+    assert sorted(_run(d.linked(graph_path, None, books))) == [books[0], books[2]]
+    assert _run(d.linked(graph_path, None, ['["authors","1"]', '["books","x","1"]'])) == Err("invalid node id")
+
+
+# req: architecture/api/catalog-cache
+def test_sqlite_reads_the_catalog_once_until_the_table_list_reloads(graph_path):
+    d = SqliteDriver()
+    _run(d.around(graph_path, None, '["authors","1"]', 300))
+    con = sqlite3.connect(graph_path.path)
+    con.execute("CREATE TABLE reviews (id INTEGER PRIMARY KEY, author_id INTEGER REFERENCES authors(id))")
+    con.execute("INSERT INTO reviews VALUES (5, 2)")
+    con.commit()
+    con.close()
+    assert _run(d.linked(graph_path, None, ['["authors","2"]'])) == []  # the kept keys
+    _run(d.list_tables(graph_path, None))
+    assert _run(d.linked(graph_path, None, ['["authors","2"]'])) == ['["authors","2"]']

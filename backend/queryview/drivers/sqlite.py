@@ -1,5 +1,9 @@
 """SQLite driver (aiosqlite). Short-lived connections per request, like
-Postgres; the config is a file path and there is no database picker."""
+Postgres; the config is a file path and there is no database picker.
+
+Rows as a graph (docs/architecture/api.md, "Rows as a graph"): keys come from
+`pragma_table_info` and `pragma_foreign_key_list`; key values are bound as
+text, which a column's own affinity turns back into its type."""
 
 from __future__ import annotations
 
@@ -37,6 +41,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
+from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, node_id, pairs, parse_id, with_keys
 
 
 @dataclass(frozen=True)
@@ -117,6 +122,63 @@ async def _declared_types(conn: aiosqlite.Connection, select: str) -> list[str]:
         return []
 
 
+_PK_SQL = (
+    "SELECT m.name, p.name, p.type FROM sqlite_master m JOIN pragma_table_info(m.name) p "
+    "WHERE m.type = 'table' AND p.pk > 0 ORDER BY m.name, p.pk"
+)
+_FK_SQL = (
+    'SELECT m.name, f.id, f."table", f."from", f."to" FROM sqlite_master m '
+    "JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' ORDER BY m.name, f.id, f.seq"
+)
+
+
+def _q(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _usable(declared: str) -> bool:
+    """A key column of INTEGER or TEXT affinity, by SQLite's own rules: its
+    value's text is what the page shows."""
+    t = declared.upper()
+    return "INT" in t or any(w in t for w in ("CHAR", "CLOB", "TEXT"))
+
+
+async def _read_catalog(conn: aiosqlite.Connection) -> Catalog:
+    async with conn.execute(_PK_SQL) as cur:
+        pk_rows = await cur.fetchall()
+    every: dict[str, list[tuple[str, str]]] = {}
+    for table, column, declared in pk_rows:
+        every.setdefault(table, []).append((column, declared))
+    keys: Keys = {t: k for t, k in every.items() if all(_usable(d) for _, d in k)}
+    # SQLite matches table names case-blind; a key's parent is named as written.
+    named = {t.lower(): t for t in every}
+    async with conn.execute(_FK_SQL) as cur:
+        fk_rows = await cur.fetchall()
+    grouped: dict[tuple[str, int], Fk] = {}
+    for child, fid, parent, col, pcol in fk_rows:
+        parent = named.get(parent.lower(), parent)
+        f = grouped.setdefault((child, fid), Fk("", child, [], parent, []))
+        f.child_cols.append(col)
+        f.parent_cols.append(pcol)
+    fks = []
+    for f in grouped.values():
+        # A key with no columns named references the parent's primary key.
+        parent_cols = f.parent_cols if all(f.parent_cols) else [c for c, _ in every.get(f.parent, [])]
+        if len(parent_cols) != len(f.child_cols):
+            continue
+        # SQLite keeps no constraint names: name it as Postgres would by default.
+        fks.append(f._replace(name=f"{f.child}_{'_'.join(f.child_cols)}_fkey", parent_cols=parent_cols))
+    return keys, fks
+
+
+async def _catalog(conn: aiosqlite.Connection, c: SqliteConfig, fresh: bool = False) -> Catalog:
+    return await cached(("sqlite", str(Path(c.path).absolute())), lambda: _read_catalog(conn), fresh)
+
+
+def _props(cur: aiosqlite.Cursor, row: Sequence[Any], skip: int = 0) -> dict[str, Any]:
+    return {d[0]: to_json_value(v) for d, v in zip((cur.description or ())[skip:], row[skip:], strict=True)}
+
+
 class SqliteDriver:
     type: str = "sqlite"
     requires_database: bool = False
@@ -160,7 +222,77 @@ class SqliteDriver:
                     "AND substr(name, 1, 7) <> 'sqlite_' ORDER BY name"
                 ) as cur,
             ):
-                return TablesResult([{"name": r[0], "rows": None, "bytes": None} for r in await cur.fetchall()])
+                tables = [{"name": r[0], "rows": None, "bytes": None} for r in await cur.fetchall()]
+                return TablesResult(with_keys(tables, await _catalog(conn, config, True)))
+        except Exception as e:  # noqa: BLE001
+            return Err(error_message(e))
+
+    async def around(self, config: SqliteConfig, database: str | None, node_id: str, limit: int) -> RowsResult | Err:
+        """The row `node_id` names and the rows one foreign key away, as the
+        `n, r, m` rows the Explorer's Cypher returns."""
+        parsed = parse_id(node_id)
+        if parsed is None:
+            return Err("invalid node id")
+        table, values = parsed[0], parsed[1:]
+        try:
+            async with _connect(config) as conn:
+                keys, fks = await _catalog(conn, config)
+                key = keys.get(table)
+                if key is None or len(key) != len(values):
+                    return Err("no such table or key")
+                picked = " AND ".join(f"t.{_q(c)} = ?" for c, _ in key)
+                async with conn.execute(f"SELECT t.* FROM {_q(table)} t WHERE {picked}", values) as cur:
+                    found = await cur.fetchone()
+                    if found is None:
+                        return Err("row not found")
+                    row = _props(cur, found)
+                links = []
+                for f, other, is_child in ends(table, keys, fks):
+                    if len(links) >= limit:
+                        break
+                    width = len(keys[other])
+                    texts = ", ".join(f"CAST(o.{_q(c)} AS TEXT)" for c, _ in keys[other])
+                    on = " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in pairs(f, is_child))
+                    sql = f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {on} WHERE {picked} LIMIT ?"
+                    async with conn.execute(sql, [*values, limit - len(links)]) as cur:
+                        for r in await cur.fetchall():
+                            links.append((f, other, is_child, list(r[:width]), _props(cur, r, width)))
+                return graph_rows(table, values, row, links)
+        except Exception as e:  # noqa: BLE001
+            return Err(error_message(e))
+
+    async def linked(self, config: SqliteConfig, database: str | None, node_ids: list[str]) -> list[str] | Err:
+        """Those of `node_ids`, rows of one table, that have a row one foreign key away."""
+        parsed = [parse_id(i) for i in node_ids]
+        if any(p is None for p in parsed) or len({p[0] for p in parsed if p}) > 1:
+            return Err("invalid node id")
+        if not parsed:
+            return []
+        table = parsed[0][0]
+        try:
+            async with _connect(config) as conn:
+                keys, fks = await _catalog(conn, config)
+                key = keys.get(table)
+                if key is None or any(len(p) != len(key) + 1 for p in parsed):
+                    return Err("no such table or key")
+                touching = ends(table, keys, fks)
+                if not touching:
+                    return []
+                cols = ", ".join(f"t.{_q(c)}" for c, _ in key)
+                row = "(" + ", ".join("?" * len(key)) + ")"
+                exists = " OR ".join(
+                    f"EXISTS (SELECT 1 FROM {_q(other)} o WHERE "
+                    + " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in pairs(f, is_child))
+                    + ")"
+                    for f, other, is_child in touching
+                )
+                texts = ", ".join(f"CAST(t.{_q(c)} AS TEXT)" for c, _ in key)
+                sql = (
+                    f"SELECT {texts} FROM {_q(table)} t WHERE ({cols}) IN (VALUES {', '.join([row] * len(parsed))}) "
+                    f"AND ({exists})"
+                )
+                async with conn.execute(sql, [v for p in parsed for v in p[1:]]) as cur:
+                    return [node_id(table, list(r)) for r in await cur.fetchall()]
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 

@@ -40,8 +40,8 @@ Saved connections are shared (SQLite). See [session.md](../user_guide/session.md
 | POST   | `/api/db/query`     | `{query, limit?, offset?, format?, order_by?, params?, values?, connection?, database?}` | Run SQL against this session's selected database, paginated by `limit`/`offset` (defaults 100/0). `order_by` is `[{name, dir}]` (`dir` ASC/DESC, names quoted with the driver's identifier quote; one holding that quote character, or a backslash where the dialect escapes with it, fails the query with `{ok:false, message}`) sorting the pagination wrapper. `{ok, meta:[{name, type}], data:[[…]]}` — ClickHouse's `JSONCompact` shape, 64-bit integers and decimals quoted, collections as JSON arrays/objects — \| `{ok:false, message}`. `format:"csv"` returns `{ok, output}` (CSV text) instead. With `params` (a dashboard's declaration) and `values`, `query` is a template: its `{name}` placeholders are substituted server-side from `values` as given; a bad value or one still unchosen → `400` (see [dashboard.md](../user_guide/dashboard_authoring.md#dashboard-parameters)). With `connection` (a [federated](./dashboards.md#which-connection-which-database) widget's query) it runs on that connection and `database`, not the session's, and a failed lookup is a `400` `{ok:false, reason:"query", message}`. Empty query → `400`; no session → `409`. |
 | POST   | `/api/db/execute`   | `{sql}`                                | Run a `;`-separated script as written on this session's selected database — writes and DDL included, no pagination — statement by statement on one connection, stopping at the first failure (the Scripts page). `{ok, database, results:[{sql, ok, meta, data, truncated, status, message, elapsed_ms}]}`, one entry per statement run; `meta`/`data` for a row-returning statement (`data` capped at 100 rows), else `status` is the driver's word (`OK`, `INSERT 0 3`). See [scripts.md](../user_guide/scripts.md). Empty `sql` → `400`; no session / no database → `409`. |
 | POST   | `/api/db/describe`  | `{query, params?, values?, connection?, database?}` | Describe the query's output columns via ClickHouse `DESCRIBE` (no data scanned). `{ok, fields:[{name, type}]}` \| `{ok:false, message}`. `params`, `values`, `connection` and `database` as for `/api/db/query`. Empty query → `400`; without `connection`, no session / no database → `409`. |
-| GET    | `/api/db/tables`    | `?union=1` (optional)                  | Tables of this session's selected database (the Explorer sidebar). `{ok, tables:[{name, rows, bytes, query, key?}]}` — rows/bytes are engine estimates (null when untracked); `key` is a Postgres or MySQL table's primary key columns ([Rows as a graph](#rows-as-a-graph)); `query` is the browse SELECT quoted with the driver's identifier quote, or the driver's own `read_*` call for a DuckDB folder, where `union=1` adds `union_by_name` to glob entries and `truncated: true` marks a file list cut at the Explorer's Max entries — \| `{ok:false, message}`. No session / no database → `409`. |
-| POST   | `/api/db/around`    | `{id, limit?}`                         | A row and the rows one foreign key away, on this session's selected Postgres or MySQL database ([Rows as a graph](#rows-as-a-graph)). `limit` is clamped to 1..300 (default 300). `{ok, meta, data}` \| `{ok:false, message}`; no `id` → `400`. |
+| GET    | `/api/db/tables`    | `?union=1` (optional)                  | Tables of this session's selected database (the Explorer sidebar). `{ok, tables:[{name, rows, bytes, query, key?}]}` — rows/bytes are engine estimates (null when untracked); `key` is a Postgres, MySQL or SQLite table's primary key columns ([Rows as a graph](#rows-as-a-graph)); `query` is the browse SELECT quoted with the driver's identifier quote, or the driver's own `read_*` call for a DuckDB folder, where `union=1` adds `union_by_name` to glob entries and `truncated: true` marks a file list cut at the Explorer's Max entries — \| `{ok:false, message}`. No session / no database → `409`. |
+| POST   | `/api/db/around`    | `{id, limit?}`                         | A row and the rows one foreign key away, on this session's Postgres, MySQL or SQLite database ([Rows as a graph](#rows-as-a-graph)). `limit` is clamped to 1..300 (default 300). `{ok, meta, data}` \| `{ok:false, message}`; no `id` → `400`. |
 | POST   | `/api/db/linked`    | `{ids}`                                | Which of a page's rows, given as node ids of one table, have a row one foreign key away ([Rows as a graph](#rows-as-a-graph)). At most 1000 ids are read. `{ok, ids}` \| `{ok:false, message}`; no `ids` → `400`. |
 | POST   | `/api/sessions/attach`      | `{tab, session_id?, keep?}`            | Resolve and claim this tab's session: its own id if free, else the most recently active named session if no tab holds it, else a new one. Also sweeps unnamed sessions unheld and idle for 90s. Doubles as the 90s-TTL claim heartbeat, sent with `keep`: then a session another live tab holds → `409` instead of a different one. `{ok, created, session}`. Missing `tab` → `400`. |
 | POST   | `/api/sessions/select`      | `{tab, id?, force?}`                   | Switch this tab to session `id`, or to a brand-new session when `id` is omitted; sweeps as `attach` does. `{ok, session}`; a session another live tab holds → `409`, unless `force` takes it over. |
@@ -101,11 +101,16 @@ at its other end, and a row with none is a single `[n, null, null]`.
     `int4`, `int8`, `text`, `varchar`, `uuid`.
   - MySQL reads `information_schema` in the selected database; key types the
     integer ones, signed or unsigned, `char` and `varchar`.
+  - SQLite reads `pragma_table_info` and `pragma_foreign_key_list`; key
+    columns of INTEGER or TEXT affinity. It keeps no constraint names, so a
+    foreign key is named as Postgres names one by default,
+    `books_author_id_fkey`; one naming no parent column references the
+    parent's primary key.
 - A foreign key of a partitioned table is read once, on the table itself: a
   partition's own page draws its rows without relationships.
 - Property values are written as `/api/db/query` writes a row's.
-- The statements run read-only and identifiers are quoted. Postgres binds key
-  values; MySQL writes them as hex literals (`X'31'`), which no server setting
+- The statements run read-only and identifiers are quoted. Postgres and SQLite
+  bind key values; MySQL writes them as hex literals (`X'31'`), which no server setting
   such as `NO_BACKSLASH_ESCAPES` reads differently.
 - `{ok:false}` messages: `invalid node id` (not a JSON array of two or more
   strings), `no such table or key`, `row not found`, and `this connection has
@@ -117,7 +122,8 @@ that `around` would give a relationship: one statement for the page, an
 `EXISTS` per foreign key end. Ids of two tables are an `invalid node id`.
 
 <!-- req: catalog-cache -->
-The keys are read from the catalog once per host, port, user and database, and
+The keys are read from the catalog once per host, port, user and database (a
+SQLite file's path), and
 kept in the server's memory. Loading the table list (`/api/db/tables`) reads
 them again; `around` and `linked` use what was kept.
 
@@ -127,7 +133,7 @@ each time. Reloading the table list, by reopening the Explorer or pressing its
 refresh, is when a changed schema is expected to show. Until then a dropped or
 altered table can fail the next click with the database's own error.
 
-**Memory:** one entry per host, port, user and database opened since the
+**Memory:** one entry per database (or SQLite file) opened since the
 server started, never more. An entry holds only names: each key's table,
 columns and types, and each foreign key's constraint, tables and columns, about
 100 to 200 bytes apiece. A database with a thousand tables and as many foreign
