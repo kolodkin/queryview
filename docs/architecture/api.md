@@ -95,7 +95,7 @@ at its other end, and a row with none is a single `[n, null, null]`.
   referenced one.
 - Only a table of the `public` schema with a usable key is a node: a primary
   key whose columns are all `int2`, `int4`, `int8`, `text`, `varchar` or
-  `uuid`. `/api/db/tables` gives such a table its `key`; a foreign key to or
+  `uuid`. `/api/db/tables` gives such a table its `key` when a foreign key links it to another; a foreign key to or
   from any other table is left out.
 - A foreign key of a partitioned table is read once, on the table itself: a
   partition's own page draws its rows without relationships.

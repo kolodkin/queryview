@@ -228,13 +228,15 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await dbExec(
     "postgres",
     db,
-    "DROP TABLE IF EXISTS qv_sales, qv_books, qv_authors, qv_notes",
+    "DROP TABLE IF EXISTS qv_sales, qv_books, qv_authors, qv_notes, qv_tags",
     "CREATE TABLE qv_authors (id int PRIMARY KEY, name text)",
     "CREATE TABLE qv_books (id int PRIMARY KEY, title text, author_id int CONSTRAINT qv_books_author_fkey REFERENCES qv_authors(id))",
     "CREATE TABLE qv_notes (body text)",
     "INSERT INTO qv_authors VALUES (1, 'Ada'), (2, 'Ben')",
     "INSERT INTO qv_books VALUES (10, 'Tides', 1), (11, 'Salt', 1), (12, 'Orphan', NULL)",
     "INSERT INTO qv_notes VALUES ('no key')",
+    "CREATE TABLE qv_tags (id int PRIMARY KEY, label text)", // keyed, but no foreign key links it
+    "INSERT INTO qv_tags VALUES (1, 'unlinked')",
     // A partitioned table: Postgres keeps its foreign key once more per partition.
     "CREATE TABLE qv_sales (id int PRIMARY KEY, title text, ref bigint, amount numeric(12,2), author_id int REFERENCES qv_authors(id)) PARTITION BY HASH (id)",
     "CREATE TABLE qv_sales_p0 PARTITION OF qv_sales FOR VALUES WITH (MODULUS 1, REMAINDER 0)",
@@ -320,5 +322,10 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await tableRow(page, "qv_notes").click();
   await expect(output).toContainText("no key");
   await expect(marks).toHaveCount(0);
+
+  // So does a keyed table that no foreign key links.
+  await tableRow(page, "qv_tags").click();
+  await expect(output).toContainText("unlinked");
+  await expect(view("table")).toHaveCount(0);
   await expect(view("table")).toHaveCount(0);
 });

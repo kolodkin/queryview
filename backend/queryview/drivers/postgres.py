@@ -275,6 +275,9 @@ class PostgresDriver:
                     "ORDER BY c.relname"
                 )
                 keys = await _primary_keys(conn)
+                fks = [_Fk(**r) for r in await conn.fetch(_FK_SQL)]
+                # A graph only for a table a foreign key links to another keyed table.
+                keys = {t: k for t, k in keys.items() if _ends(t, keys, fks)}
                 return TablesResult(
                     [{**r, **({"key": [c for c, _ in keys[r["name"]]]} if r["name"] in keys else {})} for r in rows]
                 )

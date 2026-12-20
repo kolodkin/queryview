@@ -110,8 +110,10 @@ right; picking a node draws its neighbourhood
 ## Postgres rows as a graph
 
 <!-- req: postgres-graph -->
-On a Postgres connection, a table with a primary key shows its rows as nodes
-and its foreign keys as relationships:
+On a Postgres connection, a table with a primary key that a foreign key links
+to another such table, in either direction, shows its rows as nodes and its
+foreign keys as relationships; the links are read from Postgres's system
+catalog:
 
 - The page has the **Table**, **Graph** and **Side by side** views of a
   [graph page](./graph.md#graph-results) and opens on **Table**, the usual
@@ -123,9 +125,9 @@ and its foreign keys as relationships:
 - A node is labelled with its table and lists its columns. A relationship
   points from the referencing row to the referenced one and is named after the
   foreign key constraint.
-- A table without a primary key, a view, and a table whose key is not made of
-  integer, text or uuid columns keep the table alone; such a table is not
-  drawn as a neighbour either.
+- A table no foreign key links, a table without a primary key, a view, and a
+  table whose key is not made of integer, text or uuid columns keep the table
+  alone; such a table is not drawn as a neighbour either.
 - Only the `public` schema is read: a foreign key to a table in another
   schema draws nothing.
 

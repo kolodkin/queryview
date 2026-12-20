@@ -429,6 +429,9 @@ _FKS = [
 ]
 
 
+_PG_TABLES = ["orders", "order_lines", "events", "notes", "tags"]
+
+
 def _fake_graph(monkeypatch, captured, row=None, links=()):
     """A fake connection over the catalog above: `row` is the picked row's
     jsonb text (None: no such row), `links` what the neighbour statement returns."""
@@ -455,10 +458,7 @@ def _fake_graph(monkeypatch, captured, row=None, links=()):
                     dict(zip(("name", "child", "child_cols", "parent", "parent_cols"), r, strict=True)) for r in _FKS
                 ]
             if "pg_class" in sql:
-                return [
-                    {"name": n, "rows": 1, "bytes": 1, "view": False}
-                    for n in ("orders", "order_lines", "events", "notes")
-                ]
+                return [{"name": n, "rows": 1, "bytes": 1, "view": False} for n in _PG_TABLES]
             captured["sql"].append(sql)
             captured["args"].extend(args)
             return [dict(zip(("i", "row", "key"), r, strict=True)) for r in links]
@@ -485,6 +485,7 @@ def test_list_tables_reports_usable_keys(monkeypatch):
     assert tables["orders"]["key"] == ["id"]
     assert tables["order_lines"]["key"] == ["order_id", "line_no"]
     assert "key" not in tables["events"] and "key" not in tables["notes"]
+    assert "key" not in tables["tags"]  # keyed, but no foreign key links it
 
 
 _ORDER = '{"id": 42, "customer_id": 7}'
