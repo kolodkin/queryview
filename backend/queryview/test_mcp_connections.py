@@ -4,8 +4,11 @@ switches only its own tabs."""
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from collections.abc import Coroutine
 from typing import Any, TypeVar
+
+import duckdb
 
 from queryview import connect, remote, sessions
 from queryview.connect import _save_active_connection, open_saved
@@ -13,7 +16,18 @@ from queryview.drivers import DRIVERS
 from queryview.drivers.base import DatabasesResult, Err
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
-from queryview.mcp_server import _AGENT_DRIVERS, add_connection, push_dashboard, run_dashboard, run_script
+from queryview.mcp_server import (
+    _AGENT_DRIVERS,
+    _FILE_KINDS,
+    _FILE_REFUSED,
+    add_connection,
+    new_explorer,
+    new_script,
+    push_dashboard,
+    run_dashboard,
+    run_script,
+    run_sql,
+)
 
 T = TypeVar("T")
 
@@ -147,6 +161,35 @@ def test_add_connection_refuses_duckdb_and_adds_a_network_one_directly(monkeypat
     assert out == {"ok": True, "name": "ag-ch", "type": "clickhouse", "databases": ["a", "b"]}
     entry = _names(_run(list_connections(sid)))["ag-ch"]
     assert entry["scope"] == "session" and entry["created_by"] == "agent"
+
+
+# req: architecture/mcp/connections
+def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_path, monkeypatch):
+    allowed = tmp_path / "analytics"
+    allowed.mkdir()
+    duck, outside, lite = allowed / "sales.duckdb", tmp_path / "hr.duckdb", allowed / "ops.sqlite"
+    duckdb.connect(str(duck)).execute("CREATE TABLE orders AS SELECT 7 AS n").close()
+    duckdb.connect(str(outside)).close()
+    sqlite3.connect(lite).close()
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
+    sid = _run(sessions.create_session()).id
+
+    refused = f"the agent may add only {_FILE_KINDS}"
+    for name, kind, path in (
+        ("af-out", "duckdb", outside),
+        ("af-folder", "duckdb", allowed),
+        ("af-mem", "duckdb", ":memory:"),
+    ):
+        assert _run(add_connection(sid, name, kind, {"path": str(path)})) == {"ok": False, "message": refused}
+    assert _run(add_connection(sid, "af-lite", "sqlite", {"path": str(lite)}))["ok"] is True
+
+    # The user's saved ones: reached by name and in a new tab inside the paths only.
+    _run(_save_active_connection("af-saved", DuckConfig(str(duck)), "duckdb"))
+    _run(_save_active_connection("af-saved-out", DuckConfig(str(outside)), "duckdb"))
+    assert _run(run_sql(sid, "SELECT n FROM orders", connection="af-saved"))["rows"] == [[7]]
+    assert _run(new_explorer("sales", "af-saved", table="orders"))["ok"] is True
+    assert _run(run_sql(sid, "SELECT 1", connection="af-saved-out"))["message"] == _FILE_REFUSED
+    assert _run(new_script("hr", "SELECT 1", "af-saved-out"))["message"] == _FILE_REFUSED
 
 
 def _names(out):
@@ -349,7 +392,7 @@ def test_push_refuses_a_file_connection_the_agent_did_not_add():
     _run(_save_active_connection("pd-user-duck", DuckConfig(":memory:"), "duckdb"))
     out, msg = _push(_run(sessions.create_session()).id, html="<p></p>", queries=_orders("pd-user-duck"))
     assert out["pushed"] is False and msg is None
-    assert out["message"] == f"orders: the agent may switch only to {', '.join(_AGENT_DRIVERS)} connections"
+    assert out["message"] == f"orders: {_FILE_REFUSED}"
 
 
 # req: architecture/mcp/push-dashboard

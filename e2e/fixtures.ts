@@ -310,6 +310,9 @@ export async function armRemote(page: Page): Promise<string> {
 export const tableRow = (page: Page, name: string) =>
   page.locator(`[data-testid="explorer-table"][data-table="${name}"]`);
 /** A random hex string for a unique test name (a table, a dashboard, a workspace). */
+/** The one folder the suite's own backends list in AGENT_FILE_PATHS. */
+export const AGENT_DIR = join(tmpdir(), "qv-e2e-agent");
+
 export const uid = (n = 8) => crypto.randomUUID().replace(/-/g, "").slice(0, n);
 export const connCard = (page: Page, name: string) => page.locator(`[data-testid="conn-card"][data-conn="${name}"]`);
 
@@ -555,7 +558,10 @@ export const test = base.extend<
     async ({}, use) => {
       const backend = process.env.BASE_URL
         ? { url: process.env.BASE_URL, stop: async () => {} }
-        : await startServer("queryview");
+        : await startServer("queryview", () => {
+            mkdirSync(AGENT_DIR, { recursive: true });
+            return { AGENT_FILE_PATHS: AGENT_DIR };
+          });
       try {
         // The suite saves, renames and deletes freely: never on someone's ~/.queryview.
         if (process.env.BASE_URL) {

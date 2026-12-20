@@ -21,7 +21,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   `list_databases(session_id, connection?)` lists the databases of each listed
   connection, or of `connection` only.
   `add_connection(session_id, name, type, config)` adds a ClickHouse,
-  Postgres, MySQL or Neo4j session connection (`read_only: true` in `config`
+  Postgres, MySQL or Neo4j session connection, or a DuckDB or SQLite one inside
+  [`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths) (`read_only: true` in `config`
   makes it [read-only](../user_guide/connect.md#read-only-connections)), `new_connection(session_name, name,
   type, config)` adds one to a new tab and opens it there, and
   `remove_connection(session_id, name)` works only on the agent's own. In the browser, an add/remove refreshes an armed tab's
@@ -131,7 +132,8 @@ dashboard before anything runs. A pushed page's script can send
 `window.queries` anywhere, so either tool reads data, and a named connection
 obeys the agent's [connection rules](#tools): one `list_connections` does not
 show is `unknown connection "warehouse"`, and a DuckDB or SQLite one the agent
-did not add is refused. `run_dashboard` fails that query;
+did not add is refused outside
+[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths). `run_dashboard` fails that query;
 `push_dashboard` refuses the push, naming the first query or param that names
 it (`orders: unknown connection "warehouse"`).
 

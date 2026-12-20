@@ -18,6 +18,7 @@ from .connect import (
     _data_dir,
     _gated_session,
     _lock_hash_of,
+    _resolve,
     _session_conn,
     add_session_connection,
     agent_connections_for,
@@ -35,7 +36,7 @@ from .dashboard_entries import Entry
 from .dashboard_params import parse_params
 from .dashboards import _dashboard_event, get_dashboard
 from .drivers import DRIVERS
-from .drivers.base import RUN_SQL_TIMEOUT_SECONDS
+from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, in_agent_paths
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
 
@@ -207,7 +208,8 @@ async def list_connections(session_id: str) -> dict[str, Any]:
     ("session" | "saved"), "created_by" ("agent" | "user") and "active".
     Locked saved connections are left out, even while a tab has one unlocked.
 
-    You may open tabs on and query any ClickHouse, Postgres or MySQL one; remove_connection only
+    You may open tabs on and query any ClickHouse, Postgres, MySQL or Neo4j one, and a DuckDB or
+    SQLite one inside the operator's AGENT_FILE_PATHS; remove_connection only
     scope="session", created_by="agent" entries.
 
     Returns {"ok": True, "connections": [{name, type, scope, created_by,
@@ -258,9 +260,11 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-# Network drivers only: DuckDB's and SQLite's SQL read any file the backend can.
+# Network drivers; DuckDB and SQLite read local files, so only inside AGENT_FILE_PATHS.
 _AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j")
-_FILE_REFUSED = f"the agent may switch only to {', '.join(_AGENT_DRIVERS)} connections"
+_FILE_DRIVERS = ("duckdb", "sqlite")
+_FILE_KINDS = f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB and SQLite files inside AGENT_FILE_PATHS"
+_FILE_REFUSED = f"the agent may switch only to {_FILE_KINDS}"
 
 
 @mcp.tool()
@@ -273,8 +277,9 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     Args:
         session_id: The session id shown in the QueryView popover.
         name: A name no saved or session connection uses yet.
-        type: "clickhouse", "postgres", "mysql" or "neo4j" (DuckDB and SQLite are refused: they read local files).
-        config: {host, port, username, password}, plus an optional `database` to
+        type: "clickhouse", "postgres", "mysql" or "neo4j"; "duckdb" or "sqlite" only for a file
+            inside the operator's AGENT_FILE_PATHS (they read local files).
+        config: {path} for DuckDB and SQLite, else {host, port, username, password}, plus an optional `database` to
             list and open only that one, and an optional `read_only: true` so
             that run_script cannot write on it.
 
@@ -282,13 +287,15 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     """
     if await sessions.get_session_rec(session_id) is None:
         return {"ok": False, "message": "unknown session"}
-    if type not in _AGENT_DRIVERS:
-        return {"ok": False, "message": f"the agent may add only {', '.join(_AGENT_DRIVERS)} connections"}
+    if type not in _AGENT_DRIVERS + _FILE_DRIVERS:
+        return {"ok": False, "message": f"the agent may add only {_FILE_KINDS}"}
     if not name.strip():
         return {"ok": False, "message": "name required"}
     _, parsed, error = parse_driver_config({**(config if isinstance(config, dict) else {}), "type": type})
     if error or parsed is None:
         return {"ok": False, "message": error or "invalid config"}
+    if type in _FILE_DRIVERS and not in_agent_paths(parsed.path):  # type: ignore[union-attr]
+        return {"ok": False, "message": f"the agent may add only {_FILE_KINDS}"}
     state, message = await add_session_connection(session_id, name.strip(), parsed, type, "agent")
     if state is None:
         return {"ok": False, "message": message}
@@ -312,10 +319,9 @@ async def remove_connection(session_id: str, name: str) -> dict[str, Any]:
 async def _open_on(sid: str, connection: str, database: str | None) -> str | None:
     """Open `connection` (on `database`) on agent tab `sid`: None when done,
     else why not. Locked connections are refused, and so are DuckDB and SQLite
-    ones the agent did not add: they read local files."""
-    # shortcut: no switching to file drivers until DuckDB reads blob storage instead of local files
+    ones the agent did not add outside AGENT_FILE_PATHS: they read local files."""
     listed = await _agent_listed(sid, connection)
-    if listed is not None and _file_refused(listed):
+    if listed is not None and await _file_refused(sid, listed):
         return _FILE_REFUSED
     if await _lock_hash_of(connection) is not None:  # the agent never holds an unlock token
         return LOCKED["message"]
@@ -347,8 +353,12 @@ async def _agent_listed(session_id: str, name: str) -> dict[str, Any] | None:
     return next((c for c in await agent_connections_for(session_id) if c["name"] == name), None)
 
 
-def _file_refused(listed: dict[str, Any]) -> bool:
-    return listed["created_by"] != "agent" and listed["type"] not in _AGENT_DRIVERS
+async def _file_refused(session_id: str, listed: dict[str, Any]) -> bool:
+    if listed["created_by"] == "agent" or listed["type"] in _AGENT_DRIVERS:
+        return False
+    # shortcut: a DuckDB folder stays refused (its SQL reads any file), until DuckDB scopes it to the folder
+    found = await _resolve(session_id, listed["name"])
+    return found is None or not in_agent_paths(found[1].path)  # type: ignore[union-attr]
 
 
 def _agent_lookup(session_id: str) -> dashboard_queries.Lookup:
@@ -361,7 +371,7 @@ def _agent_lookup(session_id: str) -> dashboard_queries.Lookup:
         listed = await _agent_listed(session_id, name)
         if listed is None:
             return dashboard_queries.LookupError_("unknown", f'unknown connection "{name}"')
-        if _file_refused(listed):
+        if await _file_refused(session_id, listed):
             return dashboard_queries.LookupError_("failed", _FILE_REFUSED)
         found = await inner(name, database)
         if isinstance(found, dashboard_queries.LookupError_) and found.status == "locked":

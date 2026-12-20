@@ -9,6 +9,7 @@ import datetime as dt
 import io
 import json
 import math
+import os
 import re
 import time
 import uuid
@@ -209,6 +210,18 @@ def _parse_port(raw: Any) -> int | None:
     except ValueError:
         return None
     return port if 1 <= port <= 65535 else None
+
+
+def in_agent_paths(path: str) -> bool:
+    """Whether `path` is a file inside one of the `AGENT_FILE_PATHS` entries
+    (os.pathsep-separated; a folder covers everything under it), symlinks
+    resolved, read at each call (docs/user_guide/connect.md, "Agent file paths")."""
+    if path == ":memory:" or os.path.isdir(path):
+        return False
+    real = os.path.normcase(os.path.realpath(path))
+    entries = (e.strip() for e in os.environ.get("AGENT_FILE_PATHS", "").split(os.pathsep))
+    roots = [os.path.normcase(os.path.realpath(e)) for e in entries if e]
+    return any(real == root or real.startswith(root.rstrip(os.sep) + os.sep) for root in roots)
 
 
 def parse_read_only(body: Any) -> tuple[bool, str | None]:
