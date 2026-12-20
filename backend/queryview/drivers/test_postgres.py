@@ -435,7 +435,8 @@ _PG_TABLES = ["orders", "order_lines", "events", "notes", "tags"]
 def _fake_graph(monkeypatch, captured, row=None, links=()):
     """A fake connection over the catalog above: `row` is the picked row's
     jsonb text (None: no such row), `links` what the neighbour statement returns."""
-    captured.update(sql=[], args=[])
+    captured.update(sql=[], args=[], catalog=0)
+    monkeypatch.setattr("queryview.drivers.postgres._catalogs", {})
 
     class _Txn:
         async def __aenter__(self):
@@ -451,6 +452,7 @@ def _fake_graph(monkeypatch, captured, row=None, links=()):
 
         async def fetch(self, sql, *args):
             if "contype = 'p'" in sql:
+                captured["catalog"] += 1
                 return [dict(zip(("table", "column", "type", "typname"), r, strict=True)) for r in _PKS]
             if "contype = 'f'" in sql:
                 captured["fk_sql"] = sql
@@ -661,3 +663,18 @@ def test_linked_rejects_unusable_ids(monkeypatch, ids, message):
     d, cfg = _fake_graph(monkeypatch, captured)
     r = asyncio.run(d.linked(cfg, "shop", ids))
     assert isinstance(r, Err) and r.message == message and captured["sql"] == []
+
+
+# req: architecture/api/catalog-cache
+def test_the_catalog_is_read_once_until_the_table_list_reloads(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, _ORDER)
+    asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    asyncio.run(d.linked(cfg, "shop", ['["orders","42"]']))
+    assert captured["catalog"] == 1
+    asyncio.run(d.around(cfg, "other", '["orders","42"]', 300))  # another database
+    assert captured["catalog"] == 2
+    asyncio.run(d.list_tables(cfg, "shop"))  # a reload reads it afresh
+    asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert captured["catalog"] == 3

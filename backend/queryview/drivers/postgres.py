@@ -202,6 +202,22 @@ async def _primary_keys(conn: Any) -> dict[str, list[tuple[str, str]]]:
     return {t: k for t, k in keys.items() if t not in unusable}
 
 
+# The keys of each (host, port, user, database) read so far; see
+# docs/architecture/api.md, "Why the keys are cached".
+_catalogs: dict[tuple[str, int, str, str | None], tuple[dict[str, list[tuple[str, str]]], list[_Fk]]] = {}
+
+
+async def _catalog(
+    conn: Any, c: PgConfig, database: str | None, fresh: bool = False
+) -> tuple[dict[str, list[tuple[str, str]]], list[_Fk]]:
+    """The database's usable primary keys and its foreign keys, read once and
+    then served from `_catalogs`; `fresh` reads them again."""
+    at = (c.host, c.port, c.username, database)
+    if fresh or at not in _catalogs:
+        _catalogs[at] = (await _primary_keys(conn), [_Fk(**r) for r in await conn.fetch(_FK_SQL)])
+    return _catalogs[at]
+
+
 @asynccontextmanager
 async def _connect_bootstrap(c: PgConfig):
     """Short-lived connection to a maintenance database, closed on exit."""
@@ -274,8 +290,7 @@ class PostgresDriver:
                     "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm') "
                     "ORDER BY c.relname"
                 )
-                keys = await _primary_keys(conn)
-                fks = [_Fk(**r) for r in await conn.fetch(_FK_SQL)]
+                keys, fks = await _catalog(conn, config, database, fresh=True)
                 # A graph only for a table a foreign key links to another keyed table.
                 keys = {t: k for t, k in keys.items() if _ends(t, keys, fks)}
                 return TablesResult(
@@ -293,11 +308,10 @@ class PostgresDriver:
         table, values = parsed[0], parsed[1:]
         try:
             async with _connect(config, database) as conn, conn.transaction(readonly=True):
-                keys = await _primary_keys(conn)
+                keys, fks = await _catalog(conn, config, database)
                 key = keys.get(table)
                 if key is None or len(key) != len(values):
                     return Err("no such table or key")
-                fks = [_Fk(**r) for r in await conn.fetch(_FK_SQL)]
                 picked = " AND ".join(f"t.{_q(c)} = ${i}::text::{t}" for i, (c, t) in enumerate(key, 1))
                 found = await conn.fetchrow(f"SELECT to_json(t) AS row FROM {_q(table)} t WHERE {picked}", *values)
                 if found is None:
@@ -345,11 +359,11 @@ class PostgresDriver:
         table = parsed[0][0]
         try:
             async with _connect(config, database) as conn, conn.transaction(readonly=True):
-                keys = await _primary_keys(conn)
+                keys, fks = await _catalog(conn, config, database)
                 key = keys.get(table)
                 if key is None or any(len(p) != len(key) + 1 for p in parsed):
                     return Err("no such table or key")
-                ends = _ends(table, keys, [_Fk(**r) for r in await conn.fetch(_FK_SQL)])
+                ends = _ends(table, keys, fks)
                 if not ends:
                     return []
                 n = range(1, len(key) + 1)

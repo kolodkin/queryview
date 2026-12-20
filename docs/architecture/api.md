@@ -111,6 +111,23 @@ at its other end, and a row with none is a single `[n, null, null]`.
 that `around` would give a relationship: one statement for the page, an
 `EXISTS` per foreign key end. Ids of two tables are an `invalid node id`.
 
+<!-- req: catalog-cache -->
+The keys are read from the catalog once per host, port, user and database, and
+kept in the server's memory. Loading the table list (`/api/db/tables`) reads
+them again; `around` and `linked` use what was kept.
+
+**Why the keys are cached:** they change only when the schema does, yet every
+row click and every page would otherwise read them again, two catalog queries
+each time. Reloading the table list, by reopening the Explorer or pressing its
+refresh, is when a changed schema is expected to show. Until then a dropped or
+altered table can fail the next click with Postgres's own error.
+
+**Memory:** one entry per host, port, user and database opened since the
+server started, never more. An entry holds only names: each key's table,
+columns and types, and each foreign key's constraint, tables and columns, about
+100 to 200 bytes apiece. A database with a thousand tables and as many foreign
+keys stays under half a megabyte.
+
 **Why text keys of a few types:** the browser builds the same id from the page
 it already shows, so the id must not depend on how Postgres prints a type.
 
