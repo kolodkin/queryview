@@ -17,7 +17,10 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   <!-- req: connections -->
 - Connections ([access rule](../user_guide/connect.md#session-connections)):
   `list_connections(session_id)` tags each with `scope`, `created_by`,
-  `active`, leaving out [locked](../user_guide/connect.md#locked-connections) ones;
+  `active` and `reachable` (false for a DuckDB or SQLite one outside
+  [`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths), all of them
+  when it is unset), leaving out [locked](../user_guide/connect.md#locked-connections) ones,
+  and returns those paths as `file_paths`;
   `list_databases(session_id, connection?)` lists the databases of each listed
   connection, or of `connection` only.
   `add_connection(session_id, name, type, config)` adds a ClickHouse,

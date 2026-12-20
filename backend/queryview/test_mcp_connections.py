@@ -21,6 +21,7 @@ from queryview.mcp_server import (
     _FILE_KINDS,
     _FILE_REFUSED,
     add_connection,
+    list_connections,
     new_explorer,
     new_script,
     push_dashboard,
@@ -190,6 +191,25 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
     assert _run(new_explorer("sales", "af-saved", table="orders"))["ok"] is True
     assert _run(run_sql(sid, "SELECT 1", connection="af-saved-out"))["message"] == _FILE_REFUSED
     assert _run(new_script("hr", "SELECT 1", "af-saved-out"))["message"] == _FILE_REFUSED
+
+
+# req: architecture/mcp/connections
+def test_list_connections_marks_file_connections_outside_agent_file_paths(tmp_path, monkeypatch):
+    allowed = tmp_path / "analytics"
+    allowed.mkdir()
+    for f in (allowed / "sales.duckdb", tmp_path / "hr.duckdb"):
+        duckdb.connect(str(f)).close()
+    _run(_save_active_connection("lf-in", DuckConfig(str(allowed / "sales.duckdb")), "duckdb"))
+    _run(_save_active_connection("lf-out", DuckConfig(str(tmp_path / "hr.duckdb")), "duckdb"))
+    sid = _run(sessions.create_session()).id
+    reachable = lambda out: {n: c["reachable"] for n, c in _names(out).items() if n.startswith("lf-")}  # noqa: E731
+
+    monkeypatch.delenv("AGENT_FILE_PATHS", raising=False)
+    out = _run(list_connections(sid))
+    assert out["file_paths"] == [] and reachable(out) == {"lf-in": False, "lf-out": False}
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
+    out = _run(list_connections(sid))
+    assert out["file_paths"] == [str(allowed)] and reachable(out) == {"lf-in": True, "lf-out": False}
 
 
 def _names(out):

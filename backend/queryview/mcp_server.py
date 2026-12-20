@@ -36,7 +36,7 @@ from .dashboard_entries import Entry
 from .dashboard_params import parse_params
 from .dashboards import _dashboard_event, get_dashboard
 from .drivers import DRIVERS
-from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, in_agent_paths
+from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, agent_file_paths, in_agent_paths
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
 
@@ -208,18 +208,21 @@ async def list_connections(session_id: str) -> dict[str, Any]:
     ("session" | "saved"), "created_by" ("agent" | "user") and "active".
     Locked saved connections are left out, even while a tab has one unlocked.
 
-    You may open tabs on and query any ClickHouse, Postgres, MySQL or Neo4j one, and a DuckDB or
-    SQLite one inside the operator's AGENT_FILE_PATHS; remove_connection only
+    You may open tabs on and query each one with "reachable": true. A DuckDB or
+    SQLite one is reachable only inside "file_paths", the operator's
+    AGENT_FILE_PATHS (empty: none is), where you may also add one; tell the
+    user so when they ask for one that isn't. remove_connection only
     scope="session", created_by="agent" entries.
 
-    Returns {"ok": True, "connections": [{name, type, scope, created_by,
-    active}]} or {"ok": False, "message"} for an unknown session.
+    Returns {"ok": True, "file_paths", "connections": [{name, type, scope,
+    created_by, active, reachable}]} or {"ok": False, "message"} for an unknown session.
     """
     rec = await sessions.get_session_rec(session_id)
     if rec is None:
         return {"ok": False, "message": "unknown session"}
     return {
         "ok": True,
+        "file_paths": agent_file_paths(),
         "connections": [
             {
                 "name": c["name"],
@@ -227,6 +230,7 @@ async def list_connections(session_id: str) -> dict[str, Any]:
                 "scope": c["scope"],
                 "created_by": c["created_by"],
                 "active": c["name"] == rec.connection_name,  # names are unique
+                "reachable": not await _file_refused(session_id, c),
             }
             for c in await agent_connections_for(session_id)
         ],
