@@ -194,7 +194,7 @@ restarts (the session then reads as disconnected).
   For one, lock the connection, and give a connection the agent may use a
   login without file privileges ([scripts.md](./scripts.md#file-writes)).
 
-### Agent file paths
+## Agent file paths
 
 <!-- req: agent-file-paths -->
 DuckDB and SQLite read local files, so the agent reaches one only inside the

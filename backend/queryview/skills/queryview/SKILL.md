@@ -16,12 +16,11 @@ revise it with `push_*` on its `session_id`.
 
 ## Connections
 
-Any connection `list_connections` shows as `reachable`, or one you add: `new_connection`
-opens a tab on it, and every `new_*` tool takes it. You may add ClickHouse/Postgres/MySQL/Neo4j
-connections, and DuckDB or SQLite files inside its `file_paths`. A DuckDB or SQLite one
-outside them is not reachable: if the user asks for it, say its file is outside the
-operator's AGENT_FILE_PATHS (or that the list is empty). A Neo4j connection takes Cypher wherever a tool says SQL;
-a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
+Every `new_*` tool takes any connection `list_connections` shows as `reachable`, or one
+you add: ClickHouse/Postgres/MySQL/Neo4j, or a DuckDB or SQLite file inside its
+`file_paths`. Asked for an unreachable one, tell the user its file is outside the
+operator's AGENT_FILE_PATHS (or that the list is empty). A Neo4j connection takes
+Cypher wherever a tool says SQL; a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
 one, open another tab. To read another connection, pass `connection` (and
 `database`) to `run_sql`, `run_script` or `run_dashboard`; no session changes. A locked
 connection (see `session_info`) refuses every push and query with "connection is

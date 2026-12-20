@@ -72,10 +72,10 @@ class _NoAttach(sqlite3.Connection):
 async def _connect(c: SqliteConfig, timeout: float | None = None, read_only: bool = True):
     """Short-lived autocommit connection (a script's own BEGIN/COMMIT work),
     closed on exit. It never creates the file: reads open it read-only, the
-    script run read-write; a script on a file inside the agent's paths refuses
-    ATTACH too, so it reaches no file outside them. Work still running `timeout` seconds (the query
-    timeout by default) after the open is aborted: the progress handler is
-    SQLite's only statement timeout."""
+    script run read-write, refusing ATTACH too on a file inside the agent's
+    paths. Work still running `timeout` seconds (the query timeout by default)
+    after the open is aborted: the progress handler is SQLite's only statement
+    timeout."""
     uri = f"{Path(c.path).absolute().as_uri()}?mode={'ro' if read_only else 'rw'}"
     factory = _NoAttach if read_only or in_agent_paths(c.path) else sqlite3.Connection
     conn = await aiosqlite.connect(uri, uri=True, isolation_level=None, factory=factory)
