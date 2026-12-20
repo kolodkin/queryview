@@ -297,6 +297,7 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   // Tides and Salt reference an author; Orphan links to nothing.
   await expect(marks).toHaveCount(2);
   await expect(output.locator("tbody tr", { hasText: "Orphan" }).getByTestId("qv-row-linked")).toHaveCount(0);
+  await shot("postgres explorer: Orphan links to nothing, so it has no icon");
   await view("graph").click();
   await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
   await view("both").click();
