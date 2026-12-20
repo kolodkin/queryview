@@ -32,7 +32,9 @@ locked"; use another one.
 `run_script` is the default for any SQL, reads and writes alike, and returns each
 statement's result to you (`run_sql` is the read-only alternative). On a
 connection the user marked read-only, `run_script` refuses writes; add your
-own with `read_only: true` in `config` when you only mean to read.
+own with `read_only: true` in `config` when you only mean to read. Where
+`list_connections` or `session_info` shows `read_only: true`, plan reads only,
+and tell the user a write needs a connection without it.
 
 1. Explore and apply writes with `run_script` — apply each write once.
 2. `push_script` the final SQL with `run=False` — never re-run writes.

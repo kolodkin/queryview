@@ -333,6 +333,19 @@ def test_session_info_describes_the_session(tmp_path):
     assert all("query" not in t for t in out["tables"])
 
 
+# req: architecture/mcp/connections, architecture/mcp/session-info
+def test_list_connections_and_session_info_report_read_only():
+    from queryview.mcp_server import session_info
+
+    _run(_save_active_connection("ro-on", DuckConfig(":memory:", read_only=True), "duckdb"))
+    sid = _connected_session("ro-off")
+    flags = {n: c["read_only"] for n, c in _names(_run(list_connections(sid))).items() if n.startswith("ro-")}
+    assert flags == {"ro-on": True, "ro-off": False}
+    assert _run(session_info(sid))["read_only"] is False
+    assert _run(open_saved(sid, "ro-on"))["ok"]
+    assert _run(session_info(sid))["read_only"] is True
+
+
 # req: architecture/mcp/session-info
 def test_session_info_on_a_disconnected_or_unknown_session():
     from queryview.mcp_server import session_info
