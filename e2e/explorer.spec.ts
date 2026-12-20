@@ -5,6 +5,7 @@ import type { Route } from "@playwright/test";
 import { CASES, CH, DUCK, chDb, chExec, connect, dbExec, expect, tableRow, test } from "./fixtures";
 
 const PG = CASES.find((c) => c.id === "postgres")!;
+const MY = CASES.find((c) => c.id === "mysql")!;
 
 // Mirrors DEFAULT_SIDEBAR_WIDTH in frontend/src/app/explorerSettings.ts.
 const DEFAULT_WIDTH = 256;
@@ -222,7 +223,7 @@ test("table filter narrows the sidebar", async ({ page, seeds }) => {
   await expect(tables).toHaveCount(3);
 });
 
-// req: user_guide/explorer/postgres-graph, user_guide/explorer/postgres-graph-mark
+// req: user_guide/explorer/row-graph, user_guide/explorer/row-graph-mark
 test("a Postgres table page draws a picked row's linked rows", async ({ page, seeds, shot }) => {
   const db = await seeds.pgDb();
   await dbExec(
@@ -327,5 +328,65 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await tableRow(page, "qv_tags").click();
   await expect(output).toContainText("unlinked");
   await expect(view("table")).toHaveCount(0);
+});
+
+// req: user_guide/explorer/row-graph, user_guide/explorer/row-graph-mark
+test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds, shot }) => {
+  const db = await seeds.myDb();
+  await dbExec(
+    "mysql",
+    db,
+    "DROP TABLE IF EXISTS qv_books, qv_authors, qv_tags",
+    "CREATE TABLE qv_authors (id bigint unsigned PRIMARY KEY, name varchar(20))",
+    // A composite key, one part text.
+    "CREATE TABLE qv_books (code varchar(10), ed int, title varchar(20), author_id bigint unsigned, PRIMARY KEY (code, ed), CONSTRAINT qv_books_author FOREIGN KEY (author_id) REFERENCES qv_authors(id))",
+    "CREATE TABLE qv_tags (id int PRIMARY KEY, label varchar(20))", // keyed, but no foreign key links it
+    "INSERT INTO qv_authors VALUES (18446744073709551615, 'Ada'), (2, 'Ben')",
+    "INSERT INTO qv_books VALUES ('it''s', 1, 'Tides', 18446744073709551615), ('salt', 2, 'Salt', 18446744073709551615), ('none', 1, 'Orphan', NULL)",
+    "INSERT INTO qv_tags VALUES (1, 'unlinked')",
+  );
+  await connect(page, MY, db);
+  await page.getByTestId("nav-explorer").click();
+  const [graph, output, details] = [page.getByTestId("qv-graph"), page.getByTestId("explorer-output"), page.getByTestId("qv-details")];
+  const view = (name: string) => page.getByTestId(`qv-view-${name}`);
+  const marks = output.getByTestId("qv-row-linked");
+
+  // Opens on Table; only Ada is referenced, so only her row carries the mark.
+  await tableRow(page, "qv_authors").click();
+  await expect(view("table")).toHaveAttribute("aria-pressed", "true");
+  await expect(output).toContainText("Ada");
+  await expect(marks).toHaveCount(1);
+  await expect(output.locator("tbody tr", { hasText: "Ben" }).getByTestId("qv-row-linked")).toHaveCount(0);
+  await shot("mysql explorer: a table page opens on Table");
+
+  // Picking Ada draws her and the two books that reference her.
+  await output.locator("tbody tr", { hasText: "Ada" }).click();
+  await view("both").click();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await expect(graph).toHaveAttribute("data-edges", "2");
+  await expect(details).toContainText("18446744073709551615");
+
+  // A relationship from a composite, quoted key to the author.
+  await expect(graph).toHaveAttribute("data-positions", /./);
+  const at = JSON.parse((await graph.getAttribute("data-positions"))!);
+  const edge = `["qv_books_author",["qv_books","it's","1"],["qv_authors","18446744073709551615"]]`;
+  expect(at[edge], `${edge} is not drawn`).toBeTruthy();
+  await graph.click({ position: at[edge] });
+  await expect(details).toContainText("qv_books_author");
+  await expect(details).toContainText("Tides → Ada");
+  await shot("mysql explorer: Ada and her books");
+
+  // The books page marks the two with an author; picking one draws it and Ada.
+  await tableRow(page, "qv_books").click();
+  await expect(output).toContainText("Orphan");
+  await expect(marks).toHaveCount(2);
+  await view("both").click();
+  await output.locator("tbody tr", { hasText: "Tides" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+  await expect(details).toHaveText(/code.*ed.*title.*author_id/s); // the table's column order
+
+  // A keyed table that no foreign key links keeps the table alone.
+  await tableRow(page, "qv_tags").click();
+  await expect(output).toContainText("unlinked");
   await expect(view("table")).toHaveCount(0);
 });

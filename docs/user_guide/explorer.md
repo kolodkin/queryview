@@ -107,13 +107,13 @@ A label page opens with its table on the left and an empty graph on the
 right; picking a node draws its neighbourhood
 ([graph.md](./graph.md#a-nodes-neighbourhood)).
 
-## Postgres rows as a graph
+## Rows as a graph
 
-<!-- req: postgres-graph -->
-On a Postgres connection, a table with a primary key that a foreign key links
-to another such table, in either direction, shows its rows as nodes and its
-foreign keys as relationships; the links are read from Postgres's system
-catalog:
+<!-- req: row-graph -->
+On a Postgres or MySQL connection, a table with a primary key that a foreign
+key links to another such table, in either direction, shows its rows as nodes
+and its foreign keys as relationships; the links are read from the database's
+own catalog:
 
 - The page has the **Table**, **Graph** and **Side by side** views of a
   [graph page](./graph.md#graph-results) and opens on **Table**, the usual
@@ -126,12 +126,12 @@ catalog:
   points from the referencing row to the referenced one and is named after the
   foreign key constraint.
 - A table no foreign key links, a table without a primary key, a view, and a
-  table whose key is not made of integer, text or uuid columns keep the table
-  alone; such a table is not drawn as a neighbour either.
-- Only the `public` schema is read: a foreign key to a table in another
-  schema draws nothing.
+  table whose key is not made of integer or text columns (or uuid on Postgres)
+  keep the table alone; such a table is not drawn as a neighbour either.
+- Only one schema is read, `public` on Postgres and the selected database on
+  MySQL: a foreign key to a table elsewhere draws nothing.
 
-<!-- req: postgres-graph-mark -->
+<!-- req: row-graph-mark -->
 A row that has linked rows, in either direction, carries a small graph icon
 before its first column; it appears a moment after the rows. A row without
 one draws alone, and a page whose check fails or times out shows none.
@@ -139,7 +139,7 @@ one draws alone, and a page whose check fails or times out shows none.
 Rows that reference the picked one are found by their foreign key column: on a
 large table without an index on it, the fetch runs until it ends or the
 [query timeout](./queryview.md#query-timeout) stops it. The shape of what is
-fetched is in [api.md](../architecture/api.md#rows-as-a-graph-postgres).
+fetched is in [api.md](../architecture/api.md#rows-as-a-graph).
 
 ## DuckDB folder mode
 

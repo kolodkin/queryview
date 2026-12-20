@@ -1,7 +1,7 @@
 """Postgres driver (asyncpg). Short-lived connections per request; the picker
 lists real databases and the selected one is where queries run.
 
-Rows as a graph (docs/architecture/api.md, "Rows as a graph (Postgres)"): the
+Rows as a graph (docs/architecture/api.md, "Rows as a graph"): the
 `public` schema's primary and foreign keys are read from `pg_constraint`;
 `around` fetches the picked row, then one `UNION ALL` of a SELECT per foreign
 key touching its table, each joining the row to the one at the other end;
@@ -9,11 +9,10 @@ key touching its table, each joining the row to the one at the other end;
 
 from __future__ import annotations
 
-import json
 import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from typing import Any, NamedTuple
+from typing import Any
 
 import asyncpg
 
@@ -43,6 +42,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
+from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, node_id, pairs, parse_id, with_keys
 
 _BOOTSTRAP_DBS = ("postgres", "template1")
 
@@ -124,7 +124,6 @@ def _to_rows(attrs: Any, records: list[Any], decode_json: bool = True) -> QueryR
 # shortcut: keys of int, text, varchar or uuid columns only; widen when a text
 # form the browser can reproduce exists for other types.
 _KEY_TYPES = {"int2", "int4", "int8", "text", "varchar", "uuid"}
-_GRAPH_META = [Column("n", "Node"), Column("r", "Relationship"), Column("m", "Node")]
 
 _PK_SQL = (
     'SELECT c.relname AS "table", a.attname AS "column", '
@@ -152,48 +151,18 @@ _FK_SQL = (
 )
 
 
-class _Fk(NamedTuple):
-    name: str
-    child: str
-    child_cols: list[str]
-    parent: str
-    parent_cols: list[str]
-
-
 def _q(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _node_id(table: str, key: list[str]) -> str:
-    # Compact, as the browser's JSON.stringify writes it.
-    return json.dumps([table, *key], separators=(",", ":"), ensure_ascii=False)
-
-
-def _parse_id(node_id: Any) -> list[str] | None:
-    """A node id's `[table, key value, ...]`, None when it is not one."""
-    try:
-        parsed = json.loads(node_id)
-    except (TypeError, ValueError):
-        return None
-    ok = isinstance(parsed, list) and len(parsed) >= 2 and all(isinstance(v, str) for v in parsed)
-    return parsed if ok else None
-
-
-def _ends(table: str, keys: dict[str, Any], fks: list[_Fk]) -> list[tuple[_Fk, str, bool]]:
-    """One entry per foreign key end `table` sits at: (key, other table, the row is the child)."""
-    ends = [(f, f.parent, True) for f in fks if f.child == table and f.parent in keys]
-    return ends + [(f, f.child, False) for f in fks if f.parent == table and f.child in keys]
-
-
-def _on(f: _Fk, is_child: bool) -> str:
+def _on(f: Fk, is_child: bool) -> str:
     """The join of row `t` to the row `o` at the other end of `f`."""
-    mine, theirs = (f.child_cols, f.parent_cols) if is_child else (f.parent_cols, f.child_cols)
-    return " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in zip(mine, theirs, strict=True))
+    return " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in pairs(f, is_child))
 
 
-async def _primary_keys(conn: Any) -> dict[str, list[tuple[str, str]]]:
+async def _primary_keys(conn: Any) -> Keys:
     """Each public table's usable key: `{table: [(column, type), ...]}` in key order."""
-    keys: dict[str, list[tuple[str, str]]] = {}
+    keys: Keys = {}
     unusable = set()
     for r in await conn.fetch(_PK_SQL):
         keys.setdefault(r["table"], []).append((r["column"], r["type"]))
@@ -202,20 +171,13 @@ async def _primary_keys(conn: Any) -> dict[str, list[tuple[str, str]]]:
     return {t: k for t, k in keys.items() if t not in unusable}
 
 
-# The keys of each (host, port, user, database) read so far; see
-# docs/architecture/api.md, "Why the keys are cached".
-_catalogs: dict[tuple[str, int, str, str | None], tuple[dict[str, list[tuple[str, str]]], list[_Fk]]] = {}
+async def _catalog(conn: Any, c: PgConfig, database: str | None, fresh: bool = False) -> Catalog:
+    """The database's usable primary keys and its foreign keys, kept once read."""
 
+    async def read() -> Catalog:
+        return await _primary_keys(conn), [Fk(**r) for r in await conn.fetch(_FK_SQL)]
 
-async def _catalog(
-    conn: Any, c: PgConfig, database: str | None, fresh: bool = False
-) -> tuple[dict[str, list[tuple[str, str]]], list[_Fk]]:
-    """The database's usable primary keys and its foreign keys, read once and
-    then served from `_catalogs`; `fresh` reads them again."""
-    at = (c.host, c.port, c.username, database)
-    if fresh or at not in _catalogs:
-        _catalogs[at] = (await _primary_keys(conn), [_Fk(**r) for r in await conn.fetch(_FK_SQL)])
-    return _catalogs[at]
+    return await cached(("postgres", c.host, c.port, c.username, database), read, fresh)
 
 
 @asynccontextmanager
@@ -290,19 +252,14 @@ class PostgresDriver:
                     "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm') "
                     "ORDER BY c.relname"
                 )
-                keys, fks = await _catalog(conn, config, database, fresh=True)
-                # A graph only for a table a foreign key links to another keyed table.
-                keys = {t: k for t, k in keys.items() if _ends(t, keys, fks)}
-                return TablesResult(
-                    [{**r, **({"key": [c for c, _ in keys[r["name"]]]} if r["name"] in keys else {})} for r in rows]
-                )
+                return TablesResult(with_keys([dict(r) for r in rows], await _catalog(conn, config, database, True)))
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 
     async def around(self, config: PgConfig, database: str | None, node_id: str, limit: int) -> RowsResult | Err:
         """The row `node_id` names and the rows one foreign key away, as the
         `n, r, m` rows the Explorer's Cypher returns."""
-        parsed = _parse_id(node_id)
+        parsed = parse_id(node_id)
         if parsed is None:
             return Err("invalid node id")
         table, values = parsed[0], parsed[1:]
@@ -316,11 +273,9 @@ class PostgresDriver:
                 found = await conn.fetchrow(f"SELECT to_json(t) AS row FROM {_q(table)} t WHERE {picked}", *values)
                 if found is None:
                     return Err("row not found")
-                here = _node_id(table, values)
-                n = {"id": here, "labels": [table], "properties": to_json_value(parse_json_text(found["row"]))}
-                ends = _ends(table, keys, fks)
+                touching = ends(table, keys, fks)
                 selects = []
-                for i, (f, other, is_child) in enumerate(ends):
+                for i, (f, other, is_child) in enumerate(touching):
                     other_key = ", ".join(f"o.{_q(c)}::text" for c, _ in keys[other])
                     selects.append(
                         f'SELECT {i} AS i, to_json(o) AS "row", ARRAY[{other_key}] AS key '
@@ -331,27 +286,21 @@ class PostgresDriver:
                     if selects
                     else []
                 )
-                data = []
-                for link in links:
-                    f, other, is_child = ends[link["i"]]
-                    there = _node_id(other, list(link["key"]))
-                    start, end = (here, there) if is_child else (there, here)
-                    r = {
-                        "id": f"[{json.dumps(f.name, ensure_ascii=False)},{start},{end}]",
-                        "type": f.name,
-                        "start": start,
-                        "end": end,
-                        "properties": {},
-                    }
-                    m = {"id": there, "labels": [other], "properties": to_json_value(parse_json_text(link["row"]))}
-                    data.append([n, r, m])
-                return RowsResult(QueryRows(_GRAPH_META, data or [[n, None, None]]))
+                return graph_rows(
+                    table,
+                    values,
+                    to_json_value(parse_json_text(found["row"])),
+                    [
+                        (*touching[link["i"]], list(link["key"]), to_json_value(parse_json_text(link["row"])))
+                        for link in links
+                    ],
+                )
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 
     async def linked(self, config: PgConfig, database: str | None, node_ids: list[str]) -> list[str] | Err:
         """Those of `node_ids`, rows of one table, that have a row one foreign key away."""
-        parsed = [_parse_id(i) for i in node_ids]
+        parsed = [parse_id(i) for i in node_ids]
         if any(p is None for p in parsed) or len({p[0] for p in parsed if p}) > 1:
             return Err("invalid node id")
         if not parsed:
@@ -363,21 +312,21 @@ class PostgresDriver:
                 key = keys.get(table)
                 if key is None or any(len(p) != len(key) + 1 for p in parsed):
                     return Err("no such table or key")
-                ends = _ends(table, keys, fks)
-                if not ends:
+                touching = ends(table, keys, fks)
+                if not touching:
                     return []
                 n = range(1, len(key) + 1)
                 page = f"unnest({', '.join(f'${i}::text[]' for i in n)}) AS p({', '.join(f'c{i}' for i in n)})"
                 same = " AND ".join(f"t.{_q(c)} = p.c{i}::{t}" for i, (c, t) in zip(n, key, strict=True))
                 exists = " OR ".join(
-                    f"EXISTS (SELECT 1 FROM {_q(other)} o WHERE {_on(f, is_child)})" for f, other, is_child in ends
+                    f"EXISTS (SELECT 1 FROM {_q(other)} o WHERE {_on(f, is_child)})" for f, other, is_child in touching
                 )
                 rows = await conn.fetch(
                     f"SELECT ARRAY[{', '.join(f't.{_q(c)}::text' for c, _ in key)}] AS key "
                     f"FROM {_q(table)} t JOIN {page} ON {same} WHERE {exists}",
                     *([p[i] for p in parsed] for i in n),
                 )
-                return [_node_id(table, list(r["key"])) for r in rows]
+                return [node_id(table, list(r["key"])) for r in rows]
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 

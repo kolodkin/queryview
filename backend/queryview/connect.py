@@ -1037,8 +1037,8 @@ async def run_query(
 
 async def around(sid: str, node_id: str, limit: int) -> dict[str, Any]:
     """The row `node_id` names and the rows one foreign key away, on this
-    session's selected database (docs/architecture/api.md, "Rows as a graph
-    (Postgres)"). Only a driver with an `around` method has one."""
+    session's selected database (docs/architecture/api.md, "Rows as a graph").
+    Only a driver with an `around` method has one."""
     s, err = await _gated_session(sid)
     if s is None:
         return err  # type: ignore[return-value]

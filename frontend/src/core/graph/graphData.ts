@@ -55,7 +55,7 @@ export function extractGraph(rows: QueryRows): Graph | null {
 
 // A SQL table's page as nodes, one per row in row order: the table is the label,
 // the columns the properties. The id is the one the server gives the same row
-// (docs/architecture/api.md, "Rows as a graph (Postgres)"). null without a key,
+// (docs/architecture/api.md, "Rows as a graph"). null without a key,
 // or when the page lacks a key column.
 export function rowsGraph(rows: QueryRows, table: string, key: string[]): Graph | null {
   const at = key.map((k) => rows.meta.findIndex((c) => c.name === k))

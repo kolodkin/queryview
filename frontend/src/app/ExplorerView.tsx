@@ -207,11 +207,10 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   // off this: nothing fires until the table is confirmed present, so a stale
   // selection (e.g. after a database switch) never issues doomed queries.
   const selected = tables.find((t) => t.name === table)
-  // A Postgres table with a primary key: its rows are nodes.
-  const keyed = connection?.type === 'postgres' ? selected : undefined
+  // A table the server gave a key (Postgres, MySQL): its rows are nodes.
   const pageGraph = useMemo(
-    () => (result && keyed?.key ? rowsGraph(result, keyed.name, keyed.key) : undefined),
-    [result, keyed],
+    () => (result && selected?.key ? rowsGraph(result, selected.name, selected.key) : undefined),
+    [result, selected],
   )
   const rowIds = useMemo(() => pageGraph?.nodes.map((n) => n.id) ?? [], [pageGraph])
   const around = useAround(result, !!pageGraph)

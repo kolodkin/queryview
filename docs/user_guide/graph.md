@@ -67,7 +67,7 @@ The Explorer and Scripts show a graph page the same way, opening
 **Side by side**, with **Table**, **Graph** and **Side by side** and no
 **Rows**. An Explorer label page draws a picked node's neighbourhood instead;
 see [A node's neighbourhood](#a-nodes-neighbourhood). So does a
-[Postgres table page](./explorer.md#postgres-rows-as-a-graph), whose nodes are
+[Postgres or MySQL table page](./explorer.md#rows-as-a-graph), whose nodes are
 rows.
 
 ## Travelling the graph

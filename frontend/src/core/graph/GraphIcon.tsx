@@ -1,6 +1,6 @@
 // The mark of a row that has linked rows: three nodes joined by two
 // relationships, in the first node colours GraphView draws with
-// (docs/user_guide/explorer.md, "Postgres rows as a graph").
+// (docs/user_guide/explorer.md, "Rows as a graph").
 export function GraphIcon({ label, testid }: { label: string; testid: string }) {
   return (
     <svg role="img" aria-label={label} data-testid={testid} viewBox="0 0 24 24" className="h-4 w-4">

@@ -436,7 +436,7 @@ def _fake_graph(monkeypatch, captured, row=None, links=()):
     """A fake connection over the catalog above: `row` is the picked row's
     jsonb text (None: no such row), `links` what the neighbour statement returns."""
     captured.update(sql=[], args=[], catalog=0)
-    monkeypatch.setattr("queryview.drivers.postgres._catalogs", {})
+    monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
 
     class _Txn:
         async def __aenter__(self):
