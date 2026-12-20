@@ -218,14 +218,18 @@ def agent_file_paths() -> list[str]:
     return [e.strip() for e in os.environ.get("AGENT_FILE_PATHS", "").split(os.pathsep) if e.strip()]
 
 
+def is_inside(path: str, root: str) -> bool:
+    """Whether `path` is `root` or under it, symlinks resolved."""
+    real, top = (os.path.normcase(os.path.realpath(p)) for p in (path, root))
+    return real == top or real.startswith(top.rstrip(os.sep) + os.sep)
+
+
 def in_agent_paths(path: str) -> bool:
     """Whether `path` is a file inside one of `agent_file_paths()` (a folder
-    covers everything under it), symlinks resolved."""
+    covers everything under it)."""
     if path == ":memory:" or os.path.isdir(path):
         return False
-    real = os.path.normcase(os.path.realpath(path))
-    roots = [os.path.normcase(os.path.realpath(e)) for e in agent_file_paths()]
-    return any(real == root or real.startswith(root.rstrip(os.sep) + os.sep) for root in roots)
+    return any(is_inside(path, root) for root in agent_file_paths())
 
 
 def parse_read_only(body: Any) -> tuple[bool, str | None]:

@@ -4,8 +4,10 @@ switches only its own tabs."""
 from __future__ import annotations
 
 import asyncio
+import os
 import sqlite3
 from collections.abc import Coroutine
+from pathlib import Path
 from typing import Any, TypeVar
 
 import duckdb
@@ -136,12 +138,19 @@ def test_push_dashboard_on_disconnected_session_fails_without_pushing():
         remote.unregister(rid)
 
 
+def _agent_duck_config(name: str) -> DuckConfig:
+    """A fresh DuckDB file in the suite's AGENT_FILE_PATHS (conftest): one the agent may use."""
+    path = Path(os.environ["AGENT_FILE_PATHS"]) / f"{name}.duckdb"
+    path.unlink(missing_ok=True)
+    duckdb.connect(str(path)).close()
+    return DuckConfig(str(path))
+
+
 def _agent_add(sid: str, name: str) -> dict:
-    """A session connection the agent owns. In-memory DuckDB keeps it offline;
-    add_connection itself refuses DuckDB, so it is added directly."""
+    """A session connection the agent owns, on an offline DuckDB file, added directly."""
     from queryview.connect import add_session_connection
 
-    state, message = _run(add_session_connection(sid, name, DuckConfig(":memory:"), "duckdb", "agent"))
+    state, message = _run(add_session_connection(sid, name, _agent_duck_config(name), "duckdb", "agent"))
     return {"ok": state is not None, "message": message}
 
 
@@ -184,6 +193,14 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
     ):
         assert _run(add_connection(sid, name, kind, {"path": str(path)})) == {"ok": False, "message": refused}
     assert _run(add_connection(sid, "af-lite", "sqlite", {"path": str(lite)}))["ok"] is True
+    # QueryView's own db.sqlite (saved connections, locks) stays out, even when a path covers it.
+    monkeypatch.setenv("AGENT_FILE_PATHS", f"{allowed}{os.pathsep}{os.environ['DATA_DIR']}")
+    own = {"path": str(connect._db_path())}
+    assert _run(add_connection(sid, "af-own", "sqlite", own)) == {"ok": False, "message": refused}
+    # The agent's own is checked at every use: once out of the paths, it is refused too.
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path / "elsewhere"))
+    assert _run(run_sql(sid, "SELECT 1", connection="af-lite"))["message"] == _FILE_REFUSED
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
 
     # The user's saved ones: reached by name and in a new tab inside the paths only.
     _run(_save_active_connection("af-saved", DuckConfig(str(duck)), "duckdb"))

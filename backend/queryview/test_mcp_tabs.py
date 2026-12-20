@@ -14,7 +14,6 @@ from starlette.datastructures import URL
 
 from queryview import mcp_server, remote, sessions
 from queryview.connect import add_session_connection
-from queryview.drivers.duckdb import DuckConfig
 from queryview.mcp_server import (
     new_connection,
     new_hook,
@@ -24,7 +23,7 @@ from queryview.mcp_server import (
     run_script,
     run_sql,
 )
-from queryview.test_mcp_connections import _connected_session
+from queryview.test_mcp_connections import _agent_duck_config, _connected_session
 
 
 def _run(coro):
@@ -37,8 +36,8 @@ def _ctx(url: str) -> Any:
 
 
 def _agent_duck(sid: str, name: str) -> None:
-    """A DuckDB session connection the agent added (add_connection refuses DuckDB)."""
-    state, message = _run(add_session_connection(sid, name, DuckConfig(":memory:"), "duckdb", "agent"))
+    """A DuckDB session connection the agent added."""
+    state, message = _run(add_session_connection(sid, name, _agent_duck_config(name), "duckdb", "agent"))
     assert state is not None, message
 
 

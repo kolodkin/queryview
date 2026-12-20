@@ -36,7 +36,7 @@ from .dashboard_entries import Entry
 from .dashboard_params import parse_params
 from .dashboards import _dashboard_event, get_dashboard
 from .drivers import DRIVERS
-from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, agent_file_paths, in_agent_paths
+from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, agent_file_paths, in_agent_paths, is_inside
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
 
@@ -306,7 +306,7 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     _, parsed, error = parse_driver_config({**(config if isinstance(config, dict) else {}), "type": type})
     if error or parsed is None:
         return {"ok": False, "message": error or "invalid config"}
-    if type in _FILE_DRIVERS and not in_agent_paths(parsed.path):  # type: ignore[union-attr]
+    if type in _FILE_DRIVERS and not _agent_file(parsed.path):  # type: ignore[union-attr]
         return {"ok": False, "message": f"the agent may add only {_FILE_KINDS}"}
     state, message = await add_session_connection(session_id, name.strip(), parsed, type, "agent")
     if state is None:
@@ -331,7 +331,7 @@ async def remove_connection(session_id: str, name: str) -> dict[str, Any]:
 async def _open_on(sid: str, connection: str, database: str | None) -> str | None:
     """Open `connection` (on `database`) on agent tab `sid`: None when done,
     else why not. Locked connections are refused, and so are DuckDB and SQLite
-    ones the agent did not add outside AGENT_FILE_PATHS: they read local files."""
+    ones outside AGENT_FILE_PATHS: they read local files."""
     listed = await _agent_listed(sid, connection)
     if listed is not None and await _file_refused(sid, listed):
         return _FILE_REFUSED
@@ -365,12 +365,20 @@ async def _agent_listed(session_id: str, name: str) -> dict[str, Any] | None:
     return next((c for c in await agent_connections_for(session_id) if c["name"] == name), None)
 
 
+def _agent_file(path: str) -> bool:
+    """Inside AGENT_FILE_PATHS and outside QueryView's own data dir, whose
+    db.sqlite holds the saved connections and their locks."""
+    return in_agent_paths(path) and not is_inside(path, str(_data_dir()))
+
+
 async def _file_refused(session_id: str, listed: dict[str, Any]) -> bool:
-    if listed["created_by"] == "agent" or listed["type"] in _AGENT_DRIVERS:
+    """A DuckDB or SQLite connection outside the agent's files, checked at every
+    use (the agent's own too): its path may have changed since it was added."""
+    if listed["type"] in _AGENT_DRIVERS:
         return False
     # shortcut: a DuckDB folder stays refused (its SQL reads any file), until DuckDB scopes it to the folder
     found = await _resolve(session_id, listed["name"])
-    return found is None or not in_agent_paths(found[1].path)  # type: ignore[union-attr]
+    return found is None or not _agent_file(found[1].path)  # type: ignore[union-attr]
 
 
 async def _read_only(session_id: str, name: str) -> bool:

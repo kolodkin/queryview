@@ -138,9 +138,8 @@ Both dashboard tools take a query as SQL or as a
 dashboard before anything runs. A pushed page's script can send
 `window.queries` anywhere, so either tool reads data, and a named connection
 obeys the agent's [connection rules](#tools): one `list_connections` does not
-show is `unknown connection "warehouse"`, and a DuckDB or SQLite one the agent
-did not add is refused outside
-[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths). `run_dashboard` fails that query;
+show is `unknown connection "warehouse"`, and a DuckDB or SQLite one outside
+[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths) is refused. `run_dashboard` fails that query;
 `push_dashboard` refuses the push, naming the first query or param that names
 it (`orders: unknown connection "warehouse"`).
 

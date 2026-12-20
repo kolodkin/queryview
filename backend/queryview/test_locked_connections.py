@@ -15,7 +15,7 @@ from queryview import connect, mcp_server, remote, sessions
 from queryview.conftest import app
 from queryview.connect import _db_path, _hash_passphrase, _passphrase_matches, add_session_connection
 from queryview.dashboard_queries import LookupError_
-from queryview.drivers.duckdb import DuckConfig
+from queryview.test_mcp_connections import _agent_duck_config
 
 
 def _run(coro):
@@ -360,7 +360,7 @@ def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
 # req: architecture/mcp/locked-refuses-both
 def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     sid = _run(sessions.create_session()).id
-    _run(add_session_connection(sid, "lock-race-duck", DuckConfig(":memory:"), "duckdb", "agent"))
+    _run(add_session_connection(sid, "lock-race-duck", _agent_duck_config("lock-race-duck"), "duckdb", "agent"))
 
     def locked_lookup(_sid):
         async def lookup(name, database):

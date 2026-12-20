@@ -202,7 +202,10 @@ paths you list in `AGENT_FILE_PATHS` (`:`-separated, `;` on Windows; unset,
 none). A listed folder covers every file under it, symlinks resolved. Inside
 them the agent may add a DuckDB `.duckdb` file or a SQLite file with
 `add_connection` / `new_connection`, open tabs on saved ones, and query them;
-a DuckDB folder or `:memory:` stays refused.
+a DuckDB folder, `:memory:` and QueryView's own data folder (`DATA_DIR`,
+`~/.queryview`, whose `db.sqlite` holds your connections and locks) stay
+refused. The check runs at every use, so a file moved out of the paths is
+refused again.
 
 ```sh
 AGENT_FILE_PATHS=/home/user/analytics:/data/sales_reporting.duckdb queryview
