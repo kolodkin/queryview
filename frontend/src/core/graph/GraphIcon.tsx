@@ -11,7 +11,7 @@ export function GraphIcon({ label, testid }: { label: string; testid: string }) 
         strokeWidth="1.6"
         strokeLinecap="round"
       />
-      <circle cx="5.5" cy="7" r="3.2" fill="#f472b6" />
+      <circle cx="5.5" cy="7" r="3.2" fill="#a78bfa" />
       <circle cx="18.5" cy="5.6" r="2.8" fill="#60a5fa" />
       <circle cx="12" cy="18" r="3" fill="#34d399" />
     </svg>
