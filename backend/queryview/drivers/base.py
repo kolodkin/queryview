@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, NamedTuple, Protocol, TypeAlias, runtime_checkable
 
 
@@ -220,8 +221,7 @@ def agent_file_paths() -> list[str]:
 
 def is_inside(path: str, root: str) -> bool:
     """Whether `path` is `root` or under it, symlinks resolved."""
-    real, top = (os.path.normcase(os.path.realpath(p)) for p in (path, root))
-    return real == top or real.startswith(top.rstrip(os.sep) + os.sep)
+    return Path(path).resolve().is_relative_to(Path(root).resolve())
 
 
 def in_agent_paths(path: str) -> bool:

@@ -40,10 +40,10 @@ def _client() -> TestClient:
     return TestClient(app, headers={"X-QV-Session": _run(sessions.create_session()).id})
 
 
-def _connected(name: str) -> TestClient:
-    """A client whose session is on a saved in-memory DuckDB connection `name`."""
+def _connected(name: str, path: str = ":memory:") -> TestClient:
+    """A client whose session is on a saved DuckDB connection `name`, in memory by default."""
     c = _client()
-    r = c.post("/api/db/connect", json={"type": "duckdb", "name": name, "path": ":memory:"})
+    r = c.post("/api/db/connect", json={"type": "duckdb", "name": name, "path": path})
     assert r.json()["ok"], r.text
     return c
 
@@ -322,10 +322,7 @@ def test_list_databases_leaves_out_locked_connections_even_when_unlocked():
 
 def test_list_databases_reports_a_failing_connection_without_failing_the_rest(monkeypatch, tmp_path):
     monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path))  # reachable, so it is opened
-    c = _client()
-    body = {"type": "duckdb", "name": "list-fail-duck", "path": str(tmp_path / "fail.duckdb")}
-    assert c.post("/api/db/connect", json=body).json()["ok"]
-    sid = c.headers["X-QV-Session"]
+    sid = _connected("list-fail-duck", str(tmp_path / "fail.duckdb")).headers["X-QV-Session"]
 
     async def boom(config, limit=1000, current=None):
         raise RuntimeError("server gone")

@@ -222,22 +222,21 @@ async def list_connections(session_id: str) -> dict[str, Any]:
     rec = await sessions.get_session_rec(session_id)
     if rec is None:
         return {"ok": False, "message": "unknown session"}
-    return {
-        "ok": True,
-        "file_paths": agent_file_paths(),
-        "connections": [
-            {
-                "name": c["name"],
-                "type": c["type"],
-                "scope": c["scope"],
-                "created_by": c["created_by"],
-                "active": c["name"] == rec.connection_name,  # names are unique
-                "reachable": not await _file_refused(session_id, c),
-                "read_only": await _read_only(session_id, c["name"]),
-            }
-            for c in await agent_connections_for(session_id)
-        ],
-    }
+
+    async def entry(c: dict[str, Any]) -> dict[str, Any]:
+        found = await _resolve(session_id, c["name"])  # once for both flags
+        return {
+            "name": c["name"],
+            "type": c["type"],
+            "scope": c["scope"],
+            "created_by": c["created_by"],
+            "active": c["name"] == rec.connection_name,  # names are unique
+            "reachable": not _out_of_reach(c["type"], found),
+            "read_only": found is not None and found[1].read_only,
+        }
+
+    conns = await agent_connections_for(session_id)
+    return {"ok": True, "file_paths": agent_file_paths(), "connections": list(await asyncio.gather(*map(entry, conns)))}
 
 
 @mcp.tool()
@@ -299,14 +298,12 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     """
     if await sessions.get_session_rec(session_id) is None:
         return {"ok": False, "message": "unknown session"}
-    if type not in _AGENT_DRIVERS + _FILE_DRIVERS:
-        return {"ok": False, "message": f"the agent may add only {_FILE_KINDS}"}
     if not name.strip():
         return {"ok": False, "message": "name required"}
     _, parsed, error = parse_driver_config({**(config if isinstance(config, dict) else {}), "type": type})
     if error or parsed is None:
         return {"ok": False, "message": error or "invalid config"}
-    if type in _FILE_DRIVERS and not _agent_file(parsed.path):  # type: ignore[union-attr]
+    if type in _FILE_DRIVERS and not _agent_file(parsed.path):
         return {"ok": False, "message": f"the agent may add only {_FILE_KINDS}"}
     state, message = await add_session_connection(session_id, name.strip(), parsed, type, "agent")
     if state is None:
@@ -371,19 +368,25 @@ def _agent_file(path: str) -> bool:
     return in_agent_paths(path) and not is_inside(path, str(_data_dir()))
 
 
-async def _file_refused(session_id: str, listed: dict[str, Any]) -> bool:
-    """A DuckDB or SQLite connection outside the agent's files, checked at every
-    use (the agent's own too): its path may have changed since it was added."""
-    if listed["type"] in _AGENT_DRIVERS:
+def _out_of_reach(type: str, found: tuple[str, Any] | None) -> bool:
+    """A DuckDB or SQLite connection (`found` as _resolve gives it) outside the
+    agent's files, checked at every use, the agent's own too: its path may have
+    changed since it was added."""
+    if type in _AGENT_DRIVERS:
         return False
     # shortcut: a DuckDB folder stays refused (its SQL reads any file), until DuckDB scopes it to the folder
-    found = await _resolve(session_id, listed["name"])
-    return found is None or not _agent_file(found[1].path)  # type: ignore[union-attr]
+    return found is None or not _agent_file(found[1].path)
+
+
+async def _file_refused(session_id: str, listed: dict[str, Any]) -> bool:
+    return listed["type"] not in _AGENT_DRIVERS and _out_of_reach(
+        listed["type"], await _resolve(session_id, listed["name"])
+    )
 
 
 async def _read_only(session_id: str, name: str) -> bool:
     found = await _resolve(session_id, name)
-    return found is not None and found[1].read_only  # type: ignore[attr-defined]
+    return found is not None and found[1].read_only
 
 
 def _agent_lookup(session_id: str) -> dashboard_queries.Lookup:
@@ -818,7 +821,7 @@ def _read_dir(path: str, files: tuple[str, ...], optional: set[str]) -> dict[str
     texts: dict[str, str] = {}
     for fname in files:
         p = root / fname
-        if p.resolve().is_relative_to(_data_dir().resolve()):  # resolved: a symlink can't reach in either
+        if is_inside(str(p), str(_data_dir())):  # resolved: a symlink can't reach in either
             raise ValueError("`dir` may not be inside the QueryView data dir")
         if fname in optional and not os.path.lexists(p):
             continue

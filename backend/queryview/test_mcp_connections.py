@@ -220,7 +220,9 @@ def test_list_connections_marks_file_connections_outside_agent_file_paths(tmp_pa
     _run(_save_active_connection("lf-in", DuckConfig(str(allowed / "sales.duckdb")), "duckdb"))
     _run(_save_active_connection("lf-out", DuckConfig(str(tmp_path / "hr")), "duckdb"))
     sid = _run(sessions.create_session()).id
-    reachable = lambda out: {n: c["reachable"] for n, c in _names(out).items() if n.startswith("lf-")}  # noqa: E731
+
+    def reachable(out):
+        return {n: c["reachable"] for n, c in _names(out).items() if n.startswith("lf-")}
 
     monkeypatch.delenv("AGENT_FILE_PATHS", raising=False)
     out = _run(list_connections(sid))
