@@ -688,19 +688,24 @@ async def _check_new_name(
         )
 
 
+async def _stage_folder(wd: Path, relpath: str, files: dict[str, str]) -> None:
+    """Make `relpath` in the clone hold exactly `files`, staged."""
+    fdir = wd / relpath
+    if fdir.exists():
+        shutil.rmtree(fdir)
+    fdir.mkdir(parents=True)
+    for fname, content in files.items():
+        (fdir / fname).write_text(content, encoding="utf-8")
+    await _git("add", "-A", "--", relpath, cwd=wd)
+
+
 async def save(ws: WorkspaceRec, d: dict[str, Any]) -> dict[str, Any]:
     """A user's Save of dashboard `d` (get_dashboard's shape)."""
     name, relpath = d["name"], dashboard_reldir(d["name"])
 
     async def stage(wd: Path, head: str | None) -> bool:
         await _check_new_name(ws, name, wd=wd, head=head)
-        ddir = wd / relpath
-        if ddir.exists():
-            shutil.rmtree(ddir)
-        ddir.mkdir(parents=True, exist_ok=True)
-        for fname, content in dashboard_to_files(d).items():
-            (ddir / fname).write_text(content, encoding="utf-8")
-        await _git("add", "-A", "--", relpath, cwd=wd)
+        await _stage_folder(wd, relpath, dashboard_to_files(d))
         return True
 
     async def after(wd: Path | None, committed: bool) -> None:
@@ -727,12 +732,7 @@ async def _upgrade_one(ws: WorkspaceRec, name: str) -> str:
             return False
         if await _last_commit(wd, head, relpath) != d["commit_sha"]:
             return False
-        ddir = wd / relpath
-        shutil.rmtree(ddir)
-        ddir.mkdir()
-        for fname, content in dashboard_to_files(d).items():
-            (ddir / fname).write_text(content, encoding="utf-8")
-        await _git("add", "-A", "--", relpath, cwd=wd)
+        await _stage_folder(wd, relpath, dashboard_to_files(d))
         return True
 
     async def after(wd: Path | None, committed: bool) -> None:
@@ -867,13 +867,7 @@ async def _save_folder(
     relpath = k.reldir(name)
 
     async def stage(wd: Path, head: str | None) -> bool:
-        fdir = wd / relpath
-        if fdir.exists():
-            shutil.rmtree(fdir)
-        fdir.mkdir(parents=True)
-        for fname, content in files.items():
-            (fdir / fname).write_text(content, encoding="utf-8")
-        await _git("add", "-A", "--", relpath, cwd=wd)
+        await _stage_folder(wd, relpath, files)
         return True
 
     async def after(wd: Path | None, committed: bool) -> None:

@@ -172,10 +172,7 @@ def script_from_data(data: Any, where: str) -> dict[str, Any]:
     """Validate a script mapping to upsert_script's fields."""
     if not isinstance(data, dict):
         raise YamlIOError(f"malformed {where}: expected a mapping")
-    sc = {
-        "name": data.get("name"),
-        "script": data.get("script", data.get("sql")),
-    }  # `sql`: an export from before the rename
+    sc = {"name": data.get("name"), "script": data.get("script", data.get("sql"))}  # sql: a pre-rename export
     if err := script_fields_error(sc["name"], sc["script"]):
         raise YamlIOError(f"malformed {where}: {err}")
     return sc

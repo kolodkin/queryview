@@ -40,7 +40,7 @@ export {
   connectionNames,
   entryConnection,
   entryQuery,
-  upgradeEntry,
+  upgradeQueries,
   federate,
   federatedRows,
   isFederated,

@@ -21,7 +21,7 @@ type Queries = Record<string, QueryEntry>
 export const entryQuery = (e: QueryEntry): string => (typeof e === 'string' ? e : e.query)
 
 // An entry the session kept from before `sql` became `query`, under the new key.
-export function upgradeEntry(e: QueryEntry): QueryEntry {
+function upgradeEntry(e: QueryEntry): QueryEntry {
   if (typeof e === 'string' || 'query' in e || !('sql' in e)) return e
   const { sql, ...rest } = e as { sql: string; connection: string; database?: string }
   return { ...rest, query: sql }
@@ -42,6 +42,8 @@ export function withConnection(e: QueryEntry, connection: string): QueryEntry {
 
 const mapValues = (queries: Queries, f: (e: QueryEntry) => QueryEntry): Queries =>
   Object.fromEntries(Object.entries(queries).map(([n, e]) => [n, f(e)]))
+
+export const upgradeQueries = (queries: Queries): Queries => mapValues(queries, upgradeEntry)
 
 const hasOptionsQuery = (p: unknown): p is Record<string, unknown> =>
   !!p && typeof p === 'object' && 'options_query' in p
