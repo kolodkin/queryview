@@ -49,8 +49,10 @@ dashboards/{name}/queries.yaml     # {query_name: SQL or {connection, query, dat
 dashboards/{name}/meta.yaml        # params, only when declared
 ```
 
-The folder is the dashboard's name, percent-encoded where needed; a `name`
-key in `meta.yaml` is ignored. A dashboard needs `dashboard.html` and
+The folder is the dashboard's name, percent-encoded where needed. A file
+with a key QueryView does not use is
+[refused](../architecture/storage.md#strict-yaml). A dashboard needs
+`dashboard.html` and
 `queries.yaml` (either may be empty): a dir missing one is a hand edit, so
 **Restore** returns 404 naming the file and a sync skips it. A sync also
 skips a folder the encoding would not write, such as `a%41` for `aA`, with a

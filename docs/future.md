@@ -48,6 +48,11 @@ no picker and lists only what `SHOW TABLES` returns.
   one in the repo. Refuse Save when the dashboard is behind, until the user
   takes the repo's copy with **Restore**.
 
+- **Format version in committed files.** Stamp each committed item (a
+  dashboard folder, a hook, an export document) with the format version that
+  wrote it, so a reader can tell a file from an older QueryView from a broken
+  one and name the upgrade it needs.
+
 ## Deferred
 
 Out of scope by design, not planned yet.

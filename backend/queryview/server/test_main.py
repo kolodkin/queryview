@@ -418,8 +418,8 @@ FED = {
     "name": "fed",
     "html": '<qv-select-view query="orders"></qv-select-view>',
     "queries": {
-        "total": {"connection": "local", "sql": "SELECT sum(amount) AS t FROM orders"},
-        "orders": {"connection": "warehouse", "sql": "SELECT sku, qty FROM stock ORDER BY sku"},
+        "total": {"connection": "local", "query": "SELECT sum(amount) AS t FROM orders"},
+        "orders": {"connection": "warehouse", "query": "SELECT sku, qty FROM stock ORDER BY sku"},
     },
     "params": [],
 }
@@ -458,7 +458,7 @@ def test_a_query_runs_on_the_connection_it_names(fed_client):
 
 # req: architecture/viewer_server_api/named-connection
 def test_a_query_naming_an_unconfigured_connection_fails_by_name(fed_client, dash_repo):
-    dash_repo.commit([{**FED, "queries": {**FED["queries"], "orders": {"connection": "nope", "sql": "SELECT 1"}}}])
+    dash_repo.commit([{**FED, "queries": {**FED["queries"], "orders": {"connection": "nope", "query": "SELECT 1"}}}])
     asyncio.run(fed_client.app.state.repo.refresh())
     r = fed_client.post("/api/run", json=ON_FED)
     assert r.status_code == 400

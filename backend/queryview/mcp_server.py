@@ -534,7 +534,7 @@ async def push_dashboard(
         dir: Absolute path of a folder holding `dashboard.html`,
             `queries.yaml` (a map like `queries`) and optionally `meta.yaml`
             (`params`), instead of `html` and `queries`. Inline `params` win
-            over meta.yaml; a `name` there is ignored.
+            over meta.yaml.
 
     Returns {ok, pushed, message, database}; "not connected" if
     the session has no connection and the dashboard is not federated.
@@ -734,7 +734,7 @@ async def push_hook(
         name: Optional name of a saved hook to edit; any other is refused.
         dir: Absolute path of a folder holding `hook.py` and optionally
             `meta.yaml` (`every`, `env`), instead of `script`. Inline values
-            win over meta.yaml; a `name` there is ignored.
+            win over meta.yaml.
 
     Returns {ok, pushed, message}.
     """
@@ -806,7 +806,7 @@ def _read_dashboard_dir(path: str, html: bool = True) -> dict[str, Any]:
     git-sync layout; without `html`, dashboard.html is not read."""
     files = tuple(f for f in gitsync.DASHBOARD_FILES if html or f != "dashboard.html")
     texts = _read_dir(path, files, {"meta.yaml"})
-    return gitsync.dashboard_from_files({"dashboard.html": "", **texts}, legacy=False)
+    return gitsync.dashboard_from_files({"dashboard.html": "", **texts})
 
 
 def _read_dir(path: str, files: tuple[str, ...], optional: set[str]) -> dict[str, str]:

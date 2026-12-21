@@ -109,13 +109,16 @@ def test_push_dashboard_names_no_connection():
 
 
 # req: architecture/mcp/push-dashboard
-def test_push_dashboard_ignores_a_name_in_the_folders_meta(tmp_path):
+def test_push_dashboard_refuses_a_name_in_the_folders_meta(tmp_path):
     """Only the `name` argument edits a saved dashboard; the folder never names one."""
     (tmp_path / "dashboard.html").write_text("<p></p>")
     (tmp_path / "queries.yaml").write_text("q: SELECT 1\n")
     (tmp_path / "meta.yaml").write_text("name: no such dash\n")
     rid = remote.register(_connected_session("sc-dir"))
     try:
+        out = _run(push_dashboard(rid, dir=str(tmp_path)))
+        assert out["message"] == "malformed dashboard file: meta.yaml: unknown key 'name'"
+        (tmp_path / "meta.yaml").unlink()
         assert _run(push_dashboard(rid, dir=str(tmp_path)))["pushed"] is True
         msg = _run(remote.next_message(rid, 1.0))
         assert msg is not None and msg["name"] == ""
