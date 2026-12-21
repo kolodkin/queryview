@@ -91,7 +91,13 @@ describe('runSummary', () => {
   it('names the failing statement and its error, nothing else', () => {
     const run = [
       { ...base, meta: null, status: 'OK', elapsed_ms: 3 },
-      { ...base, ok: false, meta: null, message: 'no such table', statement: 'SELECT *\n  FROM nope' },
+      {
+        ...base,
+        ok: false,
+        meta: null,
+        message: 'no such table',
+        statement: 'SELECT *\n  FROM nope',
+      },
     ]
     expect(runSummary(run)).toEqual({ ok: false, text: 'Statement #2 Failed - no such table' })
   })
