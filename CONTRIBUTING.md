@@ -163,8 +163,10 @@ from the tag (no version bump in `pyproject.toml`).
 
 [`CHANGELOG.md`](CHANGELOG.md) follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): record each
-notable change under **Unreleased** in the change that makes it, and rename
-that section to the version when you tag it. QueryView is still on `0.x.y`
+notable change under **Unreleased** in the change that makes it. Before
+running the workflow, commit the release's changelog: rename **Unreleased** to
+`## [X.Y.Z] - YYYY-MM-DD`, add an empty **Unreleased** above it and update the
+compare links at the bottom. The workflow refuses a tag with no such section. QueryView is still on `0.x.y`
 versions: a breaking change bumps the minor version (`0.1.0` → `0.2.0`),
 anything else the patch version (`0.1.0` → `0.1.1`).
 

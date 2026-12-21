@@ -9,8 +9,6 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-21
-
 Query text is named `query` instead of `sql`: on a Neo4j connection it is
 Cypher.
 
@@ -39,5 +37,4 @@ Cypher.
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
 
-[unreleased]: https://github.com/kolodkin/queryview/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/kolodkin/queryview/compare/v0.0.9...v0.1.0
+[unreleased]: https://github.com/kolodkin/queryview/compare/v0.0.9...HEAD
