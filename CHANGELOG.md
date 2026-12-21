@@ -32,7 +32,9 @@ run `statement`.
   `{connection, query, database?}`, and a param's `options_sql` is
   `options_query`. Dashboards saved with the old keys still load from the
   workspace; a YAML import, a git-sync folder and an agent's push with them
-  are refused by name. Rewrite a synced repo with the upgrade command.
+  are refused by name. Rewrite a synced repo with the upgrade command. It
+  rewrites only dashboards the workspace holds: rename the keys by hand in a
+  repo folder it has no row for.
 - **Breaking:** `/api/db/execute` takes `{script}` and its results carry
   `statement`; `/api/scripts` takes and returns `{name, script}`.
 - **Breaking:** the hook function is `query(connection, query, database=None)`;
@@ -43,7 +45,8 @@ run `statement`.
   params and the viewer server's config refuse a key QueryView does not use,
   as `unknown key 'theme'`. A `name` in a `meta.yaml` and a dashboard
   document's top-level `connection`, ignored before, are refused: remove
-  them. See [storage.md](./docs/architecture/storage.md#strict-yaml).
+  them. A param with an unknown key is refused on **Save** and in an
+  agent's push too. See [storage.md](./docs/architecture/storage.md#strict-yaml).
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
 
