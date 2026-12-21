@@ -9,29 +9,30 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 
 <!-- req: session-info -->
 - `session_info(session_id)` — what the session is on: `{ok, connected,
-  connection, type, read_only, database, databases, workspace, tables: [{name, …}]}`
-  (`tables` lists the selected database's; `read_only` is the connection's
-  [read-only](../user_guide/connect.md#read-only-connections) setting). The starting point for schema
-  discovery. On a
+  connection, type, read_only, database, databases, workspace, tables: [{name, …}]}`.
+  `tables` lists the selected database's. `read_only` is the connection's
+  [read-only](../user_guide/connect.md#read-only-connections) setting. It is
+  the starting point for schema discovery. On a
   [locked](../user_guide/connect.md#locked-connections) connection it returns
   only `{ok, connected, locked: true, workspace, tables: []}`.
   <!-- req: connections -->
 - Connections ([access rule](../user_guide/connect.md#session-connections)):
-  `list_connections(session_id)` tags each with `scope`, `created_by`,
-  `active`, `read_only` (its [read-only](../user_guide/connect.md#read-only-connections)
-  setting) and [`reachable`](#agent-file-paths), leaving out
-  [locked](../user_guide/connect.md#locked-connections) ones, plus the
-  allowed `file_paths`;
-  `list_databases(session_id, connection?)` lists the databases of each listed
-  connection, or of `connection` only, each marked `reachable` too; an
-  unreachable one lists no databases.
-  `add_connection(session_id, name, type, config)` adds a ClickHouse,
-  Postgres, MySQL or Neo4j session connection, or a reachable DuckDB or SQLite
-  one (`read_only: true` in `config`
-  makes it [read-only](../user_guide/connect.md#read-only-connections)), `new_connection(session_name, name,
-  type, config)` adds one to a new tab and opens it there, and
-  `remove_connection(session_id, name)` works only on the agent's own. In the browser, an add/remove refreshes an armed tab's
-  connection lists (pill menu, Connect).
+  - `list_connections(session_id)` tags each with `scope`, `created_by`,
+    `active`, `read_only` and [`reachable`](#agent-file-paths). It leaves out
+    [locked](../user_guide/connect.md#locked-connections) ones, and also
+    returns the allowed `file_paths`.
+  - `list_databases(session_id, connection?)` lists the databases of each
+    listed connection, or of `connection` only. Each is marked `reachable`
+    too; an unreachable one lists no databases.
+  - `add_connection(session_id, name, type, config)` adds a ClickHouse,
+    Postgres, MySQL or Neo4j session connection, or a reachable DuckDB or
+    SQLite one. `read_only: true` in `config` makes it
+    [read-only](../user_guide/connect.md#read-only-connections).
+  - `new_connection(session_name, name, type, config)` adds one to a new tab
+    and opens it there.
+  - `remove_connection(session_id, name)` works only on the agent's own.
+  - In the browser, an add or remove refreshes an armed tab's connection lists
+    (pill menu, Connect).
   <!-- req: agent-tabs -->
 - Agent tabs: `new_script`, `new_dashboard`, `new_hook` and `new_explorer`
   take `session_name` and otherwise their push tool's arguments. Each creates
