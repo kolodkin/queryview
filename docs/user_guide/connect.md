@@ -198,11 +198,14 @@ restarts (the session then reads as disconnected).
 ## Agent file paths
 
 <!-- req: agent-file-paths -->
-DuckDB and SQLite read local files, so the agent uses one only inside the
-folders and files you list in `AGENT_FILE_PATHS` (`:`-separated, `;` on
-Windows); unset, none. It may then add, open and query those files like any
-other connection. A SQLite file inside them refuses `ATTACH` in your scripts
-too. [MCP tools](../architecture/mcp.md#agent-file-paths) states what counts.
+DuckDB and SQLite read local files. The agent uses one only inside the
+folders and files you list in `AGENT_FILE_PATHS`.
+
+- Separate entries with `:` (`;` on Windows). Unset, the agent uses none.
+- Inside them it may add, open and query files like any other connection.
+- A SQLite file inside them refuses `ATTACH` in your scripts too.
+
+[MCP tools](../architecture/mcp.md#agent-file-paths) states what counts.
 
 ```sh
 AGENT_FILE_PATHS=/home/user/analytics:/data/sales_reporting.duckdb queryview
