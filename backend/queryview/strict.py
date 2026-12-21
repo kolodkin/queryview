@@ -3,7 +3,7 @@ entry, a param, a YAML document, a config file. A key the model does not
 declare is refused, so a typo is named instead of silently dropped.
 
 `refusal` words a failed validation as QueryView's messages do; a model's
-typed fields are all `Text`, so one wording covers them."""
+typed fields are all non-empty strings, so one wording covers them."""
 
 from __future__ import annotations
 

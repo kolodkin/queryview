@@ -74,6 +74,7 @@ def _connection(entry: object, position: int) -> Connection:
     if conn_type == "duckdb" and _is_folder(config.path):  # type: ignore[union-attr]
         # A folder connection's SQL can read any local file, this config included.
         raise fault("a DuckDB folder is not allowed on the server")
+    # Not a Strict model: the keys depend on the driver.
     known = {"name", "type", "database", *DRIVERS[conn_type].config_to_dict(config)}
     if unknown := [key for key in entry if key not in known]:
         raise fault(f"unknown key {unknown[0]!r}")

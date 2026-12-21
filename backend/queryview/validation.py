@@ -114,7 +114,7 @@ def _entry_error(entry: object, label: str) -> str | None:
     if why is None:
         return None
     name = _name_of(entry)
-    shown = "" if name is None or "options_sql" in entry else f" {_shown(name)}"
+    shown = "" if name is None or any(key in entry for key in ParamSpec.renamed) else f" {_shown(name)}"
     return f"invalid {label}{shown} {why}"
 
 

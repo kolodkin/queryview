@@ -734,7 +734,7 @@ async def push_hook(
         name: Optional name of a saved hook to edit; any other is refused.
         dir: Absolute path of a folder holding `hook.py` and optionally
             `meta.yaml` (`every`, `env`), instead of `script`. Inline values
-            win over meta.yaml; a `name` there is ignored.
+            win over meta.yaml.
 
     Returns {ok, pushed, message}.
     """
