@@ -9,23 +9,30 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 
 <!-- req: session-info -->
 - `session_info(session_id)` — what the session is on: `{ok, connected,
-  connection, type, database, databases, workspace, tables: [{name, …}]}`
-  (`tables` lists the selected database's). The starting point for schema
-  discovery. On a
+  connection, type, read_only, database, databases, workspace, tables: [{name, …}]}`.
+  `tables` lists the selected database's. `read_only` is the connection's
+  [read-only](../user_guide/connect.md#read-only-connections) setting. It is
+  the starting point for schema discovery. On a
   [locked](../user_guide/connect.md#locked-connections) connection it returns
   only `{ok, connected, locked: true, workspace, tables: []}`.
   <!-- req: connections -->
 - Connections ([access rule](../user_guide/connect.md#session-connections)):
-  `list_connections(session_id)` tags each with `scope`, `created_by`,
-  `active`, leaving out [locked](../user_guide/connect.md#locked-connections) ones;
-  `list_databases(session_id, connection?)` lists the databases of each listed
-  connection, or of `connection` only.
-  `add_connection(session_id, name, type, config)` adds a ClickHouse,
-  Postgres, MySQL or Neo4j session connection (`read_only: true` in `config`
-  makes it [read-only](../user_guide/connect.md#read-only-connections)), `new_connection(session_name, name,
-  type, config)` adds one to a new tab and opens it there, and
-  `remove_connection(session_id, name)` works only on the agent's own. In the browser, an add/remove refreshes an armed tab's
-  connection lists (pill menu, Connect).
+  - `list_connections(session_id)` tags each with `scope`, `created_by`,
+    `active`, `read_only` and [`reachable`](#agent-file-paths). It leaves out
+    [locked](../user_guide/connect.md#locked-connections) ones, and also
+    returns the allowed `file_paths`.
+  - `list_databases(session_id, connection?)` lists the databases of each
+    listed connection, or of `connection` only. Each is marked `reachable`
+    too; an unreachable one lists no databases.
+  - `add_connection(session_id, name, type, config)` adds a ClickHouse,
+    Postgres, MySQL or Neo4j session connection, or a reachable DuckDB or
+    SQLite one. `read_only: true` in `config` makes it
+    [read-only](../user_guide/connect.md#read-only-connections).
+  - `new_connection(session_name, name, type, config)` adds one to a new tab
+    and opens it there.
+  - `remove_connection(session_id, name)` works only on the agent's own.
+  - In the browser, an add or remove refreshes an armed tab's connection lists
+    (pill menu, Connect).
   <!-- req: agent-tabs -->
 - Agent tabs: `new_script`, `new_dashboard`, `new_hook` and `new_explorer`
   take `session_name` and otherwise their push tool's arguments. Each creates
@@ -130,10 +137,30 @@ Both dashboard tools take a query as SQL or as a
 dashboard before anything runs. A pushed page's script can send
 `window.queries` anywhere, so either tool reads data, and a named connection
 obeys the agent's [connection rules](#tools): one `list_connections` does not
-show is `unknown connection "warehouse"`, and a DuckDB or SQLite one the agent
-did not add is refused. `run_dashboard` fails that query;
+show is `unknown connection "warehouse"`, and an unreachable one is refused.
+`run_dashboard` fails that query;
 `push_dashboard` refuses the push, naming the first query or param that names
 it (`orders: unknown connection "warehouse"`).
+
+## Agent file paths
+
+<!-- req: agent-file-paths -->
+A DuckDB or SQLite connection is **reachable** by the agent only when its file
+lies inside an entry of
+[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths), symlinks
+resolved, and outside QueryView's data folder, whose `db.sqlite` holds the
+connections and their locks. A DuckDB folder and `:memory:` never are; every
+other driver always is. Every tool that opens, queries or pushes to a
+connection refuses an unreachable one with `the agent may switch only to …`;
+the listings show it, marked `reachable: false`, without opening it.
+
+The check runs at each use, the agent's own connections included, so a file
+moved out of the paths is refused again. Nothing reaches past the file: a
+DuckDB file connection runs with external access off, and a SQLite file inside
+the paths refuses `ATTACH` and `VACUUM INTO` in every script.
+
+**Why a DuckDB folder stays out:** its data files need external file access,
+and DuckDB cannot scope that access to the folder.
 
 ## Security
 

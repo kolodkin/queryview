@@ -16,9 +16,11 @@ revise it with `push_*` on its `session_id`.
 
 ## Connections
 
-Any ClickHouse/Postgres/MySQL/Neo4j connection `list_connections` shows, or one you add:
-`new_connection` opens a tab on it. A Neo4j connection takes Cypher wherever a tool says SQL;
-a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
+Every `new_*` tool takes any connection `list_connections` shows as `reachable`, or one
+you add: ClickHouse/Postgres/MySQL/Neo4j, or a DuckDB or SQLite file inside its
+`file_paths`. Asked for an unreachable one, tell the user its file is outside the
+operator's AGENT_FILE_PATHS (or that the list is empty). A Neo4j connection takes
+Cypher wherever a tool says SQL; a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
 one, open another tab. To read another connection, pass `connection` (and
 `database`) to `run_sql`, `run_script` or `run_dashboard`; no session changes. A locked
 connection (see `session_info`) refuses every push and query with "connection is
@@ -29,7 +31,9 @@ locked"; use another one.
 `run_script` is the default for any SQL, reads and writes alike, and returns each
 statement's result to you (`run_sql` is the read-only alternative). On a
 connection the user marked read-only, `run_script` refuses writes; add your
-own with `read_only: true` in `config` when you only mean to read.
+own with `read_only: true` in `config` when you only mean to read. Where
+`list_connections` or `session_info` shows `read_only: true`, plan reads only,
+and tell the user a write needs a connection without it.
 
 1. Explore and apply writes with `run_script` — apply each write once.
 2. `push_script` the final SQL with `run=False` — never re-run writes.

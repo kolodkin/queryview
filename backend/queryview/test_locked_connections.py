@@ -15,7 +15,7 @@ from queryview import connect, mcp_server, remote, sessions
 from queryview.conftest import app
 from queryview.connect import _db_path, _hash_passphrase, _passphrase_matches, add_session_connection
 from queryview.dashboard_queries import LookupError_
-from queryview.drivers.duckdb import DuckConfig
+from queryview.test_mcp_connections import _agent_duck_config
 
 
 def _run(coro):
@@ -40,10 +40,10 @@ def _client() -> TestClient:
     return TestClient(app, headers={"X-QV-Session": _run(sessions.create_session()).id})
 
 
-def _connected(name: str) -> TestClient:
-    """A client whose session is on a saved in-memory DuckDB connection `name`."""
+def _connected(name: str, path: str = ":memory:") -> TestClient:
+    """A client whose session is on a saved DuckDB connection `name`, in memory by default."""
     c = _client()
-    r = c.post("/api/db/connect", json={"type": "duckdb", "name": name, "path": ":memory:"})
+    r = c.post("/api/db/connect", json={"type": "duckdb", "name": name, "path": path})
     assert r.json()["ok"], r.text
     return c
 
@@ -303,11 +303,11 @@ def test_delete_drops_a_session_connection_of_this_session():
 def test_list_databases_leaves_out_locked_connections_even_when_unlocked():
     c = _connected("lock-list-duck")
     sid = c.headers["X-QV-Session"]
-    assert {"name": "lock-list-duck", "type": "duckdb", "databases": []} in _run(mcp_server.list_databases(sid))[
+    assert {"name": "lock-list-duck", "type": "duckdb", "reachable": False} in _run(mcp_server.list_databases(sid))[
         "connections"
     ]
     assert _run(mcp_server.list_databases(sid, "lock-list-duck"))["connections"] == [
-        {"name": "lock-list-duck", "type": "duckdb", "databases": []}
+        {"name": "lock-list-duck", "type": "duckdb", "reachable": False}
     ]
     # The locking tab holds the unlock token, but the lock is the connection's.
     assert c.post("/api/db/lock", json={"name": "lock-list-duck", "passphrase": "pw"}).json()["ok"]
@@ -320,15 +320,18 @@ def test_list_databases_leaves_out_locked_connections_even_when_unlocked():
     assert _run(mcp_server.list_databases("no-such-session"))["ok"] is False
 
 
-def test_list_databases_reports_a_failing_connection_without_failing_the_rest(monkeypatch):
-    sid = _connected("list-fail-duck").headers["X-QV-Session"]
+def test_list_databases_reports_a_failing_connection_without_failing_the_rest(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path))  # reachable, so it is opened
+    sid = _connected("list-fail-duck", str(tmp_path / "fail.duckdb")).headers["X-QV-Session"]
 
     async def boom(config, limit=1000, current=None):
         raise RuntimeError("server gone")
 
     monkeypatch.setattr(connect.DRIVERS["duckdb"], "list_databases", boom)
     out = _run(mcp_server.list_databases(sid, "list-fail-duck"))
-    assert out["connections"] == [{"name": "list-fail-duck", "type": "duckdb", "error": "RuntimeError: server gone"}]
+    assert out["connections"] == [
+        {"name": "list-fail-duck", "type": "duckdb", "reachable": True, "error": "RuntimeError: server gone"}
+    ]
 
 
 # req: architecture/dashboards/named-connection
@@ -354,7 +357,7 @@ def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
 # req: architecture/mcp/locked-refuses-both
 def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     sid = _run(sessions.create_session()).id
-    _run(add_session_connection(sid, "lock-race-duck", DuckConfig(":memory:"), "duckdb", "agent"))
+    _run(add_session_connection(sid, "lock-race-duck", _agent_duck_config("lock-race-duck"), "duckdb", "agent"))
 
     def locked_lookup(_sid):
         async def lookup(name, database):

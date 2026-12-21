@@ -33,6 +33,7 @@ from .base import (
     TextResult,
     build_order_by,
     error_message,
+    in_agent_paths,
     parse_read_only,
     query_timeout,
     run_read_only_script,
@@ -76,11 +77,12 @@ class _NoAttach(sqlite3.Connection):
 async def _connect(c: SqliteConfig, timeout: float | None = None, read_only: bool = True):
     """Short-lived autocommit connection (a script's own BEGIN/COMMIT work),
     closed on exit. It never creates the file: reads open it read-only, the
-    script run read-write. Work still running `timeout` seconds (the query
-    timeout by default) after the open is aborted: the progress handler is
-    SQLite's only statement timeout."""
+    script run read-write, refusing ATTACH too on a file inside the agent's
+    paths. Work still running `timeout` seconds (the query timeout by default)
+    after the open is aborted: the progress handler is SQLite's only statement
+    timeout."""
     uri = f"{Path(c.path).absolute().as_uri()}?mode={'ro' if read_only else 'rw'}"
-    factory = _NoAttach if read_only else sqlite3.Connection
+    factory = _NoAttach if read_only or in_agent_paths(c.path) else sqlite3.Connection
     conn = await aiosqlite.connect(uri, uri=True, isolation_level=None, factory=factory)
     try:
         deadline = time.monotonic() + (query_timeout.get() if timeout is None else timeout)
