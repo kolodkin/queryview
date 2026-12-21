@@ -64,7 +64,7 @@ test("mcp new_script opens a session of the agent's own at its link", async ({ p
   // One call opens the tab on a connection and queues the script before anyone opens the link.
   const made = await mcpCall(baseURL!, "new_script", {
     session_name: "orders",
-    query: "SELECT 42 AS answer",
+    script: "SELECT 42 AS answer",
     connection: name,
     database: chDb(),
     run: true,
@@ -85,7 +85,7 @@ test("mcp new_script opens a session of the agent's own at its link", async ({ p
   await expect(tab).toHaveTitle(/Agent › orders/);
 
   // A later push lands in the open tab; the user's own editor was never touched.
-  const again = await mcpCall(baseURL!, "push_script", { session_id: sid, query: "SELECT 7 AS answer" });
+  const again = await mcpCall(baseURL!, "push_script", { session_id: sid, script: "SELECT 7 AS answer" });
   expect(again).toMatchObject({ ok: true, message: "delivered" });
   await expect(tab.getByTestId("scripts-input")).toHaveValue("SELECT 7 AS answer");
   await page.getByTestId("nav-scripts").click();

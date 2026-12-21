@@ -1152,13 +1152,13 @@ def test_merge_skips_invalid_hook(git_env, tmp_path):
 
 def _local_sql(name: str) -> str | None:
     s = _run(saved_scripts.get_script(name, _default_ws_id()))
-    return s["query"] if s else None
+    return s["script"] if s else None
 
 
 # req: architecture/api/scripts-api
 def test_script_save_rename_delete_commit(git_env, default_ws_id):
     ws = _default_ws()
-    assert _run(gitsync.save_script(ws, {"name": "load", "query": "SELECT 1"}))["committed"] is True
+    assert _run(gitsync.save_script(ws, {"name": "load", "script": "SELECT 1"}))["committed"] is True
     assert _remote_text(git_env, "scripts/load/script.sql") == "SELECT 1"
     assert _remote_log(git_env).splitlines()[0].endswith(" store script load")
     assert _run(gitsync.rename_script(ws, "load", "load2"))["committed"] is True
@@ -1174,7 +1174,7 @@ def test_script_save_rename_delete_commit(git_env, default_ws_id):
 
 # req: architecture/api/scripts-api
 def test_sync_imports_missing_script_only(git_env, default_ws_id, tmp_path):
-    _run(gitsync.save_script(_default_ws(), {"name": "kept", "query": "SELECT 'local'"}))
+    _run(gitsync.save_script(_default_ws(), {"name": "kept", "script": "SELECT 'local'"}))
 
     def add(wd: Path) -> None:
         for name, sql in (
@@ -1196,10 +1196,10 @@ def test_sync_imports_missing_script_only(git_env, default_ws_id, tmp_path):
 
 # req: architecture/api/scripts-api
 def test_save_refused_by_remote_stores_nothing(git_env, default_ws_id):
-    _run(gitsync.save_script(_default_ws(), {"name": "load", "query": "SELECT 1"}))
+    _run(gitsync.save_script(_default_ws(), {"name": "load", "script": "SELECT 1"}))
     _refuse_pushes(git_env)
     with pytest.raises(GitSyncError):
-        _run(gitsync.save_script(_default_ws(), {"name": "load", "query": "SELECT 2"}))
+        _run(gitsync.save_script(_default_ws(), {"name": "load", "script": "SELECT 2"}))
     assert _local_sql("load") == "SELECT 1"
 
 

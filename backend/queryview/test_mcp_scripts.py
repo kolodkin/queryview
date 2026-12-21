@@ -14,7 +14,7 @@ def test_run_script_runs_writes_and_returns_each_statement():
     out = _run(run_script(sid, "CREATE TABLE t (a INTEGER); INSERT INTO t VALUES (1), (2); SELECT a FROM t ORDER BY a"))
     assert out["ok"] is True
     create, insert, select = out["results"]
-    assert create["ok"] and create["query"] == "CREATE TABLE t (a INTEGER)"
+    assert create["ok"] and create["statement"] == "CREATE TABLE t (a INTEGER)"
     assert create["rows"] is None and create["columns"] is None
     assert insert["ok"]
     assert select["columns"] == ["a"] and len(select["types"]) == 1
@@ -34,7 +34,7 @@ def test_run_script_stops_at_first_error():
 
 # req: architecture/mcp/run-script
 def test_run_script_requires_sql():
-    assert _run(run_script(_connected_session("ss-empty"), "  ")) == {"ok": False, "message": "query required"}
+    assert _run(run_script(_connected_session("ss-empty"), "  ")) == {"ok": False, "message": "script required"}
 
 
 # req: architecture/mcp/run-script
@@ -51,7 +51,7 @@ def test_push_script_delivers_to_the_armed_session():
         out = _run(push_script(rid, "SELECT 1; SELECT 2", run=True))
         assert out["ok"] is True and out["message"] == "delivered"
         msg = _run(remote.next_message(rid, 1.0))
-        assert msg == {"type": "script", "query": "SELECT 1; SELECT 2", "run": True}
+        assert msg == {"type": "script", "script": "SELECT 1; SELECT 2", "run": True}
         _run(push_script(rid, "SELECT 3"))
         msg = _run(remote.next_message(rid, 1.0))
         assert msg is not None and msg["run"] is False

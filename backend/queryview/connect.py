@@ -1066,7 +1066,7 @@ async def execute_script_at(driver: Driver, config: DriverConfig, database: str 
         "database": database,
         "results": [
             {
-                "query": r.sql,
+                "statement": r.sql,
                 "ok": r.ok,
                 "meta": [c._asdict() for c in r.rows.meta] if r.rows is not None else None,
                 "data": r.rows.data if r.rows is not None else None,

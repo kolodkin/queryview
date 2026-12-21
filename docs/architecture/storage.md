@@ -96,15 +96,16 @@ workspace and, like dashboards and hooks, keep it from being deleted.
 
 ## Renamed keys
 
-Query text is named `query`, not `sql`, since on Neo4j it is Cypher. The
-`scripts.sql` column keeps its name: the API maps it to `query`.
+Query text is named `query`, not `sql`, since on Neo4j it is Cypher; a
+`;`-separated script is `script` and each statement of its run `statement`.
+The `scripts.sql` column keeps its name: the API maps it to `script`.
 
 <!-- req: legacy-sql-keys -->
 A dashboard written before the rename still loads: a query entry's `sql` key
 reads as `query` and a param's `options_sql` as `options_query`, from a stored
 row, a git-sync folder (the viewer server's too), a YAML import, and a
 browser's `/api/runqueries` or Save body. A script YAML file's `sql` reads as
-`query`. An agent's tool call takes the new names only.
+`script`. An agent's tool call takes the new names only.
 
 <!-- req: upgrade-query-keys -->
 `python -m queryview.migrations.upgrade_query_keys`, run once with QueryView stopped,

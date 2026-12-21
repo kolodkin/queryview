@@ -56,15 +56,15 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   ([scripts.md](../user_guide/scripts.md#file-writes)). ClickHouse errors name
   the `query_id` to look up in `system.query_log`.
   <!-- req: run-script -->
-- `run_script(session_id, query, connection?, database?)` — run a script like
+- `run_script(session_id, script, connection?, database?)` — run a script like
   the [Scripts](../user_guide/scripts.md) page's Run all, on a target chosen as
   `run_query`'s, **writes included** unless the connection is
-  [read-only](./overview.md#read-only-connections), returning `{ok, database, results: [{query,
+  [read-only](./overview.md#read-only-connections), returning `{ok, database, results: [{statement,
   ok, status, message, columns, types, rows, truncated, elapsed_ms}]}` to the
   agent. Stops at the first failure; `columns`/`types`/`rows` are null for a
   statement without rows.
   <!-- req: push-script -->
-- `push_script(session_id, query, run?=false)` — replace the Scripts editor's
+- `push_script(session_id, script, run?=false)` — replace the Scripts editor's
   text; the browser navigates there and, with `run`, runs it all (results stay
   in the browser). Returns
   `{ok, message, database}`; `ok:false` for an unknown id, a held lock

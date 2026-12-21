@@ -111,7 +111,7 @@ def test_script_export_import_over_api(default_ws_id):
         "hooks": 0,
         "scripts": 1,
     }
-    assert (_run(saved_scripts.get_script("api_load", default_ws_id)) or {})["query"] == "SELECT 1"
+    assert (_run(saved_scripts.get_script("api_load", default_ws_id)) or {})["script"] == "SELECT 1"
     assert c.get("/api/export", params={"kind": "script", "name": "api_never"}).status_code == 404
 
 

@@ -350,7 +350,7 @@ test("saving the scratchpad under a taken name is refused", async ({ page, seeds
     await page.getByTestId("script-save").click();
     await expect(page.getByTestId("script-error")).toHaveText(`A script named “${name}” already exists.`);
     await shot("taken name refused");
-    expect((await api(`${baseURL}/api/scripts/${name}`)).body.query).toBe("SELECT 1");
+    expect((await api(`${baseURL}/api/scripts/${name}`)).body.script).toBe("SELECT 1");
   } finally {
     await dropScript(baseURL, name);
   }
@@ -464,7 +464,7 @@ test("a workspace switch moves the text to the scratchpad", async ({ page, seeds
   const ws = `e2e-${uid(6)}`;
   await api(`${baseURL}/api/workspaces`, { json: { name: ws } });
   // The other workspace holds a script of the same name: the page must not adopt it.
-  await api(`${baseURL}/api/scripts`, { json: { name, query: "SELECT 'theirs'", workspace: ws } });
+  await api(`${baseURL}/api/scripts`, { json: { name, script: "SELECT 'theirs'", workspace: ws } });
   try {
     await connect(page, DUCK, await seeds.duckdb());
     await openScriptsPage(page);
@@ -480,9 +480,9 @@ test("a workspace switch moves the text to the scratchpad", async ({ page, seeds
     await expect(input).toHaveValue("SELECT 'edited'");
     await shot("after workspace switch");
     await saveScriptAs(page, other);
-    expect((await api(`${baseURL}/api/scripts/${name}?workspace=default`)).body.query).toBe("SELECT 'mine'");
-    expect((await api(`${baseURL}/api/scripts/${name}?workspace=${ws}`)).body.query).toBe("SELECT 'theirs'");
-    expect((await api(`${baseURL}/api/scripts/${other}?workspace=${ws}`)).body.query).toBe("SELECT 'edited'");
+    expect((await api(`${baseURL}/api/scripts/${name}?workspace=default`)).body.script).toBe("SELECT 'mine'");
+    expect((await api(`${baseURL}/api/scripts/${name}?workspace=${ws}`)).body.script).toBe("SELECT 'theirs'");
+    expect((await api(`${baseURL}/api/scripts/${other}?workspace=${ws}`)).body.script).toBe("SELECT 'edited'");
   } finally {
     const sid = await sessionId(page);
     if (sid) await api(`${baseURL}/api/sessions/${sid}`, { method: "PATCH", json: { workspace: "default" } });
@@ -505,11 +505,11 @@ test("an agent push lands on the scratchpad", async ({ page, seeds, baseURL, sho
     await input.blur();
 
     const sid = await armRemote(page);
-    await mcpCall(baseURL!, "push_script", { session_id: sid, query: "SELECT 42 AS answer", run: true });
+    await mcpCall(baseURL!, "push_script", { session_id: sid, script: "SELECT 42 AS answer", run: true });
     await expect(page.getByTestId("script-select")).toHaveValue("");
     await expect(page.getByTestId("scripts-output")).toContainText("42");
     await shot("agent push on the scratchpad");
-    expect((await api(`${baseURL}/api/scripts/${name}`)).body.query).toBe("SELECT 1 AS saved");
+    expect((await api(`${baseURL}/api/scripts/${name}`)).body.script).toBe("SELECT 1 AS saved");
   } finally {
     await dropScript(baseURL, name);
   }
@@ -558,7 +558,7 @@ test("a script exports and imports as YAML", async ({ page, seeds, baseURL }, te
     await expect(page.getByTestId("yaml-import")).toHaveText("Imported");
     // The textbox keeps the newer text, so the page now differs from the store.
     await expect(page.getByTestId("script-save")).toHaveText("Save");
-    expect((await api(`${baseURL}/api/scripts/${name}`)).body.query).toBe(sql);
+    expect((await api(`${baseURL}/api/scripts/${name}`)).body.script).toBe(sql);
   } finally {
     await dropScript(baseURL, name);
   }

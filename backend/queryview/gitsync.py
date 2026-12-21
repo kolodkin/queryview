@@ -464,7 +464,7 @@ async def _merge_scripts(ws: WorkspaceRec, wd: Path, head: str, agreed: dict[str
         if local is None:
             await saved_scripts.upsert_script(e["name"], sql, workspace_id=ws.id)
             imported.append({"kind": "script", "name": e["name"]})
-        elif local["query"] != sql:
+        elif local["script"] != sql:
             continue
         agreed[key] = e["oid"]
     return imported
@@ -935,9 +935,9 @@ async def delete_hook(ws: WorkspaceRec, name: str) -> dict[str, Any]:
 
 
 async def save_script(ws: WorkspaceRec, s: dict[str, Any]) -> dict[str, Any]:
-    """A user's Save of script `s` ({name, query}, already checked)."""
-    upsert = functools.partial(saved_scripts.upsert_script, s["name"], s["query"], workspace_id=ws.id)
-    return await _save_folder(ws, _SCRIPT, s["name"], {"script.sql": s["query"]}, upsert)
+    """A user's Save of script `s` ({name, script}, already checked)."""
+    upsert = functools.partial(saved_scripts.upsert_script, s["name"], s["script"], workspace_id=ws.id)
+    return await _save_folder(ws, _SCRIPT, s["name"], {"script.sql": s["script"]}, upsert)
 
 
 async def rename_script(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:

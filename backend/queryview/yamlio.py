@@ -165,7 +165,7 @@ def hook_from_data(data: Any, where: str) -> dict[str, Any]:
 
 
 def script_to_data(sc: dict[str, Any]) -> dict[str, Any]:
-    return {"name": sc["name"], "query": sc["query"]}
+    return {"name": sc["name"], "script": sc["script"]}
 
 
 def script_from_data(data: Any, where: str) -> dict[str, Any]:
@@ -174,9 +174,9 @@ def script_from_data(data: Any, where: str) -> dict[str, Any]:
         raise YamlIOError(f"malformed {where}: expected a mapping")
     sc = {
         "name": data.get("name"),
-        "query": data.get("query", data.get("sql")),
+        "script": data.get("script", data.get("sql")),
     }  # `sql`: an export from before the rename
-    if err := script_fields_error(sc["name"], sc["query"]):
+    if err := script_fields_error(sc["name"], sc["script"]):
         raise YamlIOError(f"malformed {where}: {err}")
     return sc
 
@@ -296,5 +296,5 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
     for h in hooks:
         await upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=workspace_id)
     for sc in scripts:
-        await upsert_script(sc["name"], sc["query"], workspace_id=workspace_id)
+        await upsert_script(sc["name"], sc["script"], workspace_id=workspace_id)
     return {"kind": kind, "dashboards": len(dashboards), "hooks": len(hooks), "scripts": len(scripts)}

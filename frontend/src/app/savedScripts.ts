@@ -3,7 +3,7 @@
 
 import { apiFetch, postJson } from './api'
 
-export type SavedScript = { name: string; query: string }
+export type SavedScript = { name: string; script: string }
 
 export type ScriptResult = { ok: boolean; message?: string }
 
@@ -20,8 +20,8 @@ export async function getScript(workspace: string, name: string): Promise<SavedS
   const res = await apiFetch(`${scriptPath(name)}?${ws(workspace)}`)
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`Could not open script “${name}” (HTTP ${res.status}).`)
-  const { query } = (await res.json()) as SavedScript
-  return { name, query }
+  const { script } = (await res.json()) as SavedScript
+  return { name, script }
 }
 
 export async function saveScript(workspace: string, script: SavedScript): Promise<ScriptResult> {

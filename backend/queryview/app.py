@@ -476,9 +476,9 @@ async def db_query(request: Request):
 async def db_execute(request: Request):
     body = await _read_json(request)
     b = body if isinstance(body, dict) else {}
-    sql = _clean_str(b.get("query"))
+    sql = _clean_str(b.get("script"))
     if not sql:
-        return JSONResponse({"ok": False, "message": "query required"}, status_code=400)
+        return JSONResponse({"ok": False, "message": "script required"}, status_code=400)
     r = await execute_script(request.state.sid, sql)
     if not r["ok"]:
         return _gate_error(r, ("no-session", "no-database"))
@@ -829,13 +829,13 @@ async def scripts_get(name: str, request: Request):
 async def scripts_upsert(request: Request):
     body = await _read_json(request)
     b = body if isinstance(body, dict) else {}
-    name, sql = b.get("name"), b.get("query")
+    name, sql = b.get("name"), b.get("script")
     if why := saved_scripts.script_fields_error(name, sql):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "query": sql}))
+    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "script": sql}))
 
 
 @router.post("/api/scripts/{name}/rename")

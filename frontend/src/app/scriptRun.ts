@@ -7,7 +7,7 @@ import type { ColumnMeta, Cell } from '../core'
 // a row-returning statement; otherwise `status` is the driver's word for what
 // happened (`OK`, Postgres's `INSERT 0 3`). `message` is set when it failed.
 export type StatementResult = {
-  query: string
+  statement: string
   ok: boolean
   meta: ColumnMeta[] | null
   data: Cell[][] | null

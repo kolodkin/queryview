@@ -72,7 +72,7 @@ def test_lock_keeps_the_locking_tab_working_and_shuts_out_everyone_else():
     assert lock_hash and "open sesame" not in lock_hash
 
     # The same session without the token: what an agent copying the id sends.
-    for path, body in (("/api/db/query", {"query": "SELECT 1"}), ("/api/db/execute", {"query": "SELECT 1"})):
+    for path, body in (("/api/db/query", {"query": "SELECT 1"}), ("/api/db/execute", {"script": "SELECT 1"})):
         r = c.post(path, json=body)
         assert r.status_code == 403 and r.json()["message"] == "connection is locked", (path, r.text)
     assert c.get("/api/db/tables").status_code == 403
@@ -391,7 +391,7 @@ def test_a_re_save_reaches_the_tabs_already_on_the_connection(tmp_path):
     assert a.post("/api/db/connect", json=body).json()["ok"]
     assert b.post("/api/db/connect", json={**body, "read_only": True}).json()["ok"]
     # Tab A never reopened it, yet its next script is read-only too.
-    r = a.post("/api/db/execute", json={"query": "CREATE TABLE t (id INTEGER)"}).json()
+    r = a.post("/api/db/execute", json={"script": "CREATE TABLE t (id INTEGER)"}).json()
     assert r["results"][0]["ok"] is False
     assert b.post("/api/db/connect", json=body).json()["ok"]
-    assert a.post("/api/db/execute", json={"query": "CREATE TABLE t (id INTEGER)"}).json()["results"][0]["ok"]
+    assert a.post("/api/db/execute", json={"script": "CREATE TABLE t (id INTEGER)"}).json()["results"][0]["ok"]

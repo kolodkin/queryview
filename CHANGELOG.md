@@ -10,7 +10,8 @@ version, anything else the patch version.
 ## [Unreleased]
 
 Query text is named `query` instead of `sql`: on a Neo4j connection it is
-Cypher.
+Cypher. A `;`-separated script is named `script`, and each statement of its
+run `statement`.
 
 ### Added
 
@@ -23,17 +24,18 @@ Cypher.
 ### Changed
 
 - **Breaking:** the MCP tool `run_sql` is renamed `run_query`.
-- **Breaking:** `run_query`, `run_script`, `push_script` and `new_script` take
-  `query` instead of `sql`, and `run_script` results carry `query` per
-  statement. The old names are not accepted: update agents and prompts.
+- **Breaking:** `run_query` takes `query` instead of `sql`; `run_script`,
+  `push_script` and `new_script` take `script`, and `run_script` results carry
+  `statement` per statement. The old names are not accepted: update agents and
+  prompts.
 - **Breaking:** a federated dashboard query entry is
   `{connection, query, database?}`, and a param's `options_sql` is
   `options_query`. Dashboards saved with the old keys still load.
-- **Breaking:** `/api/db/execute` takes `{query}` and its results carry
-  `query`; `/api/scripts` takes and returns `{name, query}`.
+- **Breaking:** `/api/db/execute` takes `{script}` and its results carry
+  `statement`; `/api/scripts` takes and returns `{name, script}`.
 - **Breaking:** the hook function is `query(connection, query, database=None)`;
   a call passing `sql=` by keyword must pass `query=`.
-- Script YAML exports write `query:`; a file with `sql:` still imports.
+- Script YAML exports write `script:`; a file with `sql:` still imports.
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
 

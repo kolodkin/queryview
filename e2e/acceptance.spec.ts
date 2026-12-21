@@ -386,7 +386,7 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`session "${sid}"`);
 
   const script = "SELECT 1 AS a; SELECT name FROM items ORDER BY id";
-  const out = await mcpCall(baseURL!, "push_script", { session_id: sid, query: script, run: true });
+  const out = await mcpCall(baseURL!, "push_script", { session_id: sid, script: script, run: true });
   expect(out.ok).toBe(true);
 
   // The browser opened the Scripts page, loaded the script and ran it all.
@@ -402,7 +402,7 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   ]);
   await textarea.press("End");
   await page.keyboard.type(" -- mine");
-  const blocked = await mcpCall(baseURL!, "push_script", { session_id: sid, query: "SELECT 2" });
+  const blocked = await mcpCall(baseURL!, "push_script", { session_id: sid, script: "SELECT 2" });
   expect(blocked).toMatchObject({ ok: false, message: "blocked, user editing" });
   await expect(textarea).toHaveValue(script + " -- mine");
 
@@ -429,7 +429,7 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   await page.getByTestId("agent-toggle").click(); // disarm again
   await expect(page.getByTestId("agent-toggle")).not.toHaveAttribute("data-session-id");
   // ...and a push to an unknown id is reported as not delivered.
-  const lost = await mcpCall(baseURL!, "push_script", { session_id: "deadbeef", query: "SELECT 2" });
+  const lost = await mcpCall(baseURL!, "push_script", { session_id: "deadbeef", script: "SELECT 2" });
   expect(lost.ok).toBe(false);
 });
 

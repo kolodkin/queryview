@@ -25,7 +25,7 @@ def test_upsert_get_list(default_ws_id, wipe_workspace_entities):
     _run(upsert_script("a_clean", "DELETE FROM staging_orders", workspace_id=default_ws_id))
     _run(upsert_script("b_load", "SELECT 3", workspace_id=default_ws_id))
     loaded = _run(get_script("b_load", default_ws_id))
-    assert loaded is not None and loaded["query"] == "SELECT 3"
+    assert loaded is not None and loaded["script"] == "SELECT 3"
     assert _run(get_script("missing", default_ws_id)) is None
     assert [s["name"] for s in _run(list_scripts(default_ws_id))] == ["a_clean", "b_load"]
     assert "sql" not in _run(list_scripts(default_ws_id))[0]
@@ -40,7 +40,7 @@ def test_all_scripts_names_each_workspace(default_ws_id, wipe_workspace_entities
         _run(upsert_script("staging_orders", "SELECT 1", workspace_id=other.id))
         mine = {(s["workspace_id"], s["name"]): s for s in _run(all_scripts())}
         assert mine[(other.id, "staging_orders")]["workspace"] == "scripts-all"
-        assert mine[(other.id, "staging_orders")]["query"] == "SELECT 1"
+        assert mine[(other.id, "staging_orders")]["script"] == "SELECT 1"
     finally:
         wipe_workspace_entities(other.id)
         _run(delete_workspace("scripts-all"))
@@ -82,6 +82,6 @@ def test_fields_error():
     assert script_fields_error("a b", "SELECT 1") == "script name is letters, digits and _"
     assert script_fields_error("a" * 101, "SELECT 1") == "script name is longer than 100 characters"
     assert script_fields_error("a" * 100, "SELECT 1") is None
-    assert script_fields_error("ok", "  ") == "query is required"
-    assert script_fields_error("ok", "x" * 100_001) == "query is longer than 100,000 characters"
+    assert script_fields_error("ok", "  ") == "script is required"
+    assert script_fields_error("ok", "x" * 100_001) == "script is longer than 100,000 characters"
     assert script_fields_error("ok", "x" * 100_000) is None

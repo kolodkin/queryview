@@ -107,7 +107,7 @@ def _columns(meta: list[dict[str, Any]] | None) -> dict[str, Any]:
 
 @mcp.tool()
 async def run_script(
-    session_id: str, query: str, connection: str | None = None, database: str | None = None
+    session_id: str, script: str, connection: str | None = None, database: str | None = None
 ) -> dict[str, Any]:
     """Run a `;`-separated script on the session's connection and selected
     database, or on `connection` / `database` without switching the session,
@@ -118,21 +118,21 @@ async def run_script(
     connection: writes are refused and SET or BEGIN do not carry. Stops at the first
     error; rows per statement are capped and the script has a timeout.
 
-    Returns {"ok": True, "database", "results": [{query, ok, status, message,
+    Returns {"ok": True, "database", "results": [{statement, ok, status, message,
     columns, types, rows, truncated, elapsed_ms}]}, one entry per statement run
     (columns/types/rows null when it returned no rows), or {"ok": False,
-    "message"} (e.g. "query required", "not connected", "select a database first").
+    "message"} (e.g. "script required", "not connected", "select a database first").
 
     Args:
         session_id: The session id shown in the QueryView popover.
-        query: The script; separate statements with `;`.
+        script: The script; separate statements with `;`.
         connection: Run on this connection list_connections shows instead.
         database: Run on this database (of `connection`, else the session's).
     """
-    if not query.strip():
-        return {"ok": False, "message": "query required"}
+    if not script.strip():
+        return {"ok": False, "message": "script required"}
     t = await _target(session_id, connection, database)
-    r = t if isinstance(t, dict) else await execute_script_at(t.driver, t.config, t.database, query)
+    r = t if isinstance(t, dict) else await execute_script_at(t.driver, t.config, t.database, script)
     if not r["ok"]:
         return {"ok": False, "message": r["message"]}
     results = [
@@ -143,7 +143,7 @@ async def run_script(
 
 
 @mcp.tool()
-async def push_script(session_id: str, query: str, run: bool = False) -> dict[str, Any]:
+async def push_script(session_id: str, script: str, run: bool = False) -> dict[str, Any]:
     """Replace the text of a live session's Scripts editor; with run=True the
     browser also runs it all. Results stay in the browser (use run_script to get
     them). Fails with "blocked, user editing" while the user types, or "not
@@ -152,7 +152,7 @@ async def push_script(session_id: str, query: str, run: bool = False) -> dict[st
 
     Args:
         session_id: The session id shown in the QueryView popover, or a new_* tool's.
-        query: The script; separate statements with `;`.
+        script: The script; separate statements with `;`.
         run: Also run it (default False: load only).
     """
     # Otherwise the push would wait in the browser and replay (run included)
@@ -160,7 +160,7 @@ async def push_script(session_id: str, query: str, run: bool = False) -> dict[st
     s, err = await _gated_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
-    ok, message = remote.push(session_id, {"type": "script", "query": query, "run": run})
+    ok, message = remote.push(session_id, {"type": "script", "script": script, "run": run})
     return _with_url(session_id, {"ok": ok, "message": message, "database": s.database})
 
 
@@ -883,7 +883,7 @@ async def _in_new_tab(
 @mcp.tool()
 async def new_script(
     session_name: str,
-    query: str,
+    script: str,
     connection: str,
     database: str | None = None,
     run: bool = False,
@@ -897,7 +897,9 @@ async def new_script(
     connection or push creates no tab.
     Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """
-    return await _in_new_tab(session_name, connection, database, ctx, _failed, lambda sid: push_script(sid, query, run))
+    return await _in_new_tab(
+        session_name, connection, database, ctx, _failed, lambda sid: push_script(sid, script, run)
+    )
 
 
 @mcp.tool()

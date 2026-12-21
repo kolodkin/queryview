@@ -45,9 +45,9 @@ def script_fields_error(name: object, sql: object) -> str | None:
     if err := script_name_error(name):
         return err
     if not isinstance(sql, str) or not sql.strip():
-        return "query is required"
+        return "script is required"
     if len(sql) > MAX_SQL:
-        return f"query is longer than {MAX_SQL:,} characters"
+        return f"script is longer than {MAX_SQL:,} characters"
     return None
 
 
@@ -56,7 +56,7 @@ def _where(name: str, workspace_id: int):
 
 
 def _payload(row: SavedScript) -> dict[str, Any]:
-    return {"name": row.name, "query": row.sql, "updated_at": row.updated_at}
+    return {"name": row.name, "script": row.sql, "updated_at": row.updated_at}
 
 
 async def upsert_script(name: str, sql: str, *, workspace_id: int) -> None:
