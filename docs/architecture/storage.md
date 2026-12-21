@@ -107,7 +107,7 @@ browser's `/api/runqueries` or Save body. A script YAML file's `sql` reads as
 `query`. An agent's tool call takes the new names only.
 
 <!-- req: upgrade-query-keys -->
-`python -m queryview.upgrade_query_keys`, run once with QueryView stopped,
+`python -m queryview.migrations.upgrade_query_keys`, run once with QueryView stopped,
 rewrites each stored dashboard that still has an old key under the new ones
 and prints each one's outcome per workspace: `rewritten`, `skipped` or the git
 error. Without a remote it rewrites the row. With one, it rewrites only a

@@ -166,7 +166,7 @@ three only change the workspace.
 
 Dashboards saved before query text was renamed from `sql` to `query` still
 load; to rewrite them in the repo too, run
-`python -m queryview.upgrade_query_keys` once
+`python -m queryview.migrations.upgrade_query_keys` once
 ([storage.md](../architecture/storage.md#renamed-keys)).
 
 ## Back up and restore from the app

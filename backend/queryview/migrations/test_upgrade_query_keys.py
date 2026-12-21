@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 
-from queryview import upgrade_query_keys
 from queryview.dashboard_entries import Entry
 from queryview.dashboards import delete_dashboard, upsert_dashboard
+from queryview.migrations import upgrade_query_keys
 from queryview.workspaces import DEFAULT_WORKSPACE
 
 

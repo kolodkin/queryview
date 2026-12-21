@@ -14,7 +14,7 @@ Cypher.
 
 ### Added
 
-- `python -m queryview.upgrade_query_keys`: a one-off command, run with
+- `python -m queryview.migrations.upgrade_query_keys`: a one-off command, run with
   QueryView stopped, that rewrites stored dashboards under the new keys and,
   in a synced workspace, commits and pushes each rewrite. It skips a dashboard
   edited locally or behind the remote; that one gets the new keys on its next

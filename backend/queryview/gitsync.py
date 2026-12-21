@@ -751,7 +751,7 @@ async def _upgrade_one(ws: WorkspaceRec, name: str) -> str:
 
 async def upgrade_legacy(ws: WorkspaceRec) -> dict[str, str]:
     """Rewrite each dashboard still stored with `sql` / `options_sql` under the
-    new keys (queryview/upgrade_query_keys.py). Synced, only one whose row holds
+    new keys (queryview/migrations/upgrade_query_keys.py). Synced, only one whose row holds
     the remote's latest commit of it is rewritten, one commit and push each: an
     older or edited copy would overwrite newer work, so it keeps its keys until
     its next Save. Returns each one's outcome: rewritten, skipped, or the error."""
