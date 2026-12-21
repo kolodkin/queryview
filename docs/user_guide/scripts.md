@@ -184,8 +184,7 @@ you are not typing in it replaces unsaved text.
 On a DuckDB or SQLite connection a script, the agent's included, can write
 any file QueryView's process can: DuckDB's `COPY ... TO` writes any path, and
 SQLite's `ATTACH` opens or creates any SQLite file, QueryView's own
-`db.sqlite` among them. `run_sql` refuses both, and so does a script on a
-file inside the [agent's file paths](./connect.md#agent-file-paths).
+`db.sqlite` among them. `run_sql` refuses both.
 
 ```sql
 ATTACH '/home/user/elsewhere.db' AS x;

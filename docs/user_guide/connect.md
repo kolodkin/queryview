@@ -185,9 +185,8 @@ restarts (the session then reads as disconnected).
 - When one is added or removed, an armed tab's lists refresh.
 - You add one with **Session only — don't save** on the new-connection form.
 - Names are unique across saved connections and all sessions' ones.
-- The agent may open its own tabs on, and query, any unlocked ClickHouse,
-  Postgres, MySQL or Neo4j connection, and a DuckDB or SQLite one inside its
-  [file paths](#agent-file-paths), but never switches yours
+- The agent may open its own tabs on, and query, any unlocked connection it
+  can [reach](#agent-file-paths), but never switches yours
   ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)); it may add (the same
   kinds) and remove only its own. See [mcp.md](../architecture/mcp.md#tools).
 - This keeps a cooperating agent in its lane; it is not a security boundary.
@@ -197,23 +196,15 @@ restarts (the session then reads as disconnected).
 ## Agent file paths
 
 <!-- req: agent-file-paths -->
-DuckDB and SQLite read local files, so the agent reaches one only inside the
-paths you list in `AGENT_FILE_PATHS` (`:`-separated, `;` on Windows; unset,
-none). A listed folder covers every file under it, symlinks resolved. Inside
-them the agent may add a DuckDB `.duckdb` file or a SQLite file with
-`add_connection` / `new_connection`, open tabs on saved ones, and query them;
-a DuckDB folder, `:memory:` and QueryView's own data folder (`DATA_DIR`,
-`~/.queryview`, whose `db.sqlite` holds your connections and locks) stay
-refused. The check runs at every use, so a file moved out of the paths is
-refused again.
+DuckDB and SQLite read local files, so the agent uses one only inside the
+folders and files you list in `AGENT_FILE_PATHS` (`:`-separated, `;` on
+Windows); unset, none. It may then add, open and query those files like any
+other connection. A SQLite file inside them refuses `ATTACH` in your scripts
+too. [MCP tools](../architecture/mcp.md#agent-file-paths) states what counts.
 
 ```sh
 AGENT_FILE_PATHS=/home/user/analytics:/data/sales_reporting.duckdb queryview
 ```
-
-A `.duckdb` file never reads other files. A SQLite file inside the paths
-refuses `ATTACH` and `VACUUM INTO` in scripts too, yours included, so no
-script on it reaches a file outside them.
 
 ## Locked connections
 

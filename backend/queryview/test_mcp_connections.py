@@ -174,7 +174,7 @@ def test_add_connection_refuses_duckdb_and_adds_a_network_one_directly(monkeypat
     assert entry["scope"] == "session" and entry["created_by"] == "agent"
 
 
-# req: architecture/mcp/connections
+# req: architecture/mcp/connections, architecture/mcp/agent-file-paths
 def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_path, monkeypatch):
     allowed = tmp_path / "analytics"
     allowed.mkdir()
@@ -211,7 +211,7 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
     assert _run(new_script("hr", "SELECT 1", "af-saved-out"))["message"] == _FILE_REFUSED
 
 
-# req: architecture/mcp/connections
+# req: architecture/mcp/connections, architecture/mcp/agent-file-paths
 def test_list_connections_marks_file_connections_outside_agent_file_paths(tmp_path, monkeypatch):
     allowed = tmp_path / "analytics"
     allowed.mkdir()

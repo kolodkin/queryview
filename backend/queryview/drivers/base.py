@@ -215,7 +215,7 @@ def _parse_port(raw: Any) -> int | None:
 
 def agent_file_paths() -> list[str]:
     """The `AGENT_FILE_PATHS` entries (os.pathsep-separated), read at each call
-    (docs/user_guide/connect.md, "Agent file paths")."""
+    (docs/architecture/mcp.md, "Agent file paths")."""
     return [e.strip() for e in os.environ.get("AGENT_FILE_PATHS", "").split(os.pathsep) if e.strip()]
 
 
