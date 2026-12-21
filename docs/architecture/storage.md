@@ -110,8 +110,8 @@ A dashboard holding the old keys still loads: a query entry's `sql` reads as
 - a browser's `/api/runqueries` or Save body;
 - a New query draft the session kept.
 
-An agent's tool arguments take the new names only: `sql` and `options_sql`
-are refused by name.
+An agent's tool arguments, and a folder it passes as `dir`, take the new names
+only: `sql` and `options_sql` are refused by name.
 
 <!-- req: upgrade-query-keys -->
 `python -m queryview.migrations.upgrade_query_keys`, run once with QueryView

@@ -470,7 +470,7 @@ def test_push_refuses_an_unknown_connection():
 # req: architecture/mcp/push-dashboard
 def test_push_reads_a_query_naming_a_connection_from_a_folder(tmp_path):
     (tmp_path / "dashboard.html").write_text("<p></p>")
-    (tmp_path / "queries.yaml").write_text("orders:\n  connection: pd-dir-wh\n  sql: SELECT 1\n")
+    (tmp_path / "queries.yaml").write_text("orders:\n  connection: pd-dir-wh\n  query: SELECT 1\n")
     sid = _run(sessions.create_session()).id
     assert _agent_add(sid, "pd-dir-wh")["ok"]
     out, msg = _push(sid, dir=str(tmp_path))

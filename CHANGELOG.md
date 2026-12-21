@@ -30,7 +30,8 @@ run `statement`.
   prompts.
 - **Breaking:** a federated dashboard query entry is
   `{connection, query, database?}`, and a param's `options_sql` is
-  `options_query`. Dashboards saved with the old keys still load.
+  `options_query`. Dashboards saved with the old keys still load;
+  an agent's push (arguments or a `dir` folder) with them is refused.
 - **Breaking:** `/api/db/execute` takes `{script}` and its results carry
   `statement`; `/api/scripts` takes and returns `{name, script}`.
 - **Breaking:** the hook function is `query(connection, query, database=None)`;

@@ -806,7 +806,7 @@ def _read_dashboard_dir(path: str, html: bool = True) -> dict[str, Any]:
     git-sync layout; without `html`, dashboard.html is not read."""
     files = tuple(f for f in gitsync.DASHBOARD_FILES if html or f != "dashboard.html")
     texts = _read_dir(path, files, {"meta.yaml"})
-    return gitsync.dashboard_from_files({"dashboard.html": "", **texts})
+    return gitsync.dashboard_from_files({"dashboard.html": "", **texts}, legacy=False)
 
 
 def _read_dir(path: str, files: tuple[str, ...], optional: set[str]) -> dict[str, str]:

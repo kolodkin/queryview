@@ -119,19 +119,26 @@ def dashboard_to_data(d: dict[str, Any]) -> dict[str, Any]:
 
 
 def dashboard_from_data(
-    data: Any, where: str = "dashboard file", require_html: bool = True, require_name: bool = True
+    data: Any,
+    where: str = "dashboard file",
+    require_html: bool = True,
+    require_name: bool = True,
+    legacy: bool = True,
 ) -> dict[str, Any]:
     """Validate a dashboard mapping back to the upsert_dashboard shape.
     gitsync passes require_html=False: its repo format stores the HTML as a
     separate file that may legitimately be empty. require_name=False lets an
-    agent's unsaved draft carry no name (None)."""
+    agent's unsaved draft carry no name (None). legacy=False refuses the
+    pre-rename keys (`sql`, `options_sql`) by name instead of reading them."""
     if not isinstance(data, dict):
         raise YamlIOError(f"malformed {where}: expected a mapping")
     name = _require_str(data, "name", where) if require_name or "name" in data else None
     # A top-level `connection` key (older documents) is ignored: an unfederated
     # dashboard runs on the viewing session's connection.
     html = _require_str(data, "html", where) if require_html else str(data.get("html") or "")
-    queries, params = upgrade(data.get("queries") or {}, data.get("params") or [])
+    queries, params = data.get("queries") or {}, data.get("params") or []
+    if legacy:
+        queries, params = upgrade(queries, params)
     qerr = queries_error(queries)
     if qerr is not None:
         raise YamlIOError(f"malformed {where}: {qerr}")

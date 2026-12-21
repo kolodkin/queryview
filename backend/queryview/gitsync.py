@@ -76,9 +76,10 @@ def dashboard_to_files(d: dict[str, Any]) -> dict[str, str]:
     }
 
 
-def dashboard_from_files(files: dict[str, str], name: str | None = None) -> dict[str, Any]:
+def dashboard_from_files(files: dict[str, str], name: str | None = None, legacy: bool = True) -> dict[str, Any]:
     """Inverse of dashboard_to_files, named `name`: a repo folder's name, or
-    None for an agent's folder. A `name` in meta.yaml is ignored."""
+    None for an agent's folder. A `name` in meta.yaml is ignored. `legacy` as
+    in dashboard_from_data."""
     try:
         meta = yaml.safe_load(files.get("meta.yaml", ""))
         queries = yaml.safe_load(files["queries.yaml"])
@@ -89,7 +90,7 @@ def dashboard_from_files(files: dict[str, str], name: str | None = None) -> dict
     if name is not None:
         data["name"] = name
     try:
-        return dashboard_from_data(data, require_html=False, require_name=False)
+        return dashboard_from_data(data, require_html=False, require_name=False, legacy=legacy)
     except YamlIOError as e:
         raise GitSyncError(str(e)) from e
 
