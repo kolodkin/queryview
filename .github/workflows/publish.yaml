@@ -39,6 +39,14 @@ jobs:
             exit 1
           fi
 
+      # A tag must land in main's history: the release commit is merged first.
+      - name: Require the main branch
+        run: |
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "Error: publish from main, not ${{ github.ref }}"
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v4
 
