@@ -163,7 +163,10 @@ from the tag (no version bump in `pyproject.toml`).
 
 [`CHANGELOG.md`](CHANGELOG.md) follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): record each
-notable change under **Unreleased** in the change that makes it. To release:
+notable change under **Unreleased** in the change that makes it. After merging
+`main` into a branch, fix the changelog in the same merge: keep both sides'
+entries, and move the branch's entries back under **Unreleased** when `main`
+has released the section they were in. To release:
 
 1. On a `release/vX.Y.Z` branch, rename **Unreleased** to
    `## [X.Y.Z] - YYYY-MM-DD`, add an empty **Unreleased** above it and update
