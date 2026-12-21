@@ -168,6 +168,16 @@ def test_a_malformed_entry_is_refused():
     assert out == {"ok": False, "message": "query 'orders': connection must be a non-empty string"}
 
 
+# req: architecture/storage/legacy-sql-keys
+def test_the_old_keys_are_refused_by_name():
+    sid = _connected_session("rd-old-keys")
+    out = _run(run_dashboard(sid, {"orders": {"connection": "warehouse", "sql": "SELECT 1"}}))
+    assert out == {"ok": False, "message": "query 'orders': sql is now query"}
+    old_param = [{"name": "col", "kind": "dimension", "options_sql": "SELECT 1"}]
+    out = _run(run_dashboard(sid, {"q": "SELECT 1"}, params=old_param))
+    assert out == {"ok": False, "message": "invalid params[0] options_sql is now options_query"}
+
+
 # req: architecture/mcp/run-dashboard
 def test_a_mixed_dashboard_is_refused():
     sid = _connected_session("rd-mixed")

@@ -1269,6 +1269,15 @@ def test_upgrade_rewrites_the_repo_copy_of_a_dashboard_imported_with_new_keys(ot
 
 
 # req: architecture/storage/upgrade-query-keys
+def test_upgrade_leaves_a_dashboard_without_old_keys_as_written(git_env):
+    _save("gs current keys", "<p>1</p>")
+    _run(_astore(_default_ws(), "gs current keys"))
+    before = _remote_log(git_env)
+    assert "gs current keys" not in _run(gitsync.upgrade_legacy(_default_ws()))
+    assert _remote_log(git_env) == before
+
+
+# req: architecture/storage/upgrade-query-keys
 def test_upgrade_without_a_remote_rewrites_the_row():
     ws = _default_ws()
     _run(upsert_dashboard("gs legacy local", "<p>1</p>", _LEGACY_QUERIES, _LEGACY_PARAMS, workspace_id=ws.id))

@@ -21,7 +21,7 @@ import yaml
 
 from . import connect, hooks, saved_scripts
 from .connect import _data_dir
-from .dashboard_entries import Entry
+from .dashboard_entries import Entry, upgrade
 from .dashboards import (
     _dashboard_event,
     delete_dashboard,
@@ -720,6 +720,18 @@ async def save(ws: WorkspaceRec, d: dict[str, Any]) -> dict[str, Any]:
     return await _user_action(ws, stage, f"store dashboard {name}", after)
 
 
+def _has_old_keys(ddir: Path) -> bool:
+    """Whether a dashboard folder in the clone still holds `sql` / `options_sql`."""
+    try:
+        queries = yaml.safe_load((ddir / "queries.yaml").read_text(encoding="utf-8"))
+        meta_file = ddir / "meta.yaml"
+        meta = yaml.safe_load(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else None
+    except (OSError, yaml.YAMLError):
+        return False
+    old = (queries, meta.get("params") if isinstance(meta, dict) else None)
+    return upgrade(*old) != old
+
+
 async def _upgrade_one(ws: WorkspaceRec, name: str) -> str:
     """upgrade_legacy's rewrite of one dashboard: rewritten, or skipped."""
     relpath = dashboard_reldir(name)
@@ -732,6 +744,8 @@ async def _upgrade_one(ws: WorkspaceRec, name: str) -> str:
             return False
         if await _last_commit(wd, head, relpath) != d["commit_sha"]:
             return False
+        if not _has_old_keys(wd / relpath):
+            return False  # nothing to rename: a hand-formatted file is left as written
         await _stage_folder(wd, relpath, dashboard_to_files(d))
         return True
 
