@@ -1224,8 +1224,12 @@ def _remote_file(remote, name: str, file: str) -> str:
 # req: architecture/storage/upgrade-query-keys
 def test_upgrade_rewrites_and_pushes_a_current_dashboard(git_env):
     _store_legacy(_default_ws(), "gs legacy")
-    assert _run(gitsync.upgrade_legacy(_default_ws()))["gs legacy"] == "rewritten"
-    assert "dashboard gs legacy: rename sql keys to query" in _remote_log(git_env)
+    _store_legacy(_default_ws(), "gs legacy two")
+    before = _remote_log(git_env).count("\n")
+    out = _run(gitsync.upgrade_legacy(_default_ws()))
+    assert out["gs legacy"] == out["gs legacy two"] == "rewritten"
+    log = _remote_log(git_env)
+    assert "dashboards: rename sql keys to query" in log and log.count("\n") == before + 1  # one commit for both
     assert yaml.safe_load(_remote_file(git_env, "gs legacy", "queries.yaml")) == {
         "q": {"connection": "warehouse", "query": "SELECT 1"}
     }

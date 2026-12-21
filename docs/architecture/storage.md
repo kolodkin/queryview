@@ -121,8 +121,8 @@ repo files, and prints each one's outcome per workspace: `rewritten`,
 
 - Without a remote it rewrites the row.
 - With one, after a merge-in, it rewrites only a dashboard whose row holds the
-  remote's latest commit of it, as one commit
-  `dashboard <name>: rename sql keys to query` and a push.
+  remote's latest commit of it, all in one commit
+  `dashboards: rename sql keys to query` and one push.
 - One edited locally, or behind the remote, is `skipped`: it gets the new keys
   on its next Save.
 

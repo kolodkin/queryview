@@ -28,6 +28,7 @@ from .dashboards import (
     get_dashboard,
     legacy_names,
     list_dashboards,
+    list_dashboards_full,
     rename_dashboard,
     set_commit_sha,
     upsert_dashboard,
@@ -733,56 +734,52 @@ def _has_old_keys(ddir: Path) -> bool:
     return upgrade(*old) != old
 
 
-async def _upgrade_one(ws: WorkspaceRec, name: str) -> str:
-    """upgrade_legacy's rewrite of one dashboard: rewritten, or skipped."""
-    relpath = dashboard_reldir(name)
-    d: dict[str, Any] | None = None
-
-    async def stage(wd: Path, head: str | None) -> bool:
-        nonlocal d
-        d = await get_dashboard(name, ws.id)  # after the merge: the copy the check is about
-        if d is None or d["commit_sha"] is None or head is None:
-            return False
-        if await _last_commit(wd, head, relpath) != d["commit_sha"]:
-            return False
-        if not _has_old_keys(wd / relpath):
-            return False  # nothing to rename: a hand-formatted file is left as written
-        await _stage_folder(wd, relpath, dashboard_to_files(d))
-        return True
-
-    async def after(wd: Path | None, committed: bool) -> None:
-        if wd is None:  # unsynced: only the row
-            cur = await get_dashboard(name, ws.id)
-            if cur is not None:
-                await upsert_dashboard(name, cur["html"], cur["queries"], cur["params"], workspace_id=ws.id)
-        elif committed and d is not None:
-            sha = await _last_commit(wd, "HEAD", relpath)
-            await upsert_dashboard(name, d["html"], d["queries"], d["params"], workspace_id=ws.id, commit_sha=sha)
-            await _agree(ws, wd, "HEAD", name)
-
-    r = await _user_action(ws, stage, f"dashboard {name}: rename sql keys to query", after)
-    return "rewritten" if r["committed"] or not configured(ws) else "skipped"
-
-
 async def upgrade_legacy(ws: WorkspaceRec) -> dict[str, str]:
     """Rewrite each dashboard still stored with `sql` / `options_sql` under the
     new keys (queryview/migrations/upgrade_query_keys.py). Synced, only one whose row holds
-    the remote's latest commit of it is rewritten, one commit and push each: an
+    the remote's latest commit of it is rewritten, all in one commit and push: an
     older or edited copy would overwrite newer work, so it keeps its keys until
     its next Save. Returns each one's outcome: rewritten, skipped, or the error."""
     legacy = await legacy_names(ws.id)
-    # Synced, a row imported by this version already has the new keys while its
-    # repo files do not: every dashboard's files are compared, not only legacy rows.
-    names = [d["name"] for d in await list_dashboards(ws.id)] if configured(ws) else legacy
-    outcome: dict[str, str] = {}
-    for name in names:
-        try:
-            result = await _upgrade_one(ws, name)
-        except GitSyncError as e:
-            result = str(e)
-        if result != "skipped" or name in legacy:
-            outcome[name] = result
-    return outcome
+    staged: list[dict[str, Any]] = []
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        staged.clear()  # a retry after a rejected push stages again
+        # A row imported by this version already has the new keys while its
+        # repo files do not: every dashboard's files are compared, not only legacy rows.
+        if head is None:
+            return False
+        for d in await list_dashboards_full(ws.id):  # after the merge
+            relpath = dashboard_reldir(d["name"])
+            if d["commit_sha"] is None or await _last_commit(wd, head, relpath) != d["commit_sha"]:
+                continue
+            if not _has_old_keys(wd / relpath):
+                continue  # nothing to rename: a hand-formatted file is left as written
+            await _stage_folder(wd, relpath, dashboard_to_files(d))
+            staged.append(d)
+        return bool(staged)
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        if wd is None:  # unsynced: only the rows
+            for name in legacy:
+                cur = await get_dashboard(name, ws.id)
+                if cur is not None:
+                    await upsert_dashboard(name, cur["html"], cur["queries"], cur["params"], workspace_id=ws.id)
+                    staged.append(cur)
+            return
+        if not committed:
+            staged.clear()
+            return
+        sha = (await _git("rev-parse", "HEAD", cwd=wd)).strip()
+        for d in staged:
+            await upsert_dashboard(d["name"], d["html"], d["queries"], d["params"], workspace_id=ws.id, commit_sha=sha)
+            await _agree(ws, wd, "HEAD", d["name"])
+
+    try:
+        await _user_action(ws, stage, "dashboards: rename sql keys to query", after)
+    except GitSyncError as e:
+        return dict.fromkeys(legacy, str(e))
+    return {**dict.fromkeys(legacy, "skipped"), **{d["name"]: "rewritten" for d in staged}}
 
 
 async def upgrade_all_legacy() -> dict[str, dict[str, str]]:
