@@ -12,7 +12,7 @@ const ITEMS: Dash = {
     one: "SELECT id, name FROM items WHERE name = {pick}",
     rows: "SELECT id, name FROM items ORDER BY id",
   },
-  params: [{ name: "pick", options_sql: "SELECT name FROM items ORDER BY id" }],
+  params: [{ name: "pick", options_query: "SELECT name FROM items ORDER BY id" }],
 };
 
 let viewer: Viewer;
@@ -145,8 +145,8 @@ test("a federated dashboard runs on the configured connections it names", async 
       name: "pair",
       html: '<b id="a" data-qv-query="a" data-qv-column="name"></b><b id="b" data-qv-query="b" data-qv-column="name"></b>',
       queries: {
-        a: { connection: "local", sql: "SELECT name FROM items WHERE id = 1" },
-        b: { connection: "other", sql: "SELECT name FROM items" },
+        a: { connection: "local", query: "SELECT name FROM items WHERE id = 1" },
+        b: { connection: "other", query: "SELECT name FROM items" },
       },
     },
   ]);

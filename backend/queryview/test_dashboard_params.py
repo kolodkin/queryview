@@ -54,10 +54,10 @@ def test_parses_a_static_options_param():
     ]
 
 
-def test_parses_an_options_sql_param():
-    assert parse_params([{"name": "table", "kind": "identifier", "options_sql": "SELECT name FROM system.tables"}]) == [
-        Param(name="table", kind="identifier", options_sql="SELECT name FROM system.tables")
-    ]
+def test_parses_an_options_query_param():
+    assert parse_params(
+        [{"name": "table", "kind": "identifier", "options_query": "SELECT name FROM system.tables"}]
+    ) == [Param(name="table", kind="identifier", options_query="SELECT name FROM system.tables")]
 
 
 def test_parses_a_dimension_param_which_needs_no_options():
@@ -67,7 +67,7 @@ def test_parses_a_dimension_param_which_needs_no_options():
 @pytest.mark.parametrize(
     "raw",
     [
-        [{"name": "x", "options": ["a"], "options_sql": "SELECT 1"}],  # ambiguous
+        [{"name": "x", "options": ["a"], "options_query": "SELECT 1"}],  # ambiguous
         [{"name": "x", "kind": "sql", "options": ["a"]}],  # unknown kind
         [{"options": ["a"]}],  # nameless
         {"name": "x"},  # not a list
@@ -79,18 +79,18 @@ def test_drops_what_it_cannot_read(raw):
     assert parse_params(raw) == []
 
 
-def test_reads_a_connection_and_database_beside_options_sql_only():
+def test_reads_a_connection_and_database_beside_options_query_only():
     raw = [
-        {"name": "t", "options_sql": "SELECT 1", "connection": "warehouse", "database": "sales_reporting"},
+        {"name": "t", "options_query": "SELECT 1", "connection": "warehouse", "database": "sales_reporting"},
         {"name": "r", "options": ["eu"], "connection": "warehouse", "database": "sales_reporting"},
     ]
     assert parse_params(raw) == [
-        Param("t", "value", options_sql="SELECT 1", connection="warehouse", database="sales_reporting"),
+        Param("t", "value", options_query="SELECT 1", connection="warehouse", database="sales_reporting"),
         Param("r", "value", options=("eu",)),
     ]
 
 
-def test_each_options_sql_runs_with_its_own_param_and_dialect():
+def test_each_options_query_runs_with_its_own_param_and_dialect():
     seen = []
 
     async def run(p, sql):
@@ -98,8 +98,8 @@ def test_each_options_sql_runs_with_its_own_param_and_dialect():
         return ["x"]
 
     params = [
-        Param("a", "value", options_sql="SELECT 1"),
-        Param("b", "value", options_sql="SELECT {a} FROM {a:identifier}"),
+        Param("a", "value", options_query="SELECT 1"),
+        Param("b", "value", options_query="SELECT {a} FROM {a:identifier}"),
     ]
     asyncio.run(resolve(params, {}, run, {"a": PG, "b": CH}))
     assert seen == [("a", "SELECT 1"), ("b", "SELECT 'x' FROM `x`")]
@@ -124,8 +124,8 @@ def test_default_none_starts_unselected():
 
 PARAMS = parse_params(
     [
-        {"name": "table", "kind": "identifier", "options_sql": "SELECT 1"},
-        {"name": "field", "kind": "identifier", "options_sql": "SELECT 1"},
+        {"name": "table", "kind": "identifier", "options_query": "SELECT 1"},
+        {"name": "field", "kind": "identifier", "options_query": "SELECT 1"},
         {"name": "region", "options": ["eu"]},
         {"name": "category", "kind": "dimension"},
     ]
@@ -214,9 +214,9 @@ def test_orders_a_dependent_param_after_its_dependency():
             {
                 "name": "field",
                 "kind": "identifier",
-                "options_sql": "SELECT name FROM system.columns WHERE table = {table}",
+                "options_query": "SELECT name FROM system.columns WHERE table = {table}",
             },
-            {"name": "table", "kind": "identifier", "options_sql": "SELECT name FROM system.tables"},
+            {"name": "table", "kind": "identifier", "options_query": "SELECT name FROM system.tables"},
         ]
     )
     assert [p.name for p in resolve_order(params)] == ["table", "field"]
@@ -230,8 +230,8 @@ def test_keeps_declaration_order_when_nothing_depends():
 def test_raises_on_a_dependency_cycle():
     params = parse_params(
         [
-            {"name": "a", "kind": "identifier", "options_sql": "SELECT {b}"},
-            {"name": "b", "kind": "identifier", "options_sql": "SELECT {a}"},
+            {"name": "a", "kind": "identifier", "options_query": "SELECT {b}"},
+            {"name": "b", "kind": "identifier", "options_query": "SELECT {a}"},
         ]
     )
     with pytest.raises(ParamError, match="^params dependency cycle at a$"):
@@ -261,12 +261,12 @@ def test_missing_never_reports_a_dimension_or_an_unknown_placeholder():
 
 DEPENDENT = parse_params(
     [
-        {"name": "table", "kind": "identifier", "default": "none", "options_sql": "SELECT name FROM system.tables"},
+        {"name": "table", "kind": "identifier", "default": "none", "options_query": "SELECT name FROM system.tables"},
         {
             "name": "field",
             "kind": "identifier",
             "default": "none",
-            "options_sql": "SELECT name FROM system.columns WHERE table = {table:literal}",
+            "options_query": "SELECT name FROM system.columns WHERE table = {table:literal}",
         },
     ]
 )
@@ -298,7 +298,7 @@ def test_keeps_a_chosen_value_only_while_it_is_still_offered():
 
 
 def test_auto_selects_the_first_option_unless_the_param_opts_out():
-    auto = parse_params([{"name": "table", "kind": "identifier", "options_sql": "SELECT name FROM system.tables"}])
+    auto = parse_params([{"name": "table", "kind": "identifier", "options_query": "SELECT name FROM system.tables"}])
     assert _resolve(auto, {}, _tables_run)[0]["value"] == "events"
 
 
@@ -306,7 +306,7 @@ def test_options_from_sql_read_as_the_browser_showed_them():
     async def run(sql: str):
         return [1, 2.0, None]
 
-    assert _resolve(parse_params([{"name": "n", "options_sql": "SELECT n"}]), {}, run)[0]["options"] == [
+    assert _resolve(parse_params([{"name": "n", "options_query": "SELECT n"}]), {}, run)[0]["options"] == [
         "1",
         "2",
         "null",
@@ -336,7 +336,7 @@ TEXT = parse_params(
     [
         {"name": "note", "kind": "text"},
         {"name": "seeded", "kind": "text", "default": "abc"},
-        {"name": "scope", "options_sql": "SELECT if({note} = '', 'latest', {note})"},
+        {"name": "scope", "options_query": "SELECT if({note} = '', 'latest', {note})"},
     ]
 )
 
@@ -386,12 +386,12 @@ def test_a_name_declared_twice_keeps_the_first():
     assert _sub("SELECT {col}", parse_params(twice), {"col": "secret"}) == "SELECT 'secret'"
 
 
-def test_needed_follows_options_sql_and_skips_the_rest():
+def test_needed_follows_options_query_and_skips_the_rest():
     params = parse_params(
         [
             {"name": "db", "options": ["sales_reporting"]},
-            {"name": "table", "kind": "identifier", "options_sql": "SELECT name FROM tables WHERE db = {db}"},
-            {"name": "other", "options_sql": "SELECT 1"},
+            {"name": "table", "kind": "identifier", "options_query": "SELECT name FROM tables WHERE db = {db}"},
+            {"name": "other", "options_query": "SELECT 1"},
         ]
     )
     assert [p.name for p in needed("SELECT * FROM {table} WHERE x = '{nope}'", params)] == ["db", "table"]
@@ -430,9 +430,9 @@ def test_more_than_a_hundred_values_is_an_error():
         _resolve([many], {})
 
 
-def test_an_options_sql_cannot_use_an_each_param():
-    picker = Param("city", "value", options_sql="SELECT city FROM t WHERE region = {region}")
-    with pytest.raises(ParamError, match="city: options_sql cannot use the each param region"):
+def test_an_options_query_cannot_use_an_each_param():
+    picker = Param("city", "value", options_query="SELECT city FROM t WHERE region = {region}")
+    with pytest.raises(ParamError, match="city: options_query cannot use the each param region"):
         _resolve([REGION, picker], {})
 
 
@@ -441,7 +441,7 @@ def test_an_each_param_lists_from_other_params():
         assert sql == "SELECT region FROM t WHERE note = 'x'"
         return ["eu"]
 
-    each = Param("region", "each", options_sql="SELECT region FROM t WHERE note = {note}")
+    each = Param("region", "each", options_query="SELECT region FROM t WHERE note = {note}")
     out = _resolve([Param("note", "text", text="x"), each], {}, run)
     assert out[1]["options"] == ["eu"]
 
@@ -462,7 +462,7 @@ def test_a_repeated_option_runs_once():
 
 def test_a_query_waits_while_its_each_list_waits_on_a_choice():
     country = Param("country", "value", options=("de",), auto_select=False)
-    each = Param("region", "each", options_sql="SELECT region FROM t WHERE country = {country}")
+    each = Param("region", "each", options_query="SELECT region FROM t WHERE country = {country}")
     assert _apply({"sales": "SELECT {region}", "one": "SELECT 1"}, [country, each]) == {"one": "SELECT 1"}
 
 

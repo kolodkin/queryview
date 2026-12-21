@@ -21,14 +21,14 @@ MAX_LIMIT = 10000
 
 def _selector_error(entry: object, label: str) -> str | None:
     """One selector spec's option rule — exactly one of `options` /
-    `options_sql` — with messages prefixed by `label` (e.g. "params[0]")."""
+    `options_query` — with messages prefixed by `label` (e.g. "params[0]")."""
     if not isinstance(entry, dict):
         return f"invalid {label} must be a mapping"
-    options, sql = entry.get("options"), entry.get("options_sql")
+    options, sql = entry.get("options"), entry.get("options_query")
     if (options is None) == (sql is None):
-        return f"invalid {label} must declare exactly one of options or options_sql"
+        return f"invalid {label} must declare exactly one of options or options_query"
     if sql is not None and (not isinstance(sql, str) or not sql.strip()):
-        return f"invalid {label} options_sql must be a non-empty string"
+        return f"invalid {label} options_query must be a non-empty string"
     if options is not None:
         if not isinstance(options, list) or not options:
             return f"invalid {label} options must be a non-empty list"
@@ -38,11 +38,11 @@ def _selector_error(entry: object, label: str) -> str | None:
 
 
 def _connection_error(entry: dict[str, Any], label: str) -> str | None:
-    """A selector's optional `connection` / `database`: only beside options_sql, each non-empty."""
+    """A selector's optional `connection` / `database`: only beside options_query, each non-empty."""
     for key in ("connection", "database"):
         if key in entry:
-            if entry.get("options_sql") is None:
-                return f"invalid {label} {key} needs options_sql"
+            if entry.get("options_query") is None:
+                return f"invalid {label} {key} needs options_query"
             if not isinstance(entry[key], str) or not entry[key].strip():
                 return f"invalid {label} {key} must be a non-empty string"
     return None
@@ -63,6 +63,8 @@ def _entry_error(entry: object, label: str) -> str | None:
     (e.g. "params[0]") and, once the name is known, the name."""
     if not isinstance(entry, dict):
         return f"invalid {label} must be a mapping"
+    if "options_sql" in entry:  # a stored one is renamed before it gets here (dashboard_entries.upgrade)
+        return f"invalid {label} options_sql is now options_query"
     name = _name_of(entry)
     if name is None:
         return f"invalid {label} name must be a non-empty string"
@@ -78,7 +80,7 @@ def _entry_error(entry: object, label: str) -> str | None:
         return err
     if kind == "text":
         # Free input: an optional opening text, no list to pick from.
-        if entry.get("options") is not None or entry.get("options_sql") is not None:
+        if entry.get("options") is not None or entry.get("options_query") is not None:
             return f"invalid {label} a text param takes no options"
         default = entry.get("default")
         if default is not None and not isinstance(default, str):
@@ -91,7 +93,7 @@ def _entry_error(entry: object, label: str) -> str | None:
             return f"invalid {label} an each param takes no more than {MAX_EACH} options"
     if entry.get("default") not in (None, "none"):
         return f"invalid {label} default must be 'none' when given"
-    if kind == "dimension" and entry.get("options") is None and entry.get("options_sql") is None:
+    if kind == "dimension" and entry.get("options") is None and entry.get("options_query") is None:
         return None
     return _selector_error(entry, label)
 
@@ -122,7 +124,7 @@ def dashboard_params_error(raw: object) -> str | None:
         if name is not None:
             names.add(name)
     try:
-        resolve_order(parse_params(raw))  # a cycle, or an options_sql using an each
+        resolve_order(parse_params(raw))  # a cycle, or an options_query using an each
     except ParamError as e:
         return f"invalid params: {e}"
     return None

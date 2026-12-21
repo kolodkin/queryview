@@ -137,14 +137,14 @@ test("dashboard params resolve and rerun through setParams", async ({ page, seed
       name: "picker",
       html: PARAMS_HTML,
       queries: { items: "SELECT name FROM items WHERE name = {n}" },
-      params: [{ name: "n", options_sql: "SELECT name FROM items ORDER BY id" }],
+      params: [{ name: "n", options_query: "SELECT name FROM items ORDER BY id" }],
     },
   });
 
   await page.getByTestId("nav-dashboard").click();
   await page.getByTestId("dashboard-select").selectOption("picker");
   const frame = page.frameLocator('[data-testid="dashboard-frame"]');
-  // options_sql ran on the session; the first option is the default.
+  // options_query ran on the session; the first option is the default.
   await expect(frame.locator("#pick")).toHaveText("alpha|beta|gamma");
   await expect(frame.locator("#out")).toHaveText("alpha");
 
@@ -159,7 +159,7 @@ test("a query naming an each param is the rows of every value", async ({ page, s
     name: "per value",
     html: PARAMS_HTML,
     queries: { items: "SELECT name FROM items WHERE name = {n}" },
-    params: [{ name: "n", kind: "each", options_sql: "SELECT name FROM items ORDER BY id" }],
+    params: [{ name: "n", kind: "each", options_query: "SELECT name FROM items ORDER BY id" }],
   });
   await expect(dashboardFrame(page).locator("#out")).toHaveText("alpha,beta,gamma");
 });
@@ -208,7 +208,7 @@ test("Snapshot downloads the dashboard as a static file", async ({ page, seeds, 
       "<script>const x = document.getElementById('c').getContext('2d'); x.fillStyle = 'red'; x.fillRect(0, 0, 40, 20);</script>" +
       '<qv-select-view query="rows" limit="200" order-by="n desc" fields="n,p"></qv-select-view>',
     queries: { rows: "SELECT range AS n, range * 2 AS m, {pick} AS p FROM range(200)", q: "SELECT name FROM items WHERE name = {pick}" },
-    params: [{ name: "pick", options_sql: "SELECT name FROM items ORDER BY id" }],
+    params: [{ name: "pick", options_query: "SELECT name FROM items ORDER BY id" }],
   });
   await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(200);
   await expect(frame.getByTestId("qv-view-graph")).toHaveCount(0); // rows of SQL get no graph toggle
@@ -367,8 +367,8 @@ test("a locked and an unknown connection show in the pill, and Unlock opens the 
         name,
         html: '<b id="pg" data-qv-query="pg" data-qv-column="v"></b>',
         queries: {
-          pg: { connection: pg.name, sql: "SELECT v FROM marks" },
-          gone: { connection: missing, sql: "SELECT 1" },
+          pg: { connection: pg.name, query: "SELECT v FROM marks" },
+          gone: { connection: missing, query: "SELECT 1" },
         },
       },
     });
@@ -408,7 +408,7 @@ test("closing a federated dashboard shows the session's pill again", async ({ pa
   await connect(page, CH, await seeds.testDb());
   const name = `fed-close-${uid()}`;
   await api(`${baseURL}/api/dashboards`, {
-    json: { name, html: "<p></p>", queries: { a: { connection: "clickhouse", sql: "SELECT 1" } } },
+    json: { name, html: "<p></p>", queries: { a: { connection: "clickhouse", query: "SELECT 1" } } },
   });
   await page.getByTestId("nav-dashboard").click();
   await page.getByTestId("dashboard-select").selectOption(name);
@@ -428,7 +428,7 @@ test("a re-run answering after the page was left leaves no federated pill", asyn
     json: {
       name,
       html: '<qv-param name="pick"></qv-param><b id="v" data-qv-query="q" data-qv-column="v"></b>',
-      queries: { q: { connection: "clickhouse", sql: "SELECT {pick} AS v" } },
+      queries: { q: { connection: "clickhouse", query: "SELECT {pick} AS v" } },
       params: [{ name: "pick", options: ["a", "b"] }],
     },
   });
@@ -456,10 +456,10 @@ test("a dashboard mixing SQL strings and connection entries is refused", async (
     json: {
       name: `mixed-${uid()}`,
       html: "<p></p>",
-      queries: { a: "SELECT 1", b: { connection: "warehouse", sql: "SELECT 1" } },
+      queries: { a: "SELECT 1", b: { connection: "warehouse", query: "SELECT 1" } },
     },
     ok: false,
   });
   expect(r.status).toBe(400);
-  expect(JSON.stringify(r.body)).toContain("every query and options_sql names a connection, or none does");
+  expect(JSON.stringify(r.body)).toContain("every query and options_query names a connection, or none does");
 });

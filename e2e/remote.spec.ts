@@ -25,7 +25,7 @@ test("the agent never switches the user's session", async ({ page, seeds, baseUR
   const other = await saveClickhouse(baseURL!);
 
   // A run naming another connection reads there and leaves the session as it was.
-  const ran = await mcpCall(baseURL!, "run_sql", { session_id: sid, sql: "SELECT 42 AS answer", connection: other.name, database: chDb() });
+  const ran = await mcpCall(baseURL!, "run_query", { session_id: sid, query: "SELECT 42 AS answer", connection: other.name, database: chDb() });
   expect(ran).toMatchObject({ ok: true, database: chDb() });
   expect(JSON.stringify(ran)).toContain("42");
   await page.reload();
@@ -64,7 +64,7 @@ test("mcp new_script opens a session of the agent's own at its link", async ({ p
   // One call opens the tab on a connection and queues the script before anyone opens the link.
   const made = await mcpCall(baseURL!, "new_script", {
     session_name: "orders",
-    sql: "SELECT 42 AS answer",
+    script: "SELECT 42 AS answer",
     connection: name,
     database: chDb(),
     run: true,
@@ -85,7 +85,7 @@ test("mcp new_script opens a session of the agent's own at its link", async ({ p
   await expect(tab).toHaveTitle(/Agent › orders/);
 
   // A later push lands in the open tab; the user's own editor was never touched.
-  const again = await mcpCall(baseURL!, "push_script", { session_id: sid, sql: "SELECT 7 AS answer" });
+  const again = await mcpCall(baseURL!, "push_script", { session_id: sid, script: "SELECT 7 AS answer" });
   expect(again).toMatchObject({ ok: true, message: "delivered" });
   await expect(tab.getByTestId("scripts-input")).toHaveValue("SELECT 7 AS answer");
   await page.getByTestId("nav-scripts").click();

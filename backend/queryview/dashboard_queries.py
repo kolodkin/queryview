@@ -1,7 +1,7 @@
 """Run a dashboard's named SQL with its params resolved and substituted here.
 Queries run on the session's connection and selected database (the caller's
 one `default` target) unless their entry names a connection: then the
-dashboard is federated, and each query and `options_sql` runs on the target
+dashboard is federated, and each query and `options_query` runs on the target
 the caller's `Lookup` gives for its connection, quoted in that target's
 dialect. Each `(connection, database)` is looked up once per run, before any
 query runs, and the reply carries `connections`. Dashboard persistence lives
@@ -16,7 +16,7 @@ from typing import Any
 
 from . import workspaces
 from .connect import _gated_session, connection_target
-from .dashboard_entries import MIXED, Entry, entry_connection, entry_sql, is_federated
+from .dashboard_entries import MIXED, Entry, entry_connection, entry_query, is_federated
 from .dashboard_params import (
     MAX_TEXT_PARAM,
     WORKSPACE_PREFIX,
@@ -217,10 +217,10 @@ async def _look_up(lookup: Lookup | None, pairs: list[Pair]) -> dict[Pair, Targe
 def _param_targets(
     default: Target | None, found: Mapping[Pair, Target | LookupError_], params: list[Param]
 ) -> dict[str, Target]:
-    """The target of each param with an options_sql. Raises ParamError on a failed lookup."""
+    """The target of each param with an options_query. Raises ParamError on a failed lookup."""
     out: dict[str, Target] = {}
     for p in params:
-        if p.options_sql:
+        if p.options_query:
             t = default if default is not None else found[_pair(p.connection, p.database)]
             if isinstance(t, LookupError_):
                 raise ParamError(f"{p.name}: {t.message}")
@@ -231,7 +231,7 @@ def _param_targets(
 async def _resolve_with(
     targets: Mapping[str, Target], params: list[Param], values: dict[str, str], failed: list[Param] | None = None
 ) -> list[dict[str, Any]]:
-    """resolve on `targets`; a param whose options_sql fails is appended to `failed`."""
+    """resolve on `targets`; a param whose options_query fails is appended to `failed`."""
 
     async def options(p: Param, sql: str) -> list[Any]:
         t = targets[p.name]
@@ -246,13 +246,13 @@ async def _resolve_with(
 
 
 def _params_pairs(params: list[Param]) -> list[Pair]:
-    return [_pair(p.connection, p.database) for p in params if p.options_sql]
+    return [_pair(p.connection, p.database) for p in params if p.options_query]
 
 
 async def resolve_on(
     default: Target | None, lookup: Lookup | None, params: list[Param], values: dict[str, str]
 ) -> list[dict[str, Any]]:
-    """Selectors resolved: each options_sql run on `default`, or with `default`
+    """Selectors resolved: each options_query run on `default`, or with `default`
     None on its param's connection from `lookup`; each value kept only while
     its options offer it. Raises ParamError, `f"{param}: {message}"` for a
     failed lookup."""
@@ -299,7 +299,7 @@ async def run_dashboard_on(
     lookup fails it (`reason`: query, the first in order), a param's is a
     params error, and the reply carries `connections`:
     [{name, database, status, queries, message?}] in first-use order, a
-    connection whose query or options_sql failed `failed` with its message."""
+    connection whose query or options_query failed `failed` with its message."""
     declared = parse_params(params)
     if default is not None:
         found: dict[Pair, Target | LookupError_] = {}
@@ -326,7 +326,7 @@ async def run_dashboard_on(
             return reply({"ok": False, "reason": "query", "message": f"{name}: {t.message}", "params": resolved})
         targets[name] = t
     try:
-        sqls = {n: entry_sql(e) for n, e in queries.items()}
+        sqls = {n: entry_query(e) for n, e in queries.items()}
         runnable = apply_to_queries(sqls, declared, resolved, {n: dialect_of(t.driver) for n, t in targets.items()})
     except ParamError as e:
         return reply(_params_error(str(e)))
@@ -376,7 +376,7 @@ async def run_dashboard_queries(
     if s is None:
         return err  # type: ignore[return-value]
     target = Target(DRIVERS[s.type], s.config, s.database)
-    return await run_queries_on(dict.fromkeys(queries, target), {n: entry_sql(e) for n, e in queries.items()}, limit)
+    return await run_queries_on(dict.fromkeys(queries, target), {n: entry_query(e) for n, e in queries.items()}, limit)
 
 
 async def _no_options(p: Param, sql: str) -> list[Any]:
@@ -426,7 +426,7 @@ async def run_dashboard(
     if federated:
         return await run_dashboard_on(None, lookup or session_lookup(sid), queries, params, values, limit)
     declared = parse_params(params)
-    if not queries and not any(p.options_sql for p in declared):
+    if not queries and not any(p.options_query for p in declared):
         # Nothing touches the database: no session, runner or dialect is used,
         # so a page of static selectors still renders disconnected.
         try:

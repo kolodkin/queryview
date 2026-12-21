@@ -18,13 +18,13 @@ run at once, across connections. Switching the connection or database re-runs
 them.
 
 A [federated](../user_guide/dashboard_authoring.md#federated-dashboards) dashboard's queries and
-`options_sql` each run on the connection they name instead, with no session
+`options_query` each run on the connection they name instead, with no session
 gate: it runs in a disconnected session, or one on a locked connection. Its
 reply, failed or not, carries `connections`, one entry per named connection
 in first-use order: `{name, database, status, queries, message?}`, `status`
-being `ok`, `failed` (a query or `options_sql` on it failed, or it has no
+being `ok`, `failed` (a query or `options_query` on it failed, or it has no
 database), `locked` or `unknown`. A mixed body is a `400`:
-`every query and options_sql names a connection, or none does`.
+`every query and options_query names a connection, or none does`.
 
 <!-- req: fail-fast -->
 It is **fail-fast**: if any query fails, or the session is not connected or has
@@ -49,7 +49,7 @@ any query runs, on the requesting session:
    stored one; else the one its config pins. None on a driver that needs one:
    `orders: no database selected on "warehouse"`.
 
-A failed lookup fails the query (`reason: query`), or for an `options_sql`,
+A failed lookup fails the query (`reason: query`), or for an `options_query`,
 its params (`reason: params`). Placeholders are quoted in the dialect of the
 connection the SQL runs on. A [widget](../user_guide/dashboard_authoring.md#widgets) over a
 federated query sends `connection` and `database` to `/api/db/query` and

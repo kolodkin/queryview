@@ -58,16 +58,16 @@ def make_host(transport: httpx.AsyncBaseTransport | None = None) -> Host:
     """The functions a script can call. A refusal raises in the script.
     `transport` replaces the network in tests."""
 
-    async def query(connection: object, sql: object, database: object = None) -> list[list[Any]]:
-        if not isinstance(connection, str) or not isinstance(sql, str):
-            raise TypeError("query(connection, sql) takes two strings")
+    async def query(connection: object, query: object, database: object = None) -> list[list[Any]]:
+        if not isinstance(connection, str) or not isinstance(query, str):
+            raise TypeError("query(connection, query) takes two strings")
         if database is not None and not isinstance(database, str):
             raise TypeError("query's database is a string")
         target = await saved_target(connection, database)
         if len(target) == 2:
             raise RuntimeError(target[1])
         conn_type, config, db = target
-        result = await DRIVERS[conn_type].run_sql(config, sql.rstrip().rstrip(";"), db, QUERY_ROWS)
+        result = await DRIVERS[conn_type].run_sql(config, query.rstrip().rstrip(";"), db, QUERY_ROWS)
         if isinstance(result, Err):
             raise RuntimeError(result.message)
         if not isinstance(result, RowsResult):

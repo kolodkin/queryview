@@ -17,7 +17,7 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from ..dashboard_entries import entry_connection, entry_sql, is_federated
+from ..dashboard_entries import entry_connection, entry_query, is_federated
 from ..dashboard_params import ParamError, needed, parse_params
 from ..dashboard_queries import (
     WAITING,
@@ -129,8 +129,8 @@ def create_app(config: ServerConfig) -> FastAPI:
             if isinstance(found, LookupError_):
                 return _fail(f"{qname}: {found.message}")
             target = found
-        template = entry_sql(entry)
-        # Only the selectors this query needs: each options_sql is a query.
+        template = entry_query(entry)
+        # Only the selectors this query needs: each options_query is a query.
         declared = needed(template, parse_params(dash["params"]))
         try:
             resolved = await resolve_on(default, lookup, declared, clean_values(body.get("values"), dash["params"]))
@@ -158,11 +158,11 @@ def create_app(config: ServerConfig) -> FastAPI:
         d = repo.get(name)
         if d is None:
             return _fail(_not_found(name), 404)
-        # Query names only: the SQL and the params' options_sql stay here.
+        # Query names only: the SQL and the params' options_query stay here.
         out: dict[str, Any] = {"name": d["name"], "html": d["html"], "queries": list(d["queries"])}
         if is_federated(d["queries"], d["params"]):
             named = [entry_connection(e) for e in d["queries"].values()]
-            named += [(p.connection, p.database) for p in parse_params(d["params"]) if p.options_sql]
+            named += [(p.connection, p.database) for p in parse_params(d["params"]) if p.options_query]
             out["connections"] = list(dict.fromkeys(pair[0] for pair in named if pair and pair[0]))
         return out
 

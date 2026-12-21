@@ -53,8 +53,8 @@ mcp = MCPServer(
 
 
 @mcp.tool()
-async def run_sql(
-    session_id: str, sql: str, limit: int = 1000, connection: str | None = None, database: str | None = None
+async def run_query(
+    session_id: str, query: str, limit: int = 1000, connection: str | None = None, database: str | None = None
 ) -> dict[str, Any]:
     """Run one read-only SQL statement on the session's connection and selected
     database, or on `connection` / `database` without switching the session,
@@ -73,7 +73,7 @@ async def run_sql(
 
     Args:
         session_id: The session id shown in the QueryView popover.
-        sql: The SQL statement to run.
+        query: The statement to run: SQL, or Cypher on Neo4j.
         limit: Most rows to return (default 1000, max 10000).
         connection: Run on this connection list_connections shows instead.
         database: Run on this database (of `connection`, else the session's).
@@ -83,7 +83,7 @@ async def run_sql(
     try:
         async with asyncio.timeout(deadline):
             t = await _target(session_id, connection, database)
-            r = t if isinstance(t, dict) else await run_sql_at(t.driver, t.config, t.database, sql, limit + 1)
+            r = t if isinstance(t, dict) else await run_sql_at(t.driver, t.config, t.database, query, limit + 1)
     except TimeoutError:
         return {"ok": False, "message": f"query timed out after {deadline}s"}
     if not r["ok"]:
@@ -107,32 +107,32 @@ def _columns(meta: list[dict[str, Any]] | None) -> dict[str, Any]:
 
 @mcp.tool()
 async def run_script(
-    session_id: str, sql: str, connection: str | None = None, database: str | None = None
+    session_id: str, script: str, connection: str | None = None, database: str | None = None
 ) -> dict[str, Any]:
     """Run a `;`-separated script on the session's connection and selected
     database, or on `connection` / `database` without switching the session,
     like the Scripts page's Run all, returning each statement's result.
     The default way to run SQL, reads and writes alike: WRITES ARE ALLOWED, so
-    apply them once (run_sql is the read-only alternative). On a connection
-    marked read-only each statement runs as run_sql's instead, on its own
+    apply them once (run_query is the read-only alternative). On a connection
+    marked read-only each statement runs as run_query's instead, on its own
     connection: writes are refused and SET or BEGIN do not carry. Stops at the first
     error; rows per statement are capped and the script has a timeout.
 
-    Returns {"ok": True, "database", "results": [{sql, ok, status, message,
+    Returns {"ok": True, "database", "results": [{statement, ok, status, message,
     columns, types, rows, truncated, elapsed_ms}]}, one entry per statement run
     (columns/types/rows null when it returned no rows), or {"ok": False,
-    "message"} (e.g. "sql required", "not connected", "select a database first").
+    "message"} (e.g. "script required", "not connected", "select a database first").
 
     Args:
         session_id: The session id shown in the QueryView popover.
-        sql: The script; separate statements with `;`.
+        script: The script; separate statements with `;`.
         connection: Run on this connection list_connections shows instead.
         database: Run on this database (of `connection`, else the session's).
     """
-    if not sql.strip():
-        return {"ok": False, "message": "sql required"}
+    if not script.strip():
+        return {"ok": False, "message": "script required"}
     t = await _target(session_id, connection, database)
-    r = t if isinstance(t, dict) else await execute_script_at(t.driver, t.config, t.database, sql)
+    r = t if isinstance(t, dict) else await execute_script_at(t.driver, t.config, t.database, script)
     if not r["ok"]:
         return {"ok": False, "message": r["message"]}
     results = [
@@ -143,7 +143,7 @@ async def run_script(
 
 
 @mcp.tool()
-async def push_script(session_id: str, sql: str, run: bool = False) -> dict[str, Any]:
+async def push_script(session_id: str, script: str, run: bool = False) -> dict[str, Any]:
     """Replace the text of a live session's Scripts editor; with run=True the
     browser also runs it all. Results stay in the browser (use run_script to get
     them). Fails with "blocked, user editing" while the user types, or "not
@@ -152,7 +152,7 @@ async def push_script(session_id: str, sql: str, run: bool = False) -> dict[str,
 
     Args:
         session_id: The session id shown in the QueryView popover, or a new_* tool's.
-        sql: The script; separate statements with `;`.
+        script: The script; separate statements with `;`.
         run: Also run it (default False: load only).
     """
     # Otherwise the push would wait in the browser and replay (run included)
@@ -160,7 +160,7 @@ async def push_script(session_id: str, sql: str, run: bool = False) -> dict[str,
     s, err = await _gated_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
-    ok, message = remote.push(session_id, {"type": "script", "sql": sql, "run": run})
+    ok, message = remote.push(session_id, {"type": "script", "script": script, "run": run})
     return _with_url(session_id, {"ok": ok, "message": message, "database": s.database})
 
 
@@ -168,10 +168,10 @@ async def push_script(session_id: str, sql: str, run: bool = False) -> dict[str,
 async def session_info(session_id: str) -> dict[str, Any]:
     """What a QueryView session is on: its connection, selected database, the
     databases it can switch to, its workspace, and the selected database's
-    tables. Start here to discover schema; then run_sql on the same session.
+    tables. Start here to discover schema; then run_query on the same session.
 
     Never switch the user's session: query another connection or database by
-    passing `connection` / `database` to run_sql, or open a tab of your own on
+    passing `connection` / `database` to run_query, or open a tab of your own on
     it with a new_* tool. Fully-qualify tables as db.table to reach another one.
 
     Args:
@@ -414,7 +414,7 @@ async def _named_refusal(session_id: str, queries: Mapping[str, Entry], params: 
     """The first named connection the agent may not reach, as
     `"{query or param}: {why}"`, queries first; None when all are reachable."""
     named = [(n, dashboard_entries.entry_connection(e)) for n, e in queries.items()]
-    named += [(p.name, (p.connection, p.database)) for p in parse_params(params) if p.options_sql and p.connection]
+    named += [(p.name, (p.connection, p.database)) for p in parse_params(params) if p.options_query and p.connection]
     lookup, seen = _agent_lookup(session_id), set()
     for who, pair in named:
         if pair is None or pair in seen:
@@ -504,7 +504,7 @@ async def push_dashboard(
     the user names it on Save. With the `name` of a saved dashboard (see
     list_dashboards) the push edits that one. Re-push to update it. Its queries
     run on the viewing session's connection and selected database, unless every
-    one names a connection as `{connection, sql, database?}` (federated, see
+    one names a connection as `{connection, query, database?}` (federated, see
     docs/user_guide/dashboard_authoring.md); a named connection follows the agent's
     connection rules, and one the agent may not use refuses the push.
 
@@ -515,7 +515,7 @@ async def push_dashboard(
 
     `params` declares selectors substituted into the queries' `{name}`
     placeholders (kinds value / identifier / dimension / text / each, `options`
-    or `options_sql`, `default: none`; a query naming an `each` runs once per
+    or `options_query`, `default: none`; a query naming an `each` runs once per
     option, rows stacked); the page gets them as `window.params` and
     re-runs with `window.setParams({...})`. See docs/user_guide/dashboard_authoring.md.
 
@@ -529,7 +529,7 @@ async def push_dashboard(
     Args:
         session_id: The session id shown in the QueryView popover.
         html: The dashboard HTML document (renders in a sandboxed iframe).
-        queries: Map of query name to SQL or {connection, sql, database?}.
+        queries: Map of query name to SQL or {connection, query, database?}.
         params: Optional selector specs (see above).
         name: Optional name of an existing saved dashboard to edit; any other
             name is refused.
@@ -615,7 +615,7 @@ async def run_dashboard(
 
     Args:
         session_id: The session id shown in the QueryView popover.
-        queries: Map of query name to SQL or {connection, sql, database?}.
+        queries: Map of query name to SQL or {connection, query, database?}.
         params: Optional selector specs, as push_dashboard takes them.
         values: Map of param name to chosen value; a param left out, or given a
             value its options do not offer, takes its default (a
@@ -719,7 +719,7 @@ async def push_hook(
 
     A hook is a Python script QueryView runs on a schedule; what its
     `async def hook()` returns (a string) becomes the workspace parameter
-    `workspace.<name>`. Inside it, `await query(connection, sql)` reads a saved
+    `workspace.<name>`. Inside it, `await query(connection, query)` reads a saved
     connection and `await fetch(url)` GETs an allowed host; see
     docs/user_guide/hooks.md. Try it with run_hook first.
 
@@ -808,7 +808,7 @@ def _read_dashboard_dir(path: str, html: bool = True) -> dict[str, Any]:
     git-sync layout; without `html`, dashboard.html is not read."""
     files = tuple(f for f in gitsync.DASHBOARD_FILES if html or f != "dashboard.html")
     texts = _read_dir(path, files, {"meta.yaml"})
-    return gitsync.dashboard_from_files({"dashboard.html": "", **texts})
+    return gitsync.dashboard_from_files({"dashboard.html": "", **texts}, legacy=False)
 
 
 def _read_dir(path: str, files: tuple[str, ...], optional: set[str]) -> dict[str, str]:
@@ -885,7 +885,7 @@ async def _in_new_tab(
 @mcp.tool()
 async def new_script(
     session_name: str,
-    sql: str,
+    script: str,
     connection: str,
     database: str | None = None,
     run: bool = False,
@@ -899,7 +899,9 @@ async def new_script(
     connection or push creates no tab.
     Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """
-    return await _in_new_tab(session_name, connection, database, ctx, _failed, lambda sid: push_script(sid, sql, run))
+    return await _in_new_tab(
+        session_name, connection, database, ctx, _failed, lambda sid: push_script(sid, script, run)
+    )
 
 
 @mcp.tool()

@@ -4,13 +4,14 @@ import { useSearchParams } from 'react-router-dom'
 import {
   DashboardFrame,
   answerSnapshot,
-  entrySql,
+  entryQuery,
+  upgradeQueries,
   federate,
   federatedRows,
   isFederated,
   unfederate,
   withConnection,
-  withSql,
+  withQuery,
   answerWidget,
   listenToFrame,
   markedRuns,
@@ -111,7 +112,8 @@ function restoredDraft(params: URLSearchParams): DashboardPush | null {
   if (params.has('name') || params.has('new')) return null
   const d = viewState(VIEW).draft as { html?: unknown; queries?: unknown } | null | undefined
   if (!d || typeof d.html !== 'string' || !d.queries || typeof d.queries !== 'object') return null
-  return { name: '', html: d.html, queries: d.queries as Record<string, QueryEntry>, params: [] }
+  const queries = upgradeQueries(d.queries as Record<string, QueryEntry>)
+  return { name: '', html: d.html, queries, params: [] }
 }
 
 // A query a <qv-select-view> names is the widget's alone: it runs per widget,
@@ -478,7 +480,7 @@ function DashboardView({
     if (!active) return
     edit({
       ...active,
-      queries: { ...active.queries, [query]: withSql(active.queries[query], sql) },
+      queries: { ...active.queries, [query]: withQuery(active.queries[query], sql) },
     })
   }
 
@@ -608,7 +610,7 @@ function DashboardView({
       if (!Object.hasOwn(executedRef.current, req.query))
         return { ok: false, message: `Unknown query “${req.query}”` }
       const entry = executedRef.current[req.query]
-      const query = entrySql(entry)
+      const query = entryQuery(entry)
       if (!query.trim()) return { ok: false, message: 'Enter a query.' }
       // A federated query pages on its own connection.
       const on =

@@ -120,7 +120,7 @@ name holds a double quote or a backslash is refused before the request.
 ## Read-only
 
 <!-- req: read-only -->
-A query, a CSV export, a dashboard query and the MCP `run_sql` tool send only
+A query, a CSV export, a dashboard query and the MCP `run_query` tool send only
 queries: a document holding a `mutation` or `subscription` operation is
 refused before the request. Only the word opening a definition counts:
 comments and strings are blanked first, and a field, operation, variable,

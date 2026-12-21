@@ -162,5 +162,22 @@ the Playwright e2e suite driving the packaged server (skippable via the
 pushes the tag, and creates the GitHub release. The package version comes
 from the tag (no version bump in `pyproject.toml`).
 
+[`CHANGELOG.md`](CHANGELOG.md) follows
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): record each
+notable change under **Unreleased** in the change that makes it. After merging
+`main` into a branch, fix the changelog in the same merge: keep both sides'
+entries, and move the branch's entries back under **Unreleased** when `main`
+has released the section they were in. To release:
+
+1. On a `release/vX.Y.Z` branch, rename **Unreleased** to
+   `## [X.Y.Z] - YYYY-MM-DD`, add an empty **Unreleased** above it and update
+   the compare links at the bottom.
+2. Merge its pull request to `main`.
+3. Run the workflow on `main` with the tag.
+
+The workflow refuses any other branch, and a tag with no such section. QueryView is still on `0.x.y`
+versions: a breaking change bumps the minor version (`0.1.0` → `0.2.0`),
+anything else the patch version (`0.1.0` → `0.1.1`).
+
 An installed wheel serves the bundled UI by default — see the
 [quick start](README.md#quick-start).

@@ -39,8 +39,25 @@ jobs:
             exit 1
           fi
 
+      # A tag must land in main's history: the release commit is merged first.
+      - name: Require the main branch
+        run: |
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "Error: publish from main, not ${{ github.ref }}"
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v4
+
+      # CONTRIBUTING.md, "Release to PyPI": Unreleased is renamed before tagging.
+      - name: Require a changelog section for the tag
+        run: |
+          VERSION="${{ inputs.tag }}"
+          if ! grep -Eq "^## \[${VERSION#v}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
+            echo "Error: CHANGELOG.md has no '## [${VERSION#v}] - YYYY-MM-DD' section"
+            exit 1
+          fi
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v5

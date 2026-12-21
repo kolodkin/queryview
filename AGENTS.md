@@ -3,6 +3,18 @@
 1. Avoid `Co-Authored-By: Claude` (and similar Claude/AI attribution) trailers in
    commit messages and PR bodies.
 
+# Changelog and versioning
+
+1. Record each notable change under **Unreleased** in `CHANGELOG.md`, in the
+   change that makes it, following
+   [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
+2. After merging `main` into a branch, fix `CHANGELOG.md` in the same merge:
+   keep both sides' entries, and move this branch's entries back under
+   **Unreleased** when `main` has released the section they were in.
+3. QueryView is on `0.x.y` versions: a breaking change bumps the minor version
+   (`0.1.0` → `0.2.0`), anything else the patch version (`0.1.0` → `0.1.1`).
+   See `CONTRIBUTING.md`, "Release to PyPI".
+
 # Data Privacy
 
 1. **Never commit tenant data.** Real customer, tenant, or environment

@@ -245,7 +245,7 @@ export async function openClickhousePicker(page: Page): Promise<void> {
 export const dashboardFrame = (page: Page): FrameLocator => page.frameLocator('[data-testid="dashboard-frame"]');
 
 /** A query entry: SQL, or (federated) the SQL on a named connection. */
-export type Entry = string | { connection: string; sql: string; database?: string };
+export type Entry = string | { connection: string; query: string; database?: string };
 export type Dash = { name: string; html: string; queries: Record<string, Entry>; params?: unknown[] };
 
 /** Save a dashboard through the REST mirror and open it; returns its frame. */
