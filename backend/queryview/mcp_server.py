@@ -262,8 +262,7 @@ async def list_databases(session_id: str, connection: str | None = None) -> dict
 
 async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
     """One list_connections entry's {name, type, reachable} plus its "databases"
-    or "error"; an unreachable one is not opened, so a DuckDB folder outside
-    AGENT_FILE_PATHS shows none of its subfolders."""
+    or "error"; an unreachable one is not opened."""
     entry = {"name": c["name"], "type": c["type"], "reachable": not await _file_refused(session_id, c)}
     if not entry["reachable"]:
         return entry
@@ -271,7 +270,7 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
     return entry | ({"error": error} if databases is None else {"databases": databases})
 
 
-# Network drivers; DuckDB and SQLite read local files, so only inside AGENT_FILE_PATHS.
+# Always reachable; DuckDB and SQLite read local files, so only via _agent_file.
 _AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j")
 _FILE_DRIVERS = ("duckdb", "sqlite")
 _FILE_KINDS = f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB and SQLite files inside AGENT_FILE_PATHS"
@@ -288,8 +287,8 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     Args:
         session_id: The session id shown in the QueryView popover.
         name: A name no saved or session connection uses yet.
-        type: "clickhouse", "postgres", "mysql" or "neo4j"; "duckdb" or "sqlite" only for a file
-            inside the operator's AGENT_FILE_PATHS (they read local files).
+        type: "clickhouse", "postgres", "mysql" or "neo4j"; "duckdb" or "sqlite" only for a
+            file that would be reachable (see list_connections).
         config: {path} for DuckDB and SQLite, else {host, port, username, password}, plus an optional `database` to
             list and open only that one, and an optional `read_only: true` so
             that run_script cannot write on it.
@@ -327,8 +326,7 @@ async def remove_connection(session_id: str, name: str) -> dict[str, Any]:
 
 async def _open_on(sid: str, connection: str, database: str | None) -> str | None:
     """Open `connection` (on `database`) on agent tab `sid`: None when done,
-    else why not. Locked connections are refused, and so are DuckDB and SQLite
-    ones outside AGENT_FILE_PATHS: they read local files."""
+    else why not. Locked and unreachable connections are refused."""
     listed = await _agent_listed(sid, connection)
     if listed is not None and await _file_refused(sid, listed):
         return _FILE_REFUSED
