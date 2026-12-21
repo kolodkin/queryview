@@ -98,8 +98,7 @@ workspace and, like dashboards and hooks, keep it from being deleted.
 
 <!-- req: strict-yaml -->
 Every YAML file QueryView reads holds only the keys it uses. Any other key
-refuses the file by name, `unknown key 'theme'`, and a renamed one as
-`sql is now query`:
+refuses the file by name, `unknown key 'theme'`:
 
 - an import document, and each entry of a workspace document;
 - a git-sync folder's `queries.yaml` and `meta.yaml`, a dashboard's and a
@@ -130,9 +129,9 @@ A dashboard holding the old keys still loads: a query entry's `sql` reads as
 - a browser's `/api/runqueries` or Save body;
 - a New query draft the session kept.
 
-A YAML file and an agent's tool arguments take the new names only. `sql` and
-`options_sql` are refused by name (`sql is now query`), in a YAML import and
-a folder passed as `dir`.
+A YAML import and an agent's tool arguments, a folder passed as `dir`
+included, take the new names only: `sql` and `options_sql` are refused by name
+(`sql is now query`).
 
 <!-- req: upgrade-query-keys -->
 `python -m queryview.migrations.upgrade_query_keys`, run once with QueryView
