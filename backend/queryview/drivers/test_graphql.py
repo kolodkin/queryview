@@ -415,3 +415,11 @@ def test_connecting_to_an_endpoint_that_does_not_answer_fails(gql):
 def test_a_variable_is_declared_where_a_colon_follows_it():
     q = 'query ($limit: Int = 5, $where: In = {a: "$offset:"}) { f(limit: $limit, w: {k: $page}, l: [$after]) { id } }'
     assert graphql.declared_variables(q) == {"limit", "where"}
+
+
+# req: architecture/graphql/script
+def test_a_read_only_connection_refuses_a_mutation_in_a_script(gql):
+    script = '{ shop { name } }; mutation { addItem(name: "x") { id } }'
+    first, second = _run(D.execute_script(_cfg(gql, read_only=True), script, None))
+    assert first.ok and not second.ok and second.message == graphql._REFUSED.message
+    assert len(graphql_mock.ITEMS) == 250

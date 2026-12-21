@@ -2,20 +2,29 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import datetime as dt
+import os
 import uuid
 from decimal import Decimal
+from typing import cast
 
 import pytest
 
 from queryview.drivers.base import (
+    SCRIPT_ROW_CAP,
     Column,
+    Driver,
+    Err,
     QueryRows,
+    RowsResult,
     build_order_by,
+    in_agent_paths,
     mask_sql,
     parse_host_port_config,
     rows_to_columns,
+    run_read_only_script,
     select_all_sql,
     to_csv,
     to_json_value,
@@ -157,3 +166,54 @@ def test_parse_host_port_config_takes_an_optional_database():
     assert err is None and fields is not None and fields["database"] == "sales_reporting"
     blank, _ = parse_host_port_config({"host": "h", "port": "1"})
     assert blank is not None and blank["database"] == ""
+
+
+class _ReadStub:
+    """A driver whose run_sql records its calls and refuses COPY."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def run_sql(self, config, sql, database, max_rows):
+        self.calls.append((sql, database, max_rows))
+        if "COPY" in sql:
+            return Err("refused")
+        return RowsResult(QueryRows([Column("n", "int")], [[i] for i in range(max_rows)]))
+
+
+def test_a_read_only_script_runs_each_statement_through_run_sql_and_stops_at_a_refusal():
+    stub = _ReadStub()
+    out = asyncio.run(run_read_only_script(cast(Driver, stub), None, "SELECT 1; COPY t TO 'f'; SELECT 2", "shop"))
+    assert [(r.sql, r.ok, r.message) for r in out] == [("SELECT 1", True, ""), ("COPY t TO 'f'", False, "refused")]
+    assert stub.calls == [("SELECT 1", "shop", SCRIPT_ROW_CAP + 1), ("COPY t TO 'f'", "shop", SCRIPT_ROW_CAP + 1)]
+    # The script run's row cap, not run_sql's caller's.
+    assert out[0].rows is not None and len(out[0].rows.data) == SCRIPT_ROW_CAP and out[0].truncated
+
+
+def test_a_read_only_statement_without_columns_reports_ok_not_an_empty_table():
+    class NoRows:
+        async def run_sql(self, config, sql, database, max_rows):
+            return RowsResult(QueryRows([], []))
+
+    (r,) = asyncio.run(run_read_only_script(cast(Driver, NoRows()), None, "BEGIN", None))
+    assert (r.ok, r.rows, r.status) == (True, None, "OK")
+
+
+def test_in_agent_paths_covers_listed_files_and_folders_only(tmp_path, monkeypatch):
+    inside, other = tmp_path / "analytics", tmp_path / "elsewhere"
+    inside.mkdir()
+    other.mkdir()
+    for f in (inside / "sales.duckdb", other / "hr.duckdb", other / "one.db"):
+        f.touch()
+    (inside / "escape.db").symlink_to(other / "hr.duckdb")
+    monkeypatch.delenv("AGENT_FILE_PATHS", raising=False)
+    assert not in_agent_paths(str(inside / "sales.duckdb"))
+    monkeypatch.setenv("AGENT_FILE_PATHS", f"{inside}{os.pathsep} {other / 'one.db'} ")
+    assert in_agent_paths(str(inside / "sales.duckdb"))
+    assert in_agent_paths(str(other / "one.db"))
+    assert in_agent_paths(str(other / ".." / "analytics" / "sales.duckdb"))
+    assert not in_agent_paths(str(other / "hr.duckdb"))
+    assert not in_agent_paths(str(inside / "escape.db"))  # a symlink resolves out
+    assert not in_agent_paths(str(tmp_path / "analytics-old" / "x.duckdb"))  # a sibling sharing the prefix
+    assert not in_agent_paths(str(inside))  # a folder (DuckDB folder mode)
+    assert not in_agent_paths(":memory:")

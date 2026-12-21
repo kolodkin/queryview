@@ -3,7 +3,7 @@
 // values (Neo4j nodes, relationships, paths) is also a graph, and a table of
 // its nodes and relationships, with one pick shared by the two. It
 // never holds SQL: every run asks the host by query name. See
-// docs/user_guide/dashboard.md, "Widgets".
+// docs/user_guide/dashboard_authoring.md, "Widgets".
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 

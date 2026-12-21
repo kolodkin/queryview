@@ -40,8 +40,7 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
   menu; either opens that driver's form in place (see
   [connect.md](./connect.md)).
   <!-- req: many-connections -->
-- **Many connections** — past six, the page reorganizes
-  (`savedConnections.ts`):
+- **Many connections** — past six, the page reorganizes:
   - the three most recent sit in a **Recent** row; the rest scroll in a
     height-capped **All connections** box, so the page never grows;
   - a **search** box (`/` focuses it) matches every typed term against name,
@@ -65,7 +64,7 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
     these two).
   <!-- req: federated-pill -->
   - **Federated** — while `/dashboard` shows a
-    [federated dashboard](./dashboard.md#federated-dashboards), in any session
+    [federated dashboard](./dashboard_authoring.md#federated-dashboards), in any session
     state: **⛓ Federated · N connections**, whose list has a row per
     connection (status icon, name, database, query count). The session's
     connection is unchanged, and leaving the page restores the session pill.

@@ -132,10 +132,10 @@ test("a GraphQL query runs as written, pages by its variables, and cannot mutate
 test("a script runs a document per ;, and may mutate", async ({ page, seeds, shot }) => {
   await connectGraphql(page, await seeds.graphql());
   await page.getByTestId("nav-scripts").click();
-  // The `;` inside the string does not split; the one after the mutation does.
+  // The `;` inside the string does not split; the one after the query does.
   await page
     .getByTestId("scripts-input")
-    .fill('mutation { addItem(name: "made; by script") { name } };\n{ shop { name } }');
+    .fill('{ shop { name } };\nmutation { addItem(name: "made; by script") { name } }');
   await page.getByTestId("scripts-run-all").click();
   await expect(page.getByTestId("scripts-status")).toContainText("2 statements");
   await expect(page.getByTestId("scripts-output")).toContainText("made; by script");

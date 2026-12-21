@@ -15,7 +15,7 @@ database is selected the page redirects to Connect.
 You can run a multi-statement script, writes included, that stops at the
 first error.
 
-- A `;`-separated script runs as written, `CREATE` and `INSERT` included, and
+- A `;`-separated script ([how it is split](../architecture/scripts.md)) runs as written, `CREATE` and `INSERT` included, and
   shows the last statement's rows.
 - A failing statement stops the run: you are told which one failed and
   why, and the statements after it do not run.
@@ -72,7 +72,7 @@ The header keeps scripts by name, per workspace; every connection lists them.
   characters — and refuses one already taken.
 - **Rename** — renames the script shown.
 - **Delete** — deletes it; its text stays on the scratchpad.
-- **Export** / **Import** — the script as YAML ([export-import.md](./export-import.md)).
+- **Export** / **Import** — the script as YAML ([export_import.md](./export_import.md)).
 
 While a script loads, saves, renames or deletes, the list and these buttons wait for it.
 
@@ -97,7 +97,8 @@ A run opens **one connection** (one server session on ClickHouse) and runs
 its statements **in order** on it, so `BEGIN; …; COMMIT;`, `SET` and temporary
 tables carry across statements of the same run but not from one Run to the
 next. A statement may run for up to **10 minutes** before it is given up on,
-unlike the 5-second limit of the other pages.
+unlike the 5-second limit of the other pages. A
+[read-only connection](./connect.md#read-only-connections) runs differently.
 
 <!-- req: error-stops -->
 **An error stops the run.** Nothing after the failing statement is sent, and
@@ -210,12 +211,3 @@ can be dodged, and scripts get none: give an agent's connection a login
 without file privileges — no FILE on MySQL; no superuser,
 `pg_read_server_files`, `pg_write_server_files` or
 `pg_execute_server_program` on Postgres.
-
-## Related docs
-
-- [query.md](./query.md) — querying: pagination, the results grid, CSV.
-- [dashboard.md](./dashboard.md) — dashboards and **New query**.
-- [queryview.md](./queryview.md) — the Connect page and the app's pages.
-- [session.md](./session.md) — what a session remembers.
-- [export-import.md](./export-import.md) — scripts as YAML.
-- [scripts.md](../architecture/scripts.md) — how this page and the server split a script alike.

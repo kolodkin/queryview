@@ -31,7 +31,9 @@ from .base import (
     error_message,
     mask_sql,
     page_cursor,
+    parse_read_only,
     query_timeout,
+    run_read_only_script,
     run_script,
     to_csv,
     to_json_value,
@@ -51,6 +53,7 @@ class GraphqlConfig:
     client_id: str = ""
     scope: str = ""
     audience: str = ""
+    read_only: bool = False  # scripts run read-only too (docs/user_guide/connect.md)
 
 
 def parse_graphql_config(body: Any) -> tuple[GraphqlConfig | None, str | None]:
@@ -67,8 +70,18 @@ def parse_graphql_config(body: Any) -> tuple[GraphqlConfig | None, str | None]:
         return None, "valid token URL required"
     raw_password = b.get("password")
     password = raw_password if isinstance(raw_password, str) else ""
+    read_only, err = parse_read_only(body)
+    if err:
+        return None, err
     return GraphqlConfig(
-        url, text("header") or "Authorization", password, token_url, text("client_id"), text("scope"), text("audience")
+        url,
+        text("header") or "Authorization",
+        password,
+        token_url,
+        text("client_id"),
+        text("scope"),
+        text("audience"),
+        read_only,
     ), None
 
 
@@ -510,6 +523,9 @@ class GraphqlDriver:
 
     async def execute_script(self, config: GraphqlConfig, sql: str, database: str | None) -> list[StatementResult]:
         # One document, sent as written: mutations run here and nowhere else.
+        if config.read_only:
+            return await run_read_only_script(self, config, sql, database, "graphql")
+
         async def run_one(stmt: str) -> StatementResult:
             try:
                 rows = to_rows(await post(config, stmt, {}, SCRIPT_TIMEOUT_SECONDS))

@@ -2,9 +2,9 @@
 
 The **Hooks** page (`/hooks`) holds a workspace's hooks: small Python scripts
 QueryView runs on a schedule, each setting the
-[workspace parameter](./dashboard.md#workspace-parameters) of its own name. A
+[workspace parameter](./dashboard_authoring.md#workspace-parameters) of its own name. A
 hook replaces the cron job of
-[Pushing a workspace value](./dashboard.md#pushing-a-workspace-value). The
+[Pushing a workspace value](./dashboard_authoring.md#pushing-a-workspace-value). The
 page needs no open connection.
 
 ## What's on the page
@@ -66,7 +66,7 @@ the line reads `⚠ Not updated; its hook is failing`.
 parameter of its new name; the old parameter keeps its last value. In a
 workspace with a git remote, Save, Rename and Delete each commit, as
 [gitsync.md](./gitsync.md#repository-layout) describes. **Export** and
-**Import** move a hook as YAML ([export-import.md](./export-import.md)).
+**Import** move a hook as YAML ([export_import.md](./export_import.md)).
 
 ## Agent pushes
 
@@ -94,18 +94,10 @@ async def hook():  # env: [WATCH_API_TOKEN]
   read-only statement on a saved connection, at most 1,000; a locked
   connection is refused.
 - `await fetch(url, params=None, headers=None)`: an HTTP GET to a host the
-  operator lists in `HOOK_FETCH_HOSTS`, returning parsed JSON or text.
+  operator lists in [`HOOK_FETCH_HOSTS`](./docker.md#hooks), returning parsed JSON or text.
 - A script reads an environment variable only when the operator lists it in
   `HOOK_ENV_VARS` and the hook names it in **Env**.
 - It opens no file, socket or process, and stops after 10 s of CPU, 64 MB of
   memory, 100 calls or 60 s in all.
 
 The rules and limits in full are in [hooks.md](../architecture/hooks.md).
-
-## Related docs
-
-- [dashboard.md](./dashboard.md#workspace-parameters) — the workspace parameters a hook sets.
-- [hooks.md](../architecture/hooks.md) — the schedule, the sandbox, and what a script can call.
-- [docker.md](./docker.md#hooks) — `HOOK_ENV_VARS` and `HOOK_FETCH_HOSTS`.
-- [api.md](../architecture/api.md#hooks) — the `/api/hooks` routes.
-- [gitsync.md](./gitsync.md#repository-layout) — hooks in a workspace's git repo.

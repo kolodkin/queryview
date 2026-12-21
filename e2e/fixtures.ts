@@ -309,6 +309,8 @@ export async function armRemote(page: Page): Promise<string> {
 
 export const tableRow = (page: Page, name: string) =>
   page.locator(`[data-testid="explorer-table"][data-table="${name}"]`);
+/** The one folder the suite's own backends list in AGENT_FILE_PATHS. */
+export const AGENT_DIR = join(tmpdir(), "qv-e2e-agent");
 /** A random hex string for a unique test name (a table, a dashboard, a workspace). */
 export const uid = (n = 8) => crypto.randomUUID().replace(/-/g, "").slice(0, n);
 export const connCard = (page: Page, name: string) => page.locator(`[data-testid="conn-card"][data-conn="${name}"]`);
@@ -374,12 +376,13 @@ export const caseById = (id: string) => CASES.find((c) => c.id === id)!;
 export const DUCK = caseById("duckdb");
 export const CH = caseById("clickhouse");
 
-export async function connect(page: Page, c: DriverCase, seed: string): Promise<void> {
+export async function connect(page: Page, c: DriverCase, seed: string, readOnly = false): Promise<void> {
   await openConnect(page);
   await startNewConnection(page, c.id);
   const form = page.getByTestId(`${c.id}-form`);
   await expect(form).toBeVisible();
   if (c.pathField) await page.getByTestId(c.pathField).fill(seed);
+  if (readOnly) await page.getByTestId("conn-read-only").check();
   await page.getByTestId(c.connectTestid).click();
   // The status pill can already read "connected" from the session the shell
   // auto-resumed on load, so wait for the form to close: only the connect
@@ -590,7 +593,10 @@ export const test = base.extend<
     async ({}, use) => {
       const backend = process.env.BASE_URL
         ? { url: process.env.BASE_URL, stop: async () => {} }
-        : await startServer("queryview");
+        : await startServer("queryview", () => {
+            mkdirSync(AGENT_DIR, { recursive: true });
+            return { AGENT_FILE_PATHS: AGENT_DIR };
+          });
       try {
         // The suite saves, renames and deletes freely: never on someone's ~/.queryview.
         if (process.env.BASE_URL) {
@@ -714,7 +720,7 @@ export const test = base.extend<
   context: async ({ context, baseURL }, use) => {
     const tab = `e2e-${crypto.randomUUID()}`;
     // `select` with no id always creates a session; `attach` would resume the
-    // most recent unheld one — the previous test's, once its tab has released.
+    // last named one — the previous test's, once its tab has released.
     const { body } = await api(`${baseURL}/api/sessions/select`, { json: { tab } });
     expect(body.session.ui, "the context fixture resumed a used session").toEqual({});
     // Release it so the page's own tab token can claim it on load.

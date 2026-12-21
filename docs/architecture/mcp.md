@@ -9,22 +9,30 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 
 <!-- req: session-info -->
 - `session_info(session_id)` — what the session is on: `{ok, connected,
-  connection, type, database, databases, workspace, tables: [{name, …}]}`
-  (`tables` lists the selected database's). The starting point for schema
-  discovery. On a
+  connection, type, read_only, database, databases, workspace, tables: [{name, …}]}`.
+  `tables` lists the selected database's. `read_only` is the connection's
+  [read-only](../user_guide/connect.md#read-only-connections) setting. It is
+  the starting point for schema discovery. On a
   [locked](../user_guide/connect.md#locked-connections) connection it returns
   only `{ok, connected, locked: true, workspace, tables: []}`.
   <!-- req: connections -->
 - Connections ([access rule](../user_guide/connect.md#session-connections)):
-  `list_connections(session_id)` tags each with `scope`, `created_by`,
-  `active`, leaving out [locked](../user_guide/connect.md#locked-connections) ones;
-  `list_databases(session_id, connection?)` lists the databases of each listed
-  connection, or of `connection` only.
-  `add_connection(session_id, name, type, config)` adds a ClickHouse,
-  Postgres, MySQL, Neo4j or GraphQL session connection, `new_connection(session_name, name,
-  type, config)` adds one to a new tab and opens it there, and
-  `remove_connection(session_id, name)` works only on the agent's own. In the browser, an add/remove refreshes an armed tab's
-  connection lists (pill menu, Connect).
+  - `list_connections(session_id)` tags each with `scope`, `created_by`,
+    `active`, `read_only` and [`reachable`](#agent-file-paths). It leaves out
+    [locked](../user_guide/connect.md#locked-connections) ones, and also
+    returns the allowed `file_paths`.
+  - `list_databases(session_id, connection?)` lists the databases of each
+    listed connection, or of `connection` only. Each is marked `reachable`
+    too; an unreachable one lists no databases.
+  - `add_connection(session_id, name, type, config)` adds a ClickHouse,
+    Postgres, MySQL, Neo4j or GraphQL session connection, or a reachable DuckDB or
+    SQLite one. `read_only: true` in `config` makes it
+    [read-only](../user_guide/connect.md#read-only-connections).
+  - `new_connection(session_name, name, type, config)` adds one to a new tab
+    and opens it there.
+  - `remove_connection(session_id, name)` works only on the agent's own.
+  - In the browser, an add or remove refreshes an armed tab's connection lists
+    (pill menu, Connect).
   <!-- req: agent-tabs -->
 - Agent tabs: `new_script`, `new_dashboard`, `new_hook` and `new_explorer`
   take `session_name` and otherwise their push tool's arguments. Each creates
@@ -50,7 +58,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   <!-- req: run-script -->
 - `run_script(session_id, sql, connection?, database?)` — run a script like
   the [Scripts](../user_guide/scripts.md) page's Run all, on a target chosen as
-  `run_sql`'s, **writes included**, returning `{ok, database, results: [{sql,
+  `run_sql`'s, **writes included** unless the connection is
+  [read-only](./overview.md#read-only-connections), returning `{ok, database, results: [{sql,
   ok, status, message, columns, types, rows, truncated, elapsed_ms}]}` to the
   agent. Stops at the first failure; `columns`/`types`/`rows` are null for a
   statement without rows.
@@ -72,21 +81,21 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   `name` the push is an unnamed draft; `name` selects a saved dashboard to
   [edit](../user_guide/mcp.md#naming-and-saving): it must be one `list_dashboards`
   returns, and any other is refused. `dir` reads the draft from
-  [a folder](../user_guide/dashboard.md#pushing-from-a-folder) instead of `html` and
+  [a folder](../user_guide/dashboard_authoring.md#pushing-from-a-folder) instead of `html` and
   `queries`, ignoring a `name` in its `meta.yaml`; the symlink check runs just before the read, so it does not hold
   against a process on the server's machine that swaps a file for a link in
   between. Returns `{ok, pushed, message, database}`; a disconnected session fails with
   `not connected` unless the draft is [federated](#federated-drafts). See
-  [dashboard.md](../user_guide/dashboard.md).
+  [dashboard_authoring.md](../user_guide/dashboard_authoring.md).
   <!-- req: run-dashboard -->
 - `run_dashboard(session_id, queries?, params?, values?, dir?, limit?=100,
   connection?, database?)` — run
   a draft's queries with `values` substituted into their
-  [placeholders](../user_guide/dashboard.md#dashboard-parameters), as the page would,
+  [placeholders](../user_guide/dashboard_authoring.md#dashboard-parameters), as the page would,
   returning `{ok, database, results, meta, params}` to the agent: `results` in
   the `window.queries` shape, at most `limit` rows a query (max 1000). A param
   without a value takes its default (a
-  [workspace parameter](../user_guide/dashboard.md#workspace-parameters) its
+  [workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters) its
   stored value first); a number or boolean value is read as its
   text (`2`, `true`); see [why](#why-a-param-value-is-matched-as-the-pages-text). Stops at the first failing query, whose
   name opens the `message`, and after 60s; nothing reaches the browser. A
@@ -123,15 +132,35 @@ and `/api/db/query` calls; the push layer never talks to a database.
 ## Federated drafts
 
 Both dashboard tools take a query as SQL or as a
-[federated](../user_guide/dashboard.md#federated-dashboards)
+[federated](../user_guide/dashboard_authoring.md#federated-dashboards)
 `{connection, sql, database?}` map, and refuse a malformed entry or a mixed
 dashboard before anything runs. A pushed page's script can send
 `window.queries` anywhere, so either tool reads data, and a named connection
 obeys the agent's [connection rules](#tools): one `list_connections` does not
-show is `unknown connection "warehouse"`, and a DuckDB or SQLite one the agent
-did not add is refused. `run_dashboard` fails that query;
+show is `unknown connection "warehouse"`, and an unreachable one is refused.
+`run_dashboard` fails that query;
 `push_dashboard` refuses the push, naming the first query or param that names
 it (`orders: unknown connection "warehouse"`).
+
+## Agent file paths
+
+<!-- req: agent-file-paths -->
+A DuckDB or SQLite connection is **reachable** by the agent only when its file
+lies inside an entry of
+[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths), symlinks
+resolved, and outside QueryView's data folder, whose `db.sqlite` holds the
+connections and their locks. A DuckDB folder and `:memory:` never are; every
+other driver always is. Every tool that opens, queries or pushes to a
+connection refuses an unreachable one with `the agent may switch only to …`;
+the listings show it, marked `reachable: false`, without opening it.
+
+The check runs at each use, the agent's own connections included, so a file
+moved out of the paths is refused again. Nothing reaches past the file: a
+DuckDB file connection runs with external access off, and a SQLite file inside
+the paths refuses `ATTACH` and `VACUUM INTO` in every script.
+
+**Why a DuckDB folder stays out:** its data files need external file access,
+and DuckDB cannot scope that access to the folder.
 
 ## Security
 
@@ -199,10 +228,3 @@ an error:
 - The cost: a mistyped value runs the default silently. The reply's `params`
   carries each param's `options` and chosen `value`, which is where a caller
   sees it.
-
-## Related docs
-
-- [mcp.md](../user_guide/mcp.md) — connecting an agent, arming a session, naming and saving.
-- [session.md](../user_guide/session.md) — sessions and agent tabs.
-- [api.md](./api.md) — backend JSON API.
-- [dashboard.md](../user_guide/dashboard.md#dashboard-parameters) — dashboard parameters.

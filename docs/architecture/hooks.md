@@ -99,7 +99,3 @@ own worker processes and adds no dependency. CPython on WebAssembly
 dependencies, at 62 ms a run against Monty's 1 ms; it is the fallback if
 Monty's Python subset proves too small. A container per run needs a second
 runtime and the Docker socket.
-
-## Related docs
-
-- [dashboard.md](../user_guide/dashboard.md#workspace-parameters) — the workspace parameters a hook sets.

@@ -77,7 +77,7 @@ tokens until each remote is entered again.
 ## Workspace values
 
 <!-- req: workspace-values -->
-A [workspace parameter](../user_guide/dashboard.md#workspace-parameters)'s
+A [workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters)'s
 value is one row of `workspace_values`: `workspace_id`, `name` (without the
 `workspace.` prefix) and `value`, one row per workspace and name. The rows
 follow a renamed workspace, are deleted with it, and are not among the
@@ -93,9 +93,3 @@ keep it from being deleted.
 A saved script is one row of `scripts`: `workspace_id`, `name`, `sql` and
 `updated_at`, unique per workspace and name. The rows follow a renamed
 workspace and, like dashboards and hooks, keep it from being deleted.
-
-## Related docs
-
-- [connect.md](../user_guide/connect.md) — connections, drivers and the Connect page.
-- [creds.md](../user_guide/creds.md) — how credentials are protected.
-- [api.md](./api.md) — backend JSON API.

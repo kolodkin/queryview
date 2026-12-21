@@ -407,7 +407,7 @@ async def _with_params(
     request: Request, b: dict[str, Any], sql: str, reasons_409: tuple[str, ...]
 ) -> tuple[str, JSONResponse | None]:
     """A dashboard widget's query: with `params` in the body, `sql` is a
-    template and `values` are substituted here (docs/user_guide/dashboard.md#dashboard-parameters).
+    template and `values` are substituted here (docs/user_guide/dashboard_authoring.md#dashboard-parameters).
     Returns the SQL to run, or the failed response."""
     if "params" not in b:
         return sql, None
@@ -949,7 +949,7 @@ async def git_restore(request: Request):
     return await _gitsync_json(gitsync.restore(ws, kind, name, _clean_str(b.get("ref")) or None))
 
 
-# --- YAML export / import (see docs/user_guide/export-import.md) ----------------------
+# --- YAML export / import (see docs/user_guide/export_import.md) ----------------------
 
 
 # Download one entity — or the whole workspace — as a self-describing YAML

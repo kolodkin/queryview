@@ -217,7 +217,7 @@ def test_a_lapsed_unnamed_claim_is_not_swept():
     assert _run(sessions.get_session_rec(asleep.id)) is not None
 
 
-def test_attach_resumes_the_most_recent_unheld_session():
+def test_attach_resumes_the_most_recent_named_session():
     _free_everything()
     older = _run(sessions.create_session())
     newer = _run(sessions.create_session())

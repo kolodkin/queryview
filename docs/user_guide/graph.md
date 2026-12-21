@@ -4,7 +4,8 @@ A Neo4j page holding nodes, relationships or paths is shown as a graph and a
 table of its nodes and relationships, in the [dashboard](./dashboard.md)
 widget, the [Explorer](./explorer.md#neo4j-labels) and
 [Scripts](./scripts.md). How the query runs is in
-[query.md](./query.md#cypher-on-neo4j).
+[query.md](./query.md#cypher-on-neo4j); how graph values arrive in the rows is
+in [neo4j.md](../architecture/neo4j.md).
 
 ## Graph results
 
@@ -117,11 +118,3 @@ graph starts empty and is drawn around the nodes you pick:
 
 **Why:** a label page holds no relationships, so drawing it alone draws
 unlinked dots.
-
-## Related docs
-
-- [dashboard.md](./dashboard.md) — the widget a dashboard shows a graph in.
-- [explorer.md](./explorer.md) — browsing a label.
-- [scripts.md](./scripts.md) — a script's last statement.
-- [query.md](./query.md) — Cypher, paging and the default views.
-- [neo4j.md](../architecture/neo4j.md) — how graph values arrive in the rows.

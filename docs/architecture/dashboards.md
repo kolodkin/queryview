@@ -1,7 +1,8 @@
 # Dashboard query runs
 
-How a dashboard's queries run and which connection each runs on. Building and
-using a dashboard is in [dashboard.md](../user_guide/dashboard.md); the request
+How a dashboard's queries run and which connection each runs on. Building a
+dashboard is in [dashboard_authoring.md](../user_guide/dashboard_authoring.md)
+and using one in [dashboard.md](../user_guide/dashboard.md); the request
 and reply are in [api.md](./api.md).
 
 ## Running the queries: `/api/runqueries`
@@ -16,7 +17,7 @@ returns column-oriented results and the resolved selectors. Up to five queries
 run at once, across connections. Switching the connection or database re-runs
 them.
 
-A [federated](../user_guide/dashboard.md#federated-dashboards) dashboard's queries and
+A [federated](../user_guide/dashboard_authoring.md#federated-dashboards) dashboard's queries and
 `options_sql` each run on the connection they name instead, with no session
 gate: it runs in a disconnected session, or one on a locked connection. Its
 reply, failed or not, carries `connections`, one entry per named connection
@@ -50,7 +51,7 @@ any query runs, on the requesting session:
 
 A failed lookup fails the query (`reason: query`), or for an `options_sql`,
 its params (`reason: params`). Placeholders are quoted in the dialect of the
-connection the SQL runs on. A [widget](../user_guide/dashboard.md#widgets) over a
+connection the SQL runs on. A [widget](../user_guide/dashboard_authoring.md#widgets) over a
 federated query sends `connection` and `database` to `/api/db/query` and
 `/api/db/describe`, which apply the same lookup.
 
@@ -58,7 +59,7 @@ federated query sends `connection` and `database` to `/api/db/query` and
 
 <!-- req: workspace-param-run -->
 A run for a session settles each declared
-[workspace parameter](../user_guide/dashboard.md#workspace-parameters) from
+[workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters) from
 the session's workspace before the other params resolve. A run that carries a
 value for it uses that value; one that does not uses the
 [stored](./storage.md#workspace-values) one, else the `default`.
@@ -85,9 +86,3 @@ since a newer value would leave the other blocks on the older one.
 
 **Why:** sent as is, a page opened before someone else's edit would write its
 old text back on its next re-run of any other selector.
-
-## Related docs
-
-- [dashboard.md](../user_guide/dashboard.md) — dashboards and how agents author them.
-- [api.md](./api.md) — `/api/runqueries`, `/api/db/query` and `/api/db/describe`.
-- [overview.md](./overview.md#isolation--security) — how a dashboard's HTML is isolated.

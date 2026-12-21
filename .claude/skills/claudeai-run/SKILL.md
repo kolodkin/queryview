@@ -37,7 +37,7 @@ claudeai/run.sh --clickhouse --postgres --mysql --git-daemon    # the full e2e s
 Start only what the task needs. Flags: `--clickhouse`, `--postgres`, `--mysql`, `--neo4j`,
 `--git-daemon`. Idempotently starts (reusing anything already up, installing anything missing):
 
-1. **ClickHouse** — `:8123` (standalone binary in `.cache/clickhouse`, user `default`, no password)
+1. **ClickHouse** — `:8123` (24.8 LTS binary from its GitHub release in `.cache/clickhouse`, user `default`, no password)
 2. **PostgreSQL** — `:5432` (cluster in `.cache/pgdata`, trust auth, superuser `postgres`)
 3. **MySQL** — `:3306` (MySQL 8.4 tarball in `.cache/mysql`, data dir `.cache/mysqldata`, user `root`, no password)
 4. **Neo4j** — Bolt on `:7687` (Community tarball in `.cache/neo4j`, authentication off, HTTP off; needs Java 21)

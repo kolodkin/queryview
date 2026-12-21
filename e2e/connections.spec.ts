@@ -2,8 +2,11 @@
 // knows the passphrase keeps working, the agent is refused on every path, and a
 // lock survives a reload but asks again in a fresh tab
 // (docs/user_guide/connect.md#locked-connections).
+import { copyFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import {
+  AGENT_DIR,
   DUCK,
   api,
   armRemote,
@@ -15,6 +18,7 @@ import {
   openNewQuery,
   executeSql,
   test,
+  uid,
 } from "./fixtures";
 
 const PASSPHRASE = "open sesame";
@@ -44,6 +48,28 @@ test("edit reopens the form on the saved values", async ({ page, seeds }) => {
   await expect(page.getByTestId("explorer-table")).toHaveCount(3);
   await openConnect(page);
   await expect(card(page, DUCK.id)).toHaveCount(1);
+});
+
+// req: user_guide/connect/read-only
+test("read-only is saved with the connection and can be switched off", async ({ page, seeds }) => {
+  await connect(page, DUCK, await seeds.duckdb(), true);
+  const reopen = async () => {
+    await openConnect(page);
+    await card(page, DUCK.id).getByTestId("conn-edit").click();
+    await expect(page.getByTestId("duckdb-form")).toBeVisible();
+  };
+  await reopen();
+  await expect(page.getByTestId("conn-read-only")).toBeChecked();
+  // Re-saving without touching the box keeps it on.
+  await page.getByTestId("duck-connect").click();
+  await page.waitForURL("**/explorer");
+  await reopen();
+  await expect(page.getByTestId("conn-read-only")).toBeChecked();
+  await page.getByTestId("conn-read-only").uncheck();
+  await page.getByTestId("duck-connect").click();
+  await page.waitForURL("**/explorer");
+  await reopen();
+  await expect(page.getByTestId("conn-read-only")).not.toBeChecked();
 });
 
 test("delete drops the card and disconnects", async ({ page, seeds }) => {
@@ -147,4 +173,31 @@ test("locked connection keeps the agent out", async ({ page, seeds, baseURL }) =
   await answerPrompt(page, PASSPHRASE);
   await expect(c).toHaveAttribute("data-locked", "false");
   expect((await mcp("run_sql", { sql: "SELECT 1" })).ok).toBeTruthy();
+});
+
+// req: user_guide/connect/agent-file-paths
+test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", async ({ context, seeds, baseURL }) => {
+  test.skip(Boolean(process.env.BASE_URL), "needs a backend this suite starts, which sets AGENT_FILE_PATHS");
+  const outside = await seeds.duckdb();
+  const inside = join(AGENT_DIR, `sales-${uid()}.duckdb`);
+  copyFileSync(outside, inside);
+  try {
+    const add = (path: string) =>
+      mcpCall(baseURL!, "new_connection", {
+        session_name: "sales",
+        name: `agent-duck-${uid()}`,
+        type: "duckdb",
+        config: { path },
+      });
+    expect(await add(outside)).toMatchObject({ ok: false });
+    const made = await add(inside);
+    expect(made).toMatchObject({ ok: true });
+    const explored = await mcpCall(baseURL!, "open_explorer", { session_id: made.session_id, table: "items" });
+    expect(explored).toMatchObject({ ok: true });
+    const tab = await context.newPage();
+    await tab.goto(made.url as string);
+    await expect(tab.getByTestId("explorer-output")).toContainText("gamma");
+  } finally {
+    rmSync(inside, { force: true });
+  }
 });

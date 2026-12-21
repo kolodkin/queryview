@@ -58,7 +58,7 @@ test("dashboard push and reopen", async ({ page, seeds, baseURL, shot }) => {
   await shot("reopened from store");
 });
 
-// req: user_guide/dashboard/malformed-param
+// req: user_guide/dashboard_authoring/malformed-param
 test("a malformed param is named above the dashboard, which still renders", async ({ page, seeds, baseURL, shot }) => {
   await connect(page, DUCK, await seeds.duckdb());
   const name = `odd ${uid(6)}`;
@@ -95,7 +95,7 @@ test("dashboard runqueries error shows banner", async ({ page, seeds, baseURL, s
   await shot("fail-fast error banner");
 });
 
-// req: user_guide/dashboard/viewing-connection
+// req: user_guide/dashboard_authoring/viewing-connection
 test("a dashboard runs on the viewing sessions connection", async ({ page, seeds, baseURL }) => {
   // A saved dashboard names no connection: a disconnected session is told to
   // connect rather than failing on some connection the dashboard remembers.
@@ -129,7 +129,7 @@ const PARAMS_HTML =
   "window.onQueryResults = function(q){show(q);};" +
   "</script>";
 
-// req: user_guide/dashboard/set-params
+// req: user_guide/dashboard_authoring/set-params
 test("dashboard params resolve and rerun through setParams", async ({ page, seeds, baseURL }) => {
   await connect(page, DUCK, await seeds.duckdb());
   await api(`${baseURL}/api/dashboards`, {
@@ -152,7 +152,7 @@ test("dashboard params resolve and rerun through setParams", async ({ page, seed
   await expect(frame.locator("#out")).toHaveText("beta");
 });
 
-// req: user_guide/dashboard/each-param
+// req: user_guide/dashboard_authoring/each-param
 test("a query naming an each param is the rows of every value", async ({ page, seeds, baseURL }) => {
   await connect(page, DUCK, await seeds.duckdb());
   await openDashboard(page, baseURL, {
@@ -246,6 +246,35 @@ test("Snapshot downloads the dashboard as a static file", async ({ page, seeds, 
   await expect(still.locator("select")).toHaveCount(0);
   // Every row laid out: no height cap, no scroll box.
   expect((await still.getByTestId("qv-results").boundingBox())!.height).toBeGreaterThan(3000);
+  await context.close();
+});
+
+// req: user_guide/dashboard/snapshot
+test("Snapshot wraps a long value between words, not inside them", async ({ page, seeds, baseURL, browser }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  // Half a dashboard's width, as in a two-column layout.
+  const frame = await openDashboard(page, baseURL, {
+    name: "wrap",
+    html: '<div style="width: 640px"><qv-select-view query="rows"></qv-select-view></div>',
+    queries: { rows: "SELECT 'Shakshuka' AS dish, 'Middle Eastern' AS cuisine, 1 AS n, repeat('x', 200) AS note" },
+  });
+  await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(1);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("dashboard-snapshot").click()]);
+  const path = test.info().outputPath("wrap.html");
+  await download.saveAs(path);
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const still = await context.newPage();
+  await still.goto(`file://${path}`);
+  const cell = (text: string) => still.getByTestId("qv-results").locator(".cell-scroll", { hasText: text });
+  const height = async (text: string) => (await cell(text).boundingBox())!.height;
+  const line = await height("1");
+  // One word stays on one line: the column is never narrower than it.
+  expect(await height("Shakshuka")).toBe(line);
+  expect(await height("Middle Eastern")).toBeLessThanOrEqual(2 * line);
+  // A word wider than its cell is the one thing broken, and the table still fits.
+  expect(await height("xxxx")).toBeGreaterThan(2 * line);
+  expect((await still.getByTestId("qv-results").locator("table").boundingBox())!.width).toBeLessThanOrEqual(640);
   await context.close();
 });
 
@@ -421,7 +450,7 @@ test("a re-run answering after the page was left leaves no federated pill", asyn
   await expect(page.getByTestId("connection-status")).toContainText(`clickhouse · ${chDb()}`);
 });
 
-// req: user_guide/dashboard/federated
+// req: user_guide/dashboard_authoring/federated
 test("a dashboard mixing SQL strings and connection entries is refused", async ({ baseURL }) => {
   const r = await api(`${baseURL}/api/dashboards`, {
     json: {

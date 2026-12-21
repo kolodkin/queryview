@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import duckdb
@@ -129,3 +129,14 @@ def test_execute_script_caps_rows_and_flags_truncation(db):
     assert len(results[0].rows.data) == 100 and results[0].truncated is True
     results = _run(db.driver.execute_script(db.config, "SELECT id FROM items", None))
     assert results[0].truncated is False
+
+
+# req: architecture/overview/read-only-connection
+def test_a_read_only_connection_refuses_a_script_write_and_still_reads(db):
+    ro = replace(db.config, read_only=True)
+    out = _run(db.driver.execute_script(ro, "SELECT count(*) FROM items; INSERT INTO items VALUES (4,'delta')", None))
+    assert [r.ok for r in out] == [True, False] and out[1].message
+    assert out[0].rows is not None and out[0].rows.data == [[3]]
+    assert db.count("items") == 3
+    assert _run(db.driver.execute_script(db.config, "INSERT INTO items VALUES (4,'delta')", None))[0].ok
+    assert db.count("items") == 4

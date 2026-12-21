@@ -4,15 +4,34 @@ switches only its own tabs."""
 from __future__ import annotations
 
 import asyncio
+import os
+import sqlite3
 from collections.abc import Coroutine
+from pathlib import Path
 from typing import Any, TypeVar
+
+import duckdb
 
 from queryview import connect, remote, sessions
 from queryview.connect import _save_active_connection, open_saved
-from queryview.drivers.base import DatabasesResult
+from queryview.drivers import DRIVERS
+from queryview.drivers.base import DatabasesResult, Err
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
-from queryview.mcp_server import _AGENT_DRIVERS, add_connection, push_dashboard, run_dashboard, run_sql
+from queryview.mcp_server import (
+    _AGENT_DRIVERS,
+    _FILE_KINDS,
+    _FILE_REFUSED,
+    add_connection,
+    list_connections,
+    list_databases,
+    new_explorer,
+    new_script,
+    push_dashboard,
+    run_dashboard,
+    run_script,
+    run_sql,
+)
 
 T = TypeVar("T")
 
@@ -119,12 +138,19 @@ def test_push_dashboard_on_disconnected_session_fails_without_pushing():
         remote.unregister(rid)
 
 
+def _agent_duck_config(name: str) -> DuckConfig:
+    """A fresh DuckDB file in the suite's AGENT_FILE_PATHS (conftest): one the agent may use."""
+    path = Path(os.environ["AGENT_FILE_PATHS"]) / f"{name}.duckdb"
+    path.unlink(missing_ok=True)
+    duckdb.connect(str(path)).close()
+    return DuckConfig(str(path))
+
+
 def _agent_add(sid: str, name: str) -> dict:
-    """A session connection the agent owns. In-memory DuckDB keeps it offline;
-    add_connection itself refuses DuckDB, so it is added directly."""
+    """A session connection the agent owns, on an offline DuckDB file, added directly."""
     from queryview.connect import add_session_connection
 
-    state, message = _run(add_session_connection(sid, name, DuckConfig(":memory:"), "duckdb", "agent"))
+    state, message = _run(add_session_connection(sid, name, _agent_duck_config(name), "duckdb", "agent"))
     return {"ok": state is not None, "message": message}
 
 
@@ -155,6 +181,68 @@ def test_add_connection_adds_a_graphql_endpoint(gql):
     assert out == {"ok": True, "name": "ag-gql", "type": "graphql", "databases": []}
     rows = _run(run_sql(sid, "{ items { id } }", connection="ag-gql"))
     assert rows["ok"] and rows["rows"] == [["1"], ["2"], ["3"]]
+
+
+# req: architecture/mcp/connections, architecture/mcp/agent-file-paths
+def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_path, monkeypatch):
+    allowed = tmp_path / "analytics"
+    allowed.mkdir()
+    duck, outside, lite = allowed / "sales.duckdb", tmp_path / "hr.duckdb", allowed / "ops.sqlite"
+    duckdb.connect(str(duck)).execute("CREATE TABLE orders AS SELECT 7 AS n").close()
+    duckdb.connect(str(outside)).close()
+    sqlite3.connect(lite).close()
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
+    sid = _run(sessions.create_session()).id
+
+    refused = f"the agent may add only {_FILE_KINDS}"
+    for name, kind, path in (
+        ("af-out", "duckdb", outside),
+        ("af-folder", "duckdb", allowed),
+        ("af-mem", "duckdb", ":memory:"),
+    ):
+        assert _run(add_connection(sid, name, kind, {"path": str(path)})) == {"ok": False, "message": refused}
+    assert _run(add_connection(sid, "af-lite", "sqlite", {"path": str(lite)}))["ok"] is True
+    # QueryView's own db.sqlite (saved connections, locks) stays out, even when a path covers it.
+    monkeypatch.setenv("AGENT_FILE_PATHS", f"{allowed}{os.pathsep}{os.environ['DATA_DIR']}")
+    own = {"path": str(connect._db_path())}
+    assert _run(add_connection(sid, "af-own", "sqlite", own)) == {"ok": False, "message": refused}
+    # The agent's own is checked at every use: once out of the paths, it is refused too.
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path / "elsewhere"))
+    assert _run(run_sql(sid, "SELECT 1", connection="af-lite"))["message"] == _FILE_REFUSED
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
+
+    # The user's saved ones: reached by name and in a new tab inside the paths only.
+    _run(_save_active_connection("af-saved", DuckConfig(str(duck)), "duckdb"))
+    _run(_save_active_connection("af-saved-out", DuckConfig(str(outside)), "duckdb"))
+    assert _run(run_sql(sid, "SELECT n FROM orders", connection="af-saved"))["rows"] == [[7]]
+    assert _run(new_explorer("sales", "af-saved", table="orders"))["ok"] is True
+    assert _run(run_sql(sid, "SELECT 1", connection="af-saved-out"))["message"] == _FILE_REFUSED
+    assert _run(new_script("hr", "SELECT 1", "af-saved-out"))["message"] == _FILE_REFUSED
+
+
+# req: architecture/mcp/connections, architecture/mcp/agent-file-paths
+def test_list_connections_marks_file_connections_outside_agent_file_paths(tmp_path, monkeypatch):
+    allowed = tmp_path / "analytics"
+    allowed.mkdir()
+    (tmp_path / "hr" / "payroll").mkdir(parents=True)  # a DuckDB folder outside the paths
+    duckdb.connect(str(allowed / "sales.duckdb")).close()
+    _run(_save_active_connection("lf-in", DuckConfig(str(allowed / "sales.duckdb")), "duckdb"))
+    _run(_save_active_connection("lf-out", DuckConfig(str(tmp_path / "hr")), "duckdb"))
+    sid = _run(sessions.create_session()).id
+
+    def reachable(out):
+        return {n: c["reachable"] for n, c in _names(out).items() if n.startswith("lf-")}
+
+    monkeypatch.delenv("AGENT_FILE_PATHS", raising=False)
+    out = _run(list_connections(sid))
+    assert out["file_paths"] == [] and reachable(out) == {"lf-in": False, "lf-out": False}
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
+    out = _run(list_connections(sid))
+    assert out["file_paths"] == [str(allowed)] and reachable(out) == {"lf-in": True, "lf-out": False}
+    # list_databases shows both too, marked the same way, but never opens the unreachable folder.
+    listed = _run(list_databases(sid))
+    assert reachable(listed) == {"lf-in": True, "lf-out": False}
+    assert _names(listed)["lf-out"] == {"name": "lf-out", "type": "duckdb", "reachable": False}
 
 
 def _names(out):
@@ -273,6 +361,19 @@ def test_session_info_describes_the_session(tmp_path):
     assert all("query" not in t for t in out["tables"])
 
 
+# req: architecture/mcp/connections, architecture/mcp/session-info
+def test_list_connections_and_session_info_report_read_only():
+    from queryview.mcp_server import session_info
+
+    _run(_save_active_connection("ro-on", DuckConfig(":memory:", read_only=True), "duckdb"))
+    sid = _connected_session("ro-off")
+    flags = {n: c["read_only"] for n, c in _names(_run(list_connections(sid))).items() if n.startswith("ro-")}
+    assert flags == {"ro-on": True, "ro-off": False}
+    assert _run(session_info(sid))["read_only"] is False
+    assert _run(open_saved(sid, "ro-on"))["ok"]
+    assert _run(session_info(sid))["read_only"] is True
+
+
 # req: architecture/mcp/session-info
 def test_session_info_on_a_disconnected_or_unknown_session():
     from queryview.mcp_server import session_info
@@ -357,7 +458,7 @@ def test_push_refuses_a_file_connection_the_agent_did_not_add():
     _run(_save_active_connection("pd-user-duck", DuckConfig(":memory:"), "duckdb"))
     out, msg = _push(_run(sessions.create_session()).id, html="<p></p>", queries=_orders("pd-user-duck"))
     assert out["pushed"] is False and msg is None
-    assert out["message"] == f"orders: the agent may switch only to {', '.join(_AGENT_DRIVERS)} connections"
+    assert out["message"] == f"orders: {_FILE_REFUSED}"
 
 
 # req: architecture/mcp/push-dashboard
@@ -400,3 +501,24 @@ def test_a_locked_connection_named_by_a_query_reads_as_unknown():
         assert out["ok"] is False and out["message"] == 'orders: unknown connection "warehouse"'
         assert "locked" not in str(out)
     assert [c["status"] for c in ran["connections"]] == ["unknown"]
+
+
+# req: architecture/mcp/connections, architecture/mcp/run-script
+def test_a_read_only_connection_the_agent_adds_runs_scripts_through_run_sql(monkeypatch):
+    seen = []
+
+    async def one_db(config, limit=1000, current=None):
+        return DatabasesResult(databases=["a"])
+
+    async def refuse(config, sql, database, max_rows):
+        seen.append((sql, database, config.read_only))
+        return Err("Cannot execute query in readonly mode")
+
+    monkeypatch.setattr(DRIVERS["clickhouse"], "list_databases", one_db)
+    monkeypatch.setattr(DRIVERS["clickhouse"], "run_sql", refuse)
+    sid = _run(sessions.create_session()).id
+    cfg = {"host": "db.example.internal", "port": 8123, "username": "u", "password": "p", "read_only": True}
+    assert _run(add_connection(sid, "ag-ro", "clickhouse", cfg))["ok"]
+    out = _run(run_script(sid, "INSERT INTO t VALUES (1); SELECT 1", connection="ag-ro", database="a"))
+    assert seen == [("INSERT INTO t VALUES (1)", "a", True)]
+    assert [(r["ok"], r["message"]) for r in out["results"]] == [(False, "Cannot execute query in readonly mode")]

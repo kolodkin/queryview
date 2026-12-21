@@ -536,7 +536,7 @@ test("a synced workspace commits its scripts", async ({ page, seeds, baseURL }) 
   }
 });
 
-// req: user_guide/export-import/script-yaml
+// req: user_guide/export_import/script-yaml
 test("a script exports and imports as YAML", async ({ page, seeds, baseURL }, testInfo) => {
   const name = scriptName();
   const sql = "DELETE FROM staging_orders";
@@ -563,3 +563,35 @@ test("a script exports and imports as YAML", async ({ page, seeds, baseURL }, te
     await dropScript(baseURL, name);
   }
 });
+
+for (const c of [DUCK, caseById("postgres")]) {
+  // req: user_guide/connect/read-only
+  test(`a read-only connection refuses a script write [${c.id}]`, async ({ page, seeds, shot }) => {
+    const seed = await seeds[c.seed]();
+    const table = uniqueTable("qv_ro");
+    try {
+      await connect(page, c, seed, true);
+      await openScriptsPage(page);
+      const input = page.getByTestId("scripts-input");
+      const status = page.getByTestId("scripts-status");
+
+      // The read runs, the write is refused, and the script stops there.
+      await input.fill(`SELECT 1 AS a; ${DDL[c.id].replace("{t}", table)}; SELECT 2 AS b`);
+      await page.getByTestId("scripts-run-all").click();
+      await expect(status).toHaveAttribute("data-ok", "false");
+      await expect(status).toContainText("Statement #2 Failed - ");
+      await shot(`${c.id} read-only write refused`);
+
+      // Nothing was created, and a script that only reads still returns rows.
+      await input.fill(`SELECT count(*) AS n FROM ${table}`);
+      await page.getByTestId("scripts-run-all").click();
+      await expect(status).toHaveAttribute("data-ok", "false");
+      await input.fill("SELECT count(*) AS n FROM items");
+      await page.getByTestId("scripts-run-all").click();
+      await expect(status).toHaveAttribute("data-ok", "true");
+      await expect(page.getByTestId("scripts-output").locator("tbody")).toContainText("3");
+    } finally {
+      await dropTable(c, seed, table);
+    }
+  });
+}

@@ -31,12 +31,13 @@ A **New connection** card shows its driver's form in place of the cards
 | Password | *(empty)*   | ClickHouse password.                           |
 | Show all | on          | Checked while **Database** is blank; checking it clears it. |
 | Database | *(empty)*   | The only database listed, opened on connect.   |
+| Read-only| off         | Scripts cannot write: see [Read-only connections](#read-only-connections). |
 
 Two actions:
 
-- **Test connection** — `POST /api/db/test`. Shows a pass/fail message
+- **Test connection** — shows a pass/fail message
   inline. No side effects.
-- **Connect** — `POST /api/db/connect`. On success the picker opens.
+- **Connect** — on success the picker opens.
 
 ## Open a database
 
@@ -58,7 +59,7 @@ substring; **Enter** selects the first remaining match, and an empty result
 shows "No databases match". Each row has a copy icon for its name. Selecting a database:
 
 - sets the session's selected database,
-- persists it on the saved connection (`POST /api/db/database`),
+- persists it on the saved connection,
 - collapses the picker and shows the top-left indicator `🟢 <connection> · <database>`,
 - makes the [Scripts](./scripts.md) page available,
 - and lands on the explorer (see
@@ -161,6 +162,29 @@ cards -- saved card --> opens <name>, activates it --> last visited database
                                                      (else the picker --> pick)
 ```
 
+## Read-only connections
+
+<!-- req: read-only -->
+You can mark a connection **Read-only**, so that a script run on it cannot
+write.
+
+- The connection form of every driver has a **Read-only** checkbox, off by
+  default and saved with the connection.
+- With it on, a [Scripts](./scripts.md) run, the agent's included, is
+  refused its writes, and the error shows on the statement.
+
+Every other page reads only, so the whole connection is then read-only. It
+guards against slips (a script run on the wrong connection, an agent's script
+that writes by mistake) and is no substitute for a read-only login: anyone
+who can edit the connection can untick it. Ticking or unticking it reaches
+every tab already on the connection.
+
+A script on such a connection runs differently: each statement gets its own
+connection and at most 60 seconds, so `SET`, `USE`, `BEGIN … COMMIT` and
+temporary tables do not carry from one statement to the next, and a statement
+the agent's `run_sql` would refuse is refused. The
+[architecture page](../architecture/overview.md#read-only-connections) lists them.
+
 ## Session connections
 
 A **session connection** lives only in one session's memory: never saved,
@@ -174,14 +198,31 @@ restarts (the session then reads as disconnected).
 - When one is added or removed, an armed tab's lists refresh.
 - You add one with **Session only — don't save** on the new-connection form.
 - Names are unique across saved connections and all sessions' ones.
-- The agent may open its own tabs on, and query, any unlocked ClickHouse,
-  Postgres, MySQL, Neo4j or GraphQL connection, but never switches yours
-  ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)); it may add (also
-  those only: DuckDB and SQLite read local files) and
-  remove only its own. See [mcp.md](../architecture/mcp.md#tools).
+- The agent may open its own tabs on, and query, any unlocked connection it
+  can [reach](#agent-file-paths).
+- It never switches yours
+  ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)).
+- It may add connections of the same kinds, and remove only its own. See
+  [mcp.md](../architecture/mcp.md#tools).
 - This keeps a cooperating agent in its lane; it is not a security boundary.
   For one, lock the connection, and give a connection the agent may use a
   login without file privileges ([scripts.md](./scripts.md#file-writes)).
+
+## Agent file paths
+
+<!-- req: agent-file-paths -->
+DuckDB and SQLite read local files. The agent uses one only inside the
+folders and files you list in `AGENT_FILE_PATHS`.
+
+- Separate entries with `:` (`;` on Windows). Unset, the agent uses none.
+- Inside them it may add, open and query files like any other connection.
+- A SQLite file inside them refuses `ATTACH` in your scripts too.
+
+[MCP tools](../architecture/mcp.md#agent-file-paths) states what counts.
+
+```sh
+AGENT_FILE_PATHS=/home/user/analytics:/data/sales_reporting.duckdb queryview
+```
 
 ## Locked connections
 
@@ -210,7 +251,7 @@ server issues for the passphrase and keeps in memory per session, kept in
 `sessionStorage` (`qv_token`) and sent as `X-QV-Token` on every request.
 Locking hands the locking tab its token, so the connection it is on keeps
 working.
-A [federated dashboard](./dashboard.md#federated-dashboards) naming a
+A [federated dashboard](./dashboard_authoring.md#federated-dashboards) naming a
 locked connection runs its queries only from a tab holding that token; the
 [federated pill](./queryview.md#whats-on-the-page) marks it 🔒 with **Unlock**.
 

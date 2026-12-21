@@ -53,7 +53,8 @@ Each dilemma, how neighbouring tools resolve it, and the choice taken.
   ticked; [DataGrip](https://www.jetbrains.com/help/datagrip/mcp-server.html)
   lists every data source, with no read-only switch. QueryView follows the
   IDEs: the lock hides the connections you choose; on the rest the agent runs
-  anything the credentials allow, writes included. The lock protects
+  anything the credentials allow, writes included, unless the connection is
+  [read-only](./connect.md#read-only-connections). The lock protects
   connections, not tables. Avoid giving QueryView privileged user
   credentials, since it has write capability.
 - **Who enforces read-only?** The database user, per every vendor. DataGrip:
@@ -111,9 +112,3 @@ Browsing and queries open the database file read-only, with `ATTACH` and
 SQLite has no `read_text`-style function, so there is nothing to read an
 arbitrary file with. The Scripts page opens the file read-write so a script's
 own statements can write; `ATTACH` is available there.
-
-## Related docs
-
-- [connect.md](./connect.md) — creating, saving, and locking connections.
-- [mcp.md](./mcp.md) — the agent's tools and what they expose.
-- [storage.md](../architecture/storage.md#config-encryption) — how configs are encrypted.

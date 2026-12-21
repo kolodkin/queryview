@@ -30,6 +30,7 @@ from .base import (
     error_message,
     parse_host_port_config,
     query_timeout,
+    run_read_only_script,
     run_script,
     wrap_paginated,
 )
@@ -42,6 +43,7 @@ class ChConfig:
     username: str
     password: str
     database: str = ""  # the only database listed and opened; blank lists them all
+    read_only: bool = False  # scripts run read-only too (docs/user_guide/connect.md)
 
 
 # JSONCompact output settings: values a JS number would mangle are quoted by
@@ -335,6 +337,8 @@ class ClickHouseDriver:
         return FieldsResult([{"name": row[0], "type": row[1]} for row in r.data])
 
     async def execute_script(self, config: ChConfig, sql: str, database: str | None) -> list[StatementResult]:
+        if config.read_only:
+            return await run_read_only_script(self, config, sql, database)
         # One server session, so SET and temporary tables carry from statement
         # to statement; a statement may run far longer than a read-only probe
         # before it is given up on.

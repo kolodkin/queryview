@@ -84,7 +84,6 @@ top of it:
 - Links are relative, `./page.md#anchor`. Code is named only when the reader
   must open it, as a module or package path. Code and docstrings that back-link
   a heading quote it word for word, so grep for the old text when renaming one.
-- End with `## Related docs`: a bullet per linked page with a short phrase.
 - Example names are invented (`sales_reporting`, `example.internal`), per the
   root `AGENTS.md` privacy rule.
 

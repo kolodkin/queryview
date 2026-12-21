@@ -10,13 +10,21 @@ from __future__ import annotations
 import asyncio
 import inspect
 import typing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import pytest
 
 from queryview.drivers import DRIVERS, Driver
-from queryview.drivers.base import DatabasesResult, Err, FieldsResult, RowsResult, TablesResult, TextResult
+from queryview.drivers.base import (
+    DatabasesResult,
+    Err,
+    FieldsResult,
+    QueryRows,
+    RowsResult,
+    TablesResult,
+    TextResult,
+)
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
 from queryview.drivers.graphql import GraphqlConfig
@@ -146,3 +154,36 @@ def test_sorting_by_a_name_with_the_quote_character_is_an_error(type_, method):
     order_by = [{"name": f"a{d.ident_quote}b", "dir": "ASC"}]
     r = asyncio.run(getattr(d, method)(SAMPLES[type_].config, "SELECT 1", None, 10, 0, order_by))
     assert isinstance(r, Err) and "cannot sort by" in r.message, r
+
+
+# req: architecture/overview/read-only-connection
+@pytest.mark.parametrize("name", ALL)
+def test_read_only_takes_only_a_boolean_and_round_trips(name):
+    d, sample = DRIVERS[name], SAMPLES[name]
+    assert sample.config.read_only is False
+    for raw in ("true", 1):  # not handed a writable connection by a slip
+        assert d.parse_config({**sample.valid_body, "read_only": raw}) == (None, "read_only must be true or false")
+    off, _ = d.parse_config({**sample.valid_body, "read_only": None})
+    assert off is not None and off.read_only is False
+    on, _ = d.parse_config({**sample.valid_body, "read_only": True})
+    assert on is not None and on.read_only is True
+    assert d.config_from_dict(d.config_to_dict(on)) == on
+    stored = d.config_to_dict(sample.config)
+    del stored["read_only"]  # a connection saved before the setting existed
+    assert d.config_from_dict(stored).read_only is False
+
+
+# req: architecture/overview/read-only-connection
+@pytest.mark.parametrize("name", ALL)
+def test_execute_script_on_a_read_only_config_uses_run_sql(name, monkeypatch):
+    d, sample = DRIVERS[name], SAMPLES[name]
+    seen = []
+
+    async def fake_run_sql(config, sql, database, max_rows):
+        seen.append((sql, config.read_only))
+        return RowsResult(QueryRows([], []))
+
+    monkeypatch.setattr(d, "run_sql", fake_run_sql)
+    # No server and no file behind the sample: the write path would fail.
+    out = asyncio.run(d.execute_script(replace(sample.config, read_only=True), "SELECT 1; SELECT 2", None))
+    assert seen == [("SELECT 1", True), ("SELECT 2", True)] and [r.ok for r in out] == [True, True]

@@ -132,7 +132,8 @@ fragment or directive may bear the name.
 A script is split at `;` like any other
 ([scripts.md](./scripts.md#one-split-twice)), and each statement is sent as
 one GraphQL document, as written, with no variables. A `mutation` runs here
-and nowhere else. A document's result shows as rows, capped like any script
+and nowhere else, and not on a
+[read-only connection](./overview.md#read-only-connections). A document's result shows as rows, capped like any script
 statement's.
 
 ## Dashboard values

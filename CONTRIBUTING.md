@@ -36,10 +36,6 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [neo4j.md](docs/architecture/neo4j.md) — how the Neo4j driver turns a graph into rows.
 - [graphql.md](docs/architecture/graphql.md) — how the GraphQL driver turns a response into rows and pages it.
 
-### Other
-
-- [contributor.md](docs/contributor.md) — what CI exercises.
-
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/) — runs the Python backend and its tests
