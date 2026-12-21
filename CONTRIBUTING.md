@@ -166,8 +166,7 @@ from the tag (no version bump in `pyproject.toml`).
 notable change under **Unreleased** in the change that makes it. To release:
 
 1. On a `release/vX.Y.Z` branch, rename **Unreleased** to
-   `## [X.Y.Z] - YYYY-MM-DD`, add an empty **Unreleased** above it and update
-   the compare links at the bottom.
+   `## [X.Y.Z] - YYYY-MM-DD` and add an empty **Unreleased** above it.
 2. Merge its pull request to `main`.
 3. Run the workflow on `main` with the tag.
 
