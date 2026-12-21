@@ -166,8 +166,7 @@ Rename onto a name the repo already holds is refused. Without a remote, the
 three only change the workspace.
 
 Dashboards saved before query text was renamed from `sql` to `query` still
-load from the workspace, but their repo folders are refused until rewritten:
-run
+load; to rewrite them in the repo too, run
 `python -m queryview.migrations.upgrade_query_keys` once
 ([storage.md](../architecture/storage.md#renamed-keys)).
 

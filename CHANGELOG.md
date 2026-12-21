@@ -30,11 +30,9 @@ run `statement`.
   prompts.
 - **Breaking:** a federated dashboard query entry is
   `{connection, query, database?}`, and a param's `options_sql` is
-  `options_query`. Dashboards saved with the old keys still load from the
-  workspace; a YAML import, a git-sync folder and an agent's push with them
-  are refused by name. Rewrite a synced repo with the upgrade command. It
-  rewrites only dashboards the workspace holds: rename the keys by hand in a
-  repo folder it has no row for.
+  `options_query`. Dashboards saved with the old keys still load, from the
+  workspace and from its git-sync repo; a YAML import and an agent's push
+  (arguments or a `dir` folder) with them are refused by name.
 - **Breaking:** `/api/db/execute` takes `{script}` and its results carry
   `statement`; `/api/scripts` takes and returns `{name, script}`.
 - **Breaking:** the hook function is `query(connection, query, database=None)`;

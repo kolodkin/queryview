@@ -960,6 +960,14 @@ def test_a_folder_whose_meta_yaml_has_an_unknown_key_is_not_imported(git_env, tm
     assert _html("fn num") is None
 
 
+def test_a_dashboard_whose_repo_folder_is_refused_still_renames(git_env, tmp_path):
+    _run(gitsync.save(_default_ws(), _dash("fn held", "<p>h</p>")))
+    meta = Path("dashboards") / "fn held" / "meta.yaml"
+    _hand_edit(git_env, tmp_path, lambda wd: (wd / meta).write_text("theme: dark\n", encoding="utf-8"))
+    _run(gitsync.rename(_default_ws(), "fn held", "fn moved"))
+    assert _html("fn moved") == "<p>h</p>" and _html("fn held") is None
+
+
 def test_a_params_free_dashboard_has_no_meta_yaml(git_env):
     _run(gitsync.save(_default_ws(), _dash("fn plain", "<p>p</p>")))
     assert f"{dashboard_reldir('fn plain')}/meta.yaml" not in _repo_files(git_env)
@@ -1270,6 +1278,15 @@ def test_upgrade_skips_a_dashboard_the_remote_moved_past(other_instance, git_env
 
 
 # req: architecture/storage/upgrade-query-keys
+def test_upgrade_rewrites_the_repo_copy_of_a_dashboard_imported_with_new_keys(other_instance, git_env):
+    _store_legacy(other_instance, "gs legacy imported")  # an older QueryView wrote the repo
+    _run(gitsync.sync(_default_ws()))  # this one imports it: the row already has the new keys
+    assert "gs legacy imported" not in _run(legacy_names(_default_ws_id()))
+    assert _run(gitsync.upgrade_legacy(_default_ws()))["gs legacy imported"] == "rewritten"
+    assert "query: SELECT 1" in _remote_file(git_env, "gs legacy imported", "queries.yaml")
+
+
+# req: architecture/storage/upgrade-query-keys
 def test_upgrade_leaves_a_dashboard_without_old_keys_as_written(git_env):
     _save("gs current keys", "<p>1</p>")
     _run(_astore(_default_ws(), "gs current keys"))
@@ -1288,8 +1305,10 @@ def test_upgrade_without_a_remote_rewrites_the_row():
 
 
 # req: architecture/storage/legacy-sql-keys
-def test_a_folder_with_the_old_keys_is_refused_by_name():
+def test_a_repo_folder_reads_the_old_keys_and_an_agents_folder_refuses_them():
     files = {"dashboard.html": "", "queries.yaml": "q:\n  connection: warehouse\n  sql: SELECT 1\n"}
+    read = dashboard_from_files(files, legacy=True)
+    assert read["queries"] == {"q": {"connection": "warehouse", "query": "SELECT 1"}}
     with pytest.raises(GitSyncError) as e:
         dashboard_from_files(files)
     assert str(e.value) == "malformed dashboard file: query 'q': sql is now query"

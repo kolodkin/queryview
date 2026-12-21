@@ -9,8 +9,9 @@ for Save and run requests: it keeps the entries that can run and drops the
 rest. A string entry is never judged here beyond being a string.
 
 `upgrade` reads a dashboard stored before the rename of `sql` to `query` (and
-`options_sql` to `options_query`): a load from the store and a browser's body
-pass through it. A YAML file and an agent's arguments take the new names only."""
+`options_sql` to `options_query`): a load from the store or the git-sync repo and a
+browser's body pass through it. A YAML import and an agent's arguments take the
+new names only."""
 
 from __future__ import annotations
 

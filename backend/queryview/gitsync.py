@@ -82,9 +82,10 @@ class DashboardMeta(Strict):
     params: Any = None
 
 
-def dashboard_from_files(files: dict[str, str], name: str | None = None) -> dict[str, Any]:
+def dashboard_from_files(files: dict[str, str], name: str | None = None, legacy: bool = False) -> dict[str, Any]:
     """Inverse of dashboard_to_files, named `name`: a repo folder's name, or
-    None for an agent's folder."""
+    None for an agent's folder. `legacy` reads the pre-rename keys (`sql`,
+    `options_sql`): the repo's history holds them for good."""
     try:
         meta = yaml.safe_load(files.get("meta.yaml", ""))
         queries = yaml.safe_load(files["queries.yaml"])
@@ -96,7 +97,10 @@ def dashboard_from_files(files: dict[str, str], name: str | None = None) -> dict
     if why := refusal(DashboardMeta, meta):
         raise GitSyncError(f"malformed dashboard file: meta.yaml: {why}")
     try:
-        return dashboard_fields(name, files["dashboard.html"], queries, meta.get("params"))
+        params = meta.get("params")
+        if legacy:
+            queries, params = upgrade(queries, params)
+        return dashboard_fields(name, files["dashboard.html"], queries, params)
     except YamlIOError as e:
         raise GitSyncError(str(e)) from e
 
@@ -363,7 +367,7 @@ async def _read_repo_entity(wd: Path, ref: str, relpath: str, files: list[str]) 
     """A dashboard's content at `ref`, in the DB row shape, named by its
     folder. `files` are those the folder holds (_repo_entities)."""
     texts = {f: await _git("show", f"{ref}:{relpath}/{f}", cwd=wd) for f in files}
-    return dashboard_from_files(texts, name=unslug(relpath.rpartition("/")[2]))
+    return dashboard_from_files(texts, name=unslug(relpath.rpartition("/")[2]), legacy=True)
 
 
 async def _last_commit(wd: Path, ref: str, relpath: str) -> str:
@@ -526,8 +530,9 @@ async def _merge(ws: WorkspaceRec, wd: Path, head: str) -> dict[str, Any]:
     for e in await _repo_entities(wd, head):
         try:
             repo = await _read_repo_entity(wd, head, e["relpath"], e["files"])
-        except GitSyncError:
-            continue  # unreadable in the repo: nothing to import or compare
+        except GitSyncError as err:
+            log.warning("skipping %s: %s", e["relpath"], err)  # unreadable: nothing to import or compare
+            continue
         name = repo["name"]
         local = await get_dashboard(name, ws.id)
         key = _key(name)
@@ -827,8 +832,11 @@ async def rename(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
         found = await _repo_entities(wd, head, src) if head else []
         if not (head and found):
             return False  # never committed: nothing for git to move
-        repo = await _read_repo_entity(wd, head, src, found[0]["files"])
-        moved_matches_row = dashboard_to_files(local) == dashboard_to_files(repo)
+        try:
+            repo = await _read_repo_entity(wd, head, src, found[0]["files"])
+            moved_matches_row = dashboard_to_files(local) == dashboard_to_files(repo)
+        except GitSyncError:
+            pass  # a hand-edited folder still moves; it does not match the row
         (wd / dst).parent.mkdir(parents=True, exist_ok=True)
         if src.lower() == dst.lower():
             # Only the case changes: a case-insensitive filesystem refuses that

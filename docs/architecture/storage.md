@@ -126,12 +126,13 @@ A dashboard holding the old keys still loads: a query entry's `sql` reads as
 `query` and a param's `options_sql` as `options_query`, from:
 
 - a stored row;
+- the workspace's git-sync repo, the viewer server's too, at any commit;
 - a browser's `/api/runqueries` or Save body;
 - a New query draft the session kept.
 
 A YAML file and an agent's tool arguments take the new names only. `sql` and
-`options_sql` are refused by name (`sql is now query`), in a git-sync folder,
-the viewer server's too, a YAML import and a folder passed as `dir`.
+`options_sql` are refused by name (`sql is now query`), in a YAML import and
+a folder passed as `dir`.
 
 <!-- req: upgrade-query-keys -->
 `python -m queryview.migrations.upgrade_query_keys`, run once with QueryView
@@ -145,9 +146,6 @@ repo files, and prints each one's outcome per workspace: `rewritten`,
   `dashboards: rename sql keys to query` and one push.
 - One edited locally, or behind the remote, is `skipped`: it gets the new keys
   on its next Save.
-
-A repo folder this QueryView has no row for is not rewritten: rename its keys
-in the repo by hand.
 
 **Why a one-off script:** the rewrite commits to the user's remote, and an
 older QueryView reading that repo refuses the new keys, so the operator
