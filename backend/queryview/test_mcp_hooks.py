@@ -68,8 +68,10 @@ def test_bad_fields_are_refused(rid, kw, said):
 # req: architecture/mcp/push-hook
 def test_a_folder_is_read(rid, tmp_path):
     (tmp_path / "hook.py").write_text(OK)
-    # a name in meta.yaml is ignored: only the `name` argument edits a saved hook
+    # meta.yaml holds no name: only the `name` argument edits a saved hook
     (tmp_path / "meta.yaml").write_text("name: watchlist\nevery: 120\nenv: [WATCH_REGION]\n")
+    assert "meta.yaml: unknown key 'name'" in _run(push_hook(rid, dir=str(tmp_path)))["message"]
+    (tmp_path / "meta.yaml").write_text("every: 120\nenv: [WATCH_REGION]\n")
     assert _run(push_hook(rid, dir=str(tmp_path)))["ok"]
     assert _pushed(rid) == {"type": "hook", "name": "", "script": OK, "every": 120, "env": ["WATCH_REGION"]}
     assert _run(push_hook(rid, dir=str(tmp_path), every=60, env=[]))["ok"]

@@ -9,38 +9,31 @@ for Save and run requests: it keeps the entries that can run and drops the
 rest. A string entry is never judged here beyond being a string.
 
 `upgrade` reads a dashboard stored before the rename of `sql` to `query` (and
-`options_sql` to `options_query`): every load from the store, git or a YAML
-file passes through it."""
+`options_sql` to `options_query`): a load from the store and a browser's body
+pass through it. A YAML file and an agent's arguments take the new names only."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
 
+from pydantic import Field
+
+from .strict import Strict, Text, refusal
+
 Entry = str | dict[str, str]
 
 MIXED = "every query and options_query names a connection, or none does"
 
-_KEYS = ("connection", "query", "database")
 
+class QueryEntry(Strict):
+    """A map entry. A stored `sql` is renamed before it gets here (upgrade)."""
 
-def _text(value: object) -> bool:
-    return isinstance(value, str) and bool(value.strip())
+    renamed = {"sql": "query"}
 
-
-def map_error(entry: dict[str, Any]) -> str | None:
-    """Why a map entry is malformed, or None."""
-    if "sql" in entry:  # a stored one is renamed before it gets here (upgrade)
-        return "sql is now query"
-    for key in entry:
-        if key not in _KEYS:
-            return f"unknown key {key!r}"
-    for key in ("query", "connection"):
-        if not _text(entry.get(key)):
-            return f"{key} must be a non-empty string"
-    if "database" in entry and not _text(entry["database"]):
-        return "database must be a non-empty string"
-    return None
+    query: Text
+    connection: Text
+    database: Text = Field(default=None)  # type: ignore[assignment]  # optional, but not null
 
 
 def queries_error(raw: object) -> str | None:
@@ -50,7 +43,7 @@ def queries_error(raw: object) -> str | None:
     for name, entry in raw.items():
         if not isinstance(name, str) or not isinstance(entry, (str, dict)):
             return "queries must be a {name: SQL} map"
-        if isinstance(entry, dict) and (why := map_error(entry)):
+        if isinstance(entry, dict) and (why := refusal(QueryEntry, entry)):
             return f"query {name!r}: {why}"
     return None
 
@@ -58,7 +51,7 @@ def queries_error(raw: object) -> str | None:
 def _runnable(entry: object) -> bool:
     if isinstance(entry, str):
         return bool(entry.strip())
-    return isinstance(entry, dict) and map_error(entry) is None
+    return isinstance(entry, dict) and refusal(QueryEntry, entry) is None
 
 
 def clean_queries(raw: object) -> dict[str, Entry]:

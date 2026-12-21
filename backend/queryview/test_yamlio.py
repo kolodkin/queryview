@@ -309,7 +309,8 @@ def test_import_refuses_bad_script(default_ws_id):
     with pytest.raises(YamlIOError) as e:
         _run(
             import_text(
-                "kind: workspace\nscripts:\n  - {name: yio_ok, sql: x}\n  - {name: 'b b', sql: x}\n", default_ws_id
+                "kind: workspace\nscripts:\n  - {name: yio_ok, script: x}\n  - {name: 'b b', script: x}\n",
+                default_ws_id,
             )
         )
     assert "scripts[1]" in str(e.value)
@@ -317,16 +318,40 @@ def test_import_refuses_bad_script(default_ws_id):
 
 
 # req: architecture/storage/legacy-sql-keys
-def test_a_file_with_the_old_keys_imports_under_query(default_ws_id):
-    d = dashboard_from_data(
-        {
-            "name": "d",
-            "html": "<p>",
-            "queries": {"orders": {"connection": "warehouse", "sql": "SELECT 1"}},
-            "params": [{"name": "region", "options_sql": "SELECT r", "connection": "warehouse"}],
-        }
-    )
-    assert d["queries"] == {"orders": {"connection": "warehouse", "query": "SELECT 1"}}
-    assert d["params"][0]["options_query"] == "SELECT r" and "options_sql" not in d["params"][0]
-    _run(import_text("kind: script\nname: yio_legacy\nsql: SELECT 1\n", default_ws_id))
-    assert (_run(saved_scripts.get_script("yio_legacy", default_ws_id)) or {}).get("script") == "SELECT 1"
+def test_a_file_with_the_old_keys_is_refused_by_name(default_ws_id):
+    old_query = {"queries": {"orders": {"connection": "warehouse", "sql": "SELECT 1"}}}
+    old_param = {"params": [{"name": "region", "options_sql": "SELECT r"}]}
+    for part, said in (
+        (old_query, "malformed dashboard file: query 'orders': sql is now query"),
+        (old_param, "malformed dashboard file: invalid params[0] options_sql is now options_query"),
+    ):
+        with pytest.raises(YamlIOError) as e:
+            dashboard_from_data({"name": "d", "html": "<p>", **part})
+        assert str(e.value) == said
+    with pytest.raises(YamlIOError) as e:
+        _run(import_text("kind: script\nname: yio_legacy\nsql: SELECT 1\n", default_ws_id))
+    assert str(e.value) == "malformed script document: sql is now script"
+
+
+# req: architecture/storage/strict-yaml
+@pytest.mark.parametrize(
+    "doc, said",
+    [
+        (
+            "kind: dashboard\nname: d\nhtml: <p>\nconnection: warehouse\n",
+            "dashboard document: unknown key 'connection'",
+        ),
+        ("kind: hook\nname: h\nscript: x\nevery: 60\ntimeout: 5\n", "hook document: unknown key 'timeout'"),
+        ("kind: script\nname: s\nscript: x\nnote: y\n", "script document: unknown key 'note'"),
+        ("kind: workspace\nwidgets: []\n", "workspace document: unknown key 'widgets'"),
+        ("kind: workspace\ndashboards:\n  - {name: d, html: <p>, theme: dark}\n", "dashboards[0]: unknown key 'theme'"),
+        (
+            "kind: dashboard\nname: d\nhtml: <p>\nparams:\n  - {name: region, options: [eu], label: Region}\n",
+            "dashboard document: invalid params[0] 'region' unknown key 'label'",
+        ),
+    ],
+)
+def test_a_document_with_an_unknown_key_is_refused(doc, said, default_ws_id):
+    with pytest.raises(YamlIOError) as e:
+        _run(import_text(doc, default_ws_id))
+    assert e.value.status == 400 and str(e.value).endswith(said)

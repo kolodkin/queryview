@@ -121,6 +121,13 @@ revision is a file edit and a short call, not the whole HTML again.
   meta.yaml        optional: params
 ```
 
+Files are read strictly. A refusal such as `unknown key 'theme'` or
+`sql is now query` names the key to fix: correct the file and push again. When
+a folder that used to load is refused after a QueryView upgrade, the format
+changed: read the project's `CHANGELOG.md` for the release, apply the renames
+it lists to the files (in a git-synced repo, commit them there), and run the
+migration command it names when there is one.
+
 Two tags save hand-drawing a table or a selector; place them anywhere in the HTML:
 
 ```html

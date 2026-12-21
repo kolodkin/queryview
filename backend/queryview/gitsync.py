@@ -33,8 +33,9 @@ from .dashboards import (
     set_commit_sha,
     upsert_dashboard,
 )
+from .strict import Strict, refusal
 from .workspaces import WorkspaceRec, list_workspaces, resolve, split_credential
-from .yamlio import YamlIOError, dashboard_from_data, dump_yaml, name_error, slug, unslug
+from .yamlio import YamlIOError, dashboard_fields, dump_yaml, name_error, slug, unslug
 
 log = logging.getLogger("queryview.gitsync")
 
@@ -77,21 +78,25 @@ def dashboard_to_files(d: dict[str, Any]) -> dict[str, str]:
     }
 
 
-def dashboard_from_files(files: dict[str, str], name: str | None = None, legacy: bool = True) -> dict[str, Any]:
+class DashboardMeta(Strict):
+    params: Any = None
+
+
+def dashboard_from_files(files: dict[str, str], name: str | None = None) -> dict[str, Any]:
     """Inverse of dashboard_to_files, named `name`: a repo folder's name, or
-    None for an agent's folder. A `name` in meta.yaml is ignored. `legacy` as
-    in dashboard_from_data."""
+    None for an agent's folder."""
     try:
         meta = yaml.safe_load(files.get("meta.yaml", ""))
         queries = yaml.safe_load(files["queries.yaml"])
     except yaml.YAMLError as e:
         raise GitSyncError(f"malformed dashboard file: {e}") from e
-    data = {**(meta if isinstance(meta, dict) else {}), "html": files["dashboard.html"], "queries": queries}
-    data.pop("name", None)
-    if name is not None:
-        data["name"] = name
+    meta = {} if meta is None else meta
+    if not isinstance(meta, dict):
+        raise GitSyncError("malformed dashboard file: meta.yaml must be a mapping")
+    if why := refusal(DashboardMeta, meta):
+        raise GitSyncError(f"malformed dashboard file: meta.yaml: {why}")
     try:
-        return dashboard_from_data(data, require_html=False, require_name=False, legacy=legacy)
+        return dashboard_fields(name, files["dashboard.html"], queries, meta.get("params"))
     except YamlIOError as e:
         raise GitSyncError(str(e)) from e
 
@@ -745,8 +750,8 @@ async def upgrade_legacy(ws: WorkspaceRec) -> dict[str, str]:
 
     async def stage(wd: Path, head: str | None) -> bool:
         staged.clear()  # a retry after a rejected push stages again
-        # A row imported by this version already has the new keys while its
-        # repo files do not: every dashboard's files are compared, not only legacy rows.
+        # Every dashboard's files are compared, not only legacy rows: a row
+        # may already hold the new keys while its repo files do not.
         if head is None:
             return False
         for d in await list_dashboards_full(ws.id):  # after the merge

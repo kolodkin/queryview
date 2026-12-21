@@ -17,6 +17,7 @@ from ..connect import parse_driver_config
 from ..drivers import DRIVERS
 from ..drivers.base import DriverConfig
 from ..drivers.duckdb import _is_folder
+from ..strict import Strict, refusal
 
 DEFAULT_CONFIG_PATH = Path("/etc/queryview/server.yaml")
 DEFAULT_SYNC_INTERVAL = 60  # seconds between fetches
@@ -48,6 +49,17 @@ def config_path() -> Path:
     return Path(env) if env else DEFAULT_CONFIG_PATH
 
 
+class ConfigDoc(Strict):
+    git: Any = None
+    connections: Any = None
+
+
+class GitDoc(Strict):
+    remote: Any = None
+    branch: Any = None
+    sync_interval: Any = None
+
+
 def _connection(entry: object, position: int) -> Connection:
     if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"].strip():
         raise ConfigError(f"connection #{position}: name required")
@@ -62,6 +74,9 @@ def _connection(entry: object, position: int) -> Connection:
     if conn_type == "duckdb" and _is_folder(config.path):  # type: ignore[union-attr]
         # A folder connection's SQL can read any local file, this config included.
         raise fault("a DuckDB folder is not allowed on the server")
+    known = {"name", "type", "database", *DRIVERS[conn_type].config_to_dict(config)}
+    if unknown := [key for key in entry if key not in known]:
+        raise fault(f"unknown key {unknown[0]!r}")
     raw = entry.get("database")
     database = raw.strip() if isinstance(raw, str) and raw.strip() else None
     if DRIVERS[conn_type].requires_database and database is None:
@@ -73,6 +88,8 @@ def _git(doc: dict[str, Any]) -> tuple[str, str, float]:
     git = doc.get("git")
     if not isinstance(git, dict):
         raise ConfigError("git: a mapping with `remote` is required")
+    if why := refusal(GitDoc, git):
+        raise ConfigError(f"git: {why}")
     remote, branch, interval = (
         git.get("remote"),
         git.get("branch", "main"),
@@ -101,6 +118,8 @@ def load_config(path: Path) -> ServerConfig:
         raise ConfigError(f"config {path} is not valid YAML{where}") from None
     if not isinstance(doc, dict):
         raise ConfigError(f"config {path} must be a mapping with `git` and `connections`")
+    if why := refusal(ConfigDoc, doc):
+        raise ConfigError(f"config {path}: {why}")
     remote, branch, interval = _git(doc)
     entries = doc.get("connections")
     if not isinstance(entries, list) or not entries:

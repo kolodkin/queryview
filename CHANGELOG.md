@@ -30,13 +30,20 @@ run `statement`.
   prompts.
 - **Breaking:** a federated dashboard query entry is
   `{connection, query, database?}`, and a param's `options_sql` is
-  `options_query`. Dashboards saved with the old keys still load;
-  an agent's push (arguments or a `dir` folder) with them is refused.
+  `options_query`. Dashboards saved with the old keys still load from the
+  workspace; a YAML import, a git-sync folder and an agent's push with them
+  are refused by name. Rewrite a synced repo with the upgrade command.
 - **Breaking:** `/api/db/execute` takes `{script}` and its results carry
   `statement`; `/api/scripts` takes and returns `{name, script}`.
 - **Breaking:** the hook function is `query(connection, query, database=None)`;
   a call passing `sql=` by keyword must pass `query=`.
-- Script YAML exports write `script:`; a file with `sql:` still imports.
+- Script YAML exports write `script:`; a file with `sql:` is refused by name.
+- **Breaking:** every YAML file QueryView reads is strict: an import
+  document, a git-sync folder's `queries.yaml` and `meta.yaml`, a dashboard's
+  params and the viewer server's config refuse a key QueryView does not use,
+  as `unknown key 'theme'`. A `name` in a `meta.yaml` and a dashboard
+  document's top-level `connection`, ignored before, are refused: remove
+  them. See [storage.md](./docs/architecture/storage.md#strict-yaml).
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
 

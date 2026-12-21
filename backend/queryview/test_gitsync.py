@@ -541,12 +541,16 @@ def test_a_local_edit_on_an_unchanged_repo_copy_is_not_a_conflict(git_env):
     assert all(c["name"] != "gs edited" for c in r["conflicts"])
 
 
-def test_an_older_meta_yaml_naming_a_connection_still_reads():
-    """Repos written before dashboards dropped their connection keep working;
-    the key is ignored."""
-    d = dashboard_from_files(
-        {"meta.yaml": "name: legacy\nconnection: reporting-db\n", "dashboard.html": "<p/>", "queries.yaml": "{}"}
-    )
+# req: architecture/storage/strict-yaml
+@pytest.mark.parametrize(
+    "meta, said", [("name: other\n", "meta.yaml: unknown key 'name'"), ("- x\n", "meta.yaml must be a mapping")]
+)
+def test_a_meta_yaml_holds_params_only(meta, said):
+    files = {"meta.yaml": meta, "dashboard.html": "<p/>", "queries.yaml": "{}"}
+    with pytest.raises(GitSyncError) as e:
+        dashboard_from_files(files)
+    assert str(e.value) == f"malformed dashboard file: {said}"
+    d = dashboard_from_files({**files, "meta.yaml": ""})
     assert d == {"name": None, "html": "<p/>", "queries": {}, "params": []}
     assert "meta.yaml" not in dashboard_to_files(d)
 
@@ -934,10 +938,10 @@ def _legacy(wd: Path, folder: str, meta: str) -> None:
 
 def test_the_folder_names_the_dashboard(git_env, tmp_path):
     _run(gitsync.save(_default_ws(), _dash("fn seed", "<p>s</p>")))  # an empty remote has no main
-    _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn folder", "name: fn other\n"))
+    _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn folder", "{}\n"))
     r = _run(gitsync.sync(_default_ws()))
     assert r["imported"] == [{"kind": "dashboard", "name": "fn folder"}]
-    assert _html("fn folder") == "<p>l</p>" and _html("fn other") is None
+    assert _html("fn folder") == "<p>l</p>"
 
 
 def test_a_folder_slug_would_not_write_is_skipped(git_env, tmp_path, caplog):
@@ -948,10 +952,12 @@ def test_a_folder_slug_would_not_write_is_skipped(git_env, tmp_path, caplog):
     assert "dashboards/fn%41" in caplog.text  # said, not silent
 
 
-def test_a_name_key_in_a_repo_meta_yaml_is_ignored_whatever_it_holds(git_env, tmp_path):
+# req: architecture/storage/strict-yaml
+def test_a_folder_whose_meta_yaml_has_an_unknown_key_is_not_imported(git_env, tmp_path):
     _run(gitsync.save(_default_ws(), _dash("fn seed", "<p>s</p>")))
     _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn num", "name: 2024\n"))
-    assert _run(gitsync.sync(_default_ws()))["imported"] == [{"kind": "dashboard", "name": "fn num"}]
+    assert _run(gitsync.sync(_default_ws()))["imported"] == []
+    assert _html("fn num") is None
 
 
 def test_a_params_free_dashboard_has_no_meta_yaml(git_env):
@@ -961,7 +967,7 @@ def test_a_params_free_dashboard_has_no_meta_yaml(git_env):
 
 def test_renaming_an_older_folder_reads_under_the_new_name(other_instance, git_env, tmp_path):
     _run(gitsync.save(_default_ws(), _dash("fn seed", "<p>s</p>")))
-    _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn old", "name: fn old\n"))
+    _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn old", "{}\n"))
     _run(gitsync.sync(_default_ws()))
     _run(gitsync.rename(_default_ws(), "fn old", "fn new"))
     imported = _run(gitsync.sync(other_instance))["imported"]
@@ -1264,15 +1270,6 @@ def test_upgrade_skips_a_dashboard_the_remote_moved_past(other_instance, git_env
 
 
 # req: architecture/storage/upgrade-query-keys
-def test_upgrade_rewrites_the_repo_copy_of_a_dashboard_imported_with_new_keys(other_instance, git_env):
-    _store_legacy(other_instance, "gs legacy imported")  # an older QueryView wrote the repo
-    _run(gitsync.sync(_default_ws()))  # this one imports it: the row already has the new keys
-    assert "gs legacy imported" not in _run(legacy_names(_default_ws_id()))
-    assert _run(gitsync.upgrade_legacy(_default_ws()))["gs legacy imported"] == "rewritten"
-    assert "query: SELECT 1" in _remote_file(git_env, "gs legacy imported", "queries.yaml")
-
-
-# req: architecture/storage/upgrade-query-keys
 def test_upgrade_leaves_a_dashboard_without_old_keys_as_written(git_env):
     _save("gs current keys", "<p>1</p>")
     _run(_astore(_default_ws(), "gs current keys"))
@@ -1291,6 +1288,8 @@ def test_upgrade_without_a_remote_rewrites_the_row():
 
 
 # req: architecture/storage/legacy-sql-keys
-def test_a_folder_with_the_old_keys_reads_as_query():
+def test_a_folder_with_the_old_keys_is_refused_by_name():
     files = {"dashboard.html": "", "queries.yaml": "q:\n  connection: warehouse\n  sql: SELECT 1\n"}
-    assert dashboard_from_files(files)["queries"] == {"q": {"connection": "warehouse", "query": "SELECT 1"}}
+    with pytest.raises(GitSyncError) as e:
+        dashboard_from_files(files)
+    assert str(e.value) == "malformed dashboard file: query 'q': sql is now query"
