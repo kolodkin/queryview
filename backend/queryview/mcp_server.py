@@ -18,6 +18,7 @@ from .connect import (
     _data_dir,
     _gated_session,
     _lock_hash_of,
+    _resolve,
     _session_conn,
     add_session_connection,
     agent_connections_for,
@@ -35,7 +36,7 @@ from .dashboard_entries import Entry
 from .dashboard_params import parse_params
 from .dashboards import _dashboard_event, get_dashboard
 from .drivers import DRIVERS
-from .drivers.base import RUN_SQL_TIMEOUT_SECONDS
+from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, agent_file_paths, in_agent_paths, is_inside
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
 
@@ -177,7 +178,7 @@ async def session_info(session_id: str) -> dict[str, Any]:
         session_id: The session id shown in the QueryView popover.
 
     Returns {"ok": True, "connected", "connection", "type", "scope",
-    "created_by", "locked", "database", "databases", "workspace",
+    "created_by", "locked", "read_only", "database", "databases", "workspace",
     "tables": [{name, ...}]}; a disconnected session
     has "connected": False and no connection fields; "tables" is empty until a
     database is selected. A session on a locked connection, which the agent may
@@ -193,6 +194,7 @@ async def session_info(session_id: str) -> dict[str, Any]:
         info = {"ok": True, "workspace": rec.workspace, "connected": True, "locked": True, "tables": []}
     elif info["connected"]:
         info["connection"] = info.pop("name")
+        info["read_only"] = await _read_only(session_id, info["connection"])
         listed = await list_tables(session_id)  # not ok until a database is picked
         tables: list[dict[str, Any]] = listed.get("tables") or []
         # The browse SELECT is for the Explorer UI; the agent writes its own SQL.
@@ -207,28 +209,34 @@ async def list_connections(session_id: str) -> dict[str, Any]:
     ("session" | "saved"), "created_by" ("agent" | "user") and "active".
     Locked saved connections are left out, even while a tab has one unlocked.
 
-    You may open tabs on and query any ClickHouse, Postgres or MySQL one; remove_connection only
+    You may open tabs on and query each one with "reachable": true. A DuckDB or
+    SQLite one is reachable only inside "file_paths", the operator's
+    AGENT_FILE_PATHS (empty: none is), where you may also add one; tell the
+    user so when they ask for one that isn't. On a "read_only": true one,
+    run_script refuses writes. remove_connection only
     scope="session", created_by="agent" entries.
 
-    Returns {"ok": True, "connections": [{name, type, scope, created_by,
-    active}]} or {"ok": False, "message"} for an unknown session.
+    Returns {"ok": True, "file_paths", "connections": [{name, type, scope,
+    created_by, active, reachable, read_only}]} or {"ok": False, "message"} for an unknown session.
     """
     rec = await sessions.get_session_rec(session_id)
     if rec is None:
         return {"ok": False, "message": "unknown session"}
-    return {
-        "ok": True,
-        "connections": [
-            {
-                "name": c["name"],
-                "type": c["type"],
-                "scope": c["scope"],
-                "created_by": c["created_by"],
-                "active": c["name"] == rec.connection_name,  # names are unique
-            }
-            for c in await agent_connections_for(session_id)
-        ],
-    }
+
+    async def entry(c: dict[str, Any]) -> dict[str, Any]:
+        found = await _resolve(session_id, c["name"])  # once for both flags
+        return {
+            "name": c["name"],
+            "type": c["type"],
+            "scope": c["scope"],
+            "created_by": c["created_by"],
+            "active": c["name"] == rec.connection_name,  # names are unique
+            "reachable": not _out_of_reach(c["type"], found),
+            "read_only": found is not None and found[1].read_only,
+        }
+
+    conns = await agent_connections_for(session_id)
+    return {"ok": True, "file_paths": agent_file_paths(), "connections": list(await asyncio.gather(*map(entry, conns)))}
 
 
 @mcp.tool()
@@ -237,8 +245,10 @@ async def list_databases(session_id: str, connection: str | None = None) -> dict
     ones are left out), fetched live from each server; only `connection`'s
     when given.
 
-    Returns {"ok": True, "connections": [{name, type, databases}]}, where a
-    connection that cannot be reached has "error" in place of "databases";
+    Returns {"ok": True, "connections": [{name, type, reachable, databases}]},
+    "reachable" as list_connections gives it; an unreachable one is listed
+    without "databases" (never opened), and a server that cannot be reached
+    has "error" in place of them;
     {"ok": False, "message"} for an unknown session, or a `connection` that is
     unknown or locked.
     """
@@ -251,16 +261,20 @@ async def list_databases(session_id: str, connection: str | None = None) -> dict
 
 
 async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
-    """One list_connections entry's {name, type} plus its "databases" or "error"."""
+    """One list_connections entry's {name, type, reachable} plus its "databases"
+    or "error"; an unreachable one is not opened."""
+    entry = {"name": c["name"], "type": c["type"], "reachable": not await _file_refused(session_id, c)}
+    if not entry["reachable"]:
+        return entry
     databases, error = await list_databases_of(session_id, c["name"])
-    return {"name": c["name"], "type": c["type"]} | (
-        {"error": error} if databases is None else {"databases": databases}
-    )
+    return entry | ({"error": error} if databases is None else {"databases": databases})
 
 
-# Network drivers only: DuckDB's and SQLite's SQL read any file the backend can.
+# Always reachable; DuckDB and SQLite read local files, so only via _agent_file.
 _AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j")
-_FILE_REFUSED = f"the agent may switch only to {', '.join(_AGENT_DRIVERS)} connections"
+_FILE_DRIVERS = ("duckdb", "sqlite")
+_FILE_KINDS = f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB and SQLite files inside AGENT_FILE_PATHS"
+_FILE_REFUSED = f"the agent may switch only to {_FILE_KINDS}"
 
 
 @mcp.tool()
@@ -273,8 +287,9 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     Args:
         session_id: The session id shown in the QueryView popover.
         name: A name no saved or session connection uses yet.
-        type: "clickhouse", "postgres", "mysql" or "neo4j" (DuckDB and SQLite are refused: they read local files).
-        config: {host, port, username, password}, plus an optional `database` to
+        type: "clickhouse", "postgres", "mysql" or "neo4j"; "duckdb" or "sqlite" only for a
+            file that would be reachable (see list_connections).
+        config: {path} for DuckDB and SQLite, else {host, port, username, password}, plus an optional `database` to
             list and open only that one, and an optional `read_only: true` so
             that run_script cannot write on it.
 
@@ -282,13 +297,13 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     """
     if await sessions.get_session_rec(session_id) is None:
         return {"ok": False, "message": "unknown session"}
-    if type not in _AGENT_DRIVERS:
-        return {"ok": False, "message": f"the agent may add only {', '.join(_AGENT_DRIVERS)} connections"}
     if not name.strip():
         return {"ok": False, "message": "name required"}
     _, parsed, error = parse_driver_config({**(config if isinstance(config, dict) else {}), "type": type})
     if error or parsed is None:
         return {"ok": False, "message": error or "invalid config"}
+    if type in _FILE_DRIVERS and not _agent_file(parsed.path):
+        return {"ok": False, "message": f"the agent may add only {_FILE_KINDS}"}
     state, message = await add_session_connection(session_id, name.strip(), parsed, type, "agent")
     if state is None:
         return {"ok": False, "message": message}
@@ -311,11 +326,9 @@ async def remove_connection(session_id: str, name: str) -> dict[str, Any]:
 
 async def _open_on(sid: str, connection: str, database: str | None) -> str | None:
     """Open `connection` (on `database`) on agent tab `sid`: None when done,
-    else why not. Locked connections are refused, and so are DuckDB and SQLite
-    ones the agent did not add: they read local files."""
-    # shortcut: no switching to file drivers until DuckDB reads blob storage instead of local files
+    else why not. Locked and unreachable connections are refused."""
     listed = await _agent_listed(sid, connection)
-    if listed is not None and _file_refused(listed):
+    if listed is not None and await _file_refused(sid, listed):
         return _FILE_REFUSED
     if await _lock_hash_of(connection) is not None:  # the agent never holds an unlock token
         return LOCKED["message"]
@@ -347,8 +360,31 @@ async def _agent_listed(session_id: str, name: str) -> dict[str, Any] | None:
     return next((c for c in await agent_connections_for(session_id) if c["name"] == name), None)
 
 
-def _file_refused(listed: dict[str, Any]) -> bool:
-    return listed["created_by"] != "agent" and listed["type"] not in _AGENT_DRIVERS
+def _agent_file(path: str) -> bool:
+    """Inside AGENT_FILE_PATHS and outside QueryView's own data dir, whose
+    db.sqlite holds the saved connections and their locks."""
+    return in_agent_paths(path) and not is_inside(path, str(_data_dir()))
+
+
+def _out_of_reach(type: str, found: tuple[str, Any] | None) -> bool:
+    """A DuckDB or SQLite connection (`found` as _resolve gives it) outside the
+    agent's files, checked at every use, the agent's own too: its path may have
+    changed since it was added."""
+    if type in _AGENT_DRIVERS:
+        return False
+    # shortcut: a DuckDB folder stays refused (its SQL reads any file), until DuckDB scopes it to the folder
+    return found is None or not _agent_file(found[1].path)
+
+
+async def _file_refused(session_id: str, listed: dict[str, Any]) -> bool:
+    return listed["type"] not in _AGENT_DRIVERS and _out_of_reach(
+        listed["type"], await _resolve(session_id, listed["name"])
+    )
+
+
+async def _read_only(session_id: str, name: str) -> bool:
+    found = await _resolve(session_id, name)
+    return found is not None and found[1].read_only
 
 
 def _agent_lookup(session_id: str) -> dashboard_queries.Lookup:
@@ -361,7 +397,7 @@ def _agent_lookup(session_id: str) -> dashboard_queries.Lookup:
         listed = await _agent_listed(session_id, name)
         if listed is None:
             return dashboard_queries.LookupError_("unknown", f'unknown connection "{name}"')
-        if _file_refused(listed):
+        if await _file_refused(session_id, listed):
             return dashboard_queries.LookupError_("failed", _FILE_REFUSED)
         found = await inner(name, database)
         if isinstance(found, dashboard_queries.LookupError_) and found.status == "locked":
@@ -783,7 +819,7 @@ def _read_dir(path: str, files: tuple[str, ...], optional: set[str]) -> dict[str
     texts: dict[str, str] = {}
     for fname in files:
         p = root / fname
-        if p.resolve().is_relative_to(_data_dir().resolve()):  # resolved: a symlink can't reach in either
+        if is_inside(str(p), str(_data_dir())):  # resolved: a symlink can't reach in either
             raise ValueError("`dir` may not be inside the QueryView data dir")
         if fname in optional and not os.path.lexists(p):
             continue

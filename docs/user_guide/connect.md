@@ -185,14 +185,31 @@ restarts (the session then reads as disconnected).
 - When one is added or removed, an armed tab's lists refresh.
 - You add one with **Session only — don't save** on the new-connection form.
 - Names are unique across saved connections and all sessions' ones.
-- The agent may open its own tabs on, and query, any unlocked ClickHouse,
-  Postgres, MySQL or Neo4j connection, but never switches yours
-  ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)); it may add (also
-  ClickHouse, Postgres, MySQL or Neo4j only: DuckDB and SQLite read local files) and
-  remove only its own. See [mcp.md](../architecture/mcp.md#tools).
+- The agent may open its own tabs on, and query, any unlocked connection it
+  can [reach](#agent-file-paths).
+- It never switches yours
+  ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)).
+- It may add connections of the same kinds, and remove only its own. See
+  [mcp.md](../architecture/mcp.md#tools).
 - This keeps a cooperating agent in its lane; it is not a security boundary.
   For one, lock the connection, and give a connection the agent may use a
   login without file privileges ([scripts.md](./scripts.md#file-writes)).
+
+## Agent file paths
+
+<!-- req: agent-file-paths -->
+DuckDB and SQLite read local files. The agent uses one only inside the
+folders and files you list in `AGENT_FILE_PATHS`.
+
+- Separate entries with `:` (`;` on Windows). Unset, the agent uses none.
+- Inside them it may add, open and query files like any other connection.
+- A SQLite file inside them refuses `ATTACH` in your scripts too.
+
+[MCP tools](../architecture/mcp.md#agent-file-paths) states what counts.
+
+```sh
+AGENT_FILE_PATHS=/home/user/analytics:/data/sales_reporting.duckdb queryview
+```
 
 ## Locked connections
 

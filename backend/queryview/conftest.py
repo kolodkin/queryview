@@ -88,6 +88,8 @@ def default_ws_id() -> int:
 def _isolated_db(tmp_path_factory: pytest.TempPathFactory):
     tmp: Path = tmp_path_factory.mktemp("qv_backend_tests")
     os.environ["DATA_DIR"] = str(tmp)
+    # The agent's own DuckDB files go here (test_mcp_connections._agent_duck_config).
+    os.environ["AGENT_FILE_PATHS"] = str(tmp_path_factory.mktemp("agent_files"))
 
     # Reset the lazy globals so the next DB touch picks up the new paths.
     import queryview.connect as _c

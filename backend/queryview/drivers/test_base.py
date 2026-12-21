@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import datetime as dt
+import os
 import uuid
 from decimal import Decimal
 from typing import cast
@@ -19,6 +20,7 @@ from queryview.drivers.base import (
     QueryRows,
     RowsResult,
     build_order_by,
+    in_agent_paths,
     mask_sql,
     parse_host_port_config,
     rows_to_columns,
@@ -195,3 +197,23 @@ def test_a_read_only_statement_without_columns_reports_ok_not_an_empty_table():
 
     (r,) = asyncio.run(run_read_only_script(cast(Driver, NoRows()), None, "BEGIN", None))
     assert (r.ok, r.rows, r.status) == (True, None, "OK")
+
+
+def test_in_agent_paths_covers_listed_files_and_folders_only(tmp_path, monkeypatch):
+    inside, other = tmp_path / "analytics", tmp_path / "elsewhere"
+    inside.mkdir()
+    other.mkdir()
+    for f in (inside / "sales.duckdb", other / "hr.duckdb", other / "one.db"):
+        f.touch()
+    (inside / "escape.db").symlink_to(other / "hr.duckdb")
+    monkeypatch.delenv("AGENT_FILE_PATHS", raising=False)
+    assert not in_agent_paths(str(inside / "sales.duckdb"))
+    monkeypatch.setenv("AGENT_FILE_PATHS", f"{inside}{os.pathsep} {other / 'one.db'} ")
+    assert in_agent_paths(str(inside / "sales.duckdb"))
+    assert in_agent_paths(str(other / "one.db"))
+    assert in_agent_paths(str(other / ".." / "analytics" / "sales.duckdb"))
+    assert not in_agent_paths(str(other / "hr.duckdb"))
+    assert not in_agent_paths(str(inside / "escape.db"))  # a symlink resolves out
+    assert not in_agent_paths(str(tmp_path / "analytics-old" / "x.duckdb"))  # a sibling sharing the prefix
+    assert not in_agent_paths(str(inside))  # a folder (DuckDB folder mode)
+    assert not in_agent_paths(":memory:")

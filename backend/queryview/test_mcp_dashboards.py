@@ -9,7 +9,7 @@ from queryview import mcp_server, sessions
 from queryview.connect import _save_active_connection, open_saved
 from queryview.dashboard_entries import MIXED
 from queryview.drivers.duckdb import DuckConfig
-from queryview.mcp_server import _AGENT_DRIVERS, mcp, push_dashboard, run_dashboard
+from queryview.mcp_server import _FILE_REFUSED, mcp, push_dashboard, run_dashboard
 from queryview.test_mcp_connections import _agent_add, _connected_session, _run
 
 REGION = [{"name": "region", "options": ["eu", "us"]}]
@@ -158,7 +158,7 @@ def test_a_file_connection_the_agent_did_not_add_is_refused():
     _run(_save_active_connection("rd-user-duck", DuckConfig(":memory:"), "duckdb"))
     out = _run(run_dashboard(_run(sessions.create_session()).id, _orders("rd-user-duck")))
     assert out["ok"] is False
-    assert out["message"] == f"orders: the agent may switch only to {', '.join(_AGENT_DRIVERS)} connections"
+    assert out["message"] == f"orders: {_FILE_REFUSED}"
     assert [c["status"] for c in out["connections"]] == ["failed"]
 
 

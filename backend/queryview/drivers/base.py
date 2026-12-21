@@ -9,6 +9,7 @@ import datetime as dt
 import io
 import json
 import math
+import os
 import re
 import time
 import uuid
@@ -16,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, NamedTuple, Protocol, TypeAlias, runtime_checkable
 
 
@@ -209,6 +211,25 @@ def _parse_port(raw: Any) -> int | None:
     except ValueError:
         return None
     return port if 1 <= port <= 65535 else None
+
+
+def agent_file_paths() -> list[str]:
+    """The `AGENT_FILE_PATHS` entries (os.pathsep-separated), read at each call
+    (docs/architecture/mcp.md, "Agent file paths")."""
+    return [e.strip() for e in os.environ.get("AGENT_FILE_PATHS", "").split(os.pathsep) if e.strip()]
+
+
+def is_inside(path: str, root: str) -> bool:
+    """Whether `path` is `root` or under it, symlinks resolved."""
+    return Path(path).resolve().is_relative_to(Path(root).resolve())
+
+
+def in_agent_paths(path: str) -> bool:
+    """Whether `path` is a file inside one of `agent_file_paths()` (a folder
+    covers everything under it)."""
+    if path == ":memory:" or os.path.isdir(path):
+        return False
+    return any(is_inside(path, root) for root in agent_file_paths())
 
 
 def parse_read_only(body: Any) -> tuple[bool, str | None]:
