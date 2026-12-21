@@ -24,9 +24,14 @@ tabs can be on two different connections at once.
 
 Saved connections are shared (SQLite). See [session.md](../user_guide/session.md).
 
+<!-- req: health-version -->
+`/api/health` reports the installed package's `version`. A release's is its
+tag and the latest [`CHANGELOG.md`](../../CHANGELOG.md) section; a build
+between releases carries a `.dev` suffix.
+
 | Method | Path                        | Body                                   | Description |
 | ------ | --------------------------- | -------------------------------------- | ----------- |
-| GET    | `/api/health`               | —                                      | Service health check. |
+| GET    | `/api/health`               | —                                      | `{status, service, version}`. |
 | GET    | `/api/session`              | —                                      | This session's connection state `{connected, name?, type?, databases?, database?, root?, picks_database?, locked?, unlocked?}` (`root` only for a DuckDB folder; `picks_database` when the user picks the database: a server connection with a blank **Database**, or a DuckDB folder), reconnecting the connection the session is on; `unlocked` says whether this request's `X-QV-Token` opens a locked one. |
 | POST   | `/api/db/test`      | `{type, …driver config}`               | Test a connection (test only — no save, no activation). `{ok, message}`. |
 | POST   | `/api/db/connect`   | `{type, name, session?, …driver config}` | Create: open + save + activate for this session; lists databases (new-connection form). `session:true` keeps it session-only. `{ok, name, type, databases, database, root?, picks_database}` \| `{ok:false, message}`. |

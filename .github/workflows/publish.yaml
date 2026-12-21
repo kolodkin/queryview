@@ -54,8 +54,8 @@ jobs:
       - name: Require a changelog section for the tag
         run: |
           VERSION="${{ inputs.tag }}"
-          if ! grep -Eq "^## \[${VERSION#v}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
-            echo "Error: CHANGELOG.md has no '## [${VERSION#v}] - YYYY-MM-DD' section"
+          if ! grep -m1 -E '^## \[[0-9]' CHANGELOG.md | grep -Eq "^## \[${VERSION#v}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$"; then
+            echo "Error: CHANGELOG.md's latest release is not '## [${VERSION#v}] - YYYY-MM-DD'"
             exit 1
           fi
 
@@ -208,6 +208,9 @@ jobs:
             fi
             sleep 1
           done
+          VERSION="${{ inputs.tag }}"
+          curl -sf http://localhost:8312/api/health | grep -q "\"version\":\"${VERSION#v}\"" \
+            || { echo "/api/health does not report ${VERSION#v}"; docker logs queryview; exit 1; }
           curl -sf http://localhost:8312/ | grep -q "<!doctype html>" \
             || { echo "/ did not serve the bundled SPA"; docker logs queryview; exit 1; }
           test "$(curl -sf -o /dev/null -w '%{http_code}' http://localhost:8312/some/client/route)" = "200" \
@@ -247,6 +250,9 @@ jobs:
             fi
             sleep 1
           done
+          VERSION="${{ inputs.tag }}"
+          curl -sf http://localhost:8312/api/health | grep -q "\"version\":\"${VERSION#v}\"" \
+            || { echo "/api/health does not report ${VERSION#v}"; cat server.log; exit 1; }
           curl -sf http://localhost:8312/ | grep -q "<!doctype html>" \
             || { echo "/ did not serve the bundled SPA"; cat server.log; exit 1; }
           test "$(curl -sf -o /dev/null -w '%{http_code}' http://localhost:8312/some/client/route)" = "200" \

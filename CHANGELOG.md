@@ -20,6 +20,8 @@ run `statement`.
   in a synced workspace, commits and pushes them as one commit. It skips a dashboard
   edited locally or behind the remote; that one gets the new keys on its next
   Save. See [storage.md](./docs/architecture/storage.md#renamed-keys).
+- `/api/health` reports the running `version`, on the app and the viewer
+  server.
 
 ### Changed
 

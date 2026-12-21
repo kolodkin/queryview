@@ -174,7 +174,8 @@ has released the section they were in. To release:
 2. Merge its pull request to `main`.
 3. Run the workflow on `main` with the tag.
 
-The workflow refuses any other branch, and a tag with no such section. QueryView is still on `0.x.y`
+The workflow refuses any other branch, a tag that is not the changelog's
+latest section, and a build whose `/api/health` reports another version. QueryView is still on `0.x.y`
 versions: a breaking change bumps the minor version (`0.1.0` → `0.2.0`),
 anything else the patch version (`0.1.0` → `0.1.1`).
 

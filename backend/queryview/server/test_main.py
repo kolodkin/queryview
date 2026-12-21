@@ -8,6 +8,7 @@ import json
 import sqlite3
 import time
 from dataclasses import replace
+from importlib.metadata import version
 
 import pytest
 from fastapi.testclient import TestClient
@@ -58,9 +59,11 @@ def client(tmp_path, dash_repo):
         yield c
 
 
+# req: architecture/viewer_server_api/health-version
 def test_health(client):
     r = client.get("/api/health")
     assert r.status_code == 200 and r.json()["status"] == "ok"
+    assert r.json()["version"] == version("queryview")
 
 
 # req: architecture/viewer_server_api/names-not-sql
