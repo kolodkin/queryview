@@ -9,6 +9,11 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Added
+
+- `/api/health` reports the running `version`, on the app and the viewer
+  server.
+
 ## [0.1.0] - 2026-12-21
 
 Query text is named `query` instead of `sql`: on a Neo4j connection it is
@@ -22,8 +27,6 @@ run `statement`.
   in a synced workspace, commits and pushes them as one commit. It skips a dashboard
   edited locally or behind the remote; that one gets the new keys on its next
   Save. See [storage.md](./docs/architecture/storage.md#renamed-keys).
-- `/api/health` reports the running `version`, on the app and the viewer
-  server.
 
 ### Changed
 
