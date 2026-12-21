@@ -36,3 +36,5 @@ Cypher.
 - Script YAML exports write `query:`; a file with `sql:` still imports.
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
+
+[unreleased]: https://github.com/kolodkin/queryview/compare/v0.0.9...HEAD
