@@ -186,9 +186,11 @@ restarts (the session then reads as disconnected).
 - You add one with **Session only — don't save** on the new-connection form.
 - Names are unique across saved connections and all sessions' ones.
 - The agent may open its own tabs on, and query, any unlocked connection it
-  can [reach](#agent-file-paths), but never switches yours
-  ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)); it may add (the same
-  kinds) and remove only its own. See [mcp.md](../architecture/mcp.md#tools).
+  can [reach](#agent-file-paths).
+- It never switches yours
+  ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)).
+- It may add connections of the same kinds, and remove only its own. See
+  [mcp.md](../architecture/mcp.md#tools).
 - This keeps a cooperating agent in its lane; it is not a security boundary.
   For one, lock the connection, and give a connection the agent may use a
   login without file privileges ([scripts.md](./scripts.md#file-writes)).
