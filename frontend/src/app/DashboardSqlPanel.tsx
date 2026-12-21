@@ -1,6 +1,6 @@
 import { useState, type Ref } from 'react'
 
-import { DashboardFrame, entryConnection, entrySql, useDismiss, type QueryEntry } from '../core'
+import { DashboardFrame, entryConnection, entryQuery, useDismiss, type QueryEntry } from '../core'
 import { useEditLock } from './sessionLock'
 import { queryViewHtml } from './widgetHost'
 import TextareaSizes from './controls/TextareaSizes'
@@ -121,7 +121,7 @@ function DashboardSqlPanel({
           </button>
         </div>
         <textarea
-          value={name ? entrySql(queries[name]) : ''}
+          value={name ? entryQuery(queries[name]) : ''}
           onChange={(e) => onChange(name, e.target.value)}
           disabled={!name}
           aria-label="SQL"

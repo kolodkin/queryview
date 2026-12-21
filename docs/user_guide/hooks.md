@@ -90,7 +90,7 @@ async def hook():  # env: [WATCH_API_TOKEN]
     return ",".join(sorted({r[0] for r in rows} | set(feed["names"])))
 ```
 
-- `await query(connection, sql, database=None)`: rows as lists from one
+- `await query(connection, query, database=None)`: rows as lists from one
   read-only statement on a saved connection, at most 1,000; a locked
   connection is refused.
 - `await fetch(url, params=None, headers=None)`: an HTTP GET to a host the

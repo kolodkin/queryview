@@ -16,8 +16,8 @@ def client(default_ws_id, wipe_workspace_entities):
 
 # req: architecture/api/scripts-api
 def test_save_get_list_rename_delete(client):
-    assert client.post("/api/scripts", json={"name": "load", "sql": "SELECT 1"}).json()["ok"]
-    assert client.get("/api/scripts/load").json()["sql"] == "SELECT 1"
+    assert client.post("/api/scripts", json={"name": "load", "query": "SELECT 1"}).json()["ok"]
+    assert client.get("/api/scripts/load").json()["query"] == "SELECT 1"
     assert [s["name"] for s in client.get("/api/scripts").json()["scripts"]] == ["load"]
     assert client.post("/api/scripts/load/rename", json={"new_name": "load2"}).json()["ok"]
     assert client.get("/api/scripts/load").status_code == 404
@@ -28,15 +28,15 @@ def test_save_get_list_rename_delete(client):
 # req: architecture/api/scripts-api
 def test_refusals(client):
     for body, said in (
-        ({"name": "a b", "sql": "SELECT 1"}, "script name is letters, digits and _"),
-        ({"name": "a" * 101, "sql": "SELECT 1"}, "script name is longer than 100 characters"),
-        ({"name": "load", "sql": "  "}, "sql is required"),
-        ({"name": "load", "sql": "x" * 100_001}, "sql is longer than 100,000 characters"),
+        ({"name": "a b", "query": "SELECT 1"}, "script name is letters, digits and _"),
+        ({"name": "a" * 101, "query": "SELECT 1"}, "script name is longer than 100 characters"),
+        ({"name": "load", "query": "  "}, "query is required"),
+        ({"name": "load", "query": "x" * 100_001}, "query is longer than 100,000 characters"),
     ):
         r = client.post("/api/scripts", json=body)
         assert r.status_code == 400 and r.json() == {"ok": False, "message": said}
     for name in ("one", "two"):
-        assert client.post("/api/scripts", json={"name": name, "sql": "SELECT 1"}).json()["ok"]
+        assert client.post("/api/scripts", json={"name": name, "query": "SELECT 1"}).json()["ok"]
     assert client.post("/api/scripts/one/rename", json={"new_name": "bad name"}).status_code == 400
     assert client.post("/api/scripts/missing/rename", json={"new_name": "x"}).status_code == 404
     assert client.post("/api/scripts/one/rename", json={"new_name": "two"}).status_code == 409

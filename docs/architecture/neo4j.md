@@ -72,7 +72,7 @@ CALL () {
 ## Read-only
 
 <!-- req: read-only -->
-A query, a CSV export, a dashboard query and the MCP `run_sql` tool all run in
+A query, a CSV export, a dashboard query and the MCP `run_query` tool all run in
 read access mode: the server refuses data writes, index and constraint
 changes and user administration (`Writing in read access mode not allowed`).
 Read mode still allows:

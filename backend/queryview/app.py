@@ -42,7 +42,7 @@ from .connect import (
     session_settings,
     unlock_connection,
 )
-from .dashboard_entries import MIXED, clean_queries, is_federated
+from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade
 from .dashboard_params import WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
     LookupError_,
@@ -476,9 +476,9 @@ async def db_query(request: Request):
 async def db_execute(request: Request):
     body = await _read_json(request)
     b = body if isinstance(body, dict) else {}
-    sql = _clean_str(b.get("sql"))
+    sql = _clean_str(b.get("query"))
     if not sql:
-        return JSONResponse({"ok": False, "message": "sql required"}, status_code=400)
+        return JSONResponse({"ok": False, "message": "query required"}, status_code=400)
     r = await execute_script(request.state.sid, sql)
     if not r["ok"]:
         return _gate_error(r, ("no-session", "no-database"))
@@ -610,16 +610,16 @@ async def remote_lock(request: Request):
 async def run_queries(request: Request):
     body = await _read_json(request)
     b = body if isinstance(body, dict) else {}
-    queries = clean_queries(b.get("queries"))
+    # A page's draft from before the `query` rename may still carry `sql`.
+    raw_queries, params = upgrade(b.get("queries"), b.get("params"))
+    queries = clean_queries(raw_queries)
     # With `params` the queries are templates, substituted here; a dashboard of
     # widgets alone sends none and still gets its selectors resolved.
     with_params = "params" in b
     if not queries and not with_params:
         return JSONResponse({"ok": False, "message": "queries are required"}, status_code=400)
     if with_params:
-        r = await run_dashboard(
-            request.state.sid, queries, b["params"], clean_values(b.get("values"), b["params"]), store=True
-        )
+        r = await run_dashboard(request.state.sid, queries, params, clean_values(b.get("values"), params), store=True)
     else:
         r = await run_dashboard_queries(request.state.sid, queries)
     resolved = resolved_part(r)
@@ -627,7 +627,7 @@ async def run_queries(request: Request):
     if "connections" in r:
         resolved["connections"] = r["connections"]
     # Reading drops a malformed param rather than refuse the dashboard; say which, as saving would.
-    dropped = dashboard_params_dropped(b["params"]) if with_params else []
+    dropped = dashboard_params_dropped(params) if with_params else []
     if dropped:
         resolved["warning"] = "; ".join(dropped)
     if not r["ok"]:
@@ -662,10 +662,10 @@ async def dashboards_upsert(request: Request):
     name = _clean_str(b.get("name"))
     raw_html = b.get("html")
     html = raw_html if isinstance(raw_html, str) else ""
-    queries = clean_queries(b.get("queries"))
+    raw_queries, params = upgrade(b.get("queries"), b.get("params"))  # as /api/runqueries
+    queries = clean_queries(raw_queries)
     if not name or not html.strip():
         return JSONResponse({"ok": False, "message": "name and html are required"}, status_code=400)
-    params = b.get("params")
     perr = dashboard_params_error(params)
     if perr is not None:
         return JSONResponse({"ok": False, "message": perr}, status_code=400)
@@ -829,13 +829,13 @@ async def scripts_get(name: str, request: Request):
 async def scripts_upsert(request: Request):
     body = await _read_json(request)
     b = body if isinstance(body, dict) else {}
-    name, sql = b.get("name"), b.get("sql")
+    name, sql = b.get("name"), b.get("query")
     if why := saved_scripts.script_fields_error(name, sql):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "sql": sql}))
+    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "query": sql}))
 
 
 @router.post("/api/scripts/{name}/rename")

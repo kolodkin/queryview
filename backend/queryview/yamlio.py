@@ -14,7 +14,7 @@ from urllib.parse import unquote
 
 import yaml
 
-from .dashboard_entries import is_federated, queries_error
+from .dashboard_entries import is_federated, queries_error, upgrade
 from .dashboards import get_dashboard, list_dashboards, list_dashboards_full, upsert_dashboards
 from .hooks import all_hooks, get_hook, hook_fields_error, upsert_hook
 from .saved_scripts import all_scripts, get_script, script_fields_error, upsert_script
@@ -131,11 +131,10 @@ def dashboard_from_data(
     # A top-level `connection` key (older documents) is ignored: an unfederated
     # dashboard runs on the viewing session's connection.
     html = _require_str(data, "html", where) if require_html else str(data.get("html") or "")
-    queries = data.get("queries") or {}
+    queries, params = upgrade(data.get("queries") or {}, data.get("params") or [])
     qerr = queries_error(queries)
     if qerr is not None:
         raise YamlIOError(f"malformed {where}: {qerr}")
-    params = data.get("params") or []
     perr = dashboard_params_error(params)
     if perr is not None:
         raise YamlIOError(f"malformed {where}: {perr}")
@@ -166,15 +165,18 @@ def hook_from_data(data: Any, where: str) -> dict[str, Any]:
 
 
 def script_to_data(sc: dict[str, Any]) -> dict[str, Any]:
-    return {"name": sc["name"], "sql": sc["sql"]}
+    return {"name": sc["name"], "query": sc["query"]}
 
 
 def script_from_data(data: Any, where: str) -> dict[str, Any]:
     """Validate a script mapping to upsert_script's fields."""
     if not isinstance(data, dict):
         raise YamlIOError(f"malformed {where}: expected a mapping")
-    sc = {"name": data.get("name"), "sql": data.get("sql")}
-    if err := script_fields_error(sc["name"], sc["sql"]):
+    sc = {
+        "name": data.get("name"),
+        "query": data.get("query", data.get("sql")),
+    }  # `sql`: an export from before the rename
+    if err := script_fields_error(sc["name"], sc["query"]):
         raise YamlIOError(f"malformed {where}: {err}")
     return sc
 
@@ -294,5 +296,5 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
     for h in hooks:
         await upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=workspace_id)
     for sc in scripts:
-        await upsert_script(sc["name"], sc["sql"], workspace_id=workspace_id)
+        await upsert_script(sc["name"], sc["query"], workspace_id=workspace_id)
     return {"kind": kind, "dashboards": len(dashboards), "hooks": len(hooks), "scripts": len(scripts)}

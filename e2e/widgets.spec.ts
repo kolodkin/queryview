@@ -30,7 +30,7 @@ test("the frame marks itself while a re-run is in flight", async ({ page, seeds,
       '<div id="results"><b id="v" data-qv-query="q" data-qv-column="name"></b></div>' +
       '<section id="kept" data-qv-keep><p id="legend">legend</p><button>csv</button></section><p id="own">restyled</p>',
     queries: { q: "SELECT name FROM items WHERE name = {pick}" },
-    params: [{ name: "pick", options_sql: "SELECT name FROM items ORDER BY id" }],
+    params: [{ name: "pick", options_query: "SELECT name FROM items ORDER BY id" }],
   });
   await expect(frame.locator("#v")).toHaveText("alpha");
   await expect(frame.locator("html")).not.toHaveAttribute("data-qv-loading");
@@ -150,7 +150,7 @@ test("typed text survives another selector changed before its re-run answers", a
     queries: { q: "SELECT {note} AS note, {pick} AS pick" },
     params: [
       { name: "note", kind: "text", default: "alpha" },
-      { name: "pick", options_sql: "SELECT name FROM items ORDER BY id" },
+      { name: "pick", options_query: "SELECT name FROM items ORDER BY id" },
     ],
   });
   await expect(frame.locator("#pick")).toHaveText("alpha");
@@ -176,7 +176,7 @@ test("qv-param reruns the dashboard", async ({ page, seeds, baseURL }) => {
       "const show = () => { document.getElementById('out').textContent = window.queries.q.name.join(','); };" +
       "show(); window.onQueryResults = show;</script>",
     queries: { q: "SELECT name FROM items WHERE name = {pick}" },
-    params: [{ name: "pick", options_sql: "SELECT name FROM items ORDER BY id" }],
+    params: [{ name: "pick", options_query: "SELECT name FROM items ORDER BY id" }],
   });
   await expect(frame.locator("#out")).toHaveText("alpha");
   await frame.getByTestId("qv-param").selectOption("beta");
@@ -202,7 +202,7 @@ test("data-qv-query binds an element to a value and follows a param", async ({
       empty: "SELECT id FROM items WHERE false",
     },
     params: [
-      { name: "pick", options_sql: "SELECT name FROM items ORDER BY id" },
+      { name: "pick", options_query: "SELECT name FROM items ORDER BY id" },
     ],
   });
   await expect(frame.locator("#v")).toHaveText("alpha");

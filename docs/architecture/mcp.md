@@ -42,7 +42,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   rules apply. No tool switches a session's connection or database: a tab
   keeps the one its `new_*` tool opened.
   <!-- req: run-sql -->
-- `run_sql(session_id, sql, limit?=1000, connection?, database?)` — run one
+- `run_query(session_id, query, limit?=1000, connection?, database?)` — run one
   read-only statement as written (so `DESCRIBE`/`SHOW`/`EXPLAIN` work; page
   with your own `LIMIT`/`OFFSET`) on the session's connection and database, or
   on `connection` / `database` without switching the session (a
@@ -56,15 +56,15 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   ([scripts.md](../user_guide/scripts.md#file-writes)). ClickHouse errors name
   the `query_id` to look up in `system.query_log`.
   <!-- req: run-script -->
-- `run_script(session_id, sql, connection?, database?)` — run a script like
+- `run_script(session_id, query, connection?, database?)` — run a script like
   the [Scripts](../user_guide/scripts.md) page's Run all, on a target chosen as
-  `run_sql`'s, **writes included** unless the connection is
-  [read-only](./overview.md#read-only-connections), returning `{ok, database, results: [{sql,
+  `run_query`'s, **writes included** unless the connection is
+  [read-only](./overview.md#read-only-connections), returning `{ok, database, results: [{query,
   ok, status, message, columns, types, rows, truncated, elapsed_ms}]}` to the
   agent. Stops at the first failure; `columns`/`types`/`rows` are null for a
   statement without rows.
   <!-- req: push-script -->
-- `push_script(session_id, sql, run?=false)` — replace the Scripts editor's
+- `push_script(session_id, query, run?=false)` — replace the Scripts editor's
   text; the browser navigates there and, with `run`, runs it all (results stay
   in the browser). Returns
   `{ok, message, database}`; `ok:false` for an unknown id, a held lock
@@ -133,7 +133,7 @@ and `/api/db/query` calls; the push layer never talks to a database.
 
 Both dashboard tools take a query as SQL or as a
 [federated](../user_guide/dashboard_authoring.md#federated-dashboards)
-`{connection, sql, database?}` map, and refuse a malformed entry or a mixed
+`{connection, query, database?}` map, and refuse a malformed entry or a mixed
 dashboard before anything runs. A pushed page's script can send
 `window.queries` anywhere, so either tool reads data, and a named connection
 obeys the agent's [connection rules](#tools): one `list_connections` does not
@@ -168,7 +168,7 @@ and DuckDB cannot scope that access to the folder.
 **Locked connections keep the agent out.** While a session is on a saved
 connection the user [locked](../user_guide/connect.md#locked-connections) behind a
 passphrase, the tools that query it or push to its tab refuse with
-`connection is locked`: `run_sql`, `run_script`, an unfederated
+`connection is locked`: `run_query`, `run_script`, an unfederated
 `run_dashboard`, `push_script`, `push_dashboard` and `open_explorer`; so does a
 `new_*` tool naming it. `session_info` reports only that it is locked, with no name,
 type, database or tables, and a refused tool names no database;

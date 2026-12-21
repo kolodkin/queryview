@@ -4,13 +4,13 @@ import { useSearchParams } from 'react-router-dom'
 import {
   DashboardFrame,
   answerSnapshot,
-  entrySql,
+  entryQuery,
   federate,
   federatedRows,
   isFederated,
   unfederate,
   withConnection,
-  withSql,
+  withQuery,
   answerWidget,
   listenToFrame,
   markedRuns,
@@ -478,7 +478,7 @@ function DashboardView({
     if (!active) return
     edit({
       ...active,
-      queries: { ...active.queries, [query]: withSql(active.queries[query], sql) },
+      queries: { ...active.queries, [query]: withQuery(active.queries[query], sql) },
     })
   }
 
@@ -608,7 +608,7 @@ function DashboardView({
       if (!Object.hasOwn(executedRef.current, req.query))
         return { ok: false, message: `Unknown query “${req.query}”` }
       const entry = executedRef.current[req.query]
-      const query = entrySql(entry)
+      const query = entryQuery(entry)
       if (!query.trim()) return { ok: false, message: 'Enter a query.' }
       // A federated query pages on its own connection.
       const on =

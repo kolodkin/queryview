@@ -45,7 +45,7 @@ for that case is in [docker.md](./docker.md#git-sync).
 
 ```
 dashboards/{name}/dashboard.html   # the HTML, verbatim
-dashboards/{name}/queries.yaml     # {query_name: SQL or {connection, sql, database?}}
+dashboards/{name}/queries.yaml     # {query_name: SQL or {connection, query, database?}}
 dashboards/{name}/meta.yaml        # params, only when declared
 ```
 
@@ -59,7 +59,7 @@ warning in the server log.
 `queries.yaml` holds each entry as written: a SQL string, or a
 [federated](./dashboard_authoring.md#federated-dashboards) map, so an untouched
 repo produces no diff. A folder mixing the two is refused with
-`malformed dashboard file: every query and options_sql names a connection, or none does`.
+`malformed dashboard file: every query and options_query names a connection, or none does`.
 
 <!-- req: hooks-in-git -->
 [Hooks](./hooks.md) sit beside dashboards, one folder each, named as the hook:
@@ -163,6 +163,11 @@ another instance pushed first is retried from the new head, up to five times.
 Rename and Delete of a dashboard the repo doesn't hold make no commit; a
 Rename onto a name the repo already holds is refused. Without a remote, the
 three only change the workspace.
+
+Dashboards saved before query text was renamed from `sql` to `query` still
+load; to rewrite them in the repo too, run
+`python -m queryview.upgrade_query_keys` once
+([storage.md](../architecture/storage.md#renamed-keys)).
 
 ## Back up and restore from the app
 

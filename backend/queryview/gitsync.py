@@ -26,12 +26,13 @@ from .dashboards import (
     _dashboard_event,
     delete_dashboard,
     get_dashboard,
+    legacy_names,
     list_dashboards,
     rename_dashboard,
     set_commit_sha,
     upsert_dashboard,
 )
-from .workspaces import WorkspaceRec, split_credential
+from .workspaces import WorkspaceRec, list_workspaces, resolve, split_credential
 from .yamlio import YamlIOError, dashboard_from_data, dump_yaml, name_error, slug, unslug
 
 log = logging.getLogger("queryview.gitsync")
@@ -463,7 +464,7 @@ async def _merge_scripts(ws: WorkspaceRec, wd: Path, head: str, agreed: dict[str
         if local is None:
             await saved_scripts.upsert_script(e["name"], sql, workspace_id=ws.id)
             imported.append({"kind": "script", "name": e["name"]})
-        elif local["sql"] != sql:
+        elif local["query"] != sql:
             continue
         agreed[key] = e["oid"]
     return imported
@@ -714,6 +715,60 @@ async def save(ws: WorkspaceRec, d: dict[str, Any]) -> dict[str, Any]:
     return await _user_action(ws, stage, f"store dashboard {name}", after)
 
 
+async def _upgrade_one(ws: WorkspaceRec, name: str) -> str:
+    """upgrade_legacy's rewrite of one dashboard: rewritten, or skipped."""
+    relpath = dashboard_reldir(name)
+    d: dict[str, Any] | None = None
+
+    async def stage(wd: Path, head: str | None) -> bool:
+        nonlocal d
+        d = await get_dashboard(name, ws.id)  # after the merge: the copy the check is about
+        if d is None or d["commit_sha"] is None or head is None:
+            return False
+        if await _last_commit(wd, head, relpath) != d["commit_sha"]:
+            return False
+        ddir = wd / relpath
+        shutil.rmtree(ddir)
+        ddir.mkdir()
+        for fname, content in dashboard_to_files(d).items():
+            (ddir / fname).write_text(content, encoding="utf-8")
+        await _git("add", "-A", "--", relpath, cwd=wd)
+        return True
+
+    async def after(wd: Path | None, committed: bool) -> None:
+        if wd is None:  # unsynced: only the row
+            cur = await get_dashboard(name, ws.id)
+            if cur is not None:
+                await upsert_dashboard(name, cur["html"], cur["queries"], cur["params"], workspace_id=ws.id)
+        elif committed and d is not None:
+            sha = await _last_commit(wd, "HEAD", relpath)
+            await upsert_dashboard(name, d["html"], d["queries"], d["params"], workspace_id=ws.id, commit_sha=sha)
+            await _agree(ws, wd, "HEAD", name)
+
+    r = await _user_action(ws, stage, f"dashboard {name}: rename sql keys to query", after)
+    return "rewritten" if r["committed"] or not configured(ws) else "skipped"
+
+
+async def upgrade_legacy(ws: WorkspaceRec) -> dict[str, str]:
+    """Rewrite each dashboard still stored with `sql` / `options_sql` under the
+    new keys (queryview/upgrade_query_keys.py). Synced, only one whose row holds
+    the remote's latest commit of it is rewritten, one commit and push each: an
+    older or edited copy would overwrite newer work, so it keeps its keys until
+    its next Save. Returns each one's outcome: rewritten, skipped, or the error."""
+    outcome: dict[str, str] = {}
+    for name in await legacy_names(ws.id):
+        try:
+            outcome[name] = await _upgrade_one(ws, name)
+        except GitSyncError as e:
+            outcome[name] = str(e)
+    return outcome
+
+
+async def upgrade_all_legacy() -> dict[str, dict[str, str]]:
+    """upgrade_legacy on every workspace, by workspace name."""
+    return {w["name"]: await upgrade_legacy(await resolve(w["name"])) for w in await list_workspaces()}
+
+
 async def save_and_push(
     ws: WorkspaceRec,
     name: str,
@@ -880,9 +935,9 @@ async def delete_hook(ws: WorkspaceRec, name: str) -> dict[str, Any]:
 
 
 async def save_script(ws: WorkspaceRec, s: dict[str, Any]) -> dict[str, Any]:
-    """A user's Save of script `s` ({name, sql}, already checked)."""
-    upsert = functools.partial(saved_scripts.upsert_script, s["name"], s["sql"], workspace_id=ws.id)
-    return await _save_folder(ws, _SCRIPT, s["name"], {"script.sql": s["sql"]}, upsert)
+    """A user's Save of script `s` ({name, query}, already checked)."""
+    upsert = functools.partial(saved_scripts.upsert_script, s["name"], s["query"], workspace_id=ws.id)
+    return await _save_folder(ws, _SCRIPT, s["name"], {"script.sql": s["query"]}, upsert)
 
 
 async def rename_script(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:

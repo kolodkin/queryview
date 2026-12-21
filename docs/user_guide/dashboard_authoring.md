@@ -31,11 +31,11 @@ several databases. A query entry is a SQL string, or a map:
 orders:
   connection: warehouse    # required: a connection name
   database: sales_reporting  # optional
-  sql: SELECT day, count(*) AS orders FROM orders GROUP BY day
+  query: SELECT day, count(*) AS orders FROM orders GROUP BY day
 ```
 
-- `connection` and `sql` are required, `database` is optional; any other key
-  is malformed. A param with `options_sql` may carry `connection` and
+- `connection` and `query` are required, `database` is optional; any other key
+  is malformed. A param with `options_query` may carry `connection` and
   `database` the same way.
 - The database is the entry's `database`; else the session's selected one when
   the name is its active connection; else the saved connection's own; else the
@@ -44,8 +44,8 @@ orders:
   "warehouse"`, `orders: connection "warehouse" is locked` (a locked
   connection runs only in a tab that unlocked it) or `orders: no database
   selected on "warehouse"`.
-- Every query, widget queries and `options_sql` included, names a connection or
-  none does; a mixed dashboard is refused with `every query and options_sql
+- Every query, widget queries and `options_query` included, names a connection or
+  none does; a mixed dashboard is refused with `every query and options_query
   names a connection, or none does`.
 - It needs no connected session. The page's [pill](./queryview.md#whats-on-the-page)
   lists the connections.
@@ -62,7 +62,7 @@ push_dashboard(session_id, dir="/tmp/agent-scratch/sales-overview")
 
 sales-overview/
   dashboard.html
-  queries.yaml     {query name: SQL, or {connection, database?, sql}}
+  queries.yaml     {query name: SQL, or {connection, database?, query}}
   meta.yaml        optional: params
 ```
 
@@ -178,10 +178,10 @@ params:
   - name: table
     kind: identifier
     default: none
-    options_sql: SELECT name FROM system.tables WHERE database = currentDatabase()
+    options_query: SELECT name FROM system.tables WHERE database = currentDatabase()
   - name: field
     kind: identifier
-    options_sql: SELECT name FROM system.columns WHERE table = {table:literal}
+    options_query: SELECT name FROM system.columns WHERE table = {table:literal}
   - name: category
     kind: dimension
 ```
@@ -208,7 +208,7 @@ A `text` param is free input:
 - An empty one still substitutes, as `''`, so its queries run.
 - A `setParams` that leaves it out keeps what was typed.
 - Only ever a string: `{note:identifier}` is an error.
-- An `options_sql` may reference it, so typed text can pick a scope computed
+- An `options_query` may reference it, so typed text can pick a scope computed
   in SQL.
 
 <!-- req: param-casts -->
@@ -225,11 +225,11 @@ Saving refuses a malformed declaration. One already in a stored dashboard
 (saved before a rule existed) is left out when it opens, and the dashboard
 page names each one above the dashboard.
 
-`options` and `options_sql`
+`options` and `options_query`
 are mutually exclusive (a `dimension` needs neither), and the first option is
 chosen for you unless the param says **`default: none`** — then the selector
 starts empty and every query that needs it is held back until a choice is made.
-`options_sql` runs on the viewing session's connection and database, and may
+`options_query` runs on the viewing session's connection and database, and may
 reference another param (`{table}`), so a field list can follow the selected
 table; params resolve in dependency order, a cycle is an error, and one whose
 dependency is still unchosen simply has no options yet.
@@ -246,18 +246,18 @@ database per tenant, a table per region) becomes several small ones:
 params:
   - name: region
     kind: each
-    options_sql: SELECT DISTINCT region FROM orders ORDER BY region
+    options_query: SELECT DISTINCT region FROM orders ORDER BY region
 ```
 
 ```sql
 SELECT {region} AS region, count() AS orders FROM orders WHERE region = {region}
 ```
 
-- Needs `options` or `options_sql`, takes no `default`, and holds no value:
+- Needs `options` or `options_query`, takes no `default`, and holds no value:
   `<qv-param>` draws nothing for it. At most 100 options; a repeated one runs
   once.
-- Its `options_sql` may reference other params, never another `each`; no other
-  param's `options_sql` may reference it. A query names at most one.
+- Its `options_query` may reference other params, never another `each`; no other
+  param's `options_query` may reference it. A query names at most one.
 - The runs must return the same columns, in name and order.
 - A failing run fails the query, named with its value: `sales[eu]: …`. So list
   only the values the query can run on.

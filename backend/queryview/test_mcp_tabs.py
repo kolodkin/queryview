@@ -19,8 +19,8 @@ from queryview.mcp_server import (
     new_script,
     push_script,
     run_dashboard,
+    run_query,
     run_script,
-    run_sql,
 )
 from queryview.test_mcp_connections import _agent_add, _connected_session
 
@@ -75,21 +75,21 @@ def test_new_hook_queues_into_a_tab_that_arms_later():
 def test_runs_naming_a_connection_leave_the_session_alone():
     sid = _connected_session("tabs-own")
     _agent_duck(sid, "tabs-agent-duck")
-    out = _run(run_sql(sid, "SELECT 42 AS answer", connection="tabs-agent-duck"))
+    out = _run(run_query(sid, "SELECT 42 AS answer", connection="tabs-agent-duck"))
     assert out["rows"] == [[42]]
     assert _run(run_script(sid, "SELECT 1 AS a; SELECT 2 AS b", connection="tabs-agent-duck"))["ok"]
     dash = _run(run_dashboard(sid, {"q": "SELECT 7 AS n"}, connection="tabs-agent-duck"))
     assert dash["ok"] and dash["results"] == {"q": {"n": [7]}} and "connections" not in dash
-    fed = {"q": {"connection": "tabs-agent-duck", "sql": "SELECT 1"}}
+    fed = {"q": {"connection": "tabs-agent-duck", "query": "SELECT 1"}}
     assert "name none" in _run(run_dashboard(sid, fed, connection="tabs-agent-duck"))["message"]
     mixed = {**fed, "r": "SELECT 2"}  # refused too, not run half on each connection
     assert "name none" in _run(run_dashboard(sid, mixed, connection="tabs-agent-duck"))["message"]
-    param = [{"name": "p", "options_sql": "SELECT 1", "connection": "tabs-agent-duck"}]  # a param naming one
+    param = [{"name": "p", "options_query": "SELECT 1", "connection": "tabs-agent-duck"}]  # a param naming one
     assert "name none" in _run(run_dashboard(sid, {"q": "SELECT 1"}, param, connection="tabs-agent-duck"))["message"]
     rec = _run(sessions.get_session_rec(sid))
     assert rec is not None and rec.connection_name == "tabs-own"
     # The user's own DuckDB is the session's, not the agent's: naming it is refused.
-    assert _run(run_sql(sid, "SELECT 1", connection="tabs-own"))["ok"] is False
+    assert _run(run_query(sid, "SELECT 1", connection="tabs-own"))["ok"] is False
 
 
 def test_a_fill_that_raises_leaves_no_tab(monkeypatch):

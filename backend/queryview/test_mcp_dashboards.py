@@ -133,7 +133,7 @@ def test_a_blank_query_is_skipped():
 
 
 def _orders(connection: str) -> dict:
-    return {"orders": {"connection": connection, "sql": "SELECT 2 AS n"}}
+    return {"orders": {"connection": connection, "query": "SELECT 2 AS n"}}
 
 
 # req: architecture/mcp/run-dashboard

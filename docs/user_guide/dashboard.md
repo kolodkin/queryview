@@ -93,11 +93,11 @@ above the frame. Until **Execute**, everything runs the SQL as last executed.
 
 <!-- req: sql-panel-connection -->
 A **Federated** checkbox sets the dashboard's kind. Ticking it gives every
-query and `options_sql` the session's active connection (else the first saved
+query and `options_query` the session's active connection (else the first saved
 one); unticking makes every query a string again and drops the params'
 `connection` and `database`. While federated, a drop-down beside the query
 picks its connection; a name the instance lacks stays listed and selected.
-Editing the text changes only `sql`. **Execute** after a kind change re-runs
+Editing the text changes only `query`. **Execute** after a kind change re-runs
 everything.
 
 <!-- req: save-edits -->

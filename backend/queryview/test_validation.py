@@ -5,7 +5,7 @@ def test_dashboard_params_rules():
     assert dashboard_params_error(None) is None
     assert dashboard_params_error([{"name": "d", "kind": "dimension"}]) is None  # a checkbox: no options
     assert (
-        dashboard_params_error([{"name": "t", "kind": "identifier", "options_sql": "SELECT 1", "default": "none"}])
+        dashboard_params_error([{"name": "t", "kind": "identifier", "options_query": "SELECT 1", "default": "none"}])
         is None
     )
     assert "kind" in (dashboard_params_error([{"name": "x", "kind": "nope", "options": ["a"]}]) or "")
@@ -27,8 +27,8 @@ def test_dashboard_params_selector_rules():
     assert dashboard_params_error("notalist") is not None
     assert dashboard_params_error(["not a mapping"]) is not None
     assert dashboard_params_error([{"options": ["a"]}]) is not None  # no name
-    assert dashboard_params_error([{"name": "p", "options": ["a"], "options_sql": "SELECT 1"}]) is not None
-    assert dashboard_params_error([{"name": "p", "options_sql": "  "}]) is not None
+    assert dashboard_params_error([{"name": "p", "options": ["a"], "options_query": "SELECT 1"}]) is not None
+    assert dashboard_params_error([{"name": "p", "options_query": "  "}]) is not None
     assert dashboard_params_error([{"name": "p", "options": []}]) is not None
     assert dashboard_params_error([{"name": "p", "options": [{"a": "b"}]}]) is not None
 
@@ -53,7 +53,7 @@ def test_dashboard_params_errors_name_the_param():
         err(kind="dropdown")
         == "invalid params[0] 'region' kind must be one of value, identifier, dimension, text, each"
     )
-    assert err() == "invalid params[0] 'region' must declare exactly one of options or options_sql"
+    assert err() == "invalid params[0] 'region' must declare exactly one of options or options_query"
     assert err(options=[]) == "invalid params[0] 'region' options must be a non-empty list"
     assert err(options=["a"], default="x") == "invalid params[0] 'region' default must be 'none' when given"
     assert err(kind="text", options=["a"]) == "invalid params[0] 'region' a text param takes no options"
@@ -117,24 +117,24 @@ def test_an_each_param_is_checked_when_pushed():
     assert "no more than 100 options" in str(dashboard_params_error(many))
     used = [
         {"name": "region", "kind": "each", "options": ["eu"]},
-        {"name": "city", "options_sql": "SELECT city FROM t WHERE region = {region}"},
+        {"name": "city", "options_query": "SELECT city FROM t WHERE region = {region}"},
     ]
     assert "cannot use the each param region" in str(dashboard_params_error(used))
 
 
 def test_a_param_may_name_a_connection():
-    sel = {"name": "r", "options_sql": "SELECT 1", "connection": "warehouse", "database": "reporting"}
+    sel = {"name": "r", "options_query": "SELECT 1", "connection": "warehouse", "database": "reporting"}
     assert dashboard_params_error([sel]) is None
     assert dashboard_params_error([{"name": "r", "options": ["a"], "connection": "warehouse"}]) == (
-        "invalid params[0] 'r' connection needs options_sql"
+        "invalid params[0] 'r' connection needs options_query"
     )
     for key in ("connection", "database"):
         assert dashboard_params_error([{**sel, key: ""}]) == f"invalid params[0] 'r' {key} must be a non-empty string"
 
 
-def test_a_text_param_or_bare_dimension_naming_a_connection_needs_options_sql():
+def test_a_text_param_or_bare_dimension_naming_a_connection_needs_options_query():
     for entry in ({"name": "t", "kind": "text"}, {"name": "t", "kind": "dimension"}):
         for key in ("connection", "database"):
             assert dashboard_params_error([{**entry, key: "warehouse"}]) == (
-                f"invalid params[0] 't' {key} needs options_sql"
+                f"invalid params[0] 't' {key} needs options_query"
             )

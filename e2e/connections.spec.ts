@@ -119,7 +119,7 @@ test("locked connection keeps the agent out", async ({ page, seeds, baseURL }) =
   await connect(page, DUCK, await seeds.duckdb());
   const sessionId = await armRemote(page);
   const mcp = (tool: string, args: Record<string, unknown>) => mcpCall(baseURL!, tool, { session_id: sessionId, ...args });
-  expect((await mcp("run_sql", { sql: "SELECT count(*) FROM items" })).ok).toBeTruthy();
+  expect((await mcp("run_query", { query: "SELECT count(*) FROM items" })).ok).toBeTruthy();
 
   // Lock the connection from its card. The locking tab stays unlocked.
   await openConnect(page);
@@ -129,7 +129,7 @@ test("locked connection keeps the agent out", async ({ page, seeds, baseURL }) =
   await expect(c).toHaveAttribute("data-locked", "true");
 
   // The agent: MCP tools and the REST surface alike, with the session id only.
-  expect(await mcp("run_sql", { sql: "SELECT 1" })).toEqual({ ok: false, message: "connection is locked" });
+  expect(await mcp("run_query", { query: "SELECT 1" })).toEqual({ ok: false, message: "connection is locked" });
   expect(await mcp("push_dashboard", { html: "<p>agent</p>", queries: { q: "SELECT 1" } })).toMatchObject({
     pushed: false,
     message: "connection is locked",
@@ -172,7 +172,7 @@ test("locked connection keeps the agent out", async ({ page, seeds, baseURL }) =
   await c.getByTestId("conn-lock").click();
   await answerPrompt(page, PASSPHRASE);
   await expect(c).toHaveAttribute("data-locked", "false");
-  expect((await mcp("run_sql", { sql: "SELECT 1" })).ok).toBeTruthy();
+  expect((await mcp("run_query", { query: "SELECT 1" })).ok).toBeTruthy();
 });
 
 // req: user_guide/connect/agent-file-paths

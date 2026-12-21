@@ -93,3 +93,30 @@ keep it from being deleted.
 A saved script is one row of `scripts`: `workspace_id`, `name`, `sql` and
 `updated_at`, unique per workspace and name. The rows follow a renamed
 workspace and, like dashboards and hooks, keep it from being deleted.
+
+## Renamed keys
+
+Query text is named `query`, not `sql`, since on Neo4j it is Cypher. The
+`scripts.sql` column keeps its name: the API maps it to `query`.
+
+<!-- req: legacy-sql-keys -->
+A dashboard written before the rename still loads: a query entry's `sql` key
+reads as `query` and a param's `options_sql` as `options_query`, from a stored
+row, a git-sync folder (the viewer server's too), a YAML import, and a
+browser's `/api/runqueries` or Save body. A script YAML file's `sql` reads as
+`query`. An agent's tool call takes the new names only.
+
+<!-- req: upgrade-query-keys -->
+`python -m queryview.upgrade_query_keys`, run once with QueryView stopped,
+rewrites each stored dashboard that still has an old key under the new ones
+and prints each one's outcome per workspace: `rewritten`, `skipped` or the git
+error. Without a remote it rewrites the row. With one, it rewrites only a
+dashboard whose row holds the remote's latest commit of it, after a merge-in,
+as one commit `dashboard <name>: rename sql keys to query` and a push. One
+edited locally since, or behind the remote, is `skipped`: it gets the new
+keys on its next Save.
+
+**Why a one-off script:** the rewrite commits to the user's remote, and an
+older QueryView reading that repo refuses the new keys, so it runs when the
+operator chooses, not at every startup. Checking for the latest commit keeps
+it from overwriting another instance's newer work.

@@ -68,7 +68,7 @@ for (const c of PICKER) {
 
   // req: user_guide/queryview/connection-status
   test(`a database switch refreshes dashboard param options [${c.id}]`, async ({ page, seeds, baseURL }) => {
-    // `options_sql` choices are resolved on the viewing session, so they follow
+    // `options_query` choices are resolved on the viewing session, so they follow
     // its database, and the re-run the switch triggers substitutes the new ones.
     await connect(page, c, await seeds[c.seed]());
     const other = OTHER_DB[c.id];
@@ -76,7 +76,7 @@ for (const c of PICKER) {
       name: `by-database-${c.id}`,
       html: '<qv-param name="db"></qv-param><qv-select-view query="q"></qv-select-view>',
       queries: { q: "SELECT {db} AS picked" },
-      params: [{ name: "db", options_sql: `SELECT ${CURRENT_DB[c.id]}` }],
+      params: [{ name: "db", options_query: `SELECT ${CURRENT_DB[c.id]}` }],
     });
     const options = frame.getByTestId("qv-param").locator("option");
     const output = frame.getByTestId("qv-results");

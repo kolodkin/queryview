@@ -26,7 +26,7 @@ import TextareaSizes from './controls/TextareaSizes'
 import { textareaSizeClass } from './textareaSizes'
 
 // A script the agent pushed (MCP push_script).
-export type ScriptPush = { sql: string; run: boolean }
+export type ScriptPush = { query: string; run: boolean }
 
 type ScriptsViewProps = {
   pushed: ScriptPush | null
@@ -84,7 +84,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
 
   const workspace = activeWorkspace()
   const name = stored?.name ?? ''
-  const saved = stored !== null && stored.sql === sql
+  const saved = stored !== null && stored.query === sql
   const refreshList = () => listScripts(workspace).then(setNames)
 
   // The script shown, written to the session at once: a header act is done.
@@ -135,7 +135,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
         return void refreshList()
       }
     }
-    edit(s?.sql ?? '')
+    edit(s?.query ?? '')
     showName(s)
     setResults(null)
     setError(null)
@@ -160,7 +160,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   async function save() {
     const saveAs = name || window.prompt('Save script as (name):')?.trim()
     if (!saveAs) return
-    const script = { name: saveAs, sql }
+    const script = { name: saveAs, query: sql }
     await act(
       async () =>
         !name && (await listScripts(workspace)).includes(saveAs)
@@ -223,7 +223,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     setError(null)
     setFailed(null)
     try {
-      const res = await postJson('/api/db/execute', { sql: text })
+      const res = await postJson('/api/db/execute', { query: text })
       const data = await res.json()
       if (ticket !== runSeq.current) return
       if (data.ok) {
@@ -251,10 +251,10 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     appliedPush.current = pushed
     // Onto the scratchpad, so a later Save cannot overwrite a saved script.
     showName(null)
-    edit(pushed.sql)
+    edit(pushed.query)
     void flushPatches()
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (pushed.run) void run({ start: 0, end: pushed.sql.length }, pushed.sql)
+    if (pushed.run) void run({ start: 0, end: pushed.query.length }, pushed.query)
     onPushConsumed()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pushed])

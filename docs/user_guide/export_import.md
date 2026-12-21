@@ -65,7 +65,7 @@ env: [WATCH_REGION] # optional
 # kind: script — one saved script
 kind: script
 name: load_staging
-sql: DELETE FROM staging_orders
+query: DELETE FROM staging_orders
 ```
 
 ```yaml
@@ -76,7 +76,7 @@ dashboards: # list of dashboard entries (as above, minus kind)
 hooks: # list of hook entries, only when the workspace has any
   - { name: ..., script: ..., every: 600, env: [] }
 scripts: # list of script entries, only when the workspace has any
-  - { name: ..., sql: ... }
+  - { name: ..., query: ... }
 ```
 
 Import overwrites dashboards, hooks and scripts of the same name in the workspace you import into
@@ -88,5 +88,5 @@ imports into whichever one you choose.
 
 A query entry is written as stored: a SQL string, or a
 [federated](./dashboard_authoring.md#federated-dashboards) map
-`{connection, sql, database?}`. A dashboard mixing the two is refused with
-`every query and options_sql names a connection, or none does`.
+`{connection, query, database?}`. A dashboard mixing the two is refused with
+`every query and options_query names a connection, or none does`.
