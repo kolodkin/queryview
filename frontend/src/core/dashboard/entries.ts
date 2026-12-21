@@ -20,6 +20,13 @@ type Queries = Record<string, QueryEntry>
 
 export const entryQuery = (e: QueryEntry): string => (typeof e === 'string' ? e : e.query)
 
+// An entry the session kept from before `sql` became `query`, under the new key.
+export function upgradeEntry(e: QueryEntry): QueryEntry {
+  if (typeof e === 'string' || 'query' in e || !('sql' in e)) return e
+  const { sql, ...rest } = e as { sql: string; connection: string; database?: string }
+  return { ...rest, query: sql }
+}
+
 export const entryConnection = (e: QueryEntry): string | null =>
   typeof e === 'string' ? null : e.connection
 

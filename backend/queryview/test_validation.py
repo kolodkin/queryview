@@ -138,3 +138,8 @@ def test_a_text_param_or_bare_dimension_naming_a_connection_needs_options_query(
             assert dashboard_params_error([{**entry, key: "warehouse"}]) == (
                 f"invalid params[0] 't' {key} needs options_query"
             )
+
+
+def test_the_old_options_sql_key_is_refused_by_name():
+    old = [{"name": "col", "kind": "dimension", "options_sql": "SELECT name FROM cols"}]
+    assert dashboard_params_error(old) == "invalid params[0] options_sql is now options_query"

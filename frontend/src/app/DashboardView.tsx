@@ -5,6 +5,7 @@ import {
   DashboardFrame,
   answerSnapshot,
   entryQuery,
+  upgradeEntry,
   federate,
   federatedRows,
   isFederated,
@@ -111,7 +112,10 @@ function restoredDraft(params: URLSearchParams): DashboardPush | null {
   if (params.has('name') || params.has('new')) return null
   const d = viewState(VIEW).draft as { html?: unknown; queries?: unknown } | null | undefined
   if (!d || typeof d.html !== 'string' || !d.queries || typeof d.queries !== 'object') return null
-  return { name: '', html: d.html, queries: d.queries as Record<string, QueryEntry>, params: [] }
+  const queries = Object.fromEntries(
+    Object.entries(d.queries as Record<string, QueryEntry>).map(([n, e]) => [n, upgradeEntry(e)]),
+  )
+  return { name: '', html: d.html, queries, params: [] }
 }
 
 // A query a <qv-select-view> names is the widget's alone: it runs per widget,

@@ -30,6 +30,8 @@ def _text(value: object) -> bool:
 
 def map_error(entry: dict[str, Any]) -> str | None:
     """Why a map entry is malformed, or None."""
+    if "sql" in entry:  # a stored one is renamed before it gets here (upgrade)
+        return "sql is now query"
     for key in entry:
         if key not in _KEYS:
             return f"unknown key {key!r}"

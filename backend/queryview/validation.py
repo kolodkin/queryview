@@ -63,6 +63,8 @@ def _entry_error(entry: object, label: str) -> str | None:
     (e.g. "params[0]") and, once the name is known, the name."""
     if not isinstance(entry, dict):
         return f"invalid {label} must be a mapping"
+    if "options_sql" in entry:  # a stored one is renamed before it gets here (dashboard_entries.upgrade)
+        return f"invalid {label} options_sql is now options_query"
     name = _name_of(entry)
     if name is None:
         return f"invalid {label} name must be a non-empty string"

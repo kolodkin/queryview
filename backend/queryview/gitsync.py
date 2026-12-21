@@ -755,12 +755,18 @@ async def upgrade_legacy(ws: WorkspaceRec) -> dict[str, str]:
     the remote's latest commit of it is rewritten, one commit and push each: an
     older or edited copy would overwrite newer work, so it keeps its keys until
     its next Save. Returns each one's outcome: rewritten, skipped, or the error."""
+    legacy = await legacy_names(ws.id)
+    # Synced, a row imported by this version already has the new keys while its
+    # repo files do not: every dashboard's files are compared, not only legacy rows.
+    names = [d["name"] for d in await list_dashboards(ws.id)] if configured(ws) else legacy
     outcome: dict[str, str] = {}
-    for name in await legacy_names(ws.id):
+    for name in names:
         try:
-            outcome[name] = await _upgrade_one(ws, name)
+            result = await _upgrade_one(ws, name)
         except GitSyncError as e:
-            outcome[name] = str(e)
+            result = str(e)
+        if result != "skipped" or name in legacy:
+            outcome[name] = result
     return outcome
 
 

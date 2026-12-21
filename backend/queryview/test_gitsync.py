@@ -1260,6 +1260,15 @@ def test_upgrade_skips_a_dashboard_the_remote_moved_past(other_instance, git_env
 
 
 # req: architecture/storage/upgrade-query-keys
+def test_upgrade_rewrites_the_repo_copy_of_a_dashboard_imported_with_new_keys(other_instance, git_env):
+    _store_legacy(other_instance, "gs legacy imported")  # an older QueryView wrote the repo
+    _run(gitsync.sync(_default_ws()))  # this one imports it: the row already has the new keys
+    assert "gs legacy imported" not in _run(legacy_names(_default_ws_id()))
+    assert _run(gitsync.upgrade_legacy(_default_ws()))["gs legacy imported"] == "rewritten"
+    assert "query: SELECT 1" in _remote_file(git_env, "gs legacy imported", "queries.yaml")
+
+
+# req: architecture/storage/upgrade-query-keys
 def test_upgrade_without_a_remote_rewrites_the_row():
     ws = _default_ws()
     _run(upsert_dashboard("gs legacy local", "<p>1</p>", _LEGACY_QUERIES, _LEGACY_PARAMS, workspace_id=ws.id))

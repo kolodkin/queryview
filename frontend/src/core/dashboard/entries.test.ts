@@ -3,6 +3,7 @@ import {
   connectionNames,
   entryConnection,
   entryQuery,
+  upgradeEntry,
   federate,
   federatedRows,
   isFederated,
@@ -63,4 +64,11 @@ it('a dashboard whose only named connections are options_query params is federat
   expect(isFederated({}, params)).toBe(true)
   expect(isFederated({}, [{ name: 'r', options_query: 'SELECT r' }])).toBe(false)
   expect(isFederated({ a: 'SELECT 1' })).toBe(false)
+})
+
+it('an entry kept with the old sql key reads under query', () => {
+  const old = { connection: 'warehouse', sql: 'SELECT 1', database: 'reporting' }
+  expect(upgradeEntry(old as unknown as typeof orders)).toEqual(orders)
+  expect(upgradeEntry(orders)).toBe(orders)
+  expect(upgradeEntry('SELECT 1')).toBe('SELECT 1')
 })

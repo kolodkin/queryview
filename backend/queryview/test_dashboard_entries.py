@@ -28,6 +28,7 @@ def test_a_string_and_a_map_are_both_entries():
     "entry, why",
     [
         ({"connection": "warehouse"}, "query must be a non-empty string"),
+        ({"connection": "warehouse", "sql": "SELECT 1"}, "sql is now query"),
         ({"connection": "warehouse", "query": " "}, "query must be a non-empty string"),
         ({"query": "SELECT 1"}, "connection must be a non-empty string"),
         ({**ORDERS, "connection": 5}, "connection must be a non-empty string"),

@@ -109,9 +109,9 @@ browser's `/api/runqueries` or Save body. A script YAML file's `sql` reads as
 
 <!-- req: upgrade-query-keys -->
 `python -m queryview.migrations.upgrade_query_keys`, run once with QueryView stopped,
-rewrites each stored dashboard that still has an old key under the new ones
-and prints each one's outcome per workspace: `rewritten`, `skipped` or the git
-error. Without a remote it rewrites the row. With one, it rewrites only a
+rewrites each dashboard that still has an old key, in its row or in its repo
+files, under the new ones and prints each one's outcome per workspace:
+`rewritten`, `skipped` or the git error. Without a remote it rewrites the row. With one, it rewrites only a
 dashboard whose row holds the remote's latest commit of it, after a merge-in,
 as one commit `dashboard <name>: rename sql keys to query` and a push. One
 edited locally since, or behind the remote, is `skipped`: it gets the new
