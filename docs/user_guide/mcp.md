@@ -56,7 +56,7 @@ waits for it, a minute at most.
 The agent never switches the connection or database of a session, yours or
 its own: a tab keeps the one its `new_*` tool opened, and for another the
 agent opens another tab. To read another connection it names it in
-`run_sql`, `run_script` or `run_dashboard`, which leave every session as it
+`run_query`, `run_script` or `run_dashboard`, which leave every session as it
 is.
 
 ## Arming a session

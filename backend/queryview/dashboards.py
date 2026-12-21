@@ -13,7 +13,7 @@ from sqlmodel import Field, SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from .connect import _engine_for_db, _ensure_schema, _now_ms
-from .dashboard_entries import Entry
+from .dashboard_entries import Entry, upgrade
 
 
 class Dashboard(SQLModel, table=True):
@@ -121,13 +121,17 @@ async def delete_dashboard(name: str, *, workspace_id: int) -> None:
 def _payload(row: Dashboard) -> dict[str, Any]:
     """A row's full payload with `queries`/`params` parsed back (leniently —
     unparsable stored text degrades to empty)."""
-    return {
-        "name": row.name,
-        "html": row.html,
-        "queries": _loads(row.queries, {}),
-        "params": _loads(row.params, []),
-        "commit_sha": row.commit_sha,
-    }
+    queries, params = upgrade(_loads(row.queries, {}), _loads(row.params, []))
+    return {"name": row.name, "html": row.html, "queries": queries, "params": params, "commit_sha": row.commit_sha}
+
+
+async def legacy_names(workspace_id: int) -> list[str]:
+    """The dashboards whose stored JSON still holds a key from before the `query` rename."""
+    await _ensure_schema()
+    async with AsyncSession(_engine_for_db()) as s:
+        rows = (await s.exec(select(Dashboard).where(Dashboard.workspace_id == workspace_id))).all()
+    old = [(_loads(r.queries, {}), _loads(r.params, [])) for r in rows]
+    return [r.name for r, o in zip(rows, old, strict=True) if upgrade(*o) != o]
 
 
 def _loads(text: str, empty: Any) -> Any:

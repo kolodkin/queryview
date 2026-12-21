@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+QueryView is still on `0.x.y` versions: a breaking change bumps the minor
+version, anything else the patch version.
+
+## [Unreleased]
+
+Query text is named `query` instead of `sql`: on a Neo4j connection it is
+Cypher. A `;`-separated script is named `script`, and each statement of its
+run `statement`.
+
+### Added
+
+- `python -m queryview.migrations.upgrade_query_keys`: a one-off command, run with
+  QueryView stopped, that rewrites stored dashboards under the new keys and,
+  in a synced workspace, commits and pushes them as one commit. It skips a dashboard
+  edited locally or behind the remote; that one gets the new keys on its next
+  Save. See [storage.md](./docs/architecture/storage.md#renamed-keys).
+
+### Changed
+
+- **Breaking:** the MCP tool `run_sql` is renamed `run_query`.
+- **Breaking:** `run_query` takes `query` instead of `sql`; `run_script`,
+  `push_script` and `new_script` take `script`, and `run_script` results carry
+  `statement` per statement. The old names are not accepted: update agents and
+  prompts.
+- **Breaking:** a federated dashboard query entry is
+  `{connection, query, database?}`, and a param's `options_sql` is
+  `options_query`. Dashboards saved with the old keys still load;
+  an agent's push (arguments or a `dir` folder) with them is refused.
+- **Breaking:** `/api/db/execute` takes `{script}` and its results carry
+  `statement`; `/api/scripts` takes and returns `{name, script}`.
+- **Breaking:** the hook function is `query(connection, query, database=None)`;
+  a call passing `sql=` by keyword must pass `query=`.
+- Script YAML exports write `script:`; a file with `sql:` still imports.
+- Upgrade every QueryView sharing a git-sync repo before rewriting it: an
+  older one refuses a dashboard with the new keys.
+
+[unreleased]: https://github.com/kolodkin/queryview/compare/v0.0.9...HEAD

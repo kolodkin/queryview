@@ -14,7 +14,8 @@ import pytest
 import yaml
 
 from queryview import gitsync, hooks, saved_scripts, workspaces
-from queryview.dashboards import delete_dashboard, get_dashboard, upsert_dashboard
+from queryview.dashboard_entries import Entry
+from queryview.dashboards import delete_dashboard, get_dashboard, legacy_names, upsert_dashboard
 from queryview.gitsync import (
     _REQUIRED_FILES,
     GitSyncError,
@@ -552,7 +553,7 @@ def test_an_older_meta_yaml_naming_a_connection_still_reads():
 
 def test_dashboard_params_round_trip_through_meta_yaml():
     params = [
-        {"name": "table", "kind": "identifier", "default": "none", "options_sql": "SELECT name FROM system.tables"},
+        {"name": "table", "kind": "identifier", "default": "none", "options_query": "SELECT name FROM system.tables"},
         {"name": "by_region", "kind": "dimension"},
     ]
     d = {"name": "p", "html": "<p/>", "queries": {"q": "SELECT {by_region} FROM {table}"}, "params": params}
@@ -1151,13 +1152,13 @@ def test_merge_skips_invalid_hook(git_env, tmp_path):
 
 def _local_sql(name: str) -> str | None:
     s = _run(saved_scripts.get_script(name, _default_ws_id()))
-    return s["sql"] if s else None
+    return s["script"] if s else None
 
 
 # req: architecture/api/scripts-api
 def test_script_save_rename_delete_commit(git_env, default_ws_id):
     ws = _default_ws()
-    assert _run(gitsync.save_script(ws, {"name": "load", "sql": "SELECT 1"}))["committed"] is True
+    assert _run(gitsync.save_script(ws, {"name": "load", "script": "SELECT 1"}))["committed"] is True
     assert _remote_text(git_env, "scripts/load/script.sql") == "SELECT 1"
     assert _remote_log(git_env).splitlines()[0].endswith(" store script load")
     assert _run(gitsync.rename_script(ws, "load", "load2"))["committed"] is True
@@ -1173,7 +1174,7 @@ def test_script_save_rename_delete_commit(git_env, default_ws_id):
 
 # req: architecture/api/scripts-api
 def test_sync_imports_missing_script_only(git_env, default_ws_id, tmp_path):
-    _run(gitsync.save_script(_default_ws(), {"name": "kept", "sql": "SELECT 'local'"}))
+    _run(gitsync.save_script(_default_ws(), {"name": "kept", "script": "SELECT 'local'"}))
 
     def add(wd: Path) -> None:
         for name, sql in (
@@ -1195,8 +1196,101 @@ def test_sync_imports_missing_script_only(git_env, default_ws_id, tmp_path):
 
 # req: architecture/api/scripts-api
 def test_save_refused_by_remote_stores_nothing(git_env, default_ws_id):
-    _run(gitsync.save_script(_default_ws(), {"name": "load", "sql": "SELECT 1"}))
+    _run(gitsync.save_script(_default_ws(), {"name": "load", "script": "SELECT 1"}))
     _refuse_pushes(git_env)
     with pytest.raises(GitSyncError):
-        _run(gitsync.save_script(_default_ws(), {"name": "load", "sql": "SELECT 2"}))
+        _run(gitsync.save_script(_default_ws(), {"name": "load", "script": "SELECT 2"}))
     assert _local_sql("load") == "SELECT 1"
+
+
+# --- Upgrading dashboards stored with `sql` keys ------------------------------
+
+_LEGACY_QUERIES: dict[str, Entry] = {"q": {"connection": "warehouse", "sql": "SELECT 1"}}
+_LEGACY_PARAMS = [{"name": "region", "options_sql": "SELECT r", "connection": "warehouse"}]
+
+
+def _store_legacy(ws, name: str, html: str = "<p>1</p>") -> None:
+    """A dashboard as an older QueryView saved it: old keys in the row and the repo."""
+    _run(gitsync.save(ws, {"name": name, "html": html, "queries": _LEGACY_QUERIES, "params": _LEGACY_PARAMS}))
+
+
+def _remote_file(remote, name: str, file: str) -> str:
+    path = f"{dashboard_reldir(name)}/{file}"
+    return subprocess.run(
+        ["git", "show", f"main:{path}"], cwd=remote, check=True, capture_output=True, text=True
+    ).stdout
+
+
+# req: architecture/storage/upgrade-query-keys
+def test_upgrade_rewrites_and_pushes_a_current_dashboard(git_env):
+    _store_legacy(_default_ws(), "gs legacy")
+    _store_legacy(_default_ws(), "gs legacy two")
+    before = _remote_log(git_env).count("\n")
+    out = _run(gitsync.upgrade_legacy(_default_ws()))
+    assert out["gs legacy"] == out["gs legacy two"] == "rewritten"
+    log = _remote_log(git_env)
+    assert "dashboards: rename sql keys to query" in log and log.count("\n") == before + 1  # one commit for both
+    assert yaml.safe_load(_remote_file(git_env, "gs legacy", "queries.yaml")) == {
+        "q": {"connection": "warehouse", "query": "SELECT 1"}
+    }
+    assert "options_query" in _remote_file(git_env, "gs legacy", "meta.yaml")
+    d = _run(get_dashboard("gs legacy", _default_ws_id()))
+    assert d is not None and d["commit_sha"] == _remote_log(git_env).split()[0]
+    assert "gs legacy" not in _run(gitsync.upgrade_legacy(_default_ws()))  # nothing left to rewrite
+
+
+# req: architecture/storage/upgrade-query-keys
+def test_upgrade_skips_a_locally_edited_dashboard(git_env):
+    _store_legacy(_default_ws(), "gs legacy edited")
+    before = _remote_log(git_env)
+    _run(
+        upsert_dashboard(
+            "gs legacy edited", "<p>local</p>", _LEGACY_QUERIES, _LEGACY_PARAMS, workspace_id=_default_ws_id()
+        )
+    )
+    assert _run(gitsync.upgrade_legacy(_default_ws()))["gs legacy edited"] == "skipped"
+    assert _remote_log(git_env) == before
+    assert _html("gs legacy edited") == "<p>local</p>"
+
+
+# req: architecture/storage/upgrade-query-keys
+def test_upgrade_skips_a_dashboard_the_remote_moved_past(other_instance, git_env):
+    _store_legacy(_default_ws(), "gs legacy moved")
+    _run(gitsync.sync(other_instance))
+    _store_legacy(other_instance, "gs legacy moved", "<p>newer</p>")  # another instance, still on old keys
+    assert _run(gitsync.upgrade_legacy(_default_ws()))["gs legacy moved"] == "skipped"
+    assert _remote_file(git_env, "gs legacy moved", "dashboard.html") == "<p>newer</p>"
+    assert "sql: SELECT 1" in _remote_file(git_env, "gs legacy moved", "queries.yaml")
+
+
+# req: architecture/storage/upgrade-query-keys
+def test_upgrade_rewrites_the_repo_copy_of_a_dashboard_imported_with_new_keys(other_instance, git_env):
+    _store_legacy(other_instance, "gs legacy imported")  # an older QueryView wrote the repo
+    _run(gitsync.sync(_default_ws()))  # this one imports it: the row already has the new keys
+    assert "gs legacy imported" not in _run(legacy_names(_default_ws_id()))
+    assert _run(gitsync.upgrade_legacy(_default_ws()))["gs legacy imported"] == "rewritten"
+    assert "query: SELECT 1" in _remote_file(git_env, "gs legacy imported", "queries.yaml")
+
+
+# req: architecture/storage/upgrade-query-keys
+def test_upgrade_leaves_a_dashboard_without_old_keys_as_written(git_env):
+    _save("gs current keys", "<p>1</p>")
+    _run(_astore(_default_ws(), "gs current keys"))
+    before = _remote_log(git_env)
+    assert "gs current keys" not in _run(gitsync.upgrade_legacy(_default_ws()))
+    assert _remote_log(git_env) == before
+
+
+# req: architecture/storage/upgrade-query-keys
+def test_upgrade_without_a_remote_rewrites_the_row():
+    ws = _default_ws()
+    _run(upsert_dashboard("gs legacy local", "<p>1</p>", _LEGACY_QUERIES, _LEGACY_PARAMS, workspace_id=ws.id))
+    assert _run(gitsync.upgrade_legacy(ws))["gs legacy local"] == "rewritten"
+    assert "gs legacy local" not in _run(legacy_names(ws.id))
+    _run(delete_dashboard("gs legacy local", workspace_id=ws.id))
+
+
+# req: architecture/storage/legacy-sql-keys
+def test_a_folder_with_the_old_keys_reads_as_query():
+    files = {"dashboard.html": "", "queries.yaml": "q:\n  connection: warehouse\n  sql: SELECT 1\n"}
+    assert dashboard_from_files(files)["queries"] == {"q": {"connection": "warehouse", "query": "SELECT 1"}}

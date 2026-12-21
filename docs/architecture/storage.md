@@ -93,3 +93,40 @@ keep it from being deleted.
 A saved script is one row of `scripts`: `workspace_id`, `name`, `sql` and
 `updated_at`, unique per workspace and name. The rows follow a renamed
 workspace and, like dashboards and hooks, keep it from being deleted.
+
+## Renamed keys
+
+Query text is `query`, a `;`-separated script is `script`, and each statement
+of a script run is `statement`. The `scripts.sql` column maps to `script` in
+the API.
+
+<!-- req: legacy-sql-keys -->
+A dashboard holding the old keys still loads: a query entry's `sql` reads as
+`query` and a param's `options_sql` as `options_query`, from:
+
+- a stored row;
+- a git-sync folder, the viewer server's too;
+- a YAML import (a script file's `sql` reads as `script`);
+- a browser's `/api/runqueries` or Save body;
+- a New query draft the session kept.
+
+An agent's tool arguments, and a folder it passes as `dir`, take the new names
+only: `sql` and `options_sql` are refused by name.
+
+<!-- req: upgrade-query-keys -->
+`python -m queryview.migrations.upgrade_query_keys`, run once with QueryView
+stopped, rewrites each dashboard that has an old key, in its row or in its
+repo files, and prints each one's outcome per workspace: `rewritten`,
+`skipped` or the git error.
+
+- Without a remote it rewrites the row.
+- With one, after a merge-in, it rewrites only a dashboard whose row holds the
+  remote's latest commit of it, all in one commit
+  `dashboards: rename sql keys to query` and one push.
+- One edited locally, or behind the remote, is `skipped`: it gets the new keys
+  on its next Save.
+
+**Why a one-off script:** the rewrite commits to the user's remote, and an
+older QueryView reading that repo refuses the new keys, so the operator
+chooses when it runs. The latest-commit check keeps it from overwriting
+another instance's newer work.

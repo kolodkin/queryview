@@ -196,7 +196,7 @@ def test_import_refuses_twins_inside_one_bundle(default_ws_id):
     assert _run(get_dashboard("imp A", default_ws_id)) is None and _run(get_dashboard("imp a", default_ws_id)) is None
 
 
-_ORDERS = {"connection": "warehouse", "sql": "SELECT 1"}
+_ORDERS = {"connection": "warehouse", "query": "SELECT 1"}
 
 
 def test_dashboard_from_data_entries():
@@ -205,7 +205,7 @@ def test_dashboard_from_data_entries():
 
     assert from_data({"orders": _ORDERS})["queries"] == {"orders": _ORDERS}
     with pytest.raises(YamlIOError, match="query 'orders': connection must be a non-empty string"):
-        from_data({"orders": {"sql": "SELECT 1"}})
+        from_data({"orders": {"query": "SELECT 1"}})
     with pytest.raises(YamlIOError, match=MIXED):
         from_data({"orders": _ORDERS, "sales": "SELECT 1"})
     plain = {"name": "d", "html": "<p>", "queries": {"sales": "SELECT 1"}, "params": []}
@@ -267,11 +267,11 @@ def test_script_round_trip(default_ws_id):
     _run(saved_scripts.upsert_script("yio_load", SQL, workspace_id=default_ws_id))
     filename, text = _run(export("script", "yio_load", _run(resolve_ws(DEFAULT_WORKSPACE))))
     assert filename == "yio_load.script.yaml"
-    assert yaml.safe_load(text) == {"kind": "script", "name": "yio_load", "sql": SQL}
+    assert yaml.safe_load(text) == {"kind": "script", "name": "yio_load", "script": SQL}
     _run(saved_scripts.upsert_script("yio_load", "SELECT 2", workspace_id=default_ws_id))
     assert _run(import_text(text, default_ws_id)) == {"kind": "script", "dashboards": 0, "hooks": 0, "scripts": 1}
     got = _run(saved_scripts.get_script("yio_load", default_ws_id)) or {}
-    assert got.get("sql") == SQL
+    assert got.get("script") == SQL
 
 
 # req: architecture/api/export-import
@@ -287,17 +287,17 @@ def test_workspace_document_carries_scripts(default_ws_id, wipe_workspace_entiti
     assert "scripts" not in yaml.safe_load(_run(export_workspace(default_ws_id)))
     _run(saved_scripts.upsert_script("yio_ws_script", SQL, workspace_id=default_ws_id))
     text = _run(export_workspace(default_ws_id))
-    assert yaml.safe_load(text)["scripts"] == [{"name": "yio_ws_script", "sql": SQL}]
+    assert yaml.safe_load(text)["scripts"] == [{"name": "yio_ws_script", "script": SQL}]
     wipe_workspace_entities(default_ws_id)
     assert _run(import_text(text, default_ws_id))["scripts"] == 1
-    assert (_run(saved_scripts.get_script("yio_ws_script", default_ws_id)) or {}).get("sql") == SQL
+    assert (_run(saved_scripts.get_script("yio_ws_script", default_ws_id)) or {}).get("script") == SQL
 
 
 # req: architecture/api/export-import
 def test_import_refuses_bad_script(default_ws_id):
     for doc, msg in (
-        ("kind: script\nname: a b\nsql: SELECT 1\n", "script name is letters, digits and _"),
-        ("kind: script\nname: yio_bad\nsql: '  '\n", "sql is required"),
+        ("kind: script\nname: a b\nscript: SELECT 1\n", "script name is letters, digits and _"),
+        ("kind: script\nname: yio_bad\nscript: '  '\n", "script is required"),
         (
             "kind: widget\nname: x\n",
             "malformed document: kind must be 'dashboard', 'hook', 'script' or 'workspace'",
@@ -314,3 +314,19 @@ def test_import_refuses_bad_script(default_ws_id):
         )
     assert "scripts[1]" in str(e.value)
     assert _run(saved_scripts.get_script("yio_ok", default_ws_id)) is None
+
+
+# req: architecture/storage/legacy-sql-keys
+def test_a_file_with_the_old_keys_imports_under_query(default_ws_id):
+    d = dashboard_from_data(
+        {
+            "name": "d",
+            "html": "<p>",
+            "queries": {"orders": {"connection": "warehouse", "sql": "SELECT 1"}},
+            "params": [{"name": "region", "options_sql": "SELECT r", "connection": "warehouse"}],
+        }
+    )
+    assert d["queries"] == {"orders": {"connection": "warehouse", "query": "SELECT 1"}}
+    assert d["params"][0]["options_query"] == "SELECT r" and "options_sql" not in d["params"][0]
+    _run(import_text("kind: script\nname: yio_legacy\nsql: SELECT 1\n", default_ws_id))
+    assert (_run(saved_scripts.get_script("yio_legacy", default_ws_id)) or {}).get("script") == "SELECT 1"

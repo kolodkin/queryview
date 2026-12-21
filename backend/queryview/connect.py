@@ -1038,7 +1038,7 @@ async def run_query(
 async def run_sql_at(
     driver: Driver, config: DriverConfig, database: str | None, sql: str, max_rows: int
 ) -> dict[str, Any]:
-    """Run one read-only statement as written (the agent's MCP run_sql):
+    """Run one read-only statement as written (the agent's MCP run_query):
     `{ok, database, meta, data}`, at most `max_rows` rows."""
     return _rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
 
@@ -1066,7 +1066,7 @@ async def execute_script_at(driver: Driver, config: DriverConfig, database: str 
         "database": database,
         "results": [
             {
-                "sql": r.sql,
+                "statement": r.sql,
                 "ok": r.ok,
                 "meta": [c._asdict() for c in r.rows.meta] if r.rows is not None else None,
                 "data": r.rows.data if r.rows is not None else None,

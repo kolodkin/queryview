@@ -4,7 +4,7 @@ The **Scripts** page (`/scripts`) is a flat SQL textbox: whatever you type runs
 **as written** against the session's selected database — `CREATE`, `INSERT`,
 `ALTER`, `DROP` included — with no pagination wrapper and no column pickers.
 A dashboard's [**New query**](./dashboard.md#the-page-dashboard) wraps a
-single `SELECT` for paging, saving and presentation; the MCP `run_sql` tool
+single `SELECT` for paging, saving and presentation; the MCP `run_query` tool
 stays read-only (see
 [Agent pushes](#agent-pushes) for the script tools). Before a
 database is selected the page redirects to Connect.
@@ -184,7 +184,7 @@ you are not typing in it replaces unsaved text.
 On a DuckDB or SQLite connection a script, the agent's included, can write
 any file QueryView's process can: DuckDB's `COPY ... TO` writes any path, and
 SQLite's `ATTACH` opens or creates any SQLite file, QueryView's own
-`db.sqlite` among them. `run_sql` refuses both.
+`db.sqlite` among them. `run_query` refuses both.
 
 ```sql
 ATTACH '/home/user/elsewhere.db' AS x;
@@ -202,7 +202,7 @@ privileges decide, read-only transaction or not:
 - **Postgres**, for a superuser: `COPY … TO` writes a file, `COPY … TO PROGRAM`
   runs a command.
 
-`run_sql` refuses `INTO OUTFILE`, `INTO DUMPFILE`, `COPY` and `DO` (a block
+`run_query` refuses `INTO OUTFILE`, `INTO DUMPFILE`, `COPY` and `DO` (a block
 can run `COPY`) outside quotes and comments. The check reads the text, so it
 can be dodged, and scripts get none: give an agent's connection a login
 without file privileges — no FILE on MySQL; no superuser,

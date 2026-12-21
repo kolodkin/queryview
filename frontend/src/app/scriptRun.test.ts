@@ -17,7 +17,7 @@ const base: StatementResult = {
   status: '',
   message: '',
   elapsed_ms: 0,
-  sql: '',
+  statement: '',
 }
 
 // req: architecture/scripts/same-split
@@ -91,7 +91,13 @@ describe('runSummary', () => {
   it('names the failing statement and its error, nothing else', () => {
     const run = [
       { ...base, meta: null, status: 'OK', elapsed_ms: 3 },
-      { ...base, ok: false, meta: null, message: 'no such table', sql: 'SELECT *\n  FROM nope' },
+      {
+        ...base,
+        ok: false,
+        meta: null,
+        message: 'no such table',
+        statement: 'SELECT *\n  FROM nope',
+      },
     ]
     expect(runSummary(run)).toEqual({ ok: false, text: 'Statement #2 Failed - no such table' })
   })
@@ -104,7 +110,7 @@ describe('failedSpan', () => {
   const script = 'SELECT 1;\nSELECT * FROM nope;\nSELECT 2'
   const failed = (n: number) => [
     ...Array.from({ length: n - 1 }, () => ({ ...base, meta: null, status: 'OK' })),
-    { ...base, ok: false, meta: null, message: 'boom', sql: 'SELECT * FROM nope' },
+    { ...base, ok: false, meta: null, message: 'boom', statement: 'SELECT * FROM nope' },
   ]
   it('locates the failing statement of a whole-script run', () => {
     expect(failedSpan(script, 0, failed(2))).toEqual({ start: 10, end: 28 })

@@ -29,8 +29,8 @@ from queryview.mcp_server import (
     new_script,
     push_dashboard,
     run_dashboard,
+    run_query,
     run_script,
-    run_sql,
 )
 
 T = TypeVar("T")
@@ -50,10 +50,10 @@ def _connected_session(name: str) -> str:
 
 # req: architecture/mcp/run-sql
 def test_run_query_uses_the_session_connection():
-    from queryview.mcp_server import run_sql
+    from queryview.mcp_server import run_query
 
     sid = _connected_session("sc-duck")
-    out = _run(run_sql(sid, "SELECT 42 AS answer, 'x' AS label", limit=10))
+    out = _run(run_query(sid, "SELECT 42 AS answer, 'x' AS label", limit=10))
     assert out["ok"] is True
     assert out["columns"] == ["answer", "label"]
     assert out["rows"] == [[42, "x"]]
@@ -63,32 +63,32 @@ def test_run_query_uses_the_session_connection():
 
 # req: architecture/mcp/run-sql
 def test_run_query_runs_non_select_and_flags_truncation():
-    from queryview.mcp_server import run_sql
+    from queryview.mcp_server import run_query
 
     sid = _connected_session("sc-duck-raw")
-    out = _run(run_sql(sid, "DESCRIBE SELECT 1 AS a, 2 AS b"))
+    out = _run(run_query(sid, "DESCRIBE SELECT 1 AS a, 2 AS b"))
     assert out["ok"] is True and [r[0] for r in out["rows"]] == ["a", "b"]
-    out = _run(run_sql(sid, "SELECT * FROM range(5)", limit=3))
+    out = _run(run_query(sid, "SELECT * FROM range(5)", limit=3))
     assert out["rows"] == [[0], [1], [2]] and out["truncated"] is True
     # read_only alone would let COPY write a file, or a second statement ride along
     for sql in ("COPY (SELECT 1) TO 'x.csv'", "SELECT 1; SELECT 2"):
-        assert _run(run_sql(sid, sql))["ok"] is False
+        assert _run(run_query(sid, sql))["ok"] is False
 
 
 # req: architecture/mcp/run-sql
 def test_run_query_on_disconnected_session_fails():
-    from queryview.mcp_server import run_sql
+    from queryview.mcp_server import run_query
 
     rec = _run(sessions.create_session())
-    out = _run(run_sql(rec.id, "SELECT 1"))
+    out = _run(run_query(rec.id, "SELECT 1"))
     assert out == {"ok": False, "message": "not connected"}
 
 
 # req: architecture/mcp/run-sql
 def test_run_query_unknown_session_fails():
-    from queryview.mcp_server import run_sql
+    from queryview.mcp_server import run_query
 
-    out = _run(run_sql("no-such-session", "SELECT 1"))
+    out = _run(run_query("no-such-session", "SELECT 1"))
     assert out["ok"] is False
 
 
@@ -199,15 +199,15 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
     assert _run(add_connection(sid, "af-own", "sqlite", own)) == {"ok": False, "message": refused}
     # The agent's own is checked at every use: once out of the paths, it is refused too.
     monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path / "elsewhere"))
-    assert _run(run_sql(sid, "SELECT 1", connection="af-lite"))["message"] == _FILE_REFUSED
+    assert _run(run_query(sid, "SELECT 1", connection="af-lite"))["message"] == _FILE_REFUSED
     monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
 
     # The user's saved ones: reached by name and in a new tab inside the paths only.
     _run(_save_active_connection("af-saved", DuckConfig(str(duck)), "duckdb"))
     _run(_save_active_connection("af-saved-out", DuckConfig(str(outside)), "duckdb"))
-    assert _run(run_sql(sid, "SELECT n FROM orders", connection="af-saved"))["rows"] == [[7]]
+    assert _run(run_query(sid, "SELECT n FROM orders", connection="af-saved"))["rows"] == [[7]]
     assert _run(new_explorer("sales", "af-saved", table="orders"))["ok"] is True
-    assert _run(run_sql(sid, "SELECT 1", connection="af-saved-out"))["message"] == _FILE_REFUSED
+    assert _run(run_query(sid, "SELECT 1", connection="af-saved-out"))["message"] == _FILE_REFUSED
     assert _run(new_script("hr", "SELECT 1", "af-saved-out"))["message"] == _FILE_REFUSED
 
 
@@ -244,7 +244,7 @@ def _names(out):
 def test_agent_session_connection_lifecycle():
     """Added in memory only, usable and removable by the agent, never saved."""
     from queryview import connect
-    from queryview.mcp_server import list_connections, remove_connection, run_sql
+    from queryview.mcp_server import list_connections, remove_connection, run_query
 
     sid = _run(sessions.create_session()).id
     other = _run(sessions.create_session()).id
@@ -257,13 +257,13 @@ def test_agent_session_connection_lifecycle():
     assert entry["scope"] == "session" and entry["created_by"] == "agent" and entry["active"] is False
 
     # Queried by name, without switching the session onto it.
-    assert _run(run_sql(sid, "SELECT 1 AS one", connection="ag-mem"))["rows"] == [[1]]
+    assert _run(run_query(sid, "SELECT 1 AS one", connection="ag-mem"))["rows"] == [[1]]
     assert _names(_run(list_connections(sid)))["ag-mem"]["active"] is False
 
     assert _run(remove_connection(sid, "ag-mem"))["ok"] is True
     assert "ag-mem" not in _names(_run(list_connections(sid)))
-    assert _run(run_sql(sid, "SELECT 1", connection="ag-mem"))["message"] == 'unknown connection "ag-mem"'
-    assert _run(run_sql(sid, "SELECT 1")) == {"ok": False, "message": "not connected"}
+    assert _run(run_query(sid, "SELECT 1", connection="ag-mem"))["message"] == 'unknown connection "ag-mem"'
+    assert _run(run_query(sid, "SELECT 1")) == {"ok": False, "message": "not connected"}
 
 
 # req: architecture/mcp/connections
@@ -281,7 +281,7 @@ def test_add_connection_refuses_a_taken_name_and_bad_input():
 # req: architecture/mcp/connections
 def test_agent_cannot_remove_saved_or_user_connections_nor_switch_to_their_duckdb():
     from queryview.connect import add_session_connection
-    from queryview.mcp_server import new_script, remove_connection, run_sql
+    from queryview.mcp_server import new_script, remove_connection, run_query
 
     sid = _connected_session("ag-saved")
     _run(add_session_connection(sid, "ag-user", DuckConfig(":memory:"), "duckdb", "user"))
@@ -290,7 +290,7 @@ def test_agent_cannot_remove_saved_or_user_connections_nor_switch_to_their_duckd
         assert out["ok"] is False and "ask the user" in out["message"]
     out = _run(new_script("t", "SELECT 1", "ag-saved"))
     assert out["ok"] is False and ", ".join(_AGENT_DRIVERS) in out["message"]
-    out = _run(run_sql(sid, "SELECT 1", connection="ag-saved", database="x"))
+    out = _run(run_query(sid, "SELECT 1", connection="ag-saved", database="x"))
     assert out["ok"] is False and ", ".join(_AGENT_DRIVERS) in out["message"]
     assert "no connection named" in _run(new_script("t", "SELECT 1", "ag-absent"))["message"]
 
@@ -423,7 +423,7 @@ def test_add_and_remove_connection_tell_an_armed_browser_to_refresh(monkeypatch)
 
 
 def _orders(connection: str) -> dict:
-    return {"orders": {"connection": connection, "sql": "SELECT 1"}}
+    return {"orders": {"connection": connection, "query": "SELECT 1"}}
 
 
 def _push(sid: str, **kw) -> tuple[dict, dict | None]:
@@ -458,19 +458,19 @@ def test_push_refuses_an_unknown_connection():
     assert _agent_add(sid, "pd-known")["ok"]
     out, msg = _push(sid, html="<p></p>", queries=_orders("pd-absent"))
     assert out["pushed"] is False and msg is None and out["message"] == 'orders: unknown connection "pd-absent"'
-    params = [{"name": "region", "options_sql": "SELECT 1", "connection": "pd-absent"}]
+    params = [{"name": "region", "options_query": "SELECT 1", "connection": "pd-absent"}]
     out, _ = _push(sid, html="<p></p>", queries=_orders("pd-known"), params=params)
     assert out["message"] == 'region: unknown connection "pd-absent"'
-    out, _ = _push(sid, html="<p></p>", queries={"orders": {"connection": "", "sql": "SELECT 1"}})
+    out, _ = _push(sid, html="<p></p>", queries={"orders": {"connection": "", "query": "SELECT 1"}})
     assert out["message"] == "query 'orders': connection must be a non-empty string"
     out, _ = _push(sid, html="<p></p>", queries={**_orders("pd-known"), "q": "SELECT 1"})
-    assert out["message"] == "every query and options_sql names a connection, or none does"
+    assert out["message"] == "every query and options_query names a connection, or none does"
 
 
 # req: architecture/mcp/push-dashboard
 def test_push_reads_a_query_naming_a_connection_from_a_folder(tmp_path):
     (tmp_path / "dashboard.html").write_text("<p></p>")
-    (tmp_path / "queries.yaml").write_text("orders:\n  connection: pd-dir-wh\n  sql: SELECT 1\n")
+    (tmp_path / "queries.yaml").write_text("orders:\n  connection: pd-dir-wh\n  query: SELECT 1\n")
     sid = _run(sessions.create_session()).id
     assert _agent_add(sid, "pd-dir-wh")["ok"]
     out, msg = _push(sid, dir=str(tmp_path))
