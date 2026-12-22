@@ -37,6 +37,7 @@ from .connect import (
     refresh_databases,
     remove_lock,
     request_token,
+    rows_reply,
     run_query,
     save_session_connection,
     saved_config,
@@ -62,7 +63,7 @@ from .dashboard_queries import (
 )
 from .dashboards import get_dashboard, list_dashboards
 from .drivers import DRIVERS
-from .drivers.base import Err
+from .drivers.base import Err, page_cursor
 from .drivers.clickhouse import close_client
 from .mcp_server import mcp
 from .serving import serve_static
@@ -460,6 +461,8 @@ async def db_query(request: Request):
     limit, offset = page_bounds(b.get("limit"), b.get("offset"))
     raw_order = b.get("order_by")
     order_by = raw_order if isinstance(raw_order, list) else None
+    # Where a cursor-paged query's page starts; read by the driver, for this request only.
+    page_cursor.set(b["cursor"] if isinstance(b.get("cursor"), str) and b["cursor"] else None)
     if isinstance(b.get("connection"), str):
         on = await _on_connection(request, b, sql)
         if isinstance(on, JSONResponse):
@@ -471,7 +474,7 @@ async def db_query(request: Request):
         rows = await t.driver.run_query(t.config, sql, t.database, limit, offset, order_by)
         if isinstance(rows, Err):
             return {"ok": False, "message": rows.message}
-        return {"ok": True, "meta": [c._asdict() for c in rows.rows.meta], "data": rows.rows.data}
+        return _page_reply(rows_reply(t.database, rows))
     sql, failed = await _with_params(request, b, sql, ("no-session",))
     if failed is not None:
         return failed
@@ -483,7 +486,12 @@ async def db_query(request: Request):
     r = await run_query(request.state.sid, sql, limit, offset, order_by)
     if not r["ok"]:
         return _gate_error(r, ("no-session",))
-    return {"ok": True, "meta": r["meta"], "data": r["data"]}
+    return _page_reply(r)
+
+
+def _page_reply(r: dict[str, Any]) -> dict[str, Any]:
+    """A page of rows as `/api/db/query` answers it: no `database`, the cursor fields only when cursor-paged."""
+    return {k: r[k] for k in ("ok", "meta", "data", "cursor_paged", "next_cursor") if k in r}
 
 
 # Run a script as written, one result per statement (the Scripts page).

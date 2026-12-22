@@ -61,7 +61,7 @@ async def run_query(
     returning the rows to the agent (a push only fills the browser).
     Use it to explore schema and data before a push. Runs as written
     (SELECT, DESCRIBE, SHOW, EXPLAIN...): page with your own LIMIT/OFFSET.
-    Stops after a minute. On a Neo4j connection the statement is Cypher
+    Stops after a minute. On a GraphQL connection the statement is a GraphQL query (mutations are refused). On a Neo4j connection the statement is Cypher
     (page with SKIP/LIMIT); nodes and relationships come back as objects.
 
     Returns {"ok": True, "database", "columns", "types", "rows": [[...]],
@@ -271,7 +271,7 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
 
 
 # Always reachable; DuckDB and SQLite read local files, so only via _agent_file.
-_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j")
+_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j", "graphql")
 _FILE_DRIVERS = ("duckdb", "sqlite")
 _FILE_KINDS = f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB and SQLite files inside AGENT_FILE_PATHS"
 _FILE_REFUSED = f"the agent may switch only to {_FILE_KINDS}"
@@ -287,11 +287,13 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     Args:
         session_id: The session id shown in the QueryView popover.
         name: A name no saved or session connection uses yet.
-        type: "clickhouse", "postgres", "mysql" or "neo4j"; "duckdb" or "sqlite" only for a
+        type: "clickhouse", "postgres", "mysql", "neo4j" or "graphql"; "duckdb" or "sqlite" only for a
             file that would be reachable (see list_connections).
         config: {path} for DuckDB and SQLite, else {host, port, username, password}, plus an optional `database` to
             list and open only that one, and an optional `read_only: true` so
-            that run_script cannot write on it.
+            that run_script cannot write on it. For "graphql": {url}, plus `header` and `password`
+            (that header's value), or `token_url`, `client_id` and `password` (the client secret)
+            with optional `scope` and `audience`.
 
     Returns {"ok": True, "name", "type", "databases"} or {"ok": False, "message"}.
     """

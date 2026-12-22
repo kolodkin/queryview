@@ -12,10 +12,10 @@ whichever one it was last on. How credentials are kept is in
 
 <!-- req: add-connection -->
 You can save a connection to a ClickHouse, Postgres, MySQL, Neo4j, DuckDB or
-SQLite database.
+SQLite database, or to a GraphQL API.
 
-- Each of the six drivers offers a new-connection form: host, port and
-  credentials, or a file path for DuckDB and SQLite.
+- Each of the seven drivers offers a new-connection form: host, port and
+  credentials, a URL for GraphQL, or a file path for DuckDB and SQLite.
 - Connecting saves the connection under the name given; it is listed among the
   saved connections when you come back.
 
@@ -87,6 +87,19 @@ lists the server's databases but `system`. Its queries are Cypher
 QueryView supports the Neo4j versions that still get hotfixes, as listed on
 [Neo4j Supported Versions](https://support.neo4j.com/s/article/115013134648-Neo4j-Supported-Versions):
 today 5.26 LTS (until June 2028) and the latest calendar release (2026.11).
+
+<!-- req: graphql-connect -->
+GraphQL takes the API's **URL** and has **no picker**: connecting goes straight
+to the explorer. Its queries are GraphQL ([query.md](./query.md#graphql)). It
+signs in one of two ways:
+
+- **Header** and **Secret**: the secret is sent as that header's value, e.g.
+  `Authorization` and `Bearer …`, or `X-Api-Key` and the key. A blank
+  **Secret** sends no header.
+- **Token URL**, **Client ID** and **Secret** (OAuth client credentials):
+  QueryView exchanges the client ID and the secret for an access token and
+  sends that. **Scope** and **Audience** are added to the exchange when
+  filled. **Header** is not used.
 
 DuckDB takes a **path** (or `:memory:`) and has no network. A `.duckdb` file
 has **no picker** — connecting goes straight to the explorer; schema-qualify

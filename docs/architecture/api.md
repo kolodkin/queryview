@@ -69,9 +69,19 @@ between releases carries a `.dev` suffix.
 
 **Connecting:** `test`/`connect` resolve the driver from `type` and validate per driver
 (ClickHouse/Postgres/MySQL/Neo4j require `host` + `port` `1..65535`, `database` optional;
-DuckDB takes an optional `path`, SQLite a required file path); validation errors
+GraphQL a `url`, `http` or `https`; DuckDB takes an optional `path`, SQLite a required file path); validation errors
 return `400`. ClickHouse queries run over the HTTP interface with HTTP Basic auth,
 within the session's [query timeout](../user_guide/queryview.md#query-timeout).
+
+### Cursor paging
+
+<!-- req: query-cursor -->
+`/api/db/query` also takes `cursor`, the cursor a
+[cursor-paged](./graphql.md#cursor) query's page is fetched after; without it
+the first page comes back. The answer to such a query adds `cursor_paged: true`
+and `next_cursor`, the value to send for the next page, `null` on the last.
+Any other query's answer carries neither, and ignores `cursor`. `format:"csv"`
+and `connection` take `cursor` the same way.
 
 **MCP:** an MCP server is mounted at `/mcp/` (Streamable HTTP) exposing
 `push_script` (push a script to a session's Scripts editor), `push_dashboard`

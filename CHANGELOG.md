@@ -11,6 +11,10 @@ version, anything else the patch version.
 
 ### Added
 
+- GraphQL connections: an API's URL with a header secret or OAuth client
+  credentials. The Explorer lists root query fields, queries page by their
+  declared variables, and mutations run from Scripts. See
+  [graphql.md](./docs/architecture/graphql.md).
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
 - **Save** (💾) on a session connection's card, an agent's included, keeps it

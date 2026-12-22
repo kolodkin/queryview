@@ -1,0 +1,143 @@
+// GraphQL: an API through the same pages SQL uses, against the mock server
+// `seeds.graphql()` starts (the one the backend tests run on).
+import {
+  connectGraphql,
+  executeSql,
+  expect,
+  openConnect,
+  openNewQuery,
+  startNewConnection,
+  tableRow,
+  test,
+} from "./fixtures";
+
+// req: user_guide/connect/graphql-connect
+test("connects to a GraphQL API by URL, with no database to pick", async ({ page, seeds, shot }) => {
+  const url = await seeds.graphql();
+  await openConnect(page);
+  await startNewConnection(page, "graphql");
+  await page.getByTestId("gql-url").fill(`${url}/graphql`);
+  await page.getByTestId("gql-test").click();
+  await expect(page.getByTestId("gql-result")).toContainText("__typename returned Query");
+  await shot("graphql form tested");
+
+  await page.getByTestId("gql-connect").click();
+  await expect(page.getByTestId("graphql-form")).toHaveCount(0);
+  await expect(page.getByTestId("connection-status")).toContainText("graphql");
+  await expect(page.getByTestId("db-picker")).toHaveCount(0);
+});
+
+// req: user_guide/connect/graphql-connect
+test("signs in with a header, or with OAuth client credentials", async ({ page, seeds }) => {
+  const url = await seeds.graphql();
+  await openConnect(page);
+  await startNewConnection(page, "graphql");
+  const result = page.getByTestId("gql-result");
+  await page.getByTestId("gql-url").fill(`${url}/secure`);
+  await page.getByTestId("gql-test").click();
+  await expect(result).toContainText("HTTP 401");
+
+  await page.getByTestId("gql-header").fill("X-Api-Key");
+  await page.getByTestId("gql-password").fill("k1");
+  await page.getByTestId("gql-test").click();
+  await expect(result).toContainText("__typename returned Query");
+
+  await page.getByTestId("gql-password").fill("wrong");
+  await page.getByTestId("gql-token_url").fill(`${url}/token`);
+  await page.getByTestId("gql-client_id").fill("qv");
+  await page.getByTestId("gql-test").click();
+  await expect(result).toContainText("token request failed: HTTP 401");
+  await page.getByTestId("gql-password").fill("s3cret");
+  await page.getByTestId("gql-test").click();
+  await expect(result).toContainText("__typename returned Query");
+});
+
+// req: user_guide/explorer/graphql-fields
+test("the Explorer lists root query fields and browses one", async ({ page, seeds, shot }) => {
+  await connectGraphql(page, await seeds.graphql());
+  await page.getByTestId("nav-explorer").click();
+  await expect(tableRow(page, "itemsConnection")).toBeVisible();
+  await expect(tableRow(page, "item")).toHaveCount(0); // needs an argument
+  await tableRow(page, "items").click();
+  const rows = page.getByTestId("explorer-output").locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText("item-001");
+  // A field that only wraps a list shows the list's rows.
+  await tableRow(page, "itemPage").click();
+  await expect(rows).toHaveCount(100);
+  await shot("graphql explorer");
+});
+
+// req: user_guide/explorer/cursor-paging
+test("a cursor-paged field offers Next and shows the cursor, not an offset", async ({ page, seeds, shot }) => {
+  await connectGraphql(page, await seeds.graphql());
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "itemsConnection").click();
+  const rows = page.getByTestId("explorer-output").locator("tbody tr");
+  const [label, prev, next] = ["explorer-offset", "explorer-prev", "explorer-next"].map((id) => page.getByTestId(id));
+  await expect(rows.first()).toContainText("item-001");
+  await expect(label).toHaveText("cursor");
+  await expect(prev).toBeDisabled();
+
+  await next.click();
+  await expect(rows.first()).toContainText("item-101");
+  await expect(label).toHaveText(/^cursor ….{5}$/);
+  await expect(label).toHaveAttribute("title", "Y3Vyc29yOjk5"); // the whole cursor: base64 of cursor:99
+  await expect(prev).toBeDisabled();
+  await shot("graphql cursor page");
+
+  // The last page has no next; Refresh starts again from the first.
+  await next.click();
+  await expect(rows.first()).toContainText("item-201");
+  await expect(next).toBeDisabled();
+  await page.getByTestId("explorer-refresh").click();
+  await expect(rows.first()).toContainText("item-001");
+  await expect(label).toHaveText("cursor");
+});
+
+// req: user_guide/explorer/cursor-paging
+test("an offset-paged field keeps the usual pager", async ({ page, seeds }) => {
+  await connectGraphql(page, await seeds.graphql());
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "itemsPaged").click();
+  const rows = page.getByTestId("explorer-output").locator("tbody tr");
+  await expect(rows.first()).toContainText("item-001");
+  await page.getByTestId("explorer-next").click();
+  await expect(rows.first()).toContainText("item-101");
+  await expect(page.getByTestId("explorer-offset")).toHaveText("offset 100");
+  await expect(page.getByTestId("explorer-prev")).toBeEnabled();
+});
+
+// req: user_guide/query/graphql-query
+test("a GraphQL query runs as written, pages by its variables, and cannot mutate", async ({ page, seeds }) => {
+  await connectGraphql(page, await seeds.graphql());
+  const frame = await openNewQuery(page);
+  await executeSql(
+    page,
+    "query ($limit: Int, $offset: Int) { itemsPaged(limit: $limit, offset: $offset) { id name } }",
+  );
+  const output = frame.getByTestId("qv-results");
+  await expect(output.locator("thead th")).toContainText(["id", "name"]);
+  await frame.getByTestId("qv-limit").fill("2");
+  await frame.getByTestId("qv-limit").press("Enter");
+  await expect(output.locator("tbody tr")).toHaveCount(2);
+  await frame.getByTestId("qv-next").click();
+  await expect(output.locator("tbody tr")).toContainText(["item-003", "item-004"]);
+
+  await executeSql(page, 'mutation { addItem(name: "x") { id } }');
+  await expect(frame.getByTestId("qv-error")).toContainText("only a query runs here");
+});
+
+// req: user_guide/scripts/graphql-script
+test("a script runs a document per ;, and may mutate", async ({ page, seeds, shot }) => {
+  await connectGraphql(page, await seeds.graphql());
+  await page.getByTestId("nav-scripts").click();
+  // The `;` inside the string does not split; the one after the query does.
+  await page
+    .getByTestId("scripts-input")
+    .fill('{ shop { name } };\nmutation { addItem(name: "made; by script") { name } }');
+  await page.getByTestId("scripts-run-all").click();
+  await expect(page.getByTestId("scripts-status")).toContainText("2 statements");
+  await expect(page.getByTestId("scripts-output")).toContainText("made; by script");
+  await shot("graphql script");
+});

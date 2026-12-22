@@ -130,6 +130,7 @@ class PostgresDriver:
     ident_quote: str = '"'
     backslash_escapes: bool = False
     doubles_quotes: bool = True
+    string_quote: str = "'"
 
     def parse_config(self, body: Any) -> tuple[PgConfig | None, str | None]:
         return parse_pg_config(body)
