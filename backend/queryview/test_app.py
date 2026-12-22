@@ -3,6 +3,8 @@ Nothing is built at import; the entry point names the factory it wants."""
 
 from __future__ import annotations
 
+from importlib.metadata import version
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -33,10 +35,12 @@ def test_the_api_only_app_serves_no_frontend(built):
     assert c.get("/api/health").status_code == 200
 
 
+# req: architecture/api/health-version
 @pytest.mark.parametrize("make", [create_app, create_api_app])
 def test_both_apps_have_the_api_and_the_mcp_redirect(make):
     c = TestClient(make(), follow_redirects=False)
-    assert c.get("/api/health").json()["status"] == "ok"
+    health = c.get("/api/health").json()
+    assert health["status"] == "ok" and health["version"] == version("queryview")
     r = c.get("/api/nope")
     assert r.status_code == 404 and r.json() == {"error": "not found"}
     r = c.post("/mcp")

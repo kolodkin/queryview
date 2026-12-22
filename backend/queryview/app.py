@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import os
 from contextlib import asynccontextmanager, suppress
+from importlib.metadata import version
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
@@ -127,7 +128,12 @@ async def session_header(request: Request, call_next):
 @router.get("/api/health")
 async def health() -> dict[str, Any]:
     # `scratch`: the e2e suite refuses a backend on the default data dir.
-    return {"status": "ok", "service": "queryview-backend", "scratch": bool(os.environ.get("DATA_DIR"))}
+    return {
+        "status": "ok",
+        "service": "queryview-backend",
+        "version": version("queryview"),
+        "scratch": bool(os.environ.get("DATA_DIR")),
+    }
 
 
 @router.get("/api/session")
