@@ -4,6 +4,7 @@ backend/storage concerns here."""
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import datetime as dt
 import io
@@ -13,7 +14,8 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Hashable
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal
@@ -101,6 +103,70 @@ RUN_SQL_TIMEOUT_SECONDS = 60
 DEFAULT_QUERY_TIMEOUT_SECONDS = 30
 MAX_QUERY_TIMEOUT_SECONDS = SCRIPT_TIMEOUT_SECONDS
 query_timeout: ContextVar[int] = ContextVar("query_timeout", default=DEFAULT_QUERY_TIMEOUT_SECONDS)
+
+
+# Idle connections kept per key, and for how long (docs/architecture/overview.md).
+IDLE_KEPT = 5
+IDLE_SECONDS = 300
+
+
+class Reuse:
+    """Connections kept open between requests, per key (a login, database and
+    timeout), on the running event loop only: a connection is bound to the
+    loop that made it (docs/architecture/overview.md "Connection reuse").
+    `reusable(conn)` readies one to go back, or says it cannot; `drop(conn)`
+    closes one at once.
+    shortcut: a connection the server ended while idle fails its next read
+    once; probe it on borrow if that shows up."""
+
+    def __init__(self, reusable: Callable[[Any], Awaitable[bool]], drop: Callable[[Any], None]) -> None:
+        self._reusable, self._drop = reusable, drop
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._idle: dict[Hashable, list[tuple[float, Any]]] = {}
+        _REUSES.append(self)
+
+    def _idle_for(self, key: Hashable) -> list[tuple[float, Any]]:
+        loop = asyncio.get_running_loop()
+        if self._loop is not loop:
+            self._loop, self._idle = loop, {}
+        idle = self._idle.setdefault(key, [])
+        now = time.monotonic()
+        for at, conn in [e for e in idle if now - e[0] > IDLE_SECONDS]:
+            idle.remove((at, conn))
+            self._drop(conn)
+        return idle
+
+    @asynccontextmanager
+    async def borrow(self, key: Hashable, connect: Callable[[], Awaitable[Any]]) -> AsyncIterator[Any]:
+        """An idle connection for `key`, else a new one from `connect`."""
+        idle = self._idle_for(key)
+        conn = idle.pop()[1] if idle else await connect()
+        cut = False
+        try:
+            yield conn
+        except (asyncio.CancelledError, TimeoutError):
+            cut = True  # mid-read: what is left on it must not reach the next one
+            raise
+        finally:
+            if cut or len(idle) >= IDLE_KEPT or not await self._reusable(conn):
+                self._drop(conn)
+            else:
+                idle.append((time.monotonic(), conn))
+
+    def close_idle(self) -> None:
+        if self._loop is asyncio.get_running_loop():
+            for _, conn in [e for idle in self._idle.values() for e in idle]:
+                self._drop(conn)
+        self._idle = {}
+
+
+_REUSES: list[Reuse] = []
+
+
+def close_idle_connections() -> None:
+    """Close every kept connection, at shutdown."""
+    for reuse in _REUSES:
+        reuse.close_idle()
 
 
 def error_message(e: BaseException) -> str:

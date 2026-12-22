@@ -5,11 +5,13 @@ run_sql. Registry conformance and config validation are in test_contract."""
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 from pymysql.constants import COMMAND, FIELD_TYPE
 from pymysql.err import OperationalError
 
 from queryview.drivers.base import (
+    DEFAULT_QUERY_TIMEOUT_SECONDS,
     RUN_SQL_TIMEOUT_SECONDS,
     SCRIPT_ROW_CAP,
     SCRIPT_TIMEOUT_SECONDS,
@@ -19,6 +21,7 @@ from queryview.drivers.base import (
     RowsResult,
     TablesResult,
     TextResult,
+    close_idle_connections,
 )
 from queryview.drivers.mysql import _CONV, MySqlConfig, MySqlDriver, _raw_connect
 
@@ -42,6 +45,7 @@ def _fake(monkeypatch, results):
 
         async def fetchmany(self, n):
             log["fetchmany"] = n
+            log["unread"] = len(self._rows) > n
             return self._rows[:n]
 
         async def close(self):
@@ -50,6 +54,12 @@ def _fake(monkeypatch, results):
                 raise log["close_error"]
 
     class _Conn:
+        closed = False
+
+        @property
+        def _result(self):  # aiomysql's: an unbuffered result not read to its end
+            return SimpleNamespace(unbuffered_active=log.pop("unread", False))
+
         def thread_id(self):
             return 7
 
@@ -62,8 +72,10 @@ def _fake(monkeypatch, results):
 
         def close(self):
             log["closed"] = True
+            log["dropped"] = log.get("dropped", 0) + 1
 
     async def fake_connect(c, database, timeout=None):
+        log["connects"] = log.get("connects", 0) + 1
         log["database"] = database
         log.setdefault("timeouts", []).append(timeout)
         return _Conn()
@@ -82,7 +94,7 @@ def test_run_query_builds_aliased_backtick_sql_and_decodes_json(monkeypatch):
     assert isinstance(r, RowsResult)
     assert r.rows.meta == [Column("id", "bigint"), Column("doc", "json")]
     assert r.rows.data == [[str(2**60), {"a": "1.5"}]]
-    assert log["database"] == "shop" and log.get("closed")
+    assert log["database"] == "shop"
     assert log["cursors"][-1] == "Cursor"  # a LIMIT-bounded page is buffered
     assert log["sql"] == [
         "SET SESSION TRANSACTION READ ONLY",  # a SELECT calling a function that writes is refused
@@ -199,7 +211,7 @@ def test_each_connection_gets_its_timeout_server_side(monkeypatch):
     asyncio.run(MySqlDriver().run_sql(CFG, "SELECT 1", "shop", 10))
     asyncio.run(MySqlDriver().execute_script(CFG, "SELECT 1", "shop"))
     asyncio.run(MySqlDriver().run_query(CFG, "SELECT 1", "shop", 10, 0, None))
-    assert log["timeouts"] == [RUN_SQL_TIMEOUT_SECONDS, SCRIPT_TIMEOUT_SECONDS, None]
+    assert log["timeouts"] == [RUN_SQL_TIMEOUT_SECONDS, SCRIPT_TIMEOUT_SECONDS, DEFAULT_QUERY_TIMEOUT_SECONDS]
 
 
 def test_errors_become_err(monkeypatch):
@@ -271,3 +283,38 @@ def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
 def test_a_saved_config_with_a_dropped_key_still_loads():
     data = {"host": "h", "port": 3306, "username": "u", "password": "", "show_all_databases": True}
     assert MySqlDriver().config_from_dict(data) == MySqlConfig("h", 3306, "u", "")
+
+
+# req: architecture/overview/connection-reuse
+def test_reads_share_a_connection_but_not_one_left_mid_result(monkeypatch):
+    rows = (ID, [(1,), (2,), (3,)])
+    log = _fake(monkeypatch, lambda sql: None if sql.startswith("SET") else rows)
+    d = MySqlDriver()
+
+    async def requests():
+        await d.run_query(CFG, "SELECT id FROM t", "shop", 10, 0, None)
+        await d.list_tables(CFG, "shop")
+        assert (log["connects"], log.get("dropped", 0)) == (1, 0)
+        await d.run_sql(CFG, "SELECT id FROM t", "shop", 10)
+        await d.execute_script(CFG, "SELECT 1", "shop")
+        assert (log["connects"], log["dropped"]) == (3, 2)  # each connects alone and closes
+        close_idle_connections()
+        assert log["dropped"] == 3
+
+    asyncio.run(requests())
+
+
+# req: architecture/overview/connection-reuse
+def test_a_read_that_leaves_rows_unread_closes_its_connection(monkeypatch):
+    def results(sql):
+        if "_qv" in sql:
+            raise OperationalError(1060, "Duplicate column name 'id'")
+        return None if sql.startswith("SET") else ((("id", FIELD_TYPE.LONG), ("id", FIELD_TYPE.LONG)), [(1, 1), (2, 2)])
+
+    log = _fake(monkeypatch, results)
+
+    async def requests():
+        await MySqlDriver().run_query(CFG, "SELECT a.id, b.id FROM a JOIN b", "shop", 1, 0, None)
+        assert log["dropped"] == 1  # the rows past the page are still on the wire
+
+    asyncio.run(requests())

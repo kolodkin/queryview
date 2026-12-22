@@ -25,6 +25,7 @@ from .base import (
     Err,
     FieldsResult,
     QueryRows,
+    Reuse,
     RowsResult,
     StatementResult,
     TablesResult,
@@ -153,6 +154,24 @@ async def _connect(c: MySqlConfig, database: str | None, timeout: float | None =
         conn.close()
 
 
+async def _reusable(conn: Any) -> bool:
+    """Open, and no result left unread on it (a capped fetch stops mid-result)."""
+    result = conn._result  # aiomysql's own: there is no public way to ask
+    return not conn.closed and not (result is not None and result.unbuffered_active)
+
+
+_reuse = Reuse(_reusable, lambda conn: conn.close())
+
+
+def _borrow(c: MySqlConfig, database: str | None):
+    """A kept connection for a read, else a new one (docs/architecture/overview.md
+    "Connection reuse"). Never for a script or run_sql: what they set for the
+    session would reach the next borrower."""
+    timeout = query_timeout.get()
+    key = (c.host, c.port, c.username, c.password, database, timeout)
+    return _reuse.borrow(key, lambda: _raw_connect(c, database, timeout))
+
+
 _INTERRUPTED = 1317
 # Only a read is cut short at the cap; a CALL's procedure, say, may still have work to do.
 _KILLABLE = re.compile(r"\s*(SELECT|WITH|TABLE|VALUES|SHOW|EXPLAIN|DESCRIBE|DESC)\b", re.IGNORECASE)
@@ -276,7 +295,7 @@ class MySqlDriver:
     ) -> TablesResult | Err:
         # TABLE_ROWS is the engine's estimate (NULL for views); size is data + indexes.
         try:
-            async with _connect(config, database) as conn:
+            async with _borrow(config, database) as conn:
                 _, rows, _ = await _fetch(
                     conn,
                     "SELECT TABLE_NAME, TABLE_ROWS, DATA_LENGTH + INDEX_LENGTH, TABLE_TYPE IN ('VIEW', 'SYSTEM VIEW') "
@@ -300,7 +319,7 @@ class MySqlDriver:
         decode_json: bool = True,
     ) -> QueryRows:
         order_clause = build_order_by(order_by, "`", backslash_escapes=True)  # refused before connecting
-        async with _connect(config, database) as conn:
+        async with _borrow(config, database) as conn:
             description, rows = await _fetch_wrapped(conn, sql, order_clause, limit, offset)
             return _to_rows(description, rows, decode_json)
 
@@ -348,7 +367,7 @@ class MySqlDriver:
     async def describe_query(self, config: MySqlConfig, sql: str, database: str | None) -> FieldsResult | Err:
         # No describe-only call in the protocol: a LIMIT 0 page returns just the columns.
         try:
-            async with _connect(config, database) as conn:
+            async with _borrow(config, database) as conn:
                 description, _ = await _fetch_wrapped(conn, sql, "", 0, 0)
                 return FieldsResult([{"name": c.name, "type": c.type} for c in _columns(description)])
         except Exception as e:  # noqa: BLE001

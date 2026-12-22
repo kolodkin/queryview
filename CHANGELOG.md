@@ -25,6 +25,13 @@ version, anything else the patch version.
   An older QueryView refuses a dashboard using them (`unknown key 'when'`):
   upgrade every QueryView sharing a git-sync repo first.
 
+### Changed
+
+- Postgres and MySQL keep a read's connection open for the next one on the
+  same login and database: a dashboard, the Explorer and the table list stop
+  paying a connect and login per query. Scripts and `run_sql` still connect
+  alone.
+
 ### Fixed
 
 - A Neo4j graph with many labels lists them in the Explorer in one round trip

@@ -20,6 +20,7 @@ from .base import (
     Err,
     FieldsResult,
     QueryRows,
+    Reuse,
     RowsResult,
     StatementResult,
     TablesResult,
@@ -93,6 +94,27 @@ async def _connect(c: PgConfig, database: str | None, command_timeout: float | N
         yield conn
     finally:
         await conn.close()
+
+
+async def _reset(conn: Any) -> bool:
+    """Ready a connection to go back: what a read set for the session is undone."""
+    try:
+        await conn.reset()
+    except Exception:  # noqa: BLE001 - broken: drop it
+        return False
+    return True
+
+
+_reuse = Reuse(_reset, lambda conn: conn.terminate())
+
+
+def _borrow(c: PgConfig, database: str | None):
+    """A kept connection for a read, else a new one (docs/architecture/overview.md
+    "Connection reuse"). Never for a script or run_sql: what they set would
+    reach the next borrower."""
+    timeout = query_timeout.get()
+    key = (c.host, c.port, c.username, c.password, database, timeout)
+    return _reuse.borrow(key, lambda: _raw_connect(c, database, timeout))
 
 
 # `COPY … TO '<file>'` / `TO PROGRAM` write a file or run a command on the server
@@ -175,7 +197,7 @@ class PostgresDriver:
         # Row counts are the planner's reltuples estimate (-1 = never analyzed
         # -> NULL, e.g. a freshly created table); size is on-disk relation size.
         try:
-            async with _connect(config, database) as conn:
+            async with _borrow(config, database) as conn:
                 rows = await conn.fetch(
                     "SELECT c.relname AS name, "
                     "CASE WHEN c.reltuples < 0 THEN NULL "
@@ -203,7 +225,7 @@ class PostgresDriver:
         order_clause = build_order_by(order_by, '"')
         paginated = wrap_paginated(sql, order_clause, limit, offset, alias="_qv")
         # Read-only: a SELECT could otherwise call a function that writes.
-        async with _connect(config, database) as conn, conn.transaction(readonly=True):
+        async with _borrow(config, database) as conn, conn.transaction(readonly=True):
             stmt = await conn.prepare(paginated)
             return _to_rows(stmt.get_attributes(), await stmt.fetch(), decode_json)
 
@@ -254,7 +276,7 @@ class PostgresDriver:
     async def describe_query(self, config: PgConfig, sql: str, database: str | None) -> FieldsResult | Err:
         inner = sql.rstrip().rstrip(";")
         try:
-            async with _connect(config, database) as conn:
+            async with _borrow(config, database) as conn:
                 stmt = await conn.prepare(inner)
                 return FieldsResult([{"name": a.name, "type": a.type.name} for a in stmt.get_attributes()])
         except Exception as e:  # noqa: BLE001

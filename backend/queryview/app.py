@@ -62,7 +62,7 @@ from .dashboard_queries import (
 )
 from .dashboards import get_dashboard, list_dashboards
 from .drivers import DRIVERS
-from .drivers.base import Err
+from .drivers.base import Err, close_idle_connections
 from .drivers.clickhouse import close_client
 from .mcp_server import mcp
 from .serving import serve_static
@@ -103,6 +103,7 @@ async def lifespan(app: FastAPI):
             with suppress(asyncio.CancelledError):
                 await schedule
             await close_client()
+            close_idle_connections()
 
 
 # Every route, registered once at import; create_app() puts them on an app.

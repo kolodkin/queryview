@@ -46,6 +46,22 @@ Every registered driver answers the shared operations (parse, config round trip,
 <!-- req: static-spa -->
 The backend serves the built SPA's files, falls back to `index.html` for client-side routes, and answers `404` for a missing file.
 
+## Connection reuse
+
+<!-- req: connection-reuse -->
+Postgres and MySQL keep a request's connection open for the next one with the
+same login, database and query timeout: a read (a page of rows, the table
+list, a describe, a dashboard query) borrows an idle connection, or connects
+when none is idle. A connection goes back after its read, at most 5 idle per
+key, and closes after 5 minutes idle or when the server stops. Postgres
+resets one (`RESET ALL`, closing cursors and advisory locks) before it goes
+back.
+
+A connection is closed, not kept, when its read is cut off (cancelled, or past
+its timeout) or leaves a result unread: the next read never meets the rest of
+another's. A script and `run_sql` always connect alone, since what they set
+for the session (`SET`, a temp table) would reach the next borrower.
+
 ## Table listing per driver
 
 <!-- req: table-listing -->

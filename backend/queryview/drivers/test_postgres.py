@@ -19,6 +19,7 @@ from queryview.drivers.base import (
     RowsResult,
     TablesResult,
     TextResult,
+    close_idle_connections,
     query_timeout,
 )
 from queryview.drivers.postgres import PgConfig, PostgresDriver, _raw_connect, _raw_connect_bootstrap
@@ -60,6 +61,9 @@ def test_run_query_builds_aliased_double_quoted_sql(monkeypatch):
         async def close(self):
             pass
 
+        async def reset(self):
+            pass
+
     async def fake_connect(c, database, command_timeout=None):
         captured["database"] = database
         return _Conn()
@@ -95,6 +99,9 @@ def test_list_tables_queries_public_schema_with_estimates(monkeypatch):
             ]
 
         async def close(self):
+            pass
+
+        async def reset(self):
             pass
 
     async def fake_connect(c, database, command_timeout=None):
@@ -404,3 +411,83 @@ def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
 def test_a_saved_config_with_a_dropped_key_still_loads():
     data = {"host": "h", "port": 5432, "username": "u", "password": "", "show_all_databases": True}
     assert PostgresDriver().config_from_dict(data) == PgConfig("h", 5432, "u", "")
+
+
+def _reuse_fake(monkeypatch, hang=None):
+    """Fake connections that count connects, resets and drops; a query whose
+    text contains `hang` never answers."""
+    log = SimpleNamespace(connects=0, resets=0, dropped=0, closed=0)
+
+    class _Stmt:
+        def __init__(self, sql):
+            self.sql = sql
+
+        def get_attributes(self):
+            return ()
+
+        async def fetch(self):
+            if hang and hang in self.sql:
+                await asyncio.Event().wait()
+            return []
+
+        def get_statusmsg(self):
+            return "OK"
+
+    class _Txn:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class _Conn:
+        def transaction(self, readonly=False):
+            return _Txn()
+
+        async def prepare(self, sql):
+            return _Stmt(sql)
+
+        async def reset(self):
+            log.resets += 1
+
+        def terminate(self):
+            log.dropped += 1
+
+        async def close(self):
+            log.closed += 1
+
+    async def fake_connect(c, database, command_timeout=None):
+        log.connects += 1
+        return _Conn()
+
+    monkeypatch.setattr("queryview.drivers.postgres._raw_connect", fake_connect)
+    return log
+
+
+CFG = PgConfig("h", 5432, "u", "")
+
+
+# req: architecture/overview/connection-reuse
+def test_reads_share_a_connection_and_a_cut_off_one_is_dropped(monkeypatch):
+    d = PostgresDriver()
+    log = _reuse_fake(monkeypatch, hang="slow")
+
+    async def requests():
+        await d.run_query(CFG, "SELECT 1", "sales", 10, 0, None)
+        await d.describe_query(CFG, "SELECT 1", "sales")
+        assert (log.connects, log.resets) == (1, 2)  # one connection, reset after each read
+        await d.run_query(CFG, "SELECT 1", "other", 10, 0, None)
+        assert log.connects == 2  # another database, another connection
+        task = asyncio.ensure_future(d.run_query(CFG, "SELECT slow", "sales", 10, 0, None))
+        await asyncio.sleep(0)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert log.dropped == 1  # cut off mid-read: never handed to the next one
+        await d.run_query(CFG, "SELECT 1", "sales", 10, 0, None)
+        assert log.connects == 3
+        await d.execute_script(CFG, "SELECT 1", "sales")
+        assert (log.connects, log.closed) == (4, 1)  # a script connects alone
+        close_idle_connections()
+        assert log.dropped == 3  # the two idle ones
+
+    asyncio.run(requests())
