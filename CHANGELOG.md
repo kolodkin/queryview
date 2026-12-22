@@ -13,6 +13,9 @@ version, anything else the patch version.
 
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
+- **Save** (💾) on a session connection's card, an agent's included, keeps it
+  as a saved connection under the same name and config
+  (`POST /api/db/connections/save`).
 
 ## [0.1.0] - 2026-12-21
 
