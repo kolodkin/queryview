@@ -15,6 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from .connect import _engine_for_db, _ensure_schema, _now_ms
 from .dashboard_params import _IDENT
+from .strict import Strict, refusal
 from .workspaces import Workspace
 
 MIN_EVERY = 60
@@ -61,6 +62,11 @@ def hook_body_error(script: object, every: object, env: object) -> str | None:
     return None
 
 
+class HookMeta(Strict):
+    every: Any = None
+    env: Any = None
+
+
 def hook_from_files(texts: dict[str, str]) -> dict[str, Any]:
     """A hook from its folder's files: `hook.py` verbatim, and from an optional
     `meta.yaml` its `every` and `env`, None where it gives none. The folder,
@@ -71,6 +77,8 @@ def hook_from_files(texts: dict[str, str]) -> dict[str, Any]:
         raise ValueError(f"malformed meta.yaml: {e}") from None
     if not isinstance(meta, dict):
         raise ValueError("meta.yaml must be a mapping")
+    if why := refusal(HookMeta, meta):
+        raise ValueError(f"meta.yaml: {why}")
     return {"script": texts["hook.py"], "every": meta.get("every"), "env": meta.get("env")}
 
 

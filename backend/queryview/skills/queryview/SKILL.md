@@ -19,17 +19,17 @@ revise it with `push_*` on its `session_id`.
 Every `new_*` tool takes any connection `list_connections` shows as `reachable`, or one
 you add: ClickHouse/Postgres/MySQL/Neo4j, or a DuckDB or SQLite file inside its
 `file_paths`. Asked for an unreachable one, tell the user its file is outside the
-operator's AGENT_FILE_PATHS (or that the list is empty). A Neo4j connection takes
-Cypher wherever a tool says SQL; a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
+operator's AGENT_FILE_PATHS (or that the list is empty). A `query` or `script` argument is SQL,
+or Cypher on a Neo4j connection; a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
 one, open another tab. To read another connection, pass `connection` (and
-`database`) to `run_sql`, `run_script` or `run_dashboard`; no session changes. A locked
+`database`) to `run_query`, `run_script` or `run_dashboard`; no session changes. A locked
 connection (see `session_info`) refuses every push and query with "connection is
 locked"; use another one.
 
 ## Running SQL
 
 `run_script` is the default for any SQL, reads and writes alike, and returns each
-statement's result to you (`run_sql` is the read-only alternative). On a
+statement's result to you (`run_query` is the read-only alternative). On a
 connection the user marked read-only, `run_script` refuses writes; add your
 own with `read_only: true` in `config` when you only mean to read. Where
 `list_connections` or `session_info` shows `read_only: true`, plan reads only,
@@ -79,7 +79,7 @@ rows = await query("warehouse", "SELECT name FROM watch")  # [["alpha"], ["beta"
 rows = await query("warehouse", "SELECT name FROM watch", "sales")  # another database
 ```
 
-`query(connection, sql, database=None)` runs one read-only statement on a
+`query(connection, query, database=None)` runs one read-only statement on a
 saved connection (its own database unless named) and returns at most 1,000
 rows as lists; a locked connection is refused.
 
@@ -120,6 +120,13 @@ revision is a file edit and a short call, not the whole HTML again.
   queries.yaml     {query_name: SQL}
   meta.yaml        optional: params
 ```
+
+Files are read strictly. A refusal such as `unknown key 'theme'` or
+`sql is now query` names the key to fix: correct the file and push again. When
+a folder that used to load is refused after a QueryView upgrade, the format
+changed: read the project's `CHANGELOG.md` for the release, apply the renames
+it lists to the files (in a git-synced repo, commit them there), and run the
+migration command it names when there is one.
 
 Two tags save hand-drawing a table or a selector; place them anywhere in the HTML:
 

@@ -133,7 +133,7 @@ def test_a_blank_query_is_skipped():
 
 
 def _orders(connection: str) -> dict:
-    return {"orders": {"connection": connection, "sql": "SELECT 2 AS n"}}
+    return {"orders": {"connection": connection, "query": "SELECT 2 AS n"}}
 
 
 # req: architecture/mcp/run-dashboard
@@ -166,6 +166,19 @@ def test_a_file_connection_the_agent_did_not_add_is_refused():
 def test_a_malformed_entry_is_refused():
     out = _run(run_dashboard(_connected_session("rd-malformed"), _orders("")))
     assert out == {"ok": False, "message": "query 'orders': connection must be a non-empty string"}
+
+
+# req: architecture/storage/legacy-sql-keys
+def test_the_old_keys_are_refused_by_name(tmp_path):
+    sid = _connected_session("rd-old-keys")
+    out = _run(run_dashboard(sid, {"orders": {"connection": "warehouse", "sql": "SELECT 1"}}))
+    assert out == {"ok": False, "message": "query 'orders': sql is now query"}
+    old_param = [{"name": "col", "kind": "dimension", "options_sql": "SELECT 1"}]
+    out = _run(run_dashboard(sid, {"q": "SELECT 1"}, params=old_param))
+    assert out == {"ok": False, "message": "invalid params[0] options_sql is now options_query"}
+    (tmp_path / "queries.yaml").write_text("orders:\n  connection: warehouse\n  sql: SELECT 1\n")
+    out = _run(run_dashboard(sid, dir=str(tmp_path)))
+    assert out == {"ok": False, "message": "malformed dashboard file: query 'orders': sql is now query"}
 
 
 # req: architecture/mcp/run-dashboard

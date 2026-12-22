@@ -169,7 +169,7 @@ every tab already on the connection.
 A script on such a connection runs differently: each statement gets its own
 connection and at most 60 seconds, so `SET`, `USE`, `BEGIN … COMMIT` and
 temporary tables do not carry from one statement to the next, and a statement
-the agent's `run_sql` would refuse is refused. The
+the agent's `run_query` would refuse is refused. The
 [architecture page](../architecture/overview.md#read-only-connections) lists them.
 
 ## Session connections
@@ -215,7 +215,7 @@ AGENT_FILE_PATHS=/home/user/analytics:/data/sales_reporting.duckdb queryview
 
 A saved connection can be **locked** behind a passphrase: click the lock on
 its card and type one. On a session whose active connection is locked, every
-MCP tool that reads or writes data (`run_sql`, `run_script`, the table list
+MCP tool that reads or writes data (`run_query`, `run_script`, the table list
 in `session_info`, every push) answers `connection is locked`, as does opening
 a tab on a locked one, and so does every REST call without the tab's unlock
 token (`403`).

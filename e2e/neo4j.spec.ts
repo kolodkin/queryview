@@ -240,9 +240,9 @@ test("the agent may add a Neo4j connection and run Cypher", async ({ page, seeds
   const config = { host: NEO_HOST, port: Number(NEO_PORT), username: NEO_USER, password: NEO_PASSWORD };
   expect((await mcpCall(baseURL!, "add_connection", { session_id: sid, name, type: "neo4j", config })).ok).toBeTruthy();
 
-  const out = await mcpCall(baseURL!, "run_sql", {
+  const out = await mcpCall(baseURL!, "run_query", {
     session_id: sid,
-    sql: "MATCH (p:QvPerson) RETURN count(p) AS people",
+    query: "MATCH (p:QvPerson) RETURN count(p) AS people",
     connection: name,
     database: "neo4j",
   });
@@ -264,7 +264,7 @@ async function openGraph(page: Page, cypher: string): Promise<FrameLocator> {
 
 /** Click the drawn node or relationship `cypher` returns the element id of. */
 async function clickElement(page: Page, frame: Page | FrameLocator, baseURL: string, cypher: string): Promise<void> {
-  const out = await mcpCall(baseURL, "run_sql", { session_id: await sessionId(page), sql: cypher });
+  const out = await mcpCall(baseURL, "run_query", { session_id: await sessionId(page), query: cypher });
   const graph = frame.getByTestId("qv-graph");
   await expect(graph).toHaveAttribute("data-positions", /./);
   const at = JSON.parse((await graph.getAttribute("data-positions"))!)[out.rows[0][0]];

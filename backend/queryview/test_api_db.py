@@ -48,7 +48,7 @@ def test_old_clickhouse_path_is_gone():
     [
         ("GET", "/api/db/tables", None),
         ("GET", "/api/db/databases", None),
-        ("POST", "/api/db/execute", {"sql": "SELECT 1"}),
+        ("POST", "/api/db/execute", {"script": "SELECT 1"}),
         ("POST", "/api/db/around", {"id": "x"}),
         ("POST", "/api/db/linked", {"ids": ["x"]}),
     ],
@@ -65,7 +65,7 @@ def test_gated_routes_without_session_are_409(method, path, body):
 
 def test_execute_requires_sql():
     c = TestClient(app)
-    r = c.post("/api/db/execute", json={"sql": "   "})
+    r = c.post("/api/db/execute", json={"script": "   "})
     assert r.status_code == 400
     assert r.json()["ok"] is False
 
@@ -78,7 +78,7 @@ def test_execute_runs_a_script_per_statement(tmp_path):
     r = c.post(
         "/api/db/execute",
         json={
-            "sql": "CREATE TABLE t (id INTEGER); INSERT INTO t VALUES (1), (2); SELECT id FROM t ORDER BY id; SELECT nope"
+            "script": "CREATE TABLE t (id INTEGER); INSERT INTO t VALUES (1), (2); SELECT id FROM t ORDER BY id; SELECT nope"
         },
     )
     assert r.status_code == 200
@@ -173,7 +173,7 @@ def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(t
     # The row still says ".", but the path is no longer a folder: file mode
     # would create a database file there, so the session reads disconnected.
     assert c.get("/api/session").json()["connected"] is False
-    assert c.post("/api/db/execute", json={"sql": "SELECT 1"}).status_code == 409
+    assert c.post("/api/db/execute", json={"script": "SELECT 1"}).status_code == 409
     assert not root.exists()
 
 
@@ -306,7 +306,7 @@ def _duck(tmp_path, sid: str) -> TestClient:
     r = c.post("/api/db/connect", json={"type": "duckdb", "name": sid, "path": str(tmp_path / f"{sid}.duckdb")})
     assert r.json()["ok"], r.text
     # A query opens the file read-only, so it must exist first.
-    assert c.post("/api/db/execute", json={"sql": "CREATE TABLE t (id INTEGER)"}).json()["ok"]
+    assert c.post("/api/db/execute", json={"script": "CREATE TABLE t (id INTEGER)"}).json()["ok"]
     return c
 
 
@@ -412,14 +412,14 @@ def test_a_query_with_params_still_needs_a_session():
 
 def _named(tmp_path, name: str) -> TestClient:
     """A fresh, never-connected session, and a saved DuckDB connection `name` holding table t."""
-    _duck(tmp_path, name).post("/api/db/execute", json={"sql": "INSERT INTO t VALUES (7)"})
+    _duck(tmp_path, name).post("/api/db/execute", json={"script": "INSERT INTO t VALUES (7)"})
     return TestClient(app, headers={"X-QV-Session": f"{name}-viewer"})
 
 
 # req: architecture/dashboards/runqueries, architecture/dashboards/named-connection
 def test_runqueries_runs_a_federated_body_on_its_connections(tmp_path):
     c = _named(tmp_path, "fed-run")
-    body = {"queries": {"orders": {"connection": "fed-run", "sql": "SELECT id FROM t"}}}
+    body = {"queries": {"orders": {"connection": "fed-run", "query": "SELECT id FROM t"}}}
     r = c.post("/api/runqueries", json=body)
     assert r.status_code == 200, r.text
     assert r.json()["results"] == {"orders": {"id": [7]}}

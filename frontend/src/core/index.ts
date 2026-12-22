@@ -40,13 +40,14 @@ export { FederatedPill } from './dashboard/FederatedPill'
 export {
   connectionNames,
   entryConnection,
-  entrySql,
+  entryQuery,
+  upgradeQueries,
   federate,
   federatedRows,
   isFederated,
   unfederate,
   withConnection,
-  withSql,
+  withQuery,
   type FederatedConnection,
   type QueryEntry,
 } from './dashboard/entries'
