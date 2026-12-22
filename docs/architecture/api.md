@@ -102,15 +102,13 @@ at its other end, and a row with none is a single `[n, null, null]`.
   all of the driver's key types. `/api/db/tables` gives such a table its `key`
   when a foreign key links it to another; a foreign key to or from any other
   table is left out.
-  - Postgres reads `pg_constraint` in the `public` schema; key types `int2`,
-    `int4`, `int8`, `text`, `varchar`, `uuid`.
-  - MySQL reads `information_schema` in the selected database; key types the
-    integer ones, signed or unsigned, `char` and `varchar`.
-  - SQLite reads `pragma_table_info` and `pragma_foreign_key_list`; key
-    columns of INTEGER or TEXT affinity. It keeps no constraint names, so a
-    foreign key is named as Postgres names one by default,
-    `books_author_id_fkey`; one naming no parent column references the
-    parent's primary key.
+  - Postgres reads `pg_constraint`; key types `int2`, `int4`, `int8`, `text`,
+    `varchar`, `uuid`.
+  - MySQL reads `information_schema`; key types the integer ones, signed or
+    unsigned, `char` and `varchar`.
+  - SQLite reads `pragma_table_info` and `pragma_foreign_key_list`, skipping
+    virtual tables; key columns of INTEGER or TEXT affinity. A foreign key
+    naming no parent column references the parent's primary key.
 - A foreign key of a partitioned table is read once, on the table itself: a
   partition's own page draws its rows without relationships.
 - Property values are written as `/api/db/query` writes a row's.
@@ -124,14 +122,13 @@ at its other end, and a row with none is a single `[n, null, null]`.
 
 <!-- req: linked -->
 `POST /api/db/linked` takes the node ids of one table's rows and returns those
-that `around` would give a relationship: one statement for the page, an
-`EXISTS` per foreign key end. Ids of two tables are an `invalid node id`.
+that `around` would give a relationship: one statement, the page bound once
+and a `UNION` branch per foreign key end. Ids of two tables are an `invalid node id`.
 
 <!-- req: catalog-cache -->
 The keys are read from the catalog once per host, port, user and database (a
-SQLite file's path), and
-kept in the server's memory. Loading the table list (`/api/db/tables`) reads
-them again; `around` and `linked` use what was kept.
+SQLite file's path) and kept in the server's memory. Loading the table list
+(`/api/db/tables`) reads them again; `around` and `linked` use what was kept.
 
 **Why the keys are cached:** they change only when the schema does, yet every
 row click and every page would otherwise read them again, two catalog queries
@@ -139,8 +136,8 @@ each time. Reloading the table list, by reopening the Explorer or pressing its
 refresh, is when a changed schema is expected to show. Until then a dropped or
 altered table can fail the next click with the database's own error.
 
-**Memory:** one entry per database (or SQLite file) opened since the
-server started, never more. An entry holds only names: each key's table,
+**Memory:** one entry per database (or SQLite file) opened since the server
+started. An entry holds only names: each key's table,
 columns and types, and each foreign key's constraint, tables and columns, about
 100 to 200 bytes apiece. A database with a thousand tables and as many foreign
 keys stays under half a megabyte.

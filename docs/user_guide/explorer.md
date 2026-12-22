@@ -110,10 +110,9 @@ right; picking a node draws its neighbourhood
 ## Rows as a graph
 
 <!-- req: row-graph -->
-On a Postgres, MySQL or SQLite connection, a table with a primary key that a foreign
-key links to another such table, in either direction, shows its rows as nodes
-and its foreign keys as relationships; the links are read from the database's
-own catalog:
+On a Postgres, MySQL or SQLite connection, a table with a primary key that a
+foreign key links to another such table, in either direction, shows its rows as
+nodes and its foreign keys as relationships, read from the database's catalog:
 
 - The page has the **Table**, **Graph** and **Side by side** views of a
   [graph page](./graph.md#graph-results) and opens on **Table**, the usual
