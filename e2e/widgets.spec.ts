@@ -263,15 +263,18 @@ test("a widget query error stays in the widget", async ({ page, seeds, baseURL }
 });
 
 // req: user_guide/dashboard_authoring/widget-owns-query
-test("an unknown query name runs nothing", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
-  const frame = await openDashboard(page, baseURL, {
-    name: "unknown",
-    html: '<qv-select-view query="missing"></qv-select-view>',
-    queries: ITEMS,
+// `constructor` is on every object: a lookup must not find it.
+for (const query of ["missing", "constructor"]) {
+  test(`an unknown query name runs nothing [${query}]`, async ({ page, seeds, baseURL }) => {
+    await connect(page, DUCK, await seeds.duckdb());
+    const frame = await openDashboard(page, baseURL, {
+      name: `unknown-${query}`,
+      html: `<qv-select-view query="${query}"></qv-select-view>`,
+      queries: ITEMS,
+    });
+    await expect(frame.getByTestId("qv-error")).toHaveText(`Unknown query “${query}”`);
   });
-  await expect(frame.getByTestId("qv-error")).toHaveText("Unknown query “missing”");
-});
+}
 
 // req: user_guide/dashboard_authoring/select-view
 test("the fields picker stays open on an inside click", async ({ page, seeds, baseURL }) => {
@@ -382,17 +385,6 @@ test("Execute reports a failing chart query", async ({ page, seeds, baseURL }) =
   await expect(frame.locator("#out")).toHaveText("alpha"); // the page stays up
 });
 
-// req: user_guide/dashboard_authoring/widget-owns-query
-test("a query named like an object builtin is unknown", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
-  const frame = await openDashboard(page, baseURL, {
-    name: "builtin",
-    html: '<qv-select-view query="constructor"></qv-select-view>',
-    queries: ITEMS,
-  });
-  await expect(frame.getByTestId("qv-error")).toHaveText("Unknown query “constructor”");
-});
-
 // req: user_guide/dashboard_authoring/select-view
 test("limit and offset apply on Enter", async ({ page, seeds, baseURL }) => {
   await connect(page, DUCK, await seeds.duckdb());
@@ -414,16 +406,24 @@ test("a slow page does not overwrite a later one", async ({ page, seeds, baseURL
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
   await expect(rows.first()).toContainText("alpha");
   // Hold back the offset-2 page until after the offset-0 page has landed.
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
   await page.route("**/api/db/query", async (route) => {
-    if (route.request().postDataJSON().offset === 2) await new Promise((r) => setTimeout(r, 1500));
+    if (route.request().postDataJSON().offset === 2) await held;
     await route.continue();
   });
+  const answered = (n: number) =>
+    page.waitForResponse((r) => r.url().endsWith("/api/db/query") && r.request().postDataJSON().offset === n);
+  const [early, late] = [answered(0), answered(2)];
   const offset = frame.getByTestId("qv-offset");
   await offset.fill("2");
   await offset.press("Enter");
   await offset.fill("0");
   await offset.press("Enter");
-  await page.waitForTimeout(2500); // past the held-back reply
+  await early;
+  release();
+  await (await late).finished();
+  await page.waitForTimeout(300); // for the frame to draw it, were it to
   await expect(rows.first()).toContainText("alpha");
   await expect(rows).toHaveCount(2);
 });

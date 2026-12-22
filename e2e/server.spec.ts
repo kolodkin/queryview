@@ -15,6 +15,9 @@ const ITEMS: Dash = {
   params: [{ name: "pick", options_query: "SELECT name FROM items ORDER BY id" }],
 };
 
+// One worker runs the file, so its tests share one server.
+test.describe.configure({ mode: "default" });
+
 let viewer: Viewer;
 test.beforeAll(async () => {
   viewer = await startViewer([ITEMS]);

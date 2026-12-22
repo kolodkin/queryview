@@ -408,54 +408,37 @@ test("a script deleted elsewhere falls back to the scratchpad",async ({ page, se
 });
 
 // req: user_guide/scripts/saved-scripts
-test("picking a script deleted elsewhere keeps the text", async ({ page, seeds, baseURL, shot }) => {
-  const name = scriptName();
-  try {
-    await connect(page, DUCK, await seeds.duckdb());
-    await openScriptsPage(page);
-    const input = page.getByTestId("scripts-input");
-    const select = page.getByTestId("script-select");
-    await input.fill("SELECT 1");
-    await saveScriptAs(page, name);
-    await select.selectOption("");
-    await input.fill("SELECT 3");
+for (const why of ["deleted elsewhere", "failing to load"]) {
+  test(`picking a script ${why} keeps the text`, async ({ page, seeds, baseURL, shot }) => {
+    const deleted = why === "deleted elsewhere";
+    const name = scriptName();
+    try {
+      await connect(page, DUCK, await seeds.duckdb());
+      await openScriptsPage(page);
+      const input = page.getByTestId("scripts-input");
+      const select = page.getByTestId("script-select");
+      await input.fill("SELECT 1");
+      await saveScriptAs(page, name);
+      await select.selectOption("");
+      await input.fill("SELECT 3");
 
-    await dropScript(baseURL, name);
-    page.once("dialog", (d) => d.accept());
-    await select.selectOption(name);
-    await expect(page.getByTestId("script-error")).toHaveText(`Script “${name}” no longer exists.`);
-    await expect(input).toHaveValue("SELECT 3");
-    await expect(select).toHaveValue("");
-    await expect(select.locator(`option[value="${name}"]`)).toHaveCount(0);
-    await shot("deleted script keeps the text");
-  } finally {
-    await dropScript(baseURL, name);
-  }
-});
-
-// req: user_guide/scripts/saved-scripts
-test("a script that fails to load leaves the page as it is", async ({ page, seeds, baseURL }) => {
-  const name = scriptName();
-  try {
-    await connect(page, DUCK, await seeds.duckdb());
-    await openScriptsPage(page);
-    const input = page.getByTestId("scripts-input");
-    const select = page.getByTestId("script-select");
-    await input.fill("SELECT 1");
-    await saveScriptAs(page, name);
-    await select.selectOption("");
-    await input.fill("SELECT 3");
-
-    await page.route(`**/api/scripts/${name}?*`, (route) => route.fulfill({ status: 500, body: "boom" }));
-    page.once("dialog", (d) => d.accept());
-    await select.selectOption(name);
-    await expect(page.getByTestId("script-error")).toBeVisible();
-    await expect(input).toHaveValue("SELECT 3");
-    await expect(select).toHaveValue("");
-  } finally {
-    await dropScript(baseURL, name);
-  }
-});
+      if (deleted) await dropScript(baseURL, name);
+      else await page.route(`**/api/scripts/${name}?*`, (route) => route.fulfill({ status: 500, body: "boom" }));
+      page.once("dialog", (d) => d.accept());
+      await select.selectOption(name);
+      const error = page.getByTestId("script-error");
+      await expect(error).toBeVisible();
+      if (deleted) await expect(error).toHaveText(`Script “${name}” no longer exists.`);
+      await expect(input).toHaveValue("SELECT 3");
+      await expect(select).toHaveValue("");
+      // Only a deleted one leaves the list.
+      await expect(select.locator(`option[value="${name}"]`)).toHaveCount(deleted ? 0 : 1);
+      await shot(`script ${why} keeps the text`);
+    } finally {
+      await dropScript(baseURL, name);
+    }
+  });
+}
 
 // req: user_guide/scripts/saved-scripts
 test("a workspace switch moves the text to the scratchpad", async ({ page, seeds, baseURL, shot }) => {

@@ -167,14 +167,14 @@ test("panels show loaders until data arrives", async ({ page, seeds, shot }) => 
   await connect(page, DUCK, await seeds.duckdb());
 
   // Already on the explorer, so reload to refetch the list with the response held back.
-  await page.route("**/api/db/tables", hold(1500));
+  await page.route("**/api/db/tables", hold(500));
   await page.reload();
   await expect(page.getByTestId("explorer-tables-loading")).toBeVisible();
   await shot("explorer tables loading");
   await expect(tableRow(page, "items")).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
-  await page.route("**/api/db/query", hold(1500));
+  await page.route("**/api/db/query", hold(500));
   await tableRow(page, "items").click();
   await expect(page.getByTestId("explorer-rows-loading")).toBeVisible();
   await shot("explorer rows loading");

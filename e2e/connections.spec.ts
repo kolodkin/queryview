@@ -76,12 +76,16 @@ test("edit reopens the form on the saved values", async ({ page, seeds }) => {
 
 // req: user_guide/connect/read-only
 test("read-only is saved with the connection and can be switched off", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb(), true);
+  await connect(page, DUCK, await seeds.duckdb());
   const reopen = async () => {
     await openConnect(page);
     await card(page, DUCK.id).getByTestId("conn-edit").click();
     await expect(page.getByTestId("duckdb-form")).toBeVisible();
   };
+  await reopen();
+  await page.getByTestId("conn-read-only").check();
+  await page.getByTestId("duck-connect").click();
+  await page.waitForURL("**/explorer");
   await reopen();
   await expect(page.getByTestId("conn-read-only")).toBeChecked();
   // Re-saving without touching the box keeps it on.

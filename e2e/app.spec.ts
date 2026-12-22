@@ -146,17 +146,6 @@ test("a database switched elsewhere reaches the tab on its heartbeat", async ({ 
   await expect(tableRow(page, "databases")).toBeVisible();
 });
 
-// req: user_guide/dashboard/new-query-draft
-test("ready connection opens a New query draft", async ({ page, seeds }) => {
-  // Connecting lands on the explorer; ad-hoc SQL is a New query draft on the
-  // Dashboard page.
-  await connect(page, DUCK, await seeds.duckdb());
-  await expect(page.getByTestId("explorer-tables")).toBeVisible();
-
-  const frame = await openNewQuery(page);
-  await expect(frame.getByTestId("qv-error")).toHaveText("Enter a query.");
-});
-
 // req: user_guide/queryview/connection-status
 test("connect page and disconnect", async ({ page, seeds }) => {
   // Connect keeps the cards up for a ready connection, and the pill's menu

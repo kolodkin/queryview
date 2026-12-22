@@ -83,15 +83,40 @@ jobs:
       - name: Run backend unit tests
         run: uv run --frozen pytest backend/queryview scripts
 
-  # The suite runs in two halves on two runners; test-e2e merges their
+  # The suite is split over a runner per shard; test-e2e merges their
   # reports and carries the result.
   test-e2e-shard:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     services:
+      # Slowest to start first: services start in this order, each after the
+      # last one's image is pulled.
+      neo4j:
+        image: neo4j:community
+        env:
+          NEO4J_AUTH: none
+        ports:
+          - 7687:7687
+        options: >-
+          --health-cmd "cypher-shell 'RETURN 1'"
+          --health-interval 2s
+          --health-timeout 10s
+          --health-retries 60
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 50
       clickhouse:
         image: clickhouse/clickhouse-server:24
         ports:
@@ -100,9 +125,9 @@ jobs:
         # so the readiness gate matches the app.
         options: >-
           --health-cmd "wget --spider -q localhost:8123/ping"
-          --health-interval 10s
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 25
           --add-host=host.docker.internal:host-gateway
       postgres:
         image: postgres:16
@@ -113,32 +138,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 5
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-          MYSQL_ROOT_HOST: "%"
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-      neo4j:
-        image: neo4j:community
-        env:
-          NEO4J_AUTH: none
-        ports:
-          - 7687:7687
-        options: >-
-          --health-cmd "cypher-shell 'RETURN 1'"
-          --health-interval 10s
-          --health-timeout 10s
-          --health-retries 12
+          --health-retries 25
     steps:
       - uses: actions/checkout@v4
 
@@ -191,7 +193,7 @@ jobs:
       # The suite starts a backend per worker (built SPA, throwaway DATA_DIR);
       # see e2e/fixtures.ts.
       - name: Run Playwright e2e tests
-        run: npx playwright test --workers 4 --shard ${{ matrix.shard }}/2 --reporter=blob
+        run: npx playwright test --workers 4 --shard ${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob
 
       - name: Upload blob report
         if: ${{ !cancelled() }}
@@ -289,7 +291,7 @@ jobs:
           output: |
             {"title":"${{ needs.test-e2e-shard.result == 'success' && 'Tests passed' || 'Tests failed' }}","summary":"**[View Full E2E Report](${{ env.REPORT_URL }})**"}
 
-      # This job is the e2e check, so it fails when either half did.
+      # This job is the e2e check, so it fails when any shard did.
       - name: Fail if a shard failed
         if: needs.test-e2e-shard.result != 'success'
         run: exit 1
