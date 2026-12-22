@@ -38,6 +38,7 @@ from .connect import (
     remove_lock,
     request_token,
     run_query,
+    save_session_connection,
     saved_config,
     select_database,
     session_settings,
@@ -356,6 +357,14 @@ async def db_unlock(request: Request):
     name, passphrase = _lock_body(await _read_json(request))
     r = await unlock_connection(request.state.sid, name, passphrase)
     return r if r["ok"] else _gate_error(r, (), default=400)
+
+
+# Save this session's session connection as a saved one.
+@router.post("/api/db/connections/save")
+async def db_connection_save(request: Request):
+    body = await _read_json(request)
+    r = await save_session_connection(request.state.sid, str(body.get("name", "")) if isinstance(body, dict) else "")
+    return r if r["ok"] else _gate_error(r, (), default=404)
 
 
 # A saved connection's config for the edit form, password blanked.
