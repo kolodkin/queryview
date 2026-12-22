@@ -397,3 +397,22 @@ def test_a_row_and_a_browser_body_with_the_old_keys_read_as_query(default_ws_id)
     assert client.post("/api/dashboards", json=body).status_code == 200
     saved = client.get(f"/api/dashboards/{name}").json()
     assert saved["queries"] == d["queries"] and saved["params"] == d["params"]
+
+
+# req: architecture/dashboards/skip-when-order
+def test_save_keeps_a_when_and_refuses_one_naming_an_undeclared_param():
+    client = TestClient(app)
+    name = f"when {uuid.uuid4().hex}"
+    entry = {
+        "connection": "warehouse",
+        "query": "SELECT 1",
+        "on_error": "report",
+        "when": {"param": "tenants", "has_line": "northwind"},
+    }
+    body = {"name": name, "html": "<p>x</p>", "queries": {"q": entry}}
+    r = client.post("/api/dashboards", json=body)
+    assert r.status_code == 400 and r.json()["message"] == "query 'q': when names undeclared param 'tenants'"
+    params = [{"name": "tenants", "kind": "text"}]
+    assert client.post("/api/dashboards", json={**body, "params": params}).json()["ok"]
+    assert client.get(f"/api/dashboards/{name}").json()["queries"] == {"q": entry}
+    client.delete(f"/api/dashboards/{name}")

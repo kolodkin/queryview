@@ -875,6 +875,21 @@ async def add_session_connection(
     return state, message
 
 
+async def save_session_connection(sid: str, name: str) -> dict[str, Any]:
+    """Make this session's session connection a saved one, same name and config;
+    the session's tabs on it keep working, as the name now resolves to the row."""
+    sc = _session_conns.get(sid, {}).get(name)
+    if sc is None:
+        return {"ok": False, "not_found": True, "message": f'no session connection named "{name}"'}
+    await _save_active_connection(name, sc.config, sc.type)
+    s = _sessions.get(sid)
+    if s is not None and s.name == name and s.database:
+        await _save_selected_database(name, s.database)
+    del _session_conns[sid][name]
+    remote.notify(sid, {"type": "connections"})
+    return {"ok": True}
+
+
 async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Drop a session connection, disconnecting the session if it is active."""
     if _session_conns.get(sid, {}).pop(name, None) is None:

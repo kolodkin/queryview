@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import os
 from contextlib import asynccontextmanager, suppress
+from importlib.metadata import version
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
@@ -38,12 +39,13 @@ from .connect import (
     request_token,
     rows_reply,
     run_query,
+    save_session_connection,
     saved_config,
     select_database,
     session_settings,
     unlock_connection,
 )
-from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade
+from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade, when_error
 from .dashboard_params import WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
     LookupError_,
@@ -128,7 +130,12 @@ async def session_header(request: Request, call_next):
 @router.get("/api/health")
 async def health() -> dict[str, Any]:
     # `scratch`: the e2e suite refuses a backend on the default data dir.
-    return {"status": "ok", "service": "queryview-backend", "scratch": bool(os.environ.get("DATA_DIR"))}
+    return {
+        "status": "ok",
+        "service": "queryview-backend",
+        "version": version("queryview"),
+        "scratch": bool(os.environ.get("DATA_DIR")),
+    }
 
 
 @router.get("/api/session")
@@ -351,6 +358,14 @@ async def db_unlock(request: Request):
     name, passphrase = _lock_body(await _read_json(request))
     r = await unlock_connection(request.state.sid, name, passphrase)
     return r if r["ok"] else _gate_error(r, (), default=400)
+
+
+# Save this session's session connection as a saved one.
+@router.post("/api/db/connections/save")
+async def db_connection_save(request: Request):
+    body = await _read_json(request)
+    r = await save_session_connection(request.state.sid, str(body.get("name", "")) if isinstance(body, dict) else "")
+    return r if r["ok"] else _gate_error(r, (), default=404)
 
 
 # A saved connection's config for the edit form, password blanked.
@@ -620,7 +635,7 @@ async def run_queries(request: Request):
     b = body if isinstance(body, dict) else {}
     # A page's draft from before the `query` rename may still carry `sql`.
     raw_queries, params = upgrade(b.get("queries"), b.get("params"))
-    queries = clean_queries(raw_queries)
+    queries = clean_queries(raw_queries, params)
     # With `params` the queries are templates, substituted here; a dashboard of
     # widgets alone sends none and still gets its selectors resolved.
     with_params = "params" in b
@@ -632,8 +647,6 @@ async def run_queries(request: Request):
         r = await run_dashboard_queries(request.state.sid, queries)
     resolved = resolved_part(r)
     await _mark_hook_errors(request.state.sid, resolved.get("params") or [])
-    if "connections" in r:
-        resolved["connections"] = r["connections"]
     # Reading drops a malformed param rather than refuse the dashboard; say which, as saving would.
     dropped = dashboard_params_dropped(params) if with_params else []
     if dropped:
@@ -671,10 +684,10 @@ async def dashboards_upsert(request: Request):
     raw_html = b.get("html")
     html = raw_html if isinstance(raw_html, str) else ""
     raw_queries, params = upgrade(b.get("queries"), b.get("params"))  # as /api/runqueries
-    queries = clean_queries(raw_queries)
+    queries = clean_queries(raw_queries, params)
     if not name or not html.strip():
         return JSONResponse({"ok": False, "message": "name and html are required"}, status_code=400)
-    perr = dashboard_params_error(params)
+    perr = dashboard_params_error(params) or when_error(raw_queries, params)
     if perr is not None:
         return JSONResponse({"ok": False, "message": perr}, status_code=400)
     try:

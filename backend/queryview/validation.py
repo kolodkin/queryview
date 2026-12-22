@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import Field, model_validator
 
 from .dashboard_params import (
     KINDS,
@@ -15,37 +17,82 @@ from .dashboard_params import (
     resolve_order,
     workspace_name_error,
 )
+from .strict import Strict, refusal
 
 MAX_LIMIT = 10000
 
 
-def _selector_error(entry: object, label: str) -> str | None:
-    """One selector spec's option rule — exactly one of `options` /
-    `options_query` — with messages prefixed by `label` (e.g. "params[0]")."""
-    if not isinstance(entry, dict):
-        return f"invalid {label} must be a mapping"
-    options, sql = entry.get("options"), entry.get("options_query")
-    if (options is None) == (sql is None):
-        return f"invalid {label} must declare exactly one of options or options_query"
-    if sql is not None and (not isinstance(sql, str) or not sql.strip()):
-        return f"invalid {label} options_query must be a non-empty string"
-    if options is not None:
-        if not isinstance(options, list) or not options:
-            return f"invalid {label} options must be a non-empty list"
-        if any(isinstance(v, (dict, list)) or v is None for v in options):
-            return f"invalid {label} options must be scalars"
-    return None
+class ParamSpec(Strict):
+    """One `params` entry. A stored `options_sql` is renamed before it gets here
+    (dashboard_entries.upgrade)."""
 
+    renamed = {"options_sql": "options_query"}
 
-def _connection_error(entry: dict[str, Any], label: str) -> str | None:
-    """A selector's optional `connection` / `database`: only beside options_query, each non-empty."""
-    for key in ("connection", "database"):
-        if key in entry:
-            if entry.get("options_query") is None:
-                return f"invalid {label} {key} needs options_query"
-            if not isinstance(entry[key], str) or not entry[key].strip():
-                return f"invalid {label} {key} must be a non-empty string"
-    return None
+    name: Annotated[str, Field(strict=True, min_length=1)]
+    kind: Any = "value"
+    readonly: Any = False
+    options: Any = None
+    options_query: Any = None
+    default: Any = None
+    connection: Any = None
+    database: Any = None
+
+    def _selector_error(self) -> str | None:
+        """The option rule: exactly one of `options` / `options_query`."""
+        options, query = self.options, self.options_query
+        if (options is None) == (query is None):
+            return "must declare exactly one of options or options_query"
+        if query is not None and (not isinstance(query, str) or not query.strip()):
+            return "options_query must be a non-empty string"
+        if options is not None:
+            if not isinstance(options, list) or not options:
+                return "options must be a non-empty list"
+            if any(isinstance(v, (dict, list)) or v is None for v in options):
+                return "options must be scalars"
+        return None
+
+    def _connection_error(self) -> str | None:
+        """The optional `connection` / `database`: only beside options_query, each non-empty."""
+        for key in ("connection", "database"):
+            if key in self.model_fields_set:
+                value = getattr(self, key)
+                if self.options_query is None:
+                    return f"{key} needs options_query"
+                if not isinstance(value, str) or not value.strip():
+                    return f"{key} must be a non-empty string"
+        return None
+
+    def _error(self) -> str | None:
+        kind = self.kind
+        if kind not in KINDS:
+            return f"kind must be one of {', '.join(KINDS)}"
+        if why := workspace_name_error(self.name, kind) or readonly_error(self.name, self.readonly):
+            return why
+        if why := self._connection_error():
+            return why
+        if kind == "text":
+            # Free input: an optional opening text, no list to pick from.
+            if self.options is not None or self.options_query is not None:
+                return "a text param takes no options"
+            if self.default is not None and not isinstance(self.default, str):
+                return "default must be a string"
+            return None
+        if kind == "each":
+            if self.default is not None:
+                return "an each param takes no default"
+            if isinstance(self.options, list) and len(self.options) > MAX_EACH:
+                return f"an each param takes no more than {MAX_EACH} options"
+        if self.default not in (None, "none"):
+            return "default must be 'none' when given"
+        if kind == "dimension" and self.options is None and self.options_query is None:
+            return None
+        return self._selector_error()
+
+    @model_validator(mode="after")
+    def _rules(self) -> ParamSpec:
+        if why := self._error():
+            raise ValueError(why)
+        return self
 
 
 def _shown(name: str) -> str:
@@ -59,43 +106,16 @@ def _name_of(entry: object) -> str | None:
 
 
 def _entry_error(entry: object, label: str) -> str | None:
-    """One `params` entry's own rules, with messages prefixed by `label`
-    (e.g. "params[0]") and, once the name is known, the name."""
+    """Why one `params` entry is refused, prefixed by `label` (e.g. "params[0]")
+    and, once the name is known, the name."""
     if not isinstance(entry, dict):
         return f"invalid {label} must be a mapping"
-    if "options_sql" in entry:  # a stored one is renamed before it gets here (dashboard_entries.upgrade)
-        return f"invalid {label} options_sql is now options_query"
+    why = refusal(ParamSpec, entry)
+    if why is None:
+        return None
     name = _name_of(entry)
-    if name is None:
-        return f"invalid {label} name must be a non-empty string"
-    label = f"{label} {_shown(name)}"
-    kind = entry.get("kind", "value")
-    if kind not in KINDS:
-        return f"invalid {label} kind must be one of {', '.join(KINDS)}"
-    if why := workspace_name_error(name, kind):
-        return f"invalid {label} {why}"
-    if why := readonly_error(name, entry.get("readonly", False)):
-        return f"invalid {label} {why}"
-    if err := _connection_error(entry, label):
-        return err
-    if kind == "text":
-        # Free input: an optional opening text, no list to pick from.
-        if entry.get("options") is not None or entry.get("options_query") is not None:
-            return f"invalid {label} a text param takes no options"
-        default = entry.get("default")
-        if default is not None and not isinstance(default, str):
-            return f"invalid {label} default must be a string"
-        return None
-    if kind == "each":
-        if entry.get("default") is not None:
-            return f"invalid {label} an each param takes no default"
-        if isinstance(entry.get("options"), list) and len(entry["options"]) > MAX_EACH:
-            return f"invalid {label} an each param takes no more than {MAX_EACH} options"
-    if entry.get("default") not in (None, "none"):
-        return f"invalid {label} default must be 'none' when given"
-    if kind == "dimension" and entry.get("options") is None and entry.get("options_query") is None:
-        return None
-    return _selector_error(entry, label)
+    shown = "" if name is None or any(key in entry for key in ParamSpec.renamed) else f" {_shown(name)}"
+    return f"invalid {label}{shown} {why}"
 
 
 def _twice(label: str, name: str) -> str:

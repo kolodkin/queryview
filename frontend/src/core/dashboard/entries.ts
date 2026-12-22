@@ -5,13 +5,23 @@
 // refuses a mix (backend/queryview/dashboard_entries.py). These accessors let
 // the page read and edit either kind, and switch a whole dashboard between them.
 
-export type QueryEntry = string | { connection: string; query: string; database?: string }
+export type QueryEntry =
+  | string
+  | {
+      connection: string
+      query: string
+      database?: string
+      // Fail alone instead of failing the run (docs/user_guide/dashboard_authoring.md).
+      on_error?: 'report'
+      // Run only while a line of the param's value is `has_line`.
+      when?: { param: string; has_line: string }
+    }
 
 // One connection of a federated run's reply, in first-use order.
 export type FederatedConnection = {
   name: string
   database: string | null
-  status: 'ok' | 'failed' | 'locked' | 'unknown'
+  status: 'ok' | 'failed' | 'locked' | 'unknown' | 'skipped'
   queries: string[]
   message?: string
 }

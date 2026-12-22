@@ -6,13 +6,14 @@
 import { useMemo, type Ref } from 'react'
 
 import type { ResolvedParam } from './params'
-import { buildSrcDoc, type DashboardResults, type QvTheme } from './srcDoc'
+import { buildSrcDoc, type DashboardResults, type FrameStatus, type QvTheme } from './srcDoc'
 
 export function DashboardFrame({
   html,
   results,
   params = [],
   theme,
+  status,
   ref,
   testid = 'dashboard-frame',
   className = 'h-[78vh] w-full rounded-xl border border-white/10 bg-white',
@@ -22,6 +23,8 @@ export function DashboardFrame({
   params?: ResolvedParam[]
   // --qv-* overrides for the frame, which the host page's variables don't reach.
   theme?: QvTheme
+  // A federated run's `window.queryStatus` and `window.connections`.
+  status?: FrameStatus
   // The host answers set-params messages only from this frame.
   ref?: Ref<HTMLIFrameElement>
   testid?: string
@@ -32,7 +35,10 @@ export function DashboardFrame({
   // so an inline object doesn't reload the frame on every render.
   const themeKey = JSON.stringify(theme)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const srcDoc = useMemo(() => buildSrcDoc(html, results, params, theme), [html, results, themeKey])
+  const srcDoc = useMemo(
+    () => buildSrcDoc(html, results, params, theme, status),
+    [html, results, themeKey],
+  )
   return (
     <iframe
       ref={ref}

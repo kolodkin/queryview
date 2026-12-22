@@ -99,7 +99,9 @@ def test_good_fields_pass():
 
 def test_hook_from_files_reads_the_script_and_meta():
     assert hooks.hook_from_files({"hook.py": OK}) == {"script": OK, "every": None, "env": None}
-    meta = "name: ignored\nevery: 120\nenv: [WATCH_REGION]\n"
+    with pytest.raises(ValueError, match="meta.yaml: unknown key 'name'"):
+        hooks.hook_from_files({"hook.py": OK, "meta.yaml": "name: watchlist\nevery: 120\n"})
+    meta = "every: 120\nenv: [WATCH_REGION]\n"
     assert hooks.hook_from_files({"hook.py": OK, "meta.yaml": meta}) == {
         "script": OK,
         "every": 120,

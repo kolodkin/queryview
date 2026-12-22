@@ -8,6 +8,7 @@ const ICON: Record<FederatedConnection['status'], string> = {
   failed: '🔴',
   locked: '🔒',
   unknown: '⚪',
+  skipped: '⏭',
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`

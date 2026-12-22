@@ -197,6 +197,10 @@ restarts (the session then reads as disconnected).
   active one marked). Your own get none.
 - When one is added or removed, an armed tab's lists refresh.
 - You add one with **Session only — don't save** on the new-connection form.
+<!-- req: save-session-connection -->
+- **Save** (💾) on its card makes it a saved connection of yours, under the
+  same name and config, password included: it survives a restart, loses its
+  `agent` badge, and the agent can no longer remove it.
 - Names are unique across saved connections and all sessions' ones.
 - The agent may open its own tabs on, and query, any unlocked connection it
   can [reach](#agent-file-paths).

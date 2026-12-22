@@ -33,6 +33,11 @@ def test_dashboard_params_selector_rules():
     assert dashboard_params_error([{"name": "p", "options": [{"a": "b"}]}]) is not None
 
 
+def test_dashboard_params_rejects_an_unknown_key():
+    spec = [{"name": "region", "options": ["eu"], "label": "Region"}]
+    assert dashboard_params_error(spec) == "invalid params[0] 'region' unknown key 'label'"
+
+
 def test_dashboard_params_rejects_a_name_declared_twice():
     twice = [{"name": "col", "kind": "text"}, {"name": "col", "kind": "identifier", "options": ["city"]}]
     assert dashboard_params_error(twice) == "invalid params[1] 'col' is declared twice"

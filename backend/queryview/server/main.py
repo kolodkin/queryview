@@ -11,6 +11,7 @@ import asyncio
 import logging
 import sys
 from contextlib import asynccontextmanager, suppress
+from importlib.metadata import version
 from typing import Any
 
 import uvicorn
@@ -142,7 +143,7 @@ def create_app(config: ServerConfig) -> FastAPI:
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
-        return {"status": "ok", "service": "queryview-server"}
+        return {"status": "ok", "service": "queryview-server", "version": version("queryview")}
 
     @app.get("/api/connections")
     async def connections() -> list[dict[str, str]]:
@@ -188,7 +189,7 @@ def create_app(config: ServerConfig) -> FastAPI:
             dash["params"],
             clean_values(body.get("values"), dash["params"]),
         )
-        resolved = {**resolved_part(r), **({"connections": r["connections"]} if "connections" in r else {})}
+        resolved = resolved_part(r)
         if not r["ok"]:
             return _fail(r["message"], **resolved)
         return {"ok": True, "results": r["results"], **resolved}
