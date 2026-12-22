@@ -9,7 +9,7 @@ import json
 from collections.abc import Awaitable, Callable
 from typing import Any, NamedTuple
 
-from .base import Column, QueryRows, RowsResult
+from .base import Column, Err, QueryRows, RowsResult
 
 GRAPH_META = [Column("n", "Node"), Column("r", "Relationship"), Column("m", "Node")]
 
@@ -43,6 +43,22 @@ def parse_id(raw: Any) -> list[str] | None:
     return parsed if ok else None
 
 
+def page_ids(node_ids: list[str]) -> list[list[str]] | Err:
+    """`linked`'s node ids parsed, all of one table."""
+    parsed = [p for p in map(parse_id, node_ids) if p is not None]
+    if len(parsed) < len(node_ids) or len({p[0] for p in parsed}) > 1:
+        return Err("invalid node id")
+    return parsed
+
+
+def key_of(keys: Keys, ids: list[list[str]]) -> list[tuple[str, str]] | Err:
+    """The usable key of the table parsed `ids` (one or more) name, each with a value per key column."""
+    key = keys.get(ids[0][0])
+    if key is None or any(len(p) != len(key) + 1 for p in ids):
+        return Err("no such table or key")
+    return key
+
+
 def ends(table: str, keys: Keys, fks: list[Fk]) -> list[tuple[Fk, str, bool]]:
     """One entry per foreign key end `table` sits at: (key, other table, the row is the child)."""
     out = [(f, f.parent, True) for f in fks if f.child == table and f.parent in keys]
@@ -53,6 +69,11 @@ def pairs(f: Fk, is_child: bool) -> list[tuple[str, str]]:
     """(this row's column, the other row's column) for each column of `f`."""
     mine, theirs = (f.child_cols, f.parent_cols) if is_child else (f.parent_cols, f.child_cols)
     return list(zip(mine, theirs, strict=True))
+
+
+def on(f: Fk, is_child: bool, q: Callable[[str], str]) -> str:
+    """The join of row `t` to the row `o` at the other end of `f`, identifiers quoted with `q`."""
+    return " AND ".join(f"o.{q(b)} = t.{q(a)}" for a, b in pairs(f, is_child))
 
 
 def with_keys(tables: list[dict[str, Any]], catalog: Catalog) -> list[dict[str, Any]]:

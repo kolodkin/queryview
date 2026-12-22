@@ -1,5 +1,5 @@
 // The mark of a row that has linked rows: three nodes joined by two
-// relationships, in the first node colours GraphView draws with
+// relationships, in node colours from GraphView's palette
 // (docs/user_guide/explorer.md, "Rows as a graph").
 export function GraphIcon({ label, testid }: { label: string; testid: string }) {
   return (

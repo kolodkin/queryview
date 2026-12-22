@@ -483,7 +483,7 @@ async def db_query(request: Request):
 AROUND_LIMIT = 300
 
 
-# A Postgres row and the rows one foreign key away (the Explorer's graph).
+# A row and the rows one foreign key away (the Explorer's graph).
 @router.post("/api/db/around")
 async def db_around(request: Request):
     body = await _read_json(request)
@@ -499,7 +499,7 @@ async def db_around(request: Request):
     return {"ok": True, "meta": r["meta"], "data": r["data"]}
 
 
-# Which of a Postgres page's rows have linked rows (the Explorer's graph mark).
+# Which of a page's rows have linked rows (the Explorer's graph mark).
 @router.post("/api/db/linked")
 async def db_linked(request: Request):
     body = await _read_json(request)

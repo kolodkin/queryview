@@ -43,7 +43,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
-from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, node_id, pairs, parse_id, with_keys
+from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 
 @dataclass(frozen=True)
@@ -90,7 +90,8 @@ async def _connect(c: SqliteConfig, timeout: float | None = None, read_only: boo
     except BaseException:
         # A failed open stops aiosqlite's thread without waiting; wait here, or
         # it may answer a loop the caller has closed (asyncio.run) and die.
-        await asyncio.to_thread(conn._thread.join, 5)
+        if thread := getattr(conn, "_thread", None):  # private: a renamed one must not hide the open error
+            await asyncio.to_thread(thread.join, 5)
         raise
     try:
         deadline = time.monotonic() + (query_timeout.get() if timeout is None else timeout)
@@ -249,9 +250,9 @@ class SqliteDriver:
         try:
             async with _connect(config) as conn:
                 keys, fks = await _catalog(conn, config)
-                key = keys.get(table)
-                if key is None or len(key) != len(values):
-                    return Err("no such table or key")
+                key = key_of(keys, [parsed])
+                if isinstance(key, Err):
+                    return key
                 picked = " AND ".join(f"t.{_q(c)} = ?" for c, _ in key)
                 async with conn.execute(f"SELECT t.* FROM {_q(table)} t WHERE {picked}", values) as cur:
                     found = await cur.fetchone()
@@ -264,8 +265,10 @@ class SqliteDriver:
                         break
                     width = len(keys[other])
                     texts = ", ".join(f"CAST(o.{_q(c)} AS TEXT)" for c, _ in keys[other])
-                    on = " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in pairs(f, is_child))
-                    sql = f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {on} WHERE {picked} LIMIT ?"
+                    sql = (
+                        f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {on(f, is_child, _q)} "
+                        f"WHERE {picked} LIMIT ?"
+                    )
                     async with conn.execute(sql, [*values, limit - len(links)]) as cur:
                         for r in await cur.fetchall():
                             links.append((f, other, is_child, list(r[:width]), _props(cur, r, width)))
@@ -275,35 +278,31 @@ class SqliteDriver:
 
     async def linked(self, config: SqliteConfig, database: str | None, node_ids: list[str]) -> list[str] | Err:
         """Those of `node_ids`, rows of one table, that have a row one foreign key away."""
-        parsed = [p for p in map(parse_id, node_ids) if p is not None]
-        if len(parsed) < len(node_ids) or len({p[0] for p in parsed}) > 1:
-            return Err("invalid node id")
+        parsed = page_ids(node_ids)
+        if isinstance(parsed, Err):
+            return parsed
         if not parsed:
             return []
         table = parsed[0][0]
         try:
             async with _connect(config) as conn:
                 keys, fks = await _catalog(conn, config)
-                key = keys.get(table)
-                if key is None or any(len(p) != len(key) + 1 for p in parsed):
-                    return Err("no such table or key")
-                touching = ends(table, keys, fks)
-                if not touching:
-                    return []
+                key = key_of(keys, parsed)
+                if isinstance(key, Err):
+                    return key
                 cols = ", ".join(f"t.{_q(c)}" for c, _ in key)
-                row = "(" + ", ".join("?" * len(key)) + ")"
-                exists = " OR ".join(
-                    f"EXISTS (SELECT 1 FROM {_q(other)} o WHERE "
-                    + " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in pairs(f, is_child))
-                    + ")"
-                    for f, other, is_child in touching
-                )
+                rows = ", ".join(["(" + ", ".join("?" * len(key)) + ")"] * len(parsed))
                 texts = ", ".join(f"CAST(t.{_q(c)} AS TEXT)" for c, _ in key)
-                sql = (
-                    f"SELECT {texts} FROM {_q(table)} t WHERE ({cols}) IN (VALUES {', '.join([row] * len(parsed))}) "
-                    f"AND ({exists})"
-                )
-                async with conn.execute(sql, [v for p in parsed for v in p[1:]]) as cur:
+                # One branch per end: an OR of EXISTS would probe each row's ends one by one.
+                branches = [
+                    f"SELECT {texts} FROM {_q(table)} t WHERE ({cols}) IN (VALUES {rows}) "
+                    f"AND EXISTS (SELECT 1 FROM {_q(other)} o WHERE {on(f, is_child, _q)})"
+                    for f, other, is_child in ends(table, keys, fks)
+                ]
+                if not branches:
+                    return []
+                args = [v for p in parsed for v in p[1:]] * len(branches)
+                async with conn.execute(" UNION ".join(branches), args) as cur:
                     return [node_id(table, list(r)) for r in await cur.fetchall()]
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))

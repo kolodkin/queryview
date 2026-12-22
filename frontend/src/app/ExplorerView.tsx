@@ -50,7 +50,7 @@ type TableInfo = {
   query: string
   path?: string | null
   view?: boolean
-  // A Postgres table's primary key columns, when its rows can be graph nodes.
+  // A table's primary key columns, when its rows can be graph nodes.
   key?: string[]
 }
 
@@ -68,9 +68,9 @@ function tableMeta(t: TableInfo): string | null {
 // select / order-by select as the query panel. Field selection is client-side
 // column visibility, order-by and pagination go to the server.
 // A Neo4j label page draws the neighbourhood of the nodes picked in it, fetched
-// here (docs/user_guide/graph.md, "A node's neighbourhood"). So does a Postgres
-// table page, whose rows are the nodes (docs/user_guide/explorer.md, "Postgres
-// rows as a graph").
+// here (docs/user_guide/graph.md, "A node's neighbourhood"). So does a keyed
+// table page, whose rows are the nodes (docs/user_guide/explorer.md, "Rows as
+// a graph").
 const AROUND_LIMIT = 300
 const AROUND_QUERY =
   'MATCH (n) WHERE elementId(n) = {id:literal} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m'
@@ -447,6 +447,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     () => shownColumnIndices(columns, fields, visibleCols),
     [columns, fields, visibleCols],
   )
+  const tableProps = { columns, rows, types, shownIdx, testid: 'explorer-output', dimmed: busy }
 
   if (!ready) {
     return (
@@ -736,12 +737,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                   pageGraph
                     ? ({ picked, onPick }) => (
                         <ResultsTable
-                          columns={columns}
-                          rows={rows}
-                          types={types}
-                          shownIdx={shownIdx}
-                          testid="explorer-output"
-                          dimmed={busy}
+                          {...tableProps}
                           selectedRow={picked === null ? -1 : rowIds.indexOf(picked)}
                           onRowClick={(i) => onPick(rowIds[i])}
                           rowMark={(i) =>
@@ -754,14 +750,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                     : undefined
                 }
               >
-                <ResultsTable
-                  columns={columns}
-                  rows={rows}
-                  types={types}
-                  shownIdx={shownIdx}
-                  testid="explorer-output"
-                  dimmed={busy}
-                />
+                <ResultsTable {...tableProps} />
               </GraphPanel>
             )}
             {error && (

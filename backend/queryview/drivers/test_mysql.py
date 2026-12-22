@@ -361,7 +361,7 @@ def test_mysql_linked_asks_once_for_the_page(monkeypatch):
     r = asyncio.run(MySqlDriver().linked(CFG, "shop", ['["authors","1"]', '["authors","2"]']))
     assert r == ['["authors","1"]']
     (sql,) = [s for s in log["sql"] if "EXISTS" in s]
-    assert "t.`id` IN (CAST(_utf8mb4 X'31' AS SIGNED), CAST(_utf8mb4 X'32' AS SIGNED))" in sql
+    assert "(t.`id`) IN ((CAST(_utf8mb4 X'31' AS SIGNED)), (CAST(_utf8mb4 X'32' AS SIGNED)))" in sql
 
 
 # req: architecture/api/catalog-cache

@@ -42,7 +42,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
-from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, node_id, pairs, parse_id, with_keys
+from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 _BOOTSTRAP_DBS = ("postgres", "template1")
 
@@ -155,15 +155,10 @@ def _q(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _props(attrs: Any, values: list[Any]) -> dict[str, Any]:
-    """A row's columns by name, converted as a page row's are."""
-    rows = _to_rows(attrs, [values])
-    return {c.name: v for c, v in zip(rows.meta, rows.data[0], strict=True)}
-
-
-def _on(f: Fk, is_child: bool) -> str:
-    """The join of row `t` to the row `o` at the other end of `f`."""
-    return " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in pairs(f, is_child))
+def _rows(attrs: Any, values: list[list[Any]]) -> list[dict[str, Any]]:
+    """Rows as {column: value}, converted as a page row's are."""
+    rows = _to_rows(attrs, values)
+    return [dict(zip((c.name for c in rows.meta), r, strict=True)) for r in rows.data]
 
 
 async def _primary_keys(conn: Any) -> Keys:
@@ -272,9 +267,9 @@ class PostgresDriver:
         try:
             async with _connect(config, database) as conn, conn.transaction(readonly=True):
                 keys, fks = await _catalog(conn, config, database)
-                key = keys.get(table)
-                if key is None or len(key) != len(values):
-                    return Err("no such table or key")
+                key = key_of(keys, [parsed])
+                if isinstance(key, Err):
+                    return key
                 picked = " AND ".join(f"t.{_q(c)} = ${i}::text::{t}" for i, (c, t) in enumerate(key, 1))
                 picked_stmt = await conn.prepare(f"SELECT t.* FROM {_q(table)} t WHERE {picked}")
                 found = await picked_stmt.fetch(*values)
@@ -287,45 +282,43 @@ class PostgresDriver:
                     width = len(keys[other])
                     texts = ", ".join(f"o.{_q(c)}::text AS _qv_k{n}" for n, (c, _) in enumerate(keys[other]))
                     stmt = await conn.prepare(
-                        f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {_on(f, is_child)} "
+                        f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {on(f, is_child, _q)} "
                         f"WHERE {picked} LIMIT ${len(key) + 1}"
                     )
-                    for r in await stmt.fetch(*values, limit - len(links)):
-                        vals = list(r)
-                        props = _props(stmt.get_attributes()[width:], vals[width:])
-                        links.append((f, other, is_child, vals[:width], props))
-                return graph_rows(table, values, _props(picked_stmt.get_attributes(), list(found[0])), links)
+                    rows = [list(r) for r in await stmt.fetch(*values, limit - len(links))]
+                    props = _rows(stmt.get_attributes()[width:], [r[width:] for r in rows])
+                    links += [(f, other, is_child, r[:width], p) for r, p in zip(rows, props, strict=True)]
+                return graph_rows(table, values, _rows(picked_stmt.get_attributes(), [list(found[0])])[0], links)
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 
     async def linked(self, config: PgConfig, database: str | None, node_ids: list[str]) -> list[str] | Err:
         """Those of `node_ids`, rows of one table, that have a row one foreign key away."""
-        parsed = [p for p in map(parse_id, node_ids) if p is not None]
-        if len(parsed) < len(node_ids) or len({p[0] for p in parsed}) > 1:
-            return Err("invalid node id")
+        parsed = page_ids(node_ids)
+        if isinstance(parsed, Err):
+            return parsed
         if not parsed:
             return []
         table = parsed[0][0]
         try:
             async with _connect(config, database) as conn, conn.transaction(readonly=True):
                 keys, fks = await _catalog(conn, config, database)
-                key = keys.get(table)
-                if key is None or any(len(p) != len(key) + 1 for p in parsed):
-                    return Err("no such table or key")
-                touching = ends(table, keys, fks)
-                if not touching:
-                    return []
+                key = key_of(keys, parsed)
+                if isinstance(key, Err):
+                    return key
                 n = range(1, len(key) + 1)
                 page = f"unnest({', '.join(f'${i}::text[]' for i in n)}) AS p({', '.join(f'c{i}' for i in n)})"
                 same = " AND ".join(f"t.{_q(c)} = p.c{i}::{t}" for i, (c, t) in zip(n, key, strict=True))
-                exists = " OR ".join(
-                    f"EXISTS (SELECT 1 FROM {_q(other)} o WHERE {_on(f, is_child)})" for f, other, is_child in touching
-                )
-                rows = await conn.fetch(
-                    f"SELECT ARRAY[{', '.join(f't.{_q(c)}::text' for c, _ in key)}] AS key "
-                    f"FROM {_q(table)} t JOIN {page} ON {same} WHERE {exists}",
-                    *([p[i] for p in parsed] for i in n),
-                )
+                texts = ", ".join(f"t.{_q(c)}::text" for c, _ in key)
+                # One branch per end: an OR of EXISTS would probe each row's ends one by one.
+                branches = [
+                    f"SELECT ARRAY[{texts}] AS key FROM {_q(table)} t JOIN {page} ON {same} "
+                    f"WHERE EXISTS (SELECT 1 FROM {_q(other)} o WHERE {on(f, is_child, _q)})"
+                    for f, other, is_child in ends(table, keys, fks)
+                ]
+                if not branches:
+                    return []
+                rows = await conn.fetch(" UNION ".join(branches), *([p[i] for p in parsed] for i in n))
                 return [node_id(table, list(r["key"])) for r in rows]
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))

@@ -46,7 +46,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
-from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, node_id, pairs, parse_id, with_keys
+from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 
 @dataclass(frozen=True)
@@ -295,9 +295,10 @@ async def _catalog(conn: Any, c: MySqlConfig, database: str | None, fresh: bool 
     return await cached(("mysql", c.host, c.port, c.username, database), lambda: _read_catalog(conn), fresh)
 
 
-def _props(description: Any, row: Any) -> dict[str, Any]:
-    rows = _to_rows(description, [row])
-    return {c.name: v for c, v in zip(rows.meta, rows.data[0], strict=True)}
+def _rows(description: Any, records: Any) -> list[dict[str, Any]]:
+    """Rows as {column: value}, converted as a page row's are."""
+    rows = _to_rows(description, records)
+    return [dict(zip((c.name for c in rows.meta), r, strict=True)) for r in rows.data]
 
 
 class MySqlDriver:
@@ -367,9 +368,9 @@ class MySqlDriver:
         try:
             async with _connect(config, database) as conn:
                 keys, fks = await _catalog(conn, config, database)
-                key = keys.get(table)
-                if key is None or len(key) != len(values):
-                    return Err("no such table or key")
+                key = key_of(keys, [parsed])
+                if isinstance(key, Err):
+                    return key
                 await _fetch(conn, _READ_ONLY, None, query_timeout.get())
                 picked = _same(key, values)
                 description, found, _ = await _fetch(
@@ -381,63 +382,52 @@ class MySqlDriver:
                 for f, other, is_child in ends(table, keys, fks):
                     if len(links) >= limit:
                         break
-                    other_key = keys[other]
-                    texts = ", ".join(f"CAST(o.{_q(c)} AS CHAR) AS _qv_k{i}" for i, (c, _) in enumerate(other_key))
-                    on = " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in pairs(f, is_child))
+                    width = len(keys[other])
+                    texts = ", ".join(f"CAST(o.{_q(c)} AS CHAR) AS _qv_k{n}" for n, (c, _) in enumerate(keys[other]))
                     desc, rows, _ = await _fetch(
                         conn,
-                        f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {on} "
+                        f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {on(f, is_child, _q)} "
                         f"WHERE {picked} LIMIT {int(limit - len(links))}",
                         None,
                         query_timeout.get(),
                     )
-                    width = len(other_key)
-                    for row in rows:
-                        props = _props(desc[width:], row[width:])
-                        links.append((f, other, is_child, [str(v) for v in row[:width]], props))
-                return graph_rows(table, values, _props(description, found[0]), links)
+                    props = _rows(desc[width:], [r[width:] for r in rows])
+                    links += [
+                        (f, other, is_child, [str(v) for v in r[:width]], p) for r, p in zip(rows, props, strict=True)
+                    ]
+                return graph_rows(table, values, _rows(description, found[:1])[0], links)
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 
     async def linked(self, config: MySqlConfig, database: str | None, node_ids: list[str]) -> list[str] | Err:
         """Those of `node_ids`, rows of one table, that have a row one foreign key away."""
-        parsed = [p for p in map(parse_id, node_ids) if p is not None]
-        if len(parsed) < len(node_ids) or len({p[0] for p in parsed}) > 1:
-            return Err("invalid node id")
+        parsed = page_ids(node_ids)
+        if isinstance(parsed, Err):
+            return parsed
         if not parsed:
             return []
         table = parsed[0][0]
         try:
             async with _connect(config, database) as conn:
                 keys, fks = await _catalog(conn, config, database)
-                key = keys.get(table)
-                if key is None or any(len(p) != len(key) + 1 for p in parsed):
-                    return Err("no such table or key")
-                touching = ends(table, keys, fks)
-                if not touching:
-                    return []
-                await _fetch(conn, _READ_ONLY, None, query_timeout.get())
-                if len(key) == 1:
-                    page = f"t.{_q(key[0][0])} IN ({', '.join(_value(p[1], key[0][1]) for p in parsed)})"
-                else:
-                    cols = ", ".join(f"t.{_q(c)}" for c, _ in key)
-                    tuples = ", ".join(
-                        "(" + ", ".join(_value(v, k) for (_, k), v in zip(key, p[1:], strict=True)) + ")"
-                        for p in parsed
-                    )
-                    page = f"({cols}) IN ({tuples})"
-                exists = " OR ".join(
-                    "EXISTS (SELECT 1 FROM "
-                    f"{_q(other)} o WHERE {' AND '.join(f'o.{_q(b)} = t.{_q(a)}' for a, b in pairs(f, is_child))})"
-                    for f, other, is_child in touching
+                key = key_of(keys, parsed)
+                if isinstance(key, Err):
+                    return key
+                cols = ", ".join(f"t.{_q(c)}" for c, _ in key)
+                tuples = ", ".join(
+                    "(" + ", ".join(_value(v, k) for (_, k), v in zip(key, p[1:], strict=True)) + ")" for p in parsed
                 )
                 texts = ", ".join(f"CAST(t.{_q(c)} AS CHAR)" for c, _ in key)
-                _, rows, _ = await _fetch(
-                    conn,
-                    f"SELECT {texts} FROM {_q(table)} t WHERE {page} AND ({exists})",
-                    None,
-                    query_timeout.get(),
-                )
+                # One branch per end: an OR of EXISTS would probe each row's ends one by one.
+                branches = [
+                    f"SELECT {texts} FROM {_q(table)} t WHERE ({cols}) IN ({tuples}) "
+                    f"AND EXISTS (SELECT 1 FROM {_q(other)} o WHERE {on(f, is_child, _q)})"
+                    for f, other, is_child in ends(table, keys, fks)
+                ]
+                if not branches:
+                    return []
+                await _fetch(conn, _READ_ONLY, None, query_timeout.get())
+                _, rows, _ = await _fetch(conn, " UNION ".join(branches), None, query_timeout.get())
                 return [node_id(table, [str(v) for v in r]) for r in rows]
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
