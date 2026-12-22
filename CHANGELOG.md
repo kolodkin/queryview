@@ -14,6 +14,18 @@ version, anything else the patch version.
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
 
+### Changed
+
+- **Breaking:** a connection the agent adds over MCP belongs to no session:
+  every tab lists it, and `new_script`, `new_explorer` and `new_dashboard`
+  open a tab on it by name. `add_connection` and
+  `remove_connection` take no `session_id`.
+
+### Removed
+
+- **Breaking:** the `new_connection` MCP tool. Call `add_connection`, then a
+  `new_*` tool naming the connection.
+
 ## [0.1.0] - 2026-12-21
 
 Query text is named `query` instead of `sql`: on a Neo4j connection it is

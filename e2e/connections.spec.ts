@@ -175,25 +175,20 @@ test("locked connection keeps the agent out", async ({ page, seeds, baseURL }) =
   expect((await mcp("run_query", { query: "SELECT 1" })).ok).toBeTruthy();
 });
 
-// req: user_guide/connect/agent-file-paths
+// req: user_guide/connect/agent-file-paths, user_guide/connect/agent-connections
 test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", async ({ context, seeds, baseURL }) => {
   test.skip(Boolean(process.env.BASE_URL), "needs a backend this suite starts, which sets AGENT_FILE_PATHS");
   const outside = await seeds.duckdb();
   const inside = join(AGENT_DIR, `sales-${uid()}.duckdb`);
   copyFileSync(outside, inside);
   try {
-    const add = (path: string) =>
-      mcpCall(baseURL!, "new_connection", {
-        session_name: "sales",
-        name: `agent-duck-${uid()}`,
-        type: "duckdb",
-        config: { path },
-      });
+    const name = `agent-duck-${uid()}`;
+    const add = (path: string) => mcpCall(baseURL!, "add_connection", { name, type: "duckdb", config: { path } });
     expect(await add(outside)).toMatchObject({ ok: false });
-    const made = await add(inside);
+    expect(await add(inside)).toMatchObject({ ok: true });
+    // Added on no session: a tab of the agent's own opens on it by name.
+    const made = await mcpCall(baseURL!, "new_explorer", { session_name: "sales", connection: name, table: "items" });
     expect(made).toMatchObject({ ok: true });
-    const explored = await mcpCall(baseURL!, "open_explorer", { session_id: made.session_id, table: "items" });
-    expect(explored).toMatchObject({ ok: true });
     const tab = await context.newPage();
     await tab.goto(made.url as string);
     await expect(tab.getByTestId("explorer-output")).toContainText("gamma");

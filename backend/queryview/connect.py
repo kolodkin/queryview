@@ -239,7 +239,7 @@ async def list_connection_names() -> list[str]:
 async def unknown_connection_message(name: str, sid: str = "") -> str:
     """The error for an unresolvable connection name, listing the valid ones (the
     session's own first) so a caller (typically an agent) can retry without guessing."""
-    names = [*_session_conns.get(sid, {}), *await list_connection_names()]
+    names = [*_conns_of(sid), *await list_connection_names()]
     return f'no connection named "{name}"; available: {", ".join(names) if names else "(none)"}'
 
 
@@ -414,12 +414,20 @@ class _SessionConn:
 
 # Session connections: sid -> name -> connection. Memory only — never written to
 # the connections table, invisible to other sessions, gone on restart or when
-# the session is deleted. See docs/user_guide/connect.md#session-connections.
+# the session is deleted. The agent's sit under AGENT_CONNS, no session's id:
+# every session resolves them, and only a remove or a restart drops them.
+# See docs/user_guide/connect.md#session-connections.
 _session_conns: dict[str, dict[str, _SessionConn]] = {}
+AGENT_CONNS = ""
+
+
+def _conns_of(sid: str) -> dict[str, _SessionConn]:
+    """The session's own connections, then the agent's."""
+    return {**_session_conns.get(sid, {}), **_session_conns.get(AGENT_CONNS, {})}
 
 
 def _session_conn(sid: str, name: str) -> _SessionConn | None:
-    return _session_conns.get(sid, {}).get(name)
+    return _conns_of(sid).get(name)
 
 
 async def _resolve(sid: str, name: str) -> tuple[str, DriverConfig] | None:
@@ -809,8 +817,8 @@ async def delete_connection(sid: str, name: str, passphrase: str) -> dict[str, A
 
 
 async def list_connections_for(sid: str) -> list[dict[str, Any]]:
-    """This session's connections, then the saved ones, each tagged with its
-    scope and creator."""
+    """This session's connections and the agent's, then the saved ones, each
+    tagged with its scope and creator."""
     own = [
         {
             "name": n,
@@ -821,7 +829,7 @@ async def list_connections_for(sid: str) -> list[dict[str, Any]]:
             "created_by": c.created_by,
             "locked": False,
         }
-        for n, c in _session_conns.get(sid, {}).items()
+        for n, c in _conns_of(sid).items()
     ]
     return own + [{**c, "scope": "saved", "created_by": "user"} for c in await list_connections()]
 
@@ -863,27 +871,28 @@ async def add_session_connection(
 ) -> tuple[_SessionState | None, str | None]:
     """Add a session connection after checking it connects; its built state, or
     the error. A name already used by a saved or session connection is refused,
-    so a name means one thing."""
-    if not sid:
+    so a name means one thing. The agent's belongs to no session (AGENT_CONNS)."""
+    owner = AGENT_CONNS if created_by == "agent" else sid
+    if not sid and created_by != "agent":
         return None, "no session"
     if (taken := await _name_taken(name)) is not None:
         return None, taken
     state, message = await _build_session(name, config, None, conn_type, await session_settings(sid))
     if state is not None:
-        _session_conns.setdefault(sid, {})[name] = _SessionConn(conn_type, config, created_by, _now_ms())
-        remote.notify(sid, {"type": "connections"})
+        _session_conns.setdefault(owner, {})[name] = _SessionConn(conn_type, config, created_by, _now_ms())
+        remote.notify_all({"type": "connections"})
     return state, message
 
 
 async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
-    """Drop a session connection, disconnecting the session if it is active."""
-    if _session_conns.get(sid, {}).pop(name, None) is None:
+    """Drop the session's connection `name`, or the agent's, disconnecting
+    every session on it."""
+    owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
+    if _session_conns.get(owner, {}).pop(name, None) is None:
         return {"ok": False, "message": f'no session connection named "{name}"'}
-    remote.notify(sid, {"type": "connections"})
-    # The row, not the LRU cache: an evicted session must not keep pointing here.
-    rec = await sessions.get_session_rec(sid)
-    if rec is not None and rec.connection_name == name:
-        await disconnect(sid)
+    remote.notify_all({"type": "connections"})
+    _drop_cached(name)
+    await sessions.clear_connection(name)  # the rows: an evicted session must not keep pointing here
     return {"ok": True}
 
 

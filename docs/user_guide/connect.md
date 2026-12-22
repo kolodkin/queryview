@@ -184,6 +184,9 @@ restarts (the session then reads as disconnected).
   active one marked). Your own get none.
 - When one is added or removed, an armed tab's lists refresh.
 - You add one with **Session only — don't save** on the new-connection form.
+  <!-- req: agent-connections -->
+- One the agent adds belongs to no session: every tab lists it and the agent
+  opens its own tabs on it, until it is removed or the backend restarts.
 - Names are unique across saved connections and all sessions' ones.
 - The agent may open its own tabs on, and query, any unlocked connection it
   can [reach](#agent-file-paths).

@@ -24,15 +24,15 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - `list_databases(session_id, connection?)` lists the databases of each
     listed connection, or of `connection` only. Each is marked `reachable`
     too; an unreachable one lists no databases.
-  - `add_connection(session_id, name, type, config)` adds a ClickHouse,
-    Postgres, MySQL or Neo4j session connection, or a reachable DuckDB or
-    SQLite one. `read_only: true` in `config` makes it
+  - `add_connection(name, type, config)` adds a ClickHouse, Postgres, MySQL
+    or Neo4j connection, or a reachable DuckDB or SQLite one. It takes no
+    session: every session resolves it by name, so a `new_*` tool opens a tab
+    on it. `read_only: true` in `config` makes it
     [read-only](../user_guide/connect.md#read-only-connections).
-  - `new_connection(session_name, name, type, config)` adds one to a new tab
-    and opens it there.
-  - `remove_connection(session_id, name)` works only on the agent's own.
-  - In the browser, an add or remove refreshes an armed tab's connection lists
-    (pill menu, Connect).
+  - `remove_connection(name)` works only on the agent's own, and disconnects
+    every session on it.
+  - In the browser, an add or remove refreshes every armed tab's connection
+    lists (pill menu, Connect).
   <!-- req: agent-tabs -->
 - Agent tabs: `new_script`, `new_dashboard`, `new_hook` and `new_explorer`
   take `session_name` and otherwise their push tool's arguments. Each creates

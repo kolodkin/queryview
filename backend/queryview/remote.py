@@ -125,6 +125,12 @@ def notify(remote_id: str, payload: dict[str, Any]) -> None:
         channel.queue.put_nowait(payload)
 
 
+def notify_all(payload: dict[str, Any]) -> None:
+    """notify every armed channel: a change no single session owns."""
+    for remote_id in list(_channels):
+        notify(remote_id, payload)
+
+
 async def next_message(remote_id: str, timeout: float) -> dict[str, Any] | None:
     """Wait up to `timeout` seconds for the next payload on a channel. Returns
     None on timeout or if the channel is gone."""
