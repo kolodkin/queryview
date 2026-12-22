@@ -20,10 +20,12 @@ import {
   widgetPage,
   widgetQueryNames,
   queriesToRun,
+  frameStatus,
   withKeptText,
   withoutUnchangedWorkspace,
   type DashboardResults,
   type FederatedConnection,
+  type FrameStatus,
   type PendingSnapshot,
   type QueryEntry,
   type ResolvedParam,
@@ -60,7 +62,10 @@ function runError(data: { reason?: string; message?: string }): string {
 }
 
 // `connections` comes with a federated run, failed or not: the pill's rows.
-type RunReply = { connections?: FederatedConnection[] } &
+type RunReply = {
+  connections?: FederatedConnection[]
+  query_status?: FrameStatus['queryStatus']
+} &
   // `warning` names the params the backend left out as malformed; the rest still ran.
   (
     | { ok: true; results: DashboardResults; params: ResolvedParam[]; warning?: string }
@@ -87,11 +92,13 @@ async function runDashboard(
     const resolved = data.params as ResolvedParam[] | undefined
     const warning = typeof data.warning === 'string' ? data.warning : undefined
     const connections = data.connections as FederatedConnection[] | undefined
+    const query_status = data.query_status as RunReply['query_status']
     if (!res.ok || !data.ok)
-      return { ok: false, message: runError(data), params: resolved, warning, connections }
+      return { ok: false, message: runError(data), params: resolved, warning, connections, query_status }
     return {
       ok: true,
       connections,
+      query_status,
       results: (data.results ?? {}) as DashboardResults,
       params: resolved ?? [],
       warning,
@@ -189,6 +196,8 @@ function DashboardView({
   const [connectionList, setConnectionList] = useState<string[]>([])
   // The page-query results the frame holds as `window.queries`.
   const shownRef = useRef<DashboardResults>({})
+  // The frame's window.queryStatus and window.connections, kept as results are.
+  const statusRef = useRef<FrameStatus>(frameStatus({}))
   // The open dashboard with unsaved SQL-panel edits, or null.
   const editedRef = useRef<DashboardPush | null>(null)
   // The object last known to equal the store's copy: Save has nothing to
@@ -400,6 +409,7 @@ function DashboardView({
           resolvedRef.current = r.params
           setResults(r.results)
           shownRef.current = r.results
+          statusRef.current = frameStatus(r)
           setLoadSeq((n) => n + 1)
         } else setError(r.message)
         setWarning(r.warning ?? null)
@@ -461,16 +471,31 @@ function DashboardView({
     // A partial run's reply covers only its queries: the pill keeps the last full one.
     if (!only) report(executed, dash, r)
     if (r.params) resolvedRef.current = r.params
+    // Replaced whole in the frame: keep what this run left alone, never a
+    // result of a query it ran that is now failed or skipped.
+    const status = frameStatus(r)
+    statusRef.current = only
+      ? { ...status, queryStatus: { ...statusRef.current.queryStatus, ...status.queryStatus } }
+      : status
     if (!r.ok)
-      return { type: 'params-results', ok: false, message: r.message, params: r.params ?? [] }
-    // window.queries is replaced whole: keep what this run left alone.
-    shownRef.current = only ? { ...shownRef.current, ...r.results } : r.results
+      return {
+        type: 'params-results',
+        ok: false,
+        message: r.message,
+        params: r.params ?? [],
+        ...statusRef.current,
+      }
+    const kept = only
+      ? Object.fromEntries(Object.entries(shownRef.current).filter(([n]) => !only.includes(n)))
+      : {}
+    shownRef.current = { ...kept, ...r.results }
     return {
       type: 'params-results',
       ok: true,
       results: shownRef.current,
       params: r.params,
       queries: only,
+      ...statusRef.current,
     }
   }
 
@@ -798,6 +823,7 @@ function DashboardView({
           html={active.html}
           results={results}
           params={params}
+          status={statusRef.current}
         />
       )}
     </div>

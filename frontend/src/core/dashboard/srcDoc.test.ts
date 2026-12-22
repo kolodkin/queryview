@@ -67,4 +67,15 @@ describe('buildSrcDoc', () => {
     )
     expect(buildSrcDoc('<canvas></canvas>', {})).not.toContain('widgets.js')
   })
+
+  test('exposes a federated run\'s statuses as window.queryStatus and window.connections', () => {
+    const status = {
+      queryStatus: { a: { status: 'skipped' as const } },
+      connections: [{ name: 'northwind', status: 'skipped' }],
+    }
+    const doc = buildSrcDoc('', {}, [], {}, status)
+    expect(doc).toContain('window.queryStatus = {"a":{"status":"skipped"}};')
+    expect(doc).toContain('window.connections = [{"name":"northwind","status":"skipped"}];')
+    expect(buildSrcDoc('', {})).toContain('window.queryStatus = {};\nwindow.connections = [];')
+  })
 })

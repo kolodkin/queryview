@@ -44,7 +44,7 @@ from .connect import (
     session_settings,
     unlock_connection,
 )
-from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade
+from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade, when_error
 from .dashboard_params import WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
     LookupError_,
@@ -627,7 +627,7 @@ async def run_queries(request: Request):
     b = body if isinstance(body, dict) else {}
     # A page's draft from before the `query` rename may still carry `sql`.
     raw_queries, params = upgrade(b.get("queries"), b.get("params"))
-    queries = clean_queries(raw_queries)
+    queries = clean_queries(raw_queries, params)
     # With `params` the queries are templates, substituted here; a dashboard of
     # widgets alone sends none and still gets its selectors resolved.
     with_params = "params" in b
@@ -639,8 +639,6 @@ async def run_queries(request: Request):
         r = await run_dashboard_queries(request.state.sid, queries)
     resolved = resolved_part(r)
     await _mark_hook_errors(request.state.sid, resolved.get("params") or [])
-    if "connections" in r:
-        resolved["connections"] = r["connections"]
     # Reading drops a malformed param rather than refuse the dashboard; say which, as saving would.
     dropped = dashboard_params_dropped(params) if with_params else []
     if dropped:
@@ -678,10 +676,10 @@ async def dashboards_upsert(request: Request):
     raw_html = b.get("html")
     html = raw_html if isinstance(raw_html, str) else ""
     raw_queries, params = upgrade(b.get("queries"), b.get("params"))  # as /api/runqueries
-    queries = clean_queries(raw_queries)
+    queries = clean_queries(raw_queries, params)
     if not name or not html.strip():
         return JSONResponse({"ok": False, "message": "name and html are required"}, status_code=400)
-    perr = dashboard_params_error(params)
+    perr = dashboard_params_error(params) or when_error(raw_queries, params)
     if perr is not None:
         return JSONResponse({"ok": False, "message": perr}, status_code=400)
     try:

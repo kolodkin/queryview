@@ -23,7 +23,9 @@ gate: it runs in a disconnected session, or one on a locked connection. Its
 reply, failed or not, carries `connections`, one entry per named connection
 in first-use order: `{name, database, status, queries, message?}`, `status`
 being `ok`, `failed` (a query or `options_query` on it failed, or it has no
-database), `locked` or `unknown`. A mixed body is a `400`:
+database), `locked`, `unknown` or `skipped` (every query on it was skipped,
+and no param uses it). It also carries `query_status`, `{name: {status,
+message?}}` per query. A mixed body is a `400`:
 `every query and options_query names a connection, or none does`.
 
 <!-- req: fail-fast -->
@@ -33,6 +35,19 @@ dashboard-level error banner instead of partial panels. On success every named
 query is present in `window.queries`. A failing query's message is prefixed with
 its panel name (e.g. `churn: Unknown table …`) so it's clear which one to fix. When
 several fail, the first in the dashboard's order is the one reported.
+
+<!-- req: isolated-failure -->
+An entry with [`on_error: report`](../user_guide/dashboard_authoring.md#one-tenant-failing)
+is the exception: its failed lookup or query is recorded in `query_status`
+and on its connection, it is left out of `results` and `meta`, and the run
+replies `ok`. Its fan-out values stop at the first failing one, and the
+other queries are not cancelled. When no query that ran succeeded, the run
+fails as above with the first failure.
+
+<!-- req: skip-when-order -->
+A run resolves the params first, looking up only their connections. It
+then drops each entry whose [`when`](../user_guide/dashboard_authoring.md#skipping-a-query-by-a-parameter)
+is false, and only then looks up the rest. A param error still fails the run.
 
 ## Which connection, which database
 

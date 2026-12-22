@@ -527,7 +527,7 @@ async def push_dashboard(
     Args:
         session_id: The session id shown in the QueryView popover.
         html: The dashboard HTML document (renders in a sandboxed iframe).
-        queries: Map of query name to SQL or {connection, query, database?}.
+        queries: Map of query name to SQL or {connection, query, database?, on_error?, when?}.
         params: Optional selector specs (see above).
         name: Optional name of an existing saved dashboard to edit; any other
             name is refused.
@@ -553,7 +553,7 @@ async def push_dashboard(
         params = d["params"] if params is None else params
     if html is None or queries is None:
         return _push_failed("pass `html` and `queries`, or `dir`")
-    perr = dashboard_entries.queries_error(queries) or dashboard_params_error(params)
+    perr = dashboard_entries.queries_error(queries, params) or dashboard_params_error(params)
     if perr is not None:
         return _push_failed(perr)
     try:
@@ -609,11 +609,14 @@ async def run_dashboard(
     with no choice is absent from `results`. The run stops at the first failing
     query, whose name opens the message, and after a minute. A federated run
     needs no session connection, only a known session; its reply, failed or not, adds "connections":
-    [{name, database, status, queries, message?}], and "database" is null.
+    [{name, database, status, queries, message?}] and "query_status": {query:
+    {status, message?}}, and "database" is null. A federated entry may carry
+    `on_error: "report"` (it fails alone, absent from `results`) and `when:
+    {param, has_line}` (skipped unless a line of that param's value is the text).
 
     Args:
         session_id: The session id shown in the QueryView popover.
-        queries: Map of query name to SQL or {connection, query, database?}.
+        queries: Map of query name to SQL or {connection, query, database?, on_error?, when?}.
         params: Optional selector specs, as push_dashboard takes them.
         values: Map of param name to chosen value; a param left out, or given a
             value its options do not offer, takes its default (a
@@ -635,10 +638,10 @@ async def run_dashboard(
             return {"ok": False, "message": str(e)}
         queries = d["queries"]
         params = d["params"] if params is None else params
-    qerr = None if queries is None else dashboard_entries.queries_error(queries)
+    qerr = None if queries is None else dashboard_entries.queries_error(queries, params)
     if qerr is not None:
         return {"ok": False, "message": qerr}
-    queries = dashboard_entries.clean_queries(queries)  # a blank one is skipped, as on the page
+    queries = dashboard_entries.clean_queries(queries, params)  # a blank one is skipped, as on the page
     if not queries:
         return {"ok": False, "message": "no runnable query in `dir`" if dir else "pass `queries`, or `dir`"}
     perr = dashboard_params_error(params)
@@ -669,7 +672,7 @@ async def run_dashboard(
                 )
     except TimeoutError:
         return {"ok": False, "message": f"dashboard run timed out after {RUN_DASHBOARD_TIMEOUT_SECONDS}s"}
-    federated = {"connections": r["connections"]} if "connections" in r else {}
+    federated = {k: r[k] for k in ("connections", "query_status") if k in r}
     if not r["ok"]:
         return {"ok": False, "message": r["message"], **dashboard_queries.resolved_part(r), **federated}
     return {

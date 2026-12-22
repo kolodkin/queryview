@@ -16,6 +16,14 @@ version, anything else the patch version.
 - **Save** (💾) on a session connection's card, an agent's included, keeps it
   as a saved connection under the same name and config
   (`POST /api/db/connections/save`).
+- A federated query entry takes `on_error: report`: its failed query or
+  connection fails it alone, and the run goes on. It also takes `when: {param,
+  has_line}`, which skips it, with no connection opened, unless a line of that
+  param's value is the text. The page reads each query's and connection's
+  status from `window.queryStatus` and `window.connections`. See
+  [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#one-tenant-failing).
+  An older QueryView refuses a dashboard using them (`unknown key 'when'`):
+  upgrade every QueryView sharing a git-sync repo first.
 
 ### Fixed
 
