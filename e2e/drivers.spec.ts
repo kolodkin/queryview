@@ -1,4 +1,4 @@
-// The connect -> (pick db) -> query -> paginate -> CSV -> describe flow, for
+// The connect -> (pick db) -> query -> describe -> paginate -> CSV flow, for
 // every driver, through a New query draft on the Dashboard page. What the
 // results table shows for a driver's own types (ClickHouse Array/Map/Tuple)
 // lives in query.spec.ts.
@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { CASES, caseById, connect, executeSql, expect, openNewQuery, test } from "./fixtures";
 
 for (const c of CASES) {
-  // req: user_guide/query/pagination, user_guide/query/results-csv
-  test(`connect, query, paginate, csv [${c.id}]`, async ({ page, seeds, shot }) => {
+  // req: user_guide/query/pagination, user_guide/query/results-csv, user_guide/query/fields
+  test(`connect, query, fields, paginate, csv [${c.id}]`, async ({ page, seeds, shot }) => {
     await connect(page, c, await seeds[c.seed]());
     await shot(`${c.id} connected`);
     const frame = await openNewQuery(page);
@@ -16,6 +16,16 @@ for (const c of CASES) {
     const output = frame.getByTestId("qv-results");
     await expect(output.locator("tbody tr")).toHaveCount(3);
     await expect(output.locator("thead th")).toContainText(["id", "name"]);
+
+    // Fields describes the columns.
+    await frame.getByTestId("qv-fields").click();
+    await expect(frame.getByTestId("fields-count")).toHaveText("2/2");
+    await frame.getByTestId("fields-menu").click();
+    await expect(frame.locator('[data-testid="field-toggle"]')).toHaveCount(2);
+    for (const col of ["id", "name"])
+      await expect(frame.locator(`[data-testid="field-toggle"][data-col="${col}"]`)).toBeVisible();
+    await shot(`${c.id} describe fields`);
+    await frame.getByTestId("fields-menu").click();
 
     // Pagination: limit 2 -> first page is alpha, beta (not gamma).
     await frame.getByTestId("qv-limit").fill("2");
@@ -39,21 +49,6 @@ for (const c of CASES) {
     await expect(output).toContainText("gamma");
     await expect(output).not.toContainText("alpha");
     await shot(`${c.id} results page 2`);
-  });
-
-  // req: user_guide/query/fields
-  test(`fields describe [${c.id}]`, async ({ page, seeds, shot }) => {
-    await connect(page, c, await seeds[c.seed]());
-    const frame = await openNewQuery(page);
-    await executeSql(page, "SELECT id, name FROM items");
-    await frame.getByTestId("qv-fields").click();
-    await expect(frame.getByTestId("field-pickers")).toBeVisible();
-    await expect(frame.getByTestId("fields-count")).toHaveText("2/2");
-    await frame.getByTestId("fields-menu").click();
-    await expect(frame.locator('[data-testid="field-toggle"]')).toHaveCount(2);
-    await expect(frame.locator('[data-testid="field-toggle"][data-col="id"]')).toBeVisible();
-    await expect(frame.locator('[data-testid="field-toggle"][data-col="name"]')).toBeVisible();
-    await shot(`${c.id} describe fields`);
   });
 }
 

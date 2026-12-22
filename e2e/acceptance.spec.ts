@@ -140,8 +140,7 @@ test("connect, pick a database, find it reconnected after a reload", async ({ pa
 });
 
 // req: user_guide/query/run-sql
-test("run SQL, pick columns, page and download CSV", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("run SQL, pick columns, page and download CSV", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items ORDER BY id");
   const output = frame.getByTestId("qv-results");
