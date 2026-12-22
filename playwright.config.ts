@@ -22,6 +22,12 @@ export default defineConfig({
   // fails the run.
   retries: process.env.CI ? 1 : 0,
   failOnFlakyTests: Boolean(process.env.CI),
+  // Neo4j's file runs serially on one worker. Started first, it runs beside the
+  // rest instead of alone at the end.
+  projects: [
+    { name: "neo4j", testMatch: "neo4j.spec.ts" },
+    { name: "main", testIgnore: "neo4j.spec.ts" },
+  ],
   use: {
     viewport: { width: 1280, height: 900 },
     trace: "on-first-retry",

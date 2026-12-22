@@ -16,7 +16,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       python-version: ${{ matrix.python-version }}
-    # test-e2e publishes the report (DEPLOY_KEY) and creates a check.
+    # e2e-report publishes the report (DEPLOY_KEY) and creates a check.
     secrets: inherit
     permissions:
       contents: write

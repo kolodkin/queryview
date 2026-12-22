@@ -81,66 +81,23 @@ jobs:
         run: uv sync --frozen --group test
 
       - name: Run backend unit tests
-        run: uv run --frozen pytest backend/queryview scripts
+        run: uv run --frozen pytest -n auto backend/queryview scripts
 
-  # The suite runs in two halves on two runners; test-e2e merges their
-  # reports and carries the result.
+  # The suite is split over a runner per shard; test-e2e carries the
+  # result, and e2e-report merges and publishes their reports.
   test-e2e-shard:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-    services:
-      clickhouse:
-        image: clickhouse/clickhouse-server:24
-        ports:
-          - 8123:8123
-        # Probe the HTTP interface (8123) — what the backend actually uses —
-        # so the readiness gate matches the app.
-        options: >-
-          --health-cmd "wget --spider -q localhost:8123/ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-          --add-host=host.docker.internal:host-gateway
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-          MYSQL_ROOT_HOST: "%"
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-      neo4j:
-        image: neo4j:community
-        env:
-          NEO4J_AUTH: none
-        ports:
-          - 7687:7687
-        options: >-
-          --health-cmd "cypher-shell 'RETURN 1'"
-          --health-interval 10s
-          --health-timeout 10s
-          --health-retries 12
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
+
+      - name: Start databases
+        uses: ./.github/actions/databases
+        with:
+          run: start
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -188,10 +145,15 @@ jobs:
       - name: Start git daemon
         uses: ./.github/actions/start-git-daemon
 
+      - name: Wait for databases
+        uses: ./.github/actions/databases
+        with:
+          run: wait
+
       # The suite starts a backend per worker (built SPA, throwaway DATA_DIR);
       # see e2e/fixtures.ts.
       - name: Run Playwright e2e tests
-        run: npx playwright test --workers 4 --shard ${{ matrix.shard }}/2 --reporter=blob
+        run: npx playwright test --workers 4 --shard ${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob
 
       - name: Upload blob report
         if: ${{ !cancelled() }}
@@ -210,7 +172,18 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
+  # The e2e check: it fails when any shard did, without waiting for the report.
   test-e2e:
+    needs: test-e2e-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Fail if a shard failed
+        if: needs.test-e2e-shard.result != 'success'
+        run: exit 1
+
+  e2e-report:
     needs: test-e2e-shard
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -288,8 +261,3 @@ jobs:
           details_url: ${{ env.REPORT_URL }}
           output: |
             {"title":"${{ needs.test-e2e-shard.result == 'success' && 'Tests passed' || 'Tests failed' }}","summary":"**[View Full E2E Report](${{ env.REPORT_URL }})**"}
-
-      # This job is the e2e check, so it fails when either half did.
-      - name: Fail if a shard failed
-        if: needs.test-e2e-shard.result != 'success'
-        run: exit 1

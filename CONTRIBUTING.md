@@ -102,7 +102,7 @@ Backend tests live beside the code they test inside `backend/queryview`, and
 ship in the wheel; the `vmodel_check` script's tests in `scripts/` do not:
 
 ```bash
-uv run --group test pytest backend/queryview scripts
+uv run --group test pytest -n auto backend/queryview scripts
 ```
 
 The e2e suite is [Playwright Test](https://playwright.dev/docs/intro) in
