@@ -53,6 +53,10 @@ class Neo4jConfig:
     read_only: bool = False  # scripts run read-only too (docs/user_guide/connect.md)
 
 
+# Labels counted per query: one round trip each, small enough to plan quickly.
+_COUNT_BATCH = 500
+
+
 def parse_neo4j_config(body: Any) -> tuple[Neo4jConfig | None, str | None]:
     fields, err = parse_host_port_config(body)
     if err or fields is None:
@@ -282,14 +286,25 @@ class Neo4jDriver:
         self, config: Neo4jConfig, database: str | None, union: bool = False, limit: int = DEFAULT_LIST_LIMIT
     ) -> TablesResult | Err:
         # The "tables" are node labels. A label's count comes from Neo4j's count store: no scan.
+        # The counts go in batches of UNION ALL queries, not one round trip per label.
         try:
             async with _session(config, database) as session:
                 _, labels = await _fetch(session, "CALL db.labels()", query_timeout.get())
-                tables = []
-                for name in sorted(r[0] for r in labels):
-                    _, count = await _fetch(session, f"MATCH (n:{_quoted(name)}) RETURN count(n)", query_timeout.get())
-                    tables.append({"name": name, "rows": count[0][0], "bytes": None, "query": browse_query(name)})
-                return TablesResult(tables)
+                names = sorted(r[0] for r in labels)
+                counts: dict[int, int] = {}
+                for start in range(0, len(names), _COUNT_BATCH):
+                    cypher = " UNION ALL ".join(
+                        f"MATCH (n:{_quoted(name)}) RETURN {i} AS i, count(n) AS c"
+                        for i, name in enumerate(names[start : start + _COUNT_BATCH], start)
+                    )
+                    _, rows = await _fetch(session, cypher, query_timeout.get())
+                    counts.update((i, c) for i, c in rows)
+                return TablesResult(
+                    [
+                        {"name": name, "rows": counts.get(i), "bytes": None, "query": browse_query(name)}
+                        for i, name in enumerate(names)
+                    ]
+                )
         except Exception as e:  # noqa: BLE001
             return Err(_message(e))
 
