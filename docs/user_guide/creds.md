@@ -17,6 +17,10 @@ that file as private as the credentials: whoever reads it can decrypt them. The
 cipher and what happens when the key changes are in
 [storage.md](../architecture/storage.md#config-encryption).
 
+A GraphQL connection's **Secret** is stored the same way. The access token an
+OAuth sign-in returns is never stored: it is kept in memory and fetched again
+after a restart ([graphql.md](../architecture/graphql.md#connection)).
+
 ## The agent never reads credentials
 
 The agent's tools return connection metadata only — name, type, scope,

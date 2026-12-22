@@ -61,7 +61,7 @@ async def run_query(
     returning the rows to the agent (a push only fills the browser).
     Use it to explore schema and data before a push. Runs as written
     (SELECT, DESCRIBE, SHOW, EXPLAIN...): page with your own LIMIT/OFFSET.
-    Stops after a minute. On a Neo4j connection the statement is Cypher
+    Stops after a minute. On a GraphQL connection the statement is a GraphQL query (mutations are refused). On a Neo4j connection the statement is Cypher
     (page with SKIP/LIMIT); nodes and relationships come back as objects.
 
     Returns {"ok": True, "database", "columns", "types", "rows": [[...]],
@@ -271,7 +271,7 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
 
 
 # Always reachable; DuckDB and SQLite read local files, so only via _agent_file.
-_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j")
+_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j", "graphql")
 _FILE_DRIVERS = ("duckdb", "sqlite")
 _FILE_KINDS = f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB and SQLite files inside AGENT_FILE_PATHS"
 _FILE_REFUSED = f"the agent may switch only to {_FILE_KINDS}"
@@ -287,11 +287,13 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
     Args:
         session_id: The session id shown in the QueryView popover.
         name: A name no saved or session connection uses yet.
-        type: "clickhouse", "postgres", "mysql" or "neo4j"; "duckdb" or "sqlite" only for a
+        type: "clickhouse", "postgres", "mysql", "neo4j" or "graphql"; "duckdb" or "sqlite" only for a
             file that would be reachable (see list_connections).
         config: {path} for DuckDB and SQLite, else {host, port, username, password}, plus an optional `database` to
             list and open only that one, and an optional `read_only: true` so
-            that run_script cannot write on it.
+            that run_script cannot write on it. For "graphql": {url}, plus `header` and `password`
+            (that header's value), or `token_url`, `client_id` and `password` (the client secret)
+            with optional `scope` and `audience`.
 
     Returns {"ok": True, "name", "type", "databases"} or {"ok": False, "message"}.
     """
@@ -527,7 +529,7 @@ async def push_dashboard(
     Args:
         session_id: The session id shown in the QueryView popover.
         html: The dashboard HTML document (renders in a sandboxed iframe).
-        queries: Map of query name to SQL or {connection, query, database?}.
+        queries: Map of query name to SQL or {connection, query, database?, on_error?, when?}.
         params: Optional selector specs (see above).
         name: Optional name of an existing saved dashboard to edit; any other
             name is refused.
@@ -553,7 +555,7 @@ async def push_dashboard(
         params = d["params"] if params is None else params
     if html is None or queries is None:
         return _push_failed("pass `html` and `queries`, or `dir`")
-    perr = dashboard_entries.queries_error(queries) or dashboard_params_error(params)
+    perr = dashboard_entries.queries_error(queries, params) or dashboard_params_error(params)
     if perr is not None:
         return _push_failed(perr)
     try:
@@ -609,11 +611,14 @@ async def run_dashboard(
     with no choice is absent from `results`. The run stops at the first failing
     query, whose name opens the message, and after a minute. A federated run
     needs no session connection, only a known session; its reply, failed or not, adds "connections":
-    [{name, database, status, queries, message?}], and "database" is null.
+    [{name, database, status, queries, message?}] and "query_status": {query:
+    {status, message?}}, and "database" is null. A federated entry may carry
+    `on_error: "report"` (it fails alone, absent from `results`) and `when:
+    {param, has_line}` (skipped unless a line of that param's value is the text).
 
     Args:
         session_id: The session id shown in the QueryView popover.
-        queries: Map of query name to SQL or {connection, query, database?}.
+        queries: Map of query name to SQL or {connection, query, database?, on_error?, when?}.
         params: Optional selector specs, as push_dashboard takes them.
         values: Map of param name to chosen value; a param left out, or given a
             value its options do not offer, takes its default (a
@@ -635,10 +640,10 @@ async def run_dashboard(
             return {"ok": False, "message": str(e)}
         queries = d["queries"]
         params = d["params"] if params is None else params
-    qerr = None if queries is None else dashboard_entries.queries_error(queries)
+    qerr = None if queries is None else dashboard_entries.queries_error(queries, params)
     if qerr is not None:
         return {"ok": False, "message": qerr}
-    queries = dashboard_entries.clean_queries(queries)  # a blank one is skipped, as on the page
+    queries = dashboard_entries.clean_queries(queries, params)  # a blank one is skipped, as on the page
     if not queries:
         return {"ok": False, "message": "no runnable query in `dir`" if dir else "pass `queries`, or `dir`"}
     perr = dashboard_params_error(params)
@@ -669,7 +674,7 @@ async def run_dashboard(
                 )
     except TimeoutError:
         return {"ok": False, "message": f"dashboard run timed out after {RUN_DASHBOARD_TIMEOUT_SECONDS}s"}
-    federated = {"connections": r["connections"]} if "connections" in r else {}
+    federated = {k: r[k] for k in ("connections", "query_status") if k in r}
     if not r["ok"]:
         return {"ok": False, "message": r["message"], **dashboard_queries.resolved_part(r), **federated}
     return {

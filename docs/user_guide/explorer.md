@@ -142,6 +142,28 @@ large table without an index on it, the fetch runs until it ends or the
 [query timeout](./queryview.md#query-timeout) stops it. The shape of what is
 fetched is in [api.md](../architecture/api.md#rows-as-a-graph).
 
+## GraphQL fields
+
+<!-- req: graphql-fields -->
+On a GraphQL connection the sidebar lists the API's root query fields. Picking
+one runs a query of that field's plain values; a field that only wraps a list
+shows the list's rows. An API that does not allow introspection shows an error
+there, and its queries still run on the [Dashboard page](./query.md#graphql).
+
+## Cursor paging
+
+<!-- req: cursor-paging -->
+Some GraphQL fields page by cursor: the API hands out an opaque marker for the
+next page and cannot jump to a page or go back. On such a result:
+
+- **Next →** fetches the page after this one, and is disabled on the last.
+- **← Previous** is disabled.
+- `offset N` reads `cursor …` and the cursor's last 5 characters, the part
+  that changes from page to page; hover it for the whole value. The first page
+  reads `cursor`.
+- **Refresh**, a new **Limit** and a change of **Order by** start again from
+  the first page.
+
 ## DuckDB folder mode
 
 A DuckDB connection whose **Path** is a directory browses the filesystem: the

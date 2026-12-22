@@ -875,6 +875,21 @@ async def add_session_connection(
     return state, message
 
 
+async def save_session_connection(sid: str, name: str) -> dict[str, Any]:
+    """Make this session's session connection a saved one, same name and config;
+    the session's tabs on it keep working, as the name now resolves to the row."""
+    sc = _session_conns.get(sid, {}).get(name)
+    if sc is None:
+        return {"ok": False, "not_found": True, "message": f'no session connection named "{name}"'}
+    await _save_active_connection(name, sc.config, sc.type)
+    s = _sessions.get(sid)
+    if s is not None and s.name == name and s.database:
+        await _save_selected_database(name, s.database)
+    del _session_conns[sid][name]
+    remote.notify(sid, {"type": "connections"})
+    return {"ok": True}
+
+
 async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Drop a session connection, disconnecting the session if it is active."""
     if _session_conns.get(sid, {}).pop(name, None) is None:
@@ -1032,7 +1047,7 @@ async def run_query(
     if s is None:
         return err  # type: ignore[return-value]
     r = await DRIVERS[s.type].run_query(s.config, sql, s.database, limit, offset, order_by)
-    return _rows_reply(s.database, r)
+    return rows_reply(s.database, r)
 
 
 async def around(sid: str, node_id: str, limit: int) -> dict[str, Any]:
@@ -1045,7 +1060,7 @@ async def around(sid: str, node_id: str, limit: int) -> dict[str, Any]:
     fetch = getattr(DRIVERS[s.type], "around", None)
     if fetch is None:
         return {"ok": False, "message": "this connection has no row graph"}
-    return _rows_reply(s.database, await fetch(s.config, s.database, node_id, limit))
+    return rows_reply(s.database, await fetch(s.config, s.database, node_id, limit))
 
 
 async def linked(sid: str, node_ids: list[str]) -> dict[str, Any]:
@@ -1065,13 +1080,15 @@ async def run_sql_at(
 ) -> dict[str, Any]:
     """Run one read-only statement as written (the agent's MCP run_query):
     `{ok, database, meta, data}`, at most `max_rows` rows."""
-    return _rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
+    return rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
 
 
-def _rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
+def rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
     if isinstance(r, Err):
         return {"ok": False, "message": r.message}
-    return {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
+    reply = {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
+    # A cursor-paged page (docs/architecture/api.md, "Cursor paging") adds where the next one starts.
+    return reply | {"cursor_paged": True, "next_cursor": r.next_cursor} if r.cursor_paged else reply
 
 
 async def execute_script(sid: str, sql: str) -> dict[str, Any]:

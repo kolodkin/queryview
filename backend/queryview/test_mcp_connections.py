@@ -177,6 +177,15 @@ def test_add_connection_refuses_duckdb_and_adds_a_network_one_directly(monkeypat
     assert entry["scope"] == "session" and entry["created_by"] == "agent"
 
 
+# req: architecture/mcp/connections
+def test_add_connection_adds_a_graphql_endpoint(gql):
+    sid = _run(sessions.create_session()).id
+    out = _run(add_connection(sid, "ag-gql", "graphql", {"url": gql + "/graphql"}))
+    assert out == {"ok": True, "name": "ag-gql", "type": "graphql", "databases": []}
+    rows = _run(run_query(sid, "{ items { id } }", connection="ag-gql"))
+    assert rows["ok"] and rows["rows"] == [["1"], ["2"], ["3"]]
+
+
 # req: architecture/mcp/connections, architecture/mcp/agent-file-paths
 def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_path, monkeypatch):
     allowed = tmp_path / "analytics"

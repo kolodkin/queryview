@@ -27,6 +27,7 @@ from queryview.drivers.base import (
 )
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
+from queryview.drivers.graphql import GraphqlConfig
 from queryview.drivers.mysql import MySqlConfig
 from queryview.drivers.neo4j import Neo4jConfig
 from queryview.drivers.postgres import PgConfig
@@ -63,6 +64,11 @@ SAMPLES: dict[str, DriverSample] = {
         {"host": "h", "port": "7687", "username": "u", "password": "p"},
         requires_database=True,
     ),
+    "graphql": DriverSample(
+        GraphqlConfig("http://h/graphql"),
+        {"url": "http://h/graphql"},
+        requires_database=False,
+    ),
     "duckdb": DriverSample(
         DuckConfig("/tmp/x.duckdb"),
         {"path": "/tmp/x.duckdb"},
@@ -90,6 +96,7 @@ def test_protocol_type_and_requires_database(type_):
     assert d.type == type_
     assert d.requires_database is SAMPLES[type_].requires_database
     assert isinstance(d.doubles_quotes, bool)
+    assert d.string_quote == ('"' if type_ == "graphql" else "'")
 
 
 @pytest.mark.parametrize("type_", ALL)

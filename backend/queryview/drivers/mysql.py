@@ -307,6 +307,7 @@ class MySqlDriver:
     ident_quote: str = "`"
     backslash_escapes: bool = True  # MySQL reads `\` as an escape in string literals by default
     doubles_quotes: bool = True
+    string_quote: str = "'"
 
     def parse_config(self, body: Any) -> tuple[MySqlConfig | None, str | None]:
         return parse_mysql_config(body)

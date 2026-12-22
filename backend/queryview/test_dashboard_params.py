@@ -27,6 +27,7 @@ from queryview.dashboard_params import (
 CH = Dialect(quote="`", backslash_escapes=True)
 PG = Dialect(quote='"', backslash_escapes=False)
 CYPHER = Dialect(quote="`", backslash_escapes=True, doubles_quotes=False)
+GRAPHQL = Dialect(quote='"', backslash_escapes=True, doubles_quotes=False, string_quote='"')
 
 
 def _sub(sql, params, values):
@@ -141,6 +142,12 @@ def test_escapes_backslashes_only_where_the_dialect_does():
     user = parse_params([{"name": "user", "options": ["CORP\\alice"]}])
     assert _sub("WHERE u = {user}", user, {"user": "CORP\\alice"}) == "WHERE u = 'CORP\\\\alice'"
     assert substitute("WHERE u = {user}", user, {"user": "CORP\\alice"}, PG) == "WHERE u = 'CORP\\alice'"
+
+
+def test_graphql_strings_are_double_quoted():
+    user = parse_params([{"name": "user", "options": ["a\"b\\c'd"]}])
+    out = substitute("{ item(id: {user}) { id } }", user, {"user": "a\"b\\c'd"}, GRAPHQL)
+    assert out == '{ item(id: "a\\"b\\\\c\'d") { id } }'
 
 
 def test_cypher_escapes_a_quote_with_a_backslash():

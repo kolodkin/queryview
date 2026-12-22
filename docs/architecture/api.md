@@ -24,6 +24,11 @@ tabs can be on two different connections at once.
 
 Saved connections are shared (SQLite). See [session.md](../user_guide/session.md).
 
+<!-- req: save-session-connection -->
+`POST /api/db/connections/save` saves only this session's own session
+connection: its config moves into the saved store unchanged and leaves memory,
+so the session's tabs on it keep working.
+
 <!-- req: health-version -->
 `/api/health` reports the installed package's `version`. A release's is its
 tag and the latest [`CHANGELOG.md`](../../CHANGELOG.md) section; a build
@@ -37,6 +42,7 @@ between releases carries a `.dev` suffix.
 | POST   | `/api/db/connect`   | `{type, name, session?, …driver config}` | Create: open + save + activate for this session; lists databases (new-connection form). `session:true` keeps it session-only. `{ok, name, type, databases, database, root?, picks_database}` \| `{ok:false, message}`. |
 | GET    | `/api/db/connections` | —                                    | This session's connections, then the saved ones most recent first: `{connections:[{name, type, database, last_active_at, scope, created_by, locked}]}` — metadata only, never the config. |
 | GET    | `/api/db/connections/<name>` | —                             | A saved connection's config for the edit form, password blanked: `{ok, name, type, config}`. Unknown → `404`; locked without this tab's token → `403`. Re-saving via `POST /api/db/connect` with a blank password keeps the saved one. |
+| POST   | `/api/db/connections/save` | `{name}`                          | Save this session's session connection under its name ([connect.md](../user_guide/connect.md#session-connections)). `{ok}`; not one of this session's → `404`. |
 | DELETE | `/api/db/connections` | `{name, passphrase?}`                | Delete a connection (this session's own, else a saved one) and disconnect every session on it. `{ok}`; a locked one takes its passphrase (`403` without). |
 | POST   | `/api/db/open`      | `{name, database?}`                    | Open a connection by name for this session, its own session connections first (a card on the Connect page), on `database` when given (a [page link](../user_guide/session.md#links-carry-the-connection)'s `db`; one it does not list fails the open). `{ok, …}` plus the `/api/session` state \| `{ok:false, message}`; a [locked](../user_guide/connect.md#locked-connections) one lands with `unlocked:false` until this tab unlocks it. |
 | POST   | `/api/db/lock`      | `{name, passphrase}`                   | Lock a saved connection; `{ok, token}`. `DELETE` with the same body removes the lock; `POST /api/db/unlock` exchanges the passphrase for this session's token. Wrong passphrase → `403`; an empty passphrase, an unknown or already locked connection, or unlocking one that is not locked → `400`. See [connect.md](../user_guide/connect.md#locked-connections). |
@@ -65,9 +71,19 @@ between releases carries a `.dev` suffix.
 
 **Connecting:** `test`/`connect` resolve the driver from `type` and validate per driver
 (ClickHouse/Postgres/MySQL/Neo4j require `host` + `port` `1..65535`, `database` optional;
-DuckDB takes an optional `path`, SQLite a required file path); validation errors
+GraphQL a `url`, `http` or `https`; DuckDB takes an optional `path`, SQLite a required file path); validation errors
 return `400`. ClickHouse queries run over the HTTP interface with HTTP Basic auth,
 within the session's [query timeout](../user_guide/queryview.md#query-timeout).
+
+### Cursor paging
+
+<!-- req: query-cursor -->
+`/api/db/query` also takes `cursor`, the cursor a
+[cursor-paged](./graphql.md#cursor) query's page is fetched after; without it
+the first page comes back. The answer to such a query adds `cursor_paged: true`
+and `next_cursor`, the value to send for the next page, `null` on the last.
+Any other query's answer carries neither, and ignores `cursor`. `format:"csv"`
+and `connection` take `cursor` the same way.
 
 **MCP:** an MCP server is mounted at `/mcp/` (Streamable HTTP) exposing
 `push_script` (push a script to a session's Scripts editor), `push_dashboard`

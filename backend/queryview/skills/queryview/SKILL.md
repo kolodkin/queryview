@@ -17,10 +17,10 @@ revise it with `push_*` on its `session_id`.
 ## Connections
 
 Every `new_*` tool takes any connection `list_connections` shows as `reachable`, or one
-you add: ClickHouse/Postgres/MySQL/Neo4j, or a DuckDB or SQLite file inside its
+you add: ClickHouse/Postgres/MySQL/Neo4j/GraphQL, or a DuckDB or SQLite file inside its
 `file_paths`. Asked for an unreachable one, tell the user its file is outside the
 operator's AGENT_FILE_PATHS (or that the list is empty). A `query` or `script` argument is SQL,
-or Cypher on a Neo4j connection; a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
+Cypher on a Neo4j connection, or a GraphQL query on a GraphQL one; a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
 one, open another tab. To read another connection, pass `connection` (and
 `database`) to `run_query`, `run_script` or `run_dashboard`; no session changes. A locked
 connection (see `session_info`) refuses every push and query with "connection is
@@ -127,6 +127,21 @@ a folder that used to load is refused after a QueryView upgrade, the format
 changed: read the project's `CHANGELOG.md` for the release, apply the renames
 it lists to the files (in a git-synced repo, commit them there), and run the
 migration command it names when there is one.
+
+A dashboard of one connection per tenant (federated) can let a tenant fail
+alone and skip the tenants a param does not list:
+
+```yaml
+orders_northwind:
+  connection: northwind
+  on_error: report                                  # fails alone, not the run
+  when: {param: workspace.tenants, has_line: northwind}   # runs only if listed
+  query: SELECT day, count(*) AS orders FROM orders GROUP BY day
+```
+
+A failed or skipped query is absent from `window.queries`; read why from
+`window.queryStatus[name]` (`{status: ok|failed|skipped, message?}`), never
+treat its absence as no rows.
 
 Two tags save hand-drawing a table or a selector; place them anywhere in the HTML:
 

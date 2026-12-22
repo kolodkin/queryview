@@ -39,13 +39,15 @@ from .connect import (
     refresh_databases,
     remove_lock,
     request_token,
+    rows_reply,
     run_query,
+    save_session_connection,
     saved_config,
     select_database,
     session_settings,
     unlock_connection,
 )
-from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade
+from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade, when_error
 from .dashboard_params import WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
     LookupError_,
@@ -63,7 +65,7 @@ from .dashboard_queries import (
 )
 from .dashboards import get_dashboard, list_dashboards
 from .drivers import DRIVERS
-from .drivers.base import Err
+from .drivers.base import Err, page_cursor
 from .drivers.clickhouse import close_client
 from .mcp_server import mcp
 from .serving import serve_static
@@ -360,6 +362,14 @@ async def db_unlock(request: Request):
     return r if r["ok"] else _gate_error(r, (), default=400)
 
 
+# Save this session's session connection as a saved one.
+@router.post("/api/db/connections/save")
+async def db_connection_save(request: Request):
+    body = await _read_json(request)
+    r = await save_session_connection(request.state.sid, str(body.get("name", "")) if isinstance(body, dict) else "")
+    return r if r["ok"] else _gate_error(r, (), default=404)
+
+
 # A saved connection's config for the edit form, password blanked.
 @router.get("/api/db/connections/{name:path}")
 async def db_connection(name: str, request: Request):
@@ -453,6 +463,8 @@ async def db_query(request: Request):
     limit, offset = page_bounds(b.get("limit"), b.get("offset"))
     raw_order = b.get("order_by")
     order_by = raw_order if isinstance(raw_order, list) else None
+    # Where a cursor-paged query's page starts; read by the driver, for this request only.
+    page_cursor.set(b["cursor"] if isinstance(b.get("cursor"), str) and b["cursor"] else None)
     if isinstance(b.get("connection"), str):
         on = await _on_connection(request, b, sql)
         if isinstance(on, JSONResponse):
@@ -464,7 +476,7 @@ async def db_query(request: Request):
         rows = await t.driver.run_query(t.config, sql, t.database, limit, offset, order_by)
         if isinstance(rows, Err):
             return {"ok": False, "message": rows.message}
-        return {"ok": True, "meta": [c._asdict() for c in rows.rows.meta], "data": rows.rows.data}
+        return _page_reply(rows_reply(t.database, rows))
     sql, failed = await _with_params(request, b, sql, ("no-session",))
     if failed is not None:
         return failed
@@ -476,7 +488,12 @@ async def db_query(request: Request):
     r = await run_query(request.state.sid, sql, limit, offset, order_by)
     if not r["ok"]:
         return _gate_error(r, ("no-session",))
-    return {"ok": True, "meta": r["meta"], "data": r["data"]}
+    return _page_reply(r)
+
+
+def _page_reply(r: dict[str, Any]) -> dict[str, Any]:
+    """A page of rows as `/api/db/query` answers it: no `database`, the cursor fields only when cursor-paged."""
+    return {k: r[k] for k in ("ok", "meta", "data", "cursor_paged", "next_cursor") if k in r}
 
 
 # The most relationships one /api/db/around call returns (docs/user_guide/graph.md).
@@ -653,7 +670,7 @@ async def run_queries(request: Request):
     b = body if isinstance(body, dict) else {}
     # A page's draft from before the `query` rename may still carry `sql`.
     raw_queries, params = upgrade(b.get("queries"), b.get("params"))
-    queries = clean_queries(raw_queries)
+    queries = clean_queries(raw_queries, params)
     # With `params` the queries are templates, substituted here; a dashboard of
     # widgets alone sends none and still gets its selectors resolved.
     with_params = "params" in b
@@ -665,8 +682,6 @@ async def run_queries(request: Request):
         r = await run_dashboard_queries(request.state.sid, queries)
     resolved = resolved_part(r)
     await _mark_hook_errors(request.state.sid, resolved.get("params") or [])
-    if "connections" in r:
-        resolved["connections"] = r["connections"]
     # Reading drops a malformed param rather than refuse the dashboard; say which, as saving would.
     dropped = dashboard_params_dropped(params) if with_params else []
     if dropped:
@@ -704,10 +719,10 @@ async def dashboards_upsert(request: Request):
     raw_html = b.get("html")
     html = raw_html if isinstance(raw_html, str) else ""
     raw_queries, params = upgrade(b.get("queries"), b.get("params"))  # as /api/runqueries
-    queries = clean_queries(raw_queries)
+    queries = clean_queries(raw_queries, params)
     if not name or not html.strip():
         return JSONResponse({"ok": False, "message": "name and html are required"}, status_code=400)
-    perr = dashboard_params_error(params)
+    perr = dashboard_params_error(params) or when_error(raw_queries, params)
     if perr is not None:
         return JSONResponse({"ok": False, "message": perr}, status_code=400)
     try:

@@ -11,15 +11,32 @@ version, anything else the patch version.
 
 ### Added
 
+- GraphQL connections: an API's URL with a header secret or OAuth client
+  credentials. The Explorer lists root query fields, queries page by their
+  declared variables, and mutations run from Scripts. See
+  [graphql.md](./docs/architecture/graphql.md).
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
 - Explorer: a Postgres, MySQL or SQLite table whose primary key a foreign key
   links to another table shows its rows as a graph, with **Table**, **Graph**
   and **Side by side** views, and marks the rows that have linked rows. See
   [explorer.md](./docs/user_guide/explorer.md#rows-as-a-graph).
+- **Save** (💾) on a session connection's card, an agent's included, keeps it
+  as a saved connection under the same name and config
+  (`POST /api/db/connections/save`).
+- A federated query entry takes `on_error: report`: its failed query or
+  connection fails it alone, and the run goes on. It also takes `when: {param,
+  has_line}`, which skips it, with no connection opened, unless a line of that
+  param's value is the text. The page reads each query's and connection's
+  status from `window.queryStatus` and `window.connections`. See
+  [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#one-tenant-failing).
+  An older QueryView refuses a dashboard using them (`unknown key 'when'`):
+  upgrade every QueryView sharing a git-sync repo first.
 
 ### Fixed
 
+- A Neo4j graph with many labels lists them in the Explorer in one round trip
+  per 500 labels, not one per label.
 - A SQLite file that fails to open no longer leaves aiosqlite's worker thread
   to die with "Event loop is closed".
 
