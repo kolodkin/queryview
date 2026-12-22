@@ -684,6 +684,13 @@ export const test = base.extend<
     // Release it so the page's own tab token can claim it on load.
     await api(`${baseURL}/api/sessions/release`, { json: { tab } });
     await context.addInitScript((sid) => sessionStorage.setItem("qv_session", sid), body.session.id);
+    // Tests share the backend, so a form often saves a name an earlier test
+    // saved: accept its "Replace…?" confirm. Any other dialog is dismissed, as
+    // with no listener at all; a test that set its own handler answers its own.
+    context.on("dialog", (d) => {
+      if (d.page()?.listenerCount("dialog")) return;
+      void (d.message().startsWith("Replace the saved connection") ? d.accept() : d.dismiss());
+    });
     await use(context);
   },
 

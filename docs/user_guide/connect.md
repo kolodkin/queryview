@@ -18,6 +18,9 @@ SQLite database.
   credentials, or a file path for DuckDB and SQLite.
 - Connecting saves the connection under the name given; it is listed among the
   saved connections when you come back.
+  <!-- req: replace-asks -->
+- A new connection under a name already saved asks before it replaces that
+  one.
 
 A **New connection** card shows its driver's form in place of the cards
 (ClickHouse below); **← Connections** goes back without saving.

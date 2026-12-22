@@ -19,6 +19,7 @@ version, anything else the patch version.
 
 ### Changed
 
+- A new connection under a name already saved asks before replacing it.
 - **Breaking:** a connection the agent adds over MCP belongs to no session:
   every tab lists it, and `new_script`, `new_explorer` and `new_dashboard`
   open a tab on it by name. `add_connection` and

@@ -327,6 +327,7 @@ function ConnectView({
           meta={form}
           editing={editing?.values ?? null}
           prefill={linked?.values ?? null}
+          isSaved={(name) => !!saved?.some((c) => c.name === name && c.scope !== 'session')}
           onBack={closeForm}
           onConnected={adopt}
         />
@@ -621,6 +622,7 @@ function ConnectionForm({
   meta,
   editing,
   prefill,
+  isSaved,
   onBack,
   onConnected,
 }: {
@@ -629,6 +631,8 @@ function ConnectionForm({
   editing: Record<string, string> | null
   // A link's values for a new connection, in place of the defaults.
   prefill: Record<string, string> | null
+  // Whether a saved connection has this name: a new one would replace it.
+  isSaved: (name: string) => boolean
   onBack: () => void
   onConnected: (connection: Connection) => void
 }) {
@@ -663,6 +667,12 @@ function ConnectionForm({
   }
 
   async function connect() {
+    // Saving a new connection under a saved name replaces it, and a blank
+    // password keeps the stored one: never without asking.
+    const name = values.name?.trim() ?? ''
+    if (!editing && !sessionOnly && isSaved(name)) {
+      if (!window.confirm(`Replace the saved connection '${name}'?`)) return
+    }
     setBusy(true)
     setResult(null)
     try {

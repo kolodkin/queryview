@@ -16,6 +16,7 @@ import {
   mcpCall,
   openConnect,
   openNewQuery,
+  startNewConnection,
   executeSql,
   test,
   uid,
@@ -211,4 +212,34 @@ test("a link fills the new-connection form, leaving host and password to type", 
   // Closing the form spends the link: a reload shows the cards, not the form again.
   await page.getByTestId("form-back").click();
   await expect(page).toHaveURL(/\/connect$/);
+});
+
+// req: user_guide/connect/replace-asks
+test("a new connection under a saved name asks before replacing it", async ({ page, seeds }) => {
+  const name = `taken-${uid()}`;
+  const path = await seeds.duckdb();
+  const fill = async () => {
+    await startNewConnection(page, "duckdb");
+    await page.getByTestId("duck-name").fill(name);
+    await page.getByTestId("duck-path").fill(path);
+  };
+  await openConnect(page);
+  await fill();
+  await page.getByTestId("duck-connect").click();
+  await expect(page.getByTestId("duckdb-form")).toHaveCount(0);
+
+  await openConnect(page);
+  await expect(card(page, name)).toBeVisible();
+  await fill();
+  let asked = "";
+  page.once("dialog", (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await page.getByTestId("duck-connect").click();
+  await expect.poll(() => asked).toContain(name);
+  await expect(page.getByTestId("duckdb-form")).toBeVisible(); // dismissed: still on the form
+  page.once("dialog", (d) => d.accept());
+  await page.getByTestId("duck-connect").click();
+  await expect(page.getByTestId("duckdb-form")).toHaveCount(0);
 });
