@@ -25,6 +25,11 @@ version, anything else the patch version.
   An older QueryView refuses a dashboard using them (`unknown key 'when'`):
   upgrade every QueryView sharing a git-sync repo first.
 
+### Changed
+
+- A Neo4j connection keeps its Bolt connections open between requests: only
+  the first query pays the connect and login, not every one.
+
 ### Fixed
 
 - A Neo4j graph with many labels lists them in the Explorer in one round trip
