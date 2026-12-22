@@ -153,6 +153,11 @@ jobs:
       # The suite starts a backend per worker (built SPA, throwaway DATA_DIR);
       # see e2e/fixtures.ts.
       - name: Run Playwright e2e tests
+        env:
+          # Each shard's share of the tests, one number per shard, so they end
+          # together: tests differ in length. When one keeps ending last, move
+          # some of its share to the others.
+          PWTEST_SHARD_WEIGHTS: "59:64:81"
         run: npx playwright test --workers 4 --shard ${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob
 
       - name: Upload blob report

@@ -1,6 +1,7 @@
 // Neo4j: Cypher through the same pages SQL uses, and the select view's graph.
-// One file, run serially: Neo4j Community has a single user database, so every
-// test here shares the `Qv*` graph `seeds.graph()` creates.
+// Neo4j Community has a single user database, so every worker shares the graph
+// `seeds.graph()` creates: tests only read it, and one that writes uses a label
+// of its own.
 import { readFileSync } from "node:fs";
 import type { FrameLocator, Page } from "@playwright/test";
 import {
@@ -20,8 +21,6 @@ import {
   test,
   uid,
 } from "./fixtures";
-
-test.describe.configure({ mode: "serial" });
 
 // req: user_guide/connect/add-connection
 test("connects to Neo4j and picks the database", async ({ page, seeds, shot }) => {
@@ -132,11 +131,12 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
 test("picks on one label page add up, keep the cap note, and show a failed fetch", async ({ neo4jPage: page, baseURL }) => {
   await page.getByTestId("nav-scripts").click();
   await page.getByTestId("scripts-input").fill(
-    "CREATE (:QvTmp {name: 'Loner'}), (:QvTmp {name: 'Linked'})-[:KNOWS]->(:QvTmp {name: 'Friend'});\n" +
+    "MATCH (n:QvTmp) DETACH DELETE n;\n" + // a retry's leftovers
+      "CREATE (:QvTmp {name: 'Loner'}), (:QvTmp {name: 'Linked'})-[:KNOWS]->(:QvTmp {name: 'Friend'});\n" +
       "CREATE (h:QvTmp {name: 'Hub'}) WITH h UNWIND range(1, 301) AS i CREATE (h)-[:KNOWS]->(:QvTmp {name: 'Spoke ' + i})",
   );
   await page.getByTestId("scripts-run-all").click();
-  await expect(page.getByTestId("scripts-status")).toContainText("2 statements");
+  await expect(page.getByTestId("scripts-status")).toContainText("3 statements");
   await expect(page.getByTestId("scripts-error")).toHaveCount(0);
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvTmp").click();
@@ -204,13 +204,13 @@ test("a script writes and reports what changed", async ({ neo4jPage: page, shot 
   const input = page.getByTestId("scripts-input");
   const status = page.getByTestId("scripts-status");
 
-  await input.fill("CREATE (:QvTmp {x: 1})-[:R]->(:QvTmp)");
+  await input.fill("CREATE (:QvScript {x: 1})-[:R]->(:QvScript)");
   await page.getByTestId("scripts-run-all").click();
   await expect(status).toContainText("2 nodes created, 1 relationship created");
   await shot("neo4j script status");
 
   // Split as Cypher: the `;` in the `//` comment does not end a statement.
-  await input.fill("MATCH (n:QvTmp) DETACH DELETE n; // read; them back\nMATCH (n:QvTmp) RETURN count(n) AS c");
+  await input.fill("MATCH (n:QvScript) DETACH DELETE n; // read; them back\nMATCH (n:QvScript) RETURN count(n) AS c");
   await page.getByTestId("scripts-run-all").click();
   await expect(status).toContainText("2 statements · 1 row");
   await expect(page.getByTestId("scripts-output").locator("tbody tr")).toHaveText("0");

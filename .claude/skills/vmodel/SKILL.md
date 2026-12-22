@@ -132,9 +132,9 @@ the tooling and the full command set.
 - A test that opens on a connection takes `duckPage` (the seeded DuckDB file) or
   `neo4jPage` in place of `page`; other databases call `connect(page, c, seed)`.
 - Neo4j Community has one user database, shared by every worker. Neo4j tests
-  go in `e2e/neo4j.spec.ts`, which runs serially: take `neo4jPage`, and
-  touch only the `Qv*` labels. Neo4j does not join `CASES`: those run SQL on an
-  `items` table.
+  go in `e2e/neo4j.spec.ts`, on `neo4jPage`: only read the
+  seeded graph, and write under a `Qv*` label of the test's own, listed in
+  `GRAPH_DROP`. Neo4j does not join `CASES`: those run SQL on an `items` table.
 - `shot(label)` saves a screenshot only under `E2E_SHOTS=1`.
 - `BASE_URL=http://localhost:5173 npx playwright test` runs against a server
   you started, on one worker. Start that server with `DATA_DIR` set to a
