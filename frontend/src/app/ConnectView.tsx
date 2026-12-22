@@ -33,6 +33,7 @@ import {
   type SavedConnection,
 } from './savedConnections'
 import { postJson } from './api'
+import { formFromLink } from './urlState'
 
 type TestResult = { ok: boolean; message: string }
 
@@ -81,7 +82,9 @@ function ConnectView({
   const listRef = useRef<HTMLDivElement>(null)
   // The driver whose form is open, if any; `editing` holds a saved
   // connection's values when the form edits one instead of creating.
-  const [formType, setFormType] = useState<string | null>(null)
+  // A `/connect?new=<type>` link opens the form on its values, until closed.
+  const [linked, setLinked] = useState(() => formFromLink(window.location.search))
+  const [formType, setFormType] = useState<string | null>(linked?.type ?? null)
   const [editing, setEditing] = useState<{ name: string; values: Record<string, string> } | null>(
     null,
   )
@@ -193,6 +196,7 @@ function ConnectView({
   }
 
   function closeForm() {
+    setLinked(null)
     setFormType(null)
     setEditing(null)
   }
@@ -259,6 +263,7 @@ function ConnectView({
   const [promptTitle, promptAction] = prompt ? PROMPT_TITLES[prompt.kind](prompt.name) : ['', '']
 
   function startNew(type: string) {
+    setLinked(null)
     setEditing(null)
     setFormType(type)
     setNewOpen(false)
@@ -319,6 +324,7 @@ function ConnectView({
           key={editing?.name ?? 'new'}
           meta={form}
           editing={editing?.values ?? null}
+          prefill={linked?.values ?? null}
           onBack={closeForm}
           onConnected={adopt}
         />
@@ -612,17 +618,22 @@ function SavedCard({
 function ConnectionForm({
   meta,
   editing,
+  prefill,
   onBack,
   onConnected,
 }: {
   meta: DriverMeta
   // A saved connection's values: the form re-saves it under its name.
   editing: Record<string, string> | null
+  // A link's values for a new connection, in place of the defaults.
+  prefill: Record<string, string> | null
   onBack: () => void
   onConnected: (connection: Connection) => void
 }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(meta.fields.map((f) => [f.key, editing?.[f.key] ?? f.default])),
+    Object.fromEntries(
+      meta.fields.map((f) => [f.key, editing?.[f.key] ?? prefill?.[f.key] ?? f.default]),
+    ),
   )
   const [result, setResult] = useState<TestResult | null>(null)
   const [busy, setBusy] = useState(false)

@@ -11,6 +11,9 @@ version, anything else the patch version.
 
 ### Added
 
+- A `/connect?new=<type>&name=…` link opens the new-connection form filled
+  in, leaving **Host** and **Password** for you to type; the agent's skill
+  tells it to open one when asked.
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
 

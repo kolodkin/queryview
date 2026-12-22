@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
-import { decodeOrder, encodeOrder, withConnection } from './urlState'
+import { decodeOrder, encodeOrder, formFromLink, withConnection } from './urlState'
+
+describe('formFromLink', () => {
+  it('reads the named driver fields, never host or password', () => {
+    const link = '?new=postgres&name=sales_reporting&port=6543&host=db.example.internal&password=x'
+    expect(formFromLink(link)).toEqual({
+      type: 'postgres',
+      values: { name: 'sales_reporting', port: '6543', host: '', password: '' },
+    })
+  })
+
+  it('is null without a known type', () => {
+    expect(formFromLink('?name=sales')).toBeNull()
+    expect(formFromLink('?new=constructor')).toBeNull()
+  })
+})
 
 describe('withConnection', () => {
   const picked = { name: 'sales', database: 'reporting', picksDatabase: true }

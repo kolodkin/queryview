@@ -196,3 +196,16 @@ test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", as
     rmSync(inside, { force: true });
   }
 });
+
+// req: user_guide/connect/link-fills-form
+test("a link fills the new-connection form, leaving host and password to type", async ({ page }) => {
+  const name = `linked-${uid()}`;
+  const typed = "host=db.example.internal&password=x"; // never read from a link
+  await page.goto(`/connect?new=postgres&name=${name}&port=6543&username=reporting&${typed}`);
+  await expect(page.getByTestId("postgres-form")).toBeVisible();
+  await expect(page.getByTestId("pg-name")).toHaveValue(name);
+  await expect(page.getByTestId("pg-port")).toHaveValue("6543");
+  await expect(page.getByTestId("pg-username")).toHaveValue("reporting");
+  await expect(page.getByTestId("pg-host")).toHaveValue("");
+  await expect(page.getByTestId("pg-password")).toHaveValue("");
+});

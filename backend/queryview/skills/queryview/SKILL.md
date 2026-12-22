@@ -26,6 +26,13 @@ one, open another tab. To read another connection, pass `connection` (and
 connection (see `session_info`) refuses every push and query with "connection is
 locked"; use another one.
 
+When the user asks to enter a connection themselves, or would rather not give you
+its password, open `<origin>/connect?new=<type>&name=…&port=…&username=…&database=…`
+in their browser (`path=…` for a DuckDB or SQLite file; `<origin>` as in any tab `url`,
+the server you reach over MCP). The new-connection form opens filled in and they type
+the host and password: the link carries neither, so tell them the host. Once they
+connect it is saved; use it by name.
+
 ## Running SQL
 
 `run_script` is the default for any SQL, reads and writes alike, and returns each

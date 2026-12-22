@@ -39,6 +39,20 @@ Two actions:
   inline. No side effects.
 - **Connect** — on success the picker opens.
 
+### A link that fills the form
+
+<!-- req: link-fills-form -->
+`/connect?new=<type>` opens that driver's new-connection form, filled from the
+link's other parameters, each named after a field: `name`, `port`, `username`,
+`database`, or `path` for a file. **Host** and **Password** are never read from
+a link and start blank, so a link cannot choose where the password you type is
+sent. An [agent](./mcp.md) opens this link for you when you would rather type
+the password yourself.
+
+```
+/connect?new=postgres&name=sales_reporting&port=5432&username=reporting
+```
+
 ## Open a database
 
 <!-- req: open-database -->
