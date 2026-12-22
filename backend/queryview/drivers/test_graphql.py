@@ -9,7 +9,15 @@ import httpx
 import pytest
 
 from queryview.drivers import graphql, graphql_mock
-from queryview.drivers.base import Err, RowsResult, page_cursor
+from queryview.drivers.base import (
+    DatabasesResult,
+    Err,
+    FieldsResult,
+    RowsResult,
+    TablesResult,
+    TextResult,
+    page_cursor,
+)
 from queryview.drivers.graphql import GraphqlConfig, GraphqlDriver, operation_refusal, parse_graphql_config, rows_of
 
 D = GraphqlDriver()
@@ -84,12 +92,14 @@ def test_rows_of_edge_cases():
 # req: architecture/graphql/values
 def test_csv_writes_nested_values_as_json(gql):
     r = _run(D.export_csv(_cfg(gql), "{ items { id tags } }", None, 100, 0, None))
+    assert isinstance(r, TextResult)
     assert r.text == 'id,tags\n1,"[""odd""]"\n2,"[""even""]"\n3,"[""odd""]"'
 
 
 # req: architecture/graphql/values
 def test_describe_names_columns_from_one_row(gql):
     r = _run(D.describe_query(_cfg(gql), "{ items { id price } }", None))
+    assert isinstance(r, FieldsResult)
     assert r.fields == [{"name": "id", "type": "String"}, {"name": "price", "type": "Float"}]
 
 
@@ -262,6 +272,7 @@ BROWSE = {
 # req: architecture/graphql/browse
 def test_list_tables_lists_root_fields_with_their_browse_query(gql):
     r = _run(D.list_tables(_cfg(gql), None))
+    assert isinstance(r, TablesResult)
     assert [(t["name"], t["query"]) for t in r.tables] == list(BROWSE.items())  # no `item`, no `failing`
     assert all(t["rows"] is None and t["bytes"] is None for t in r.tables)
 
@@ -309,6 +320,7 @@ def test_a_required_paging_argument_is_filled_not_a_reason_to_hide_the_field():
 @pytest.mark.parametrize("path", ["/limited", "/cached"])
 def test_list_tables_copes_with_a_complexity_limit_and_a_cached_schema(gql, path):
     r = _run(D.list_tables(_cfg(gql, path), None))
+    assert isinstance(r, TablesResult)
     assert [(t["name"], t["query"]) for t in r.tables] == list(BROWSE.items())
 
 
@@ -326,8 +338,10 @@ def test_a_script_document_may_mutate_and_its_rows_are_capped(gql):
     script = 'mutation { addItem(name: "new; one") { id name } }'
     (r,) = _run(D.execute_script(_cfg(gql), script, None))
     assert r.ok and r.sql == script
+    assert r.rows
     assert r.rows.data == [[{"id": "251", "name": "new; one"}]] and [c.name for c in r.rows.meta] == ["addItem"]
     (r,) = _run(D.execute_script(_cfg(gql), "{ itemsPaged(limit: 250) { id } }", None))
+    assert r.rows
     assert len(r.rows.data) == 100 and r.truncated  # the script row cap
 
 
@@ -396,7 +410,8 @@ def test_a_cursor_that_is_not_a_string_is_passed_on_as_one(monkeypatch):
 
     monkeypatch.setattr(graphql, "post", post)
     q = "query ($after: String) { c(after: $after) { nodes { id } } }"
-    assert _run(D.run_query(GraphqlConfig("http://example.internal"), q, None, 10, 0, None)).next_cursor == "7"
+    r = _run(D.run_query(GraphqlConfig("http://example.internal"), q, None, 10, 0, None))
+    assert isinstance(r, RowsResult) and r.next_cursor == "7"
 
 
 # req: architecture/graphql/values
@@ -408,7 +423,7 @@ def test_an_empty_page_is_not_filled_from_another_list():
 # req: architecture/graphql/errors
 def test_connecting_to_an_endpoint_that_does_not_answer_fails(gql):
     assert _run(D.list_databases(_cfg(gql, "/nowhere"))) == Err("HTTP 404: " + '{"detail":"Not Found"}')
-    assert _run(D.list_databases(_cfg(gql))).databases == []
+    assert _run(D.list_databases(_cfg(gql))) == DatabasesResult([])
 
 
 # req: architecture/graphql/paging
