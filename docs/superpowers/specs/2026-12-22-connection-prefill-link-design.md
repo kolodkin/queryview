@@ -44,7 +44,7 @@ and never through the agent.
   the link's parameters once it has read them, as `?session=` strips itself.
 - The link names a host the user will send a password to, and anyone can
   write one. The form shows **Host** in full and editable, which is the
-  check; see "Left to the builder" for the note that makes it visible.
+  check; it carries no extra warning.
 
 ## Approaches
 
@@ -110,7 +110,4 @@ connection_link(type, name, config) -> {"ok": True, "url": "<origin>/connect?new
 ## Left to the builder
 
 - The parser's name and file, and how `ConnectView` takes its result.
-- Whether a prefilled form carries a one-line note ("Filled in from a link:
-  check the host before typing a password"). Recommended, since the host is
-  where the password goes.
 - The e2e file: the nearest existing Connect spec.
