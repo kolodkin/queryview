@@ -523,6 +523,8 @@ async def push_dashboard(
     a param). A query a `<qv-select-view>` names is not in `window.queries`.
     Any element with `data-qv-query="name"` (and optional `data-qv-column`)
     shows row 1 of that column as text and follows re-runs.
+    `<qv-coverage value total>` (or `query` / `value-column` / `total-column`)
+    draws a coverage bar with its percentage.
 
     Args:
         session_id: The session id shown in the QueryView popover.

@@ -11,6 +11,9 @@ version, anything else the patch version.
 
 ### Added
 
+- `<qv-coverage>`: a dashboard tag drawing how many of a total are filled (a
+  bar, the percentage and `311 of 382`), as a `<qv-select-view>` column or
+  bound to row 1 of a query.
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
 

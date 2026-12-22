@@ -250,6 +250,48 @@ test("a cell template designs a column", async ({ page, seeds, baseURL, shot }) 
   await shot("select view with a cell template");
 });
 
+// req: user_guide/dashboard_authoring/qv-coverage, user_guide/dashboard_authoring/cell-template
+test("qv-coverage draws the same cell in a column and bound to a query", async ({
+  page,
+  seeds,
+  baseURL,
+  shot,
+}) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  const frame = await openDashboard(page, baseURL, {
+    name: "coverage",
+    html:
+      '<qv-param name="pick"></qv-param>' +
+      '<qv-select-view query="rows"><template column="filled">' +
+      '<qv-coverage value="{cell}" total="{row.total}"></qv-coverage></template></qv-select-view>' +
+      '<qv-coverage id="bound" query="totals" value-column="filled" total-column="total"></qv-coverage>' +
+      '<qv-coverage id="none" value="3" total="0" empty-text="nothing yet"></qv-coverage>',
+    queries: {
+      rows: "SELECT 311::BIGINT AS filled, 382::BIGINT AS total",
+      totals:
+        "SELECT (CASE WHEN {pick} = 'alpha' THEN 311 ELSE 382 END)::BIGINT AS filled, 382::BIGINT AS total",
+    },
+    params: [{ name: "pick", options_query: "SELECT name FROM items ORDER BY id" }],
+  });
+  const inCell = frame.getByTestId("cell-filled").getByTestId("qv-coverage");
+  const bound = frame.locator("#bound").getByTestId("qv-coverage");
+  const barWidth = (cell: typeof bound) =>
+    cell.getByTestId("qv-coverage-bar").evaluate((el) => el.getBoundingClientRect().width);
+  for (const cell of [inCell, bound]) {
+    await expect(cell).toHaveAttribute("aria-label", "311 of 382 (81.4%), 71 missing");
+    await expect(cell).toHaveAttribute("title", "311 of 382 (81.4%), 71 missing");
+    await expect(cell).toHaveText("81.4%311 of 382");
+    expect(await barWidth(cell)).toBeCloseTo((128 * 311) / 382, 0);
+  }
+  const none = frame.locator("#none").getByTestId("qv-coverage");
+  await expect(none).toHaveText("nothing yet");
+  await expect(none.getByTestId("qv-coverage-bar")).toHaveCount(0);
+  await shot("coverage in a column and bound");
+
+  await frame.getByTestId("qv-param").selectOption("beta");
+  await expect(bound).toHaveAttribute("aria-label", "382 of 382 (100.0%), 0 missing");
+});
+
 // req: user_guide/dashboard_authoring/widget-owns-query
 test("a widget query error stays in the widget", async ({ page, seeds, baseURL }) => {
   await connect(page, DUCK, await seeds.duckdb());

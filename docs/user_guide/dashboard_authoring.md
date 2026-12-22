@@ -148,8 +148,9 @@ frame with the rest of the page.
 - **`<template column>`** — designs one column's cells. Its HTML is used per
   row with `{cell}` (this column's value) and `{row.<column>}` (another
   column's) substituted: HTML-escaped, and URL-encoded inside `href` / `src`.
-  An unknown `{row.<column>}` is left as written. Use placeholders in text and
-  in `href` / `src` only: other attributes (`style`, `on…`) get no URL encoding.
+  An unknown `{row.<column>}` is left as written. Use placeholders in text, in
+  `href` / `src`, and in the `value` / `total` of a `<qv-coverage>` only: other
+  attributes (`style`, `on…`) get no URL encoding.
   A column holding a whole URL can't fill an `href` by itself, since its `://`
   is encoded too; build the link around an id instead.
   <!-- req: qv-param -->
@@ -158,6 +159,11 @@ frame with the rest of the page.
   `dimension`, a text box for a `text` (sent on Enter or on leaving it). A
   change re-runs the dashboard.
 
+  <!-- req: qv-coverage -->
+- **`<qv-coverage>`** — how many of a total are filled: a bar, the percentage
+  and `311 of 382` under it, right-aligned so cells line up in a column. See
+  [Coverage](#coverage).
+
 <!-- req: widget-owns-query -->
 A query a `<qv-select-view>` names belongs to that widget: it runs per page, is **not** in `window.queries`, and a failure shows in
 the widget, leaving the rest of the dashboard up. A name the dashboard doesn't
@@ -165,6 +171,41 @@ declare shows `Unknown query “…”`.
 
 The widget sends the app a query name, never SQL; on a federated query it
 pages on that query's connection.
+
+### Coverage
+
+```
+[=========---]  81.4%
+        311 of 382
+```
+
+As a column of a `<qv-select-view>`, or bound to row 1 of a query like a
+[bound value](#bound-values); both draw the same cell:
+
+```html
+<qv-select-view query="coverage">
+  <template column="with_evidence">
+    <qv-coverage value="{cell}" total="{row.concluded}"></qv-coverage>
+  </template>
+</qv-select-view>
+
+<qv-coverage query="totals" value-column="filled" total-column="total"></qv-coverage>
+```
+
+| Attribute | |
+|---|---|
+| `value`, `total` | numbers, or numeric strings |
+| `query`, `value-column`, `total-column` | instead of `value` and `total`: row 1 of a query in `window.queries`, followed on each re-run |
+| `empty-text` | shown when there is no total; default `no values` |
+
+- The percentage rounds down: `100.0%` only when the value equals the total
+  (`3,102 of 3,103` shows `99.9%`). Above zero but under 0.1% shows `<0.1%`.
+- A total of 0 or NULL shows `empty-text`, with no bar. So does a bound query
+  with no rows or no results, or a column it lacks.
+- A NULL value counts as 0. A value above the total fills the bar, keeps its
+  real percentage and logs a console warning.
+- The tooltip and `aria-label` read `311 of 382 (81.4%), 71 missing`.
+- The bar is the theme's accent; the text takes the colour around it.
 
 ## Dashboard parameters
 
