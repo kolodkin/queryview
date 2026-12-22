@@ -415,19 +415,21 @@ class MySqlDriver:
                     return key
                 cols = ", ".join(f"t.{_q(c)}" for c, _ in key)
                 tuples = ", ".join(
-                    "(" + ", ".join(_value(v, k) for (_, k), v in zip(key, p[1:], strict=True)) + ")" for p in parsed
+                    "ROW(" + ", ".join(_value(v, k) for (_, k), v in zip(key, p[1:], strict=True)) + ")" for p in parsed
                 )
                 texts = ", ".join(f"CAST(t.{_q(c)} AS CHAR)" for c, _ in key)
                 # One branch per end: an OR of EXISTS would probe each row's ends one by one.
                 branches = [
-                    f"SELECT {texts} FROM {_q(table)} t WHERE ({cols}) IN ({tuples}) "
+                    f"SELECT {texts} FROM {_q(table)} t WHERE ({cols}) IN (SELECT * FROM _qv_page) "
                     f"AND EXISTS (SELECT 1 FROM {_q(other)} o WHERE {on(f, is_child, _q)})"
                     for f, other, is_child in ends(table, keys, fks)
                 ]
                 if not branches:
                     return []
                 await _fetch(conn, _READ_ONLY, None, query_timeout.get())
-                _, rows, _ = await _fetch(conn, " UNION ".join(branches), None, query_timeout.get())
+                # The page is written once, not once per end.
+                sql = f"WITH _qv_page AS (SELECT * FROM (VALUES {tuples}) v) " + " UNION ".join(branches)
+                _, rows, _ = await _fetch(conn, sql, None, query_timeout.get())
                 return [node_id(table, [str(v) for v in r]) for r in rows]
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))

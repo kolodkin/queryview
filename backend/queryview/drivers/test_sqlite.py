@@ -274,3 +274,20 @@ def test_sqlite_reads_the_catalog_once_until_the_table_list_reloads(graph_path):
     assert _run(d.linked(graph_path, None, ['["authors","2"]'])) == []  # the kept keys
     _run(d.list_tables(graph_path, None))
     assert _run(d.linked(graph_path, None, ['["authors","2"]'])) == ['["authors","2"]']
+
+
+# req: architecture/api/linked
+def test_sqlite_linked_checks_a_full_page_of_a_widely_referenced_table(tmp_path, monkeypatch):
+    # 1000 ids and 40 referencing tables: binding the page per end would pass SQLite's 32766 variables.
+    monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
+    path = tmp_path / "hub.sqlite"
+    con = sqlite3.connect(str(path))
+    con.execute("CREATE TABLE users (id INTEGER PRIMARY KEY)")
+    con.executemany("INSERT INTO users VALUES (?)", [(i,) for i in range(1000)])
+    for n in range(40):
+        con.execute(f"CREATE TABLE t{n} (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id))")
+    con.execute("INSERT INTO t39 VALUES (1, 7)")
+    con.commit()
+    con.close()
+    ids = [f'["users","{i}"]' for i in range(1000)]
+    assert _run(SqliteDriver().linked(SqliteConfig(str(path)), None, ids)) == ['["users","7"]']

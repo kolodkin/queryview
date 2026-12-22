@@ -295,14 +295,15 @@ class SqliteDriver:
                 texts = ", ".join(f"CAST(t.{_q(c)} AS TEXT)" for c, _ in key)
                 # One branch per end: an OR of EXISTS would probe each row's ends one by one.
                 branches = [
-                    f"SELECT {texts} FROM {_q(table)} t WHERE ({cols}) IN (VALUES {rows}) "
+                    f"SELECT {texts} FROM {_q(table)} t WHERE ({cols}) IN (SELECT * FROM _qv_page) "
                     f"AND EXISTS (SELECT 1 FROM {_q(other)} o WHERE {on(f, is_child, _q)})"
                     for f, other, is_child in ends(table, keys, fks)
                 ]
                 if not branches:
                     return []
-                args = [v for p in parsed for v in p[1:]] * len(branches)
-                async with conn.execute(" UNION ".join(branches), args) as cur:
+                # The page is bound once: SQLite allows 32766 variables, not one page per end.
+                sql = f"WITH _qv_page AS (VALUES {rows}) " + " UNION ".join(branches)
+                async with conn.execute(sql, [v for p in parsed for v in p[1:]]) as cur:
                     return [node_id(table, list(r)) for r in await cur.fetchall()]
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
