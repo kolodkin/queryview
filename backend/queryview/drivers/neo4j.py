@@ -1,17 +1,18 @@
-"""Neo4j driver (the official `neo4j` package, over Bolt). A short-lived
-connection per request; the picker lists the server's databases, the Explorer
+"""Neo4j driver (the official `neo4j` package, over Bolt). One pooled `neo4j`
+driver per login, a session per request; the picker lists the server's databases, the Explorer
 lists the selected one's node labels. Queries are Cypher; nodes, relationships
 and paths come back as plain JSON (docs/architecture/neo4j.md)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from typing import Any, LiteralString, cast
 
-from neo4j import READ_ACCESS, WRITE_ACCESS, AsyncGraphDatabase, Query
+from neo4j import READ_ACCESS, WRITE_ACCESS, AsyncDriver, AsyncGraphDatabase, Query
 from neo4j.exceptions import Neo4jError
 from neo4j.graph import Node, Path, Relationship
 from neo4j.spatial import Point
@@ -202,22 +203,46 @@ def status_text(counters: Any) -> str:
     return ", ".join(f"{n} {one if n == 1 else field.replace('_', ' ')}" for n, field, one in counts if n) or "OK"
 
 
+# The drivers of the running loop, by host, port and login: a driver is
+# bound to the loop that made it.
+_Login = tuple[str, int, str, str]
+_drivers: tuple[asyncio.AbstractEventLoop, dict[_Login, AsyncDriver]] | None = None
+
+
+def _driver(config: Neo4jConfig) -> AsyncDriver:
+    """The login's driver, made on first use (docs/architecture/neo4j.md).
+    shortcut: an edited connection's old driver idles until shutdown; evict it
+    if logins churn."""
+    global _drivers
+    loop = asyncio.get_running_loop()
+    if _drivers is None or _drivers[0] is not loop:
+        _drivers = (loop, {})
+    login = (config.host, config.port, config.username, config.password)
+    if login not in _drivers[1]:
+        _drivers[1][login] = AsyncGraphDatabase.driver(
+            f"bolt://{config.host}:{config.port}",
+            auth=(config.username, config.password) if config.username else None,
+            connection_timeout=query_timeout.get(),
+        )
+    return _drivers[1][login]
+
+
+async def close_drivers() -> None:
+    """Close every driver, at shutdown."""
+    global _drivers
+    if _drivers is not None and _drivers[0] is asyncio.get_running_loop():
+        drivers, _drivers = _drivers[1].values(), None
+        await asyncio.gather(*(d.close() for d in drivers), return_exceptions=True)
+
+
 @asynccontextmanager
 async def _session(config: Neo4jConfig, database: str | None, write: bool = False):
     """A session on `database` (blank: the server's default), read-only unless
     `write`: the server then refuses writes and schema changes."""
-    driver = AsyncGraphDatabase.driver(
-        f"bolt://{config.host}:{config.port}",
-        auth=(config.username, config.password) if config.username else None,
-        connection_timeout=query_timeout.get(),
-    )
-    try:
-        async with driver.session(
-            database=database or None, default_access_mode=WRITE_ACCESS if write else READ_ACCESS
-        ) as session:
-            yield session
-    finally:
-        await driver.close()
+    async with _driver(config).session(
+        database=database or None, default_access_mode=WRITE_ACCESS if write else READ_ACCESS
+    ) as session:
+        yield session
 
 
 def _query(text: str, timeout: float) -> Query:

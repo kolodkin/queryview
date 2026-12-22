@@ -32,6 +32,7 @@ from queryview.drivers.neo4j import (
     Neo4jConfig,
     Neo4jDriver,
     browse_query,
+    close_drivers,
     sorted_query,
     status_text,
     to_cell,
@@ -198,7 +199,6 @@ def test_list_tables_lists_labels_with_counts(monkeypatch):
     )
     assert {(mode, database) for _, mode, database, _ in log.runs} == {(neo4j.READ_ACCESS, "neo4j")}
     assert len(log.runs) == 2  # the labels, then all their counts
-    assert log.closed == 1  # one connection for the labels and their counts
 
 
 def test_list_databases_hides_system_and_honours_a_narrowed_config(monkeypatch):
@@ -211,20 +211,43 @@ def test_list_databases_hides_system_and_honours_a_narrowed_config(monkeypatch):
 
 def test_connects_over_bolt_with_the_login_or_without_one(monkeypatch):
     log = fake_bolt(monkeypatch, {"RETURN 1": (["1"], [[1]])})
-    assert asyncio.run(DRIVER.test(CFG)) == {"ok": True, "message": "Connected — RETURN 1 returned 1"}
-    asyncio.run(DRIVER.test(Neo4jConfig("h", 7687, "", "")))
+
+    async def both():
+        assert await DRIVER.test(CFG) == {"ok": True, "message": "Connected — RETURN 1 returned 1"}
+        await DRIVER.test(Neo4jConfig("h", 7687, "", ""))
+
+    asyncio.run(both())
     assert log.uri == ["bolt://h:7687"] * 2
     assert log.auth == [("u", "p"), None]
 
 
 def test_a_failed_connect_is_an_err_not_a_raise(monkeypatch):
     down = ServiceUnavailable("Couldn't connect to h:7687")
-    log = fake_bolt(monkeypatch, {DATABASES: down, "RETURN 1": down, "CALL db.labels()": down})
+    fake_bolt(monkeypatch, {DATABASES: down, "RETURN 1": down, "CALL db.labels()": down})
     message = "ServiceUnavailable: Couldn't connect to h:7687"
     assert asyncio.run(DRIVER.list_databases(CFG)) == Err(message)
     assert asyncio.run(DRIVER.list_tables(CFG, "neo4j")) == Err(message)
     assert asyncio.run(DRIVER.test(CFG)) == {"ok": False, "message": message}
-    assert log.closed == 3  # the driver is closed after a failure too
+
+
+# req: architecture/neo4j/driver-reuse
+def test_one_driver_per_login_serves_every_request_until_closed(monkeypatch):
+    down = ServiceUnavailable("Couldn't connect to h:7687")
+    replies = {"RETURN 1": (["1"], [[1]]), "CALL db.labels()": down}
+    log = fake_bolt(monkeypatch, replies)
+
+    async def requests():
+        await DRIVER.test(CFG)
+        await DRIVER.list_tables(CFG, "neo4j")  # a failure keeps the driver
+        await asyncio.gather(*(DRIVER.test(CFG) for _ in range(3)))
+        await DRIVER.test(Neo4jConfig("h", 7687, "u", "edited"))
+        assert log.closed == 0
+        await close_drivers()
+        assert log.closed == 2
+        await DRIVER.test(CFG)
+
+    asyncio.run(requests())
+    assert log.auth == [("u", "p"), ("u", "edited"), ("u", "p")]
 
 
 NAMES = "MATCH (n) RETURN n.name"
@@ -407,7 +430,7 @@ def test_a_script_runs_each_statement_in_write_mode_and_reports_counters(monkeyp
     assert [(mode, database, timeout) for _, mode, database, timeout in log.runs] == [
         (neo4j.WRITE_ACCESS, "neo4j", SCRIPT_TIMEOUT_SECONDS)
     ] * 2
-    assert log.closed == 1  # one connection for the whole script
+    assert len(log.uri) == 1  # one driver for the whole script
 
 
 # req: architecture/neo4j/script

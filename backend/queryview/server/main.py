@@ -34,6 +34,7 @@ from ..dashboard_queries import (
 from ..drivers import DRIVERS
 from ..drivers.base import Err
 from ..drivers.clickhouse import close_client
+from ..drivers.neo4j import close_drivers
 from ..gitsync import GitSyncError
 from ..serving import resolve_port, serve_static
 from ..validation import page_bounds
@@ -80,6 +81,7 @@ def create_app(config: ServerConfig) -> FastAPI:
             with suppress(asyncio.CancelledError):
                 await poll
             await close_client()
+            await close_drivers()
 
     app = FastAPI(title="queryview-server", lifespan=lifespan)
     app.state.repo = repo
