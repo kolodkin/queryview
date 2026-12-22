@@ -34,8 +34,8 @@ orders:
   query: SELECT day, count(*) AS orders FROM orders GROUP BY day
 ```
 
-- `connection` and `query` are required, `database` is optional; any other key
-  is malformed. A param with `options_query` may carry `connection` and
+- `connection` and `query` are required; `database`, `on_error` and `when` are
+  optional; any other key is malformed. A param with `options_query` may carry `connection` and
   `database` the same way.
 - The database is the entry's `database`; else the session's selected one when
   the name is its active connection; else the saved connection's own; else the
@@ -49,6 +49,39 @@ orders:
   names a connection, or none does`.
 - It needs no connected session. The page's [pill](./queryview.md#whats-on-the-page)
   lists the connections.
+
+### One tenant failing
+
+<!-- req: on-error-report -->
+By default one failing query or connection fails the whole run. An entry with
+`on_error: report` fails alone instead: the run goes on, and the entry is left
+out of `window.queries` with its message in `window.queryStatus`. When its
+connection is unknown, locked or has no database, so are the other entries on
+it. A run where every query that ran failed still fails as a whole.
+
+```yaml
+orders_northwind:
+  connection: northwind
+  on_error: report
+  query: SELECT day, count(*) AS orders FROM orders GROUP BY day
+```
+
+### Skipping a query by a parameter
+
+<!-- req: skip-when -->
+`when: {param: <name>, has_line: <text>}` runs an entry only while a line of
+that param's value is `<text>`, compared after trimming spaces and ignoring
+case: `acme` does not match an `acmecorp` line, and an empty value matches nothing.
+A skipped entry opens no connection and cannot fail the run; it is left out of
+`window.queries` and reads `skipped` in `window.queryStatus`. The param must be
+declared, or the dashboard is refused.
+
+```yaml
+orders_northwind:
+  connection: northwind
+  when: {param: workspace.tenants, has_line: northwind}
+  query: SELECT day, count(*) AS orders FROM orders GROUP BY day
+```
 
 ## Pushing from a folder
 
@@ -89,6 +122,19 @@ So for a query named `sales` selecting a `revenue` column,
 Values are typed as the driver returns them: numbers are numbers, 64-bit
 integers and decimals are strings (so nothing rounds), and arrays, maps, and
 tuples are JSON arrays and objects.
+
+<!-- req: query-status -->
+A federated dashboard also gets `window.queryStatus`, `{<query_name>: {status,
+message?}}` with `status` `ok`, `failed` or `skipped`, and
+`window.connections`, one `{name, database, status, queries, message?}` per
+connection, `status` `ok`, `failed`, `locked`, `unknown` or `skipped`. A failed
+or skipped query is never in `window.queries`, so check its status before
+reading it:
+
+```js
+for (const [name, s] of Object.entries(window.queryStatus))
+  if (s.status === 'failed') show(`${name}: ${s.message}`)
+```
 Load any chart library from a CDN inside the HTML. A minimal dashboard:
 
 ```html

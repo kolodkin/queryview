@@ -159,7 +159,7 @@ def dashboard_fields(
     calls it with a folder's files: the folder names the dashboard, an agent's
     draft has no name (None), and the HTML file may be empty."""
     queries, params = queries or {}, params or []
-    err = queries_error(queries) or dashboard_params_error(params)
+    err = queries_error(queries, params) or dashboard_params_error(params)
     if err is None:
         try:
             is_federated(queries, params)

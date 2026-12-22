@@ -189,7 +189,7 @@ def create_app(config: ServerConfig) -> FastAPI:
             dash["params"],
             clean_values(body.get("values"), dash["params"]),
         )
-        resolved = {**resolved_part(r), **({"connections": r["connections"]} if "connections" in r else {})}
+        resolved = resolved_part(r)
         if not r["ok"]:
             return _fail(r["message"], **resolved)
         return {"ok": True, "results": r["results"], **resolved}
