@@ -91,58 +91,13 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
-    services:
-      # Slowest to start first: services start in this order, each after the
-      # last one's image is pulled.
-      neo4j:
-        image: neo4j:community
-        env:
-          NEO4J_AUTH: none
-        ports:
-          - 7687:7687
-        options: >-
-          --health-cmd "cypher-shell 'RETURN 1'"
-          --health-interval 2s
-          --health-timeout 10s
-          --health-retries 60
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-          MYSQL_ROOT_HOST: "%"
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 50
-      clickhouse:
-        image: clickhouse/clickhouse-server:24
-        ports:
-          - 8123:8123
-        # Probe the HTTP interface (8123) — what the backend actually uses —
-        # so the readiness gate matches the app.
-        options: >-
-          --health-cmd "wget --spider -q localhost:8123/ping"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 25
-          --add-host=host.docker.internal:host-gateway
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 25
     steps:
       - uses: actions/checkout@v4
+
+      - name: Start databases
+        uses: ./.github/actions/databases
+        with:
+          run: start
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -189,6 +144,11 @@ jobs:
 
       - name: Start git daemon
         uses: ./.github/actions/start-git-daemon
+
+      - name: Wait for databases
+        uses: ./.github/actions/databases
+        with:
+          run: wait
 
       # The suite starts a backend per worker (built SPA, throwaway DATA_DIR);
       # see e2e/fixtures.ts.
