@@ -203,9 +203,11 @@ frame with the rest of the page.
   <!-- req: qv-param -->
 - **`<qv-param name>`** — the selector for one
   [dashboard parameter](#dashboard-parameters): a dropdown, or a checkbox for a
-  `dimension`, a text box for a `text`, sent on Enter or on leaving it (a value with
-  line breaks gets a multi-line box, sent on leaving it). A change re-runs the
-  dashboard.
+  `dimension`, a text box for a `text`, sent on Enter or on leaving it. A change
+  re-runs the dashboard. With `multiline`, or when the value has line breaks, the
+  box takes several lines: Enter adds one, and leaving it sends. Use it for a
+  list a [`when`](#skipping-a-query-by-a-parameter) reads:
+  `<qv-param name="workspace.tenants" multiline>`.
 
 <!-- req: widget-owns-query -->
 A query a `<qv-select-view>` names belongs to that widget: it runs per page, is **not** in `window.queries`, and a failure shows in

@@ -24,6 +24,8 @@ version, anything else the patch version.
   [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#one-tenant-failing).
   An older QueryView refuses a dashboard using them (`unknown key 'when'`):
   upgrade every QueryView sharing a git-sync repo first.
+- `<qv-param name multiline>` draws a `text` param as a multi-line box: Enter
+  adds a line, and leaving it sends.
 
 ### Changed
 

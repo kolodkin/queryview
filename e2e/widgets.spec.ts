@@ -99,6 +99,25 @@ test("a text param keeps its line breaks when its box is left", async ({ page, s
   await expect(input).toHaveValue("a\nb\nc");
 });
 
+// req: user_guide/dashboard_authoring/qv-param
+test("a multiline text param grows a one-line value into a list", async ({ page, seeds, baseURL }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  const frame = await openDashboard(page, baseURL, {
+    name: `multiline ${uid()}`,
+    html: '<qv-param name="pick" multiline></qv-param><b id="v" data-qv-query="q" data-qv-column="n"></b>',
+    queries: { q: "SELECT length({pick}) AS n" },
+    params: [{ name: "pick", kind: "text", default: "a" }],
+  });
+  await expect(frame.locator("#v")).toHaveText("1");
+  const input = frame.getByTestId("qv-param");
+  await input.press("End");
+  await input.press("Enter"); // a line, not a send
+  await input.pressSequentially("b");
+  await input.blur();
+  await expect(frame.locator("#v")).toHaveText("3");
+  await expect(input).toHaveValue("a\nb");
+});
+
 // req: user_guide/dashboard_authoring/workspace-param, user_guide/dashboard_authoring/workspace-param-behind
 test("a workspace param is typed once and shared by the workspace's dashboards", async ({ page, seeds, baseURL }) => {
   await connect(page, DUCK, await seeds.duckdb());
