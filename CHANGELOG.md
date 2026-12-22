@@ -16,6 +16,17 @@ version, anything else the patch version.
   tells it to open one when asked.
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
+- **Save** (💾) on a session connection's card, an agent's included, keeps it
+  as a saved connection under the same name and config
+  (`POST /api/db/connections/save`).
+- A federated query entry takes `on_error: report`: its failed query or
+  connection fails it alone, and the run goes on. It also takes `when: {param,
+  has_line}`, which skips it, with no connection opened, unless a line of that
+  param's value is the text. The page reads each query's and connection's
+  status from `window.queryStatus` and `window.connections`. See
+  [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#one-tenant-failing).
+  An older QueryView refuses a dashboard using them (`unknown key 'when'`):
+  upgrade every QueryView sharing a git-sync repo first.
 
 ### Changed
 
@@ -29,6 +40,11 @@ version, anything else the patch version.
 
 - **Breaking:** the `new_connection` MCP tool. Call `add_connection`, then a
   `new_*` tool naming the connection.
+
+### Fixed
+
+- A Neo4j graph with many labels lists them in the Explorer in one round trip
+  per 500 labels, not one per label.
 
 ## [0.1.0] - 2026-12-21
 

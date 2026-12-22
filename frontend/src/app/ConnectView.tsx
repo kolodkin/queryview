@@ -10,6 +10,7 @@ import {
   explorerUrl,
   openSaved,
   removeLock,
+  saveSessionConnection,
   unlockConnection,
   useFreshDatabases,
   selectDatabase,
@@ -230,6 +231,13 @@ function ConnectView({
     await refreshSaved()
   }
 
+  async function keep(name: string) {
+    setError(null)
+    const r = await saveSessionConnection(name)
+    if (!r.ok) return setError(r.message)
+    await refreshSaved()
+  }
+
   async function pickDatabase(database: string) {
     if (!connection) return
     if (await selectDatabase(database)) {
@@ -291,6 +299,7 @@ function ConnectView({
           onToggleLock={() => setPrompt({ kind: c.locked ? 'unlock' : 'lock', name: c.name })}
           onEdit={() => void edit(c.name)}
           onDelete={() => void remove(c)}
+          onSave={() => void keep(c.name)}
         />
       ))
 
@@ -506,6 +515,7 @@ function SavedCard({
   onToggleLock,
   onEdit,
   onDelete,
+  onSave,
 }: {
   conn: SavedConnection
   active: boolean
@@ -516,6 +526,7 @@ function SavedCard({
   onToggleLock: () => void
   onEdit: () => void
   onDelete: () => void
+  onSave: () => void
 }) {
   const label = labelOf(conn.type)
   const saved = conn.scope !== 'session'
@@ -572,8 +583,21 @@ function SavedCard({
           <span className="shrink-0">{timeAgo(conn.last_active_at)}</span>
         </span>
       </span>
-      {/* The card's controls, stacked on its right edge: lock, edit, delete. */}
+      {/* The card's controls, stacked on its right edge: save or lock and edit, then delete. */}
       <span className="flex shrink-0 flex-col gap-1">
+        {!saved && (
+          <button
+            type="button"
+            data-testid="conn-save"
+            onClick={inCard(onSave)}
+            disabled={disabled}
+            aria-label={`Save ${conn.name}`}
+            title="Save: keep it after a restart"
+            className="glass-btn px-2 py-0.5 text-xs text-slate-500"
+          >
+            💾
+          </button>
+        )}
         {saved && (
           <button
             type="button"

@@ -205,6 +205,10 @@ restarts (the session then reads as disconnected).
   <!-- req: agent-connections -->
 - One the agent adds belongs to no session: every tab lists it and the agent
   opens its own tabs on it, until it is removed or the backend restarts.
+<!-- req: save-session-connection -->
+- **Save** (💾) on its card makes it a saved connection of yours, under the
+  same name and config, password included: it survives a restart, loses its
+  `agent` badge, and the agent can no longer remove it.
 - Names are unique across saved connections and all sessions' ones.
 - The agent may open its own tabs on, and query, any unlocked connection it
   can [reach](#agent-file-paths).

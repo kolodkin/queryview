@@ -887,6 +887,22 @@ async def add_session_connection(
     return state, message
 
 
+async def save_session_connection(sid: str, name: str) -> dict[str, Any]:
+    """Make this session's session connection, or the agent's, a saved one, same
+    name and config; the tabs on it keep working, as the name now resolves to the row."""
+    owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
+    sc = _session_conns.get(owner, {}).get(name)
+    if sc is None:
+        return {"ok": False, "not_found": True, "message": f'no session connection named "{name}"'}
+    await _save_active_connection(name, sc.config, sc.type)
+    s = _sessions.get(sid)
+    if s is not None and s.name == name and s.database:
+        await _save_selected_database(name, s.database)
+    del _session_conns[owner][name]
+    remote.notify_all({"type": "connections"})
+    return {"ok": True}
+
+
 async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Drop the session's connection `name`, or the agent's, disconnecting
     every session on it."""

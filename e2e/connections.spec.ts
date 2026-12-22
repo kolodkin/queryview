@@ -17,6 +17,7 @@ import {
   openConnect,
   openNewQuery,
   startNewConnection,
+  sessionId,
   executeSql,
   test,
   uid,
@@ -29,6 +30,29 @@ async function answerPrompt(page: Page, passphrase: string): Promise<void> {
   await page.getByTestId("passphrase-input").fill(passphrase);
   await page.getByTestId("passphrase-submit").click();
 }
+
+// req: user_guide/connect/save-session-connection
+test("Save keeps a session connection as a saved one", async ({ page, seeds, baseURL }) => {
+  const seed = await seeds.duckdb();
+  await connect(page, DUCK, seed);
+  const name = `side_${uid(6)}`;
+  const added = await api(`${baseURL}/api/db/connect`, {
+    json: { type: "duckdb", path: seed, name, session: true },
+    headers: { "X-QV-Session": await sessionId(page) },
+  });
+  expect(added.body.ok).toBe(true);
+  const headers = { "X-QV-Session": await sessionId(page) };
+  try {
+    await openConnect(page);
+    await expect(card(page, DUCK.id).getByTestId("conn-save")).toHaveCount(0); // already saved
+    await expect(card(page, name).getByTestId("conn-edit")).toHaveCount(0);
+    await card(page, name).getByTestId("conn-save").click();
+    await expect(card(page, name).getByTestId("conn-save")).toHaveCount(0);
+    await expect(card(page, name).getByTestId("conn-edit")).toBeVisible();
+  } finally {
+    await api(`${baseURL}/api/db/connections`, { method: "DELETE", json: { name }, headers, ok: false });
+  }
+});
 
 test("edit reopens the form on the saved values", async ({ page, seeds }) => {
   const seed = await seeds.duckdb();

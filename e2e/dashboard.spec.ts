@@ -353,6 +353,35 @@ test("the SQL panel makes a dashboard federated and back", async ({ page, seeds,
   }
 });
 
+// req: user_guide/dashboard_authoring/skip-when, user_guide/dashboard_authoring/on-error-report, user_guide/dashboard_authoring/query-status
+test("a param picks the tenants that run, and one that fails leaves the others", async ({ page, seeds, baseURL }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  const tenants = (text: string) => ({ param: "tenants", has_line: text });
+  const frame = await openDashboard(page, baseURL, {
+    name: `tenants ${uid()}`,
+    html: `<pre id="s"></pre>
+<button id="both" onclick="setParams({tenants: 'duck\\ngone'})">both</button>
+<button id="none" onclick="setParams({tenants: ''})">none</button>
+<script>
+  window.onQueryResults = function () {
+    var st = Object.entries(window.queryStatus).map(function (e) { return e[0] + '=' + e[1].status; }).sort();
+    document.getElementById('s').textContent = st.join(' ') + ' | ' + Object.keys(window.queries).join(',');
+  };
+  window.onQueryResults();
+</script>`,
+    queries: {
+      duck: { connection: DUCK.id, query: "SELECT name FROM items", when: tenants("duck") },
+      gone: { connection: `missing-${uid()}`, query: "SELECT 1", on_error: "report", when: tenants("gone") },
+    },
+    params: [{ name: "tenants", kind: "text", default: "duck" }],
+  });
+  await expect(frame.locator("#s")).toHaveText("duck=ok gone=skipped | duck");
+  await frame.locator("#both").click();
+  await expect(frame.locator("#s")).toHaveText("duck=ok gone=failed | duck");
+  await frame.locator("#none").click();
+  await expect(frame.locator("#s")).toHaveText("duck=skipped gone=skipped | ");
+});
+
 // req: user_guide/queryview/federated-pill
 test("a locked and an unknown connection show in the pill, and Unlock opens the locked one", async ({ page, seeds, baseURL }) => {
   const pg = await savePostgresMarks(baseURL, seeds);

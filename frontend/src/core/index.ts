@@ -59,7 +59,14 @@ export {
   type WidgetPost,
 } from './dashboard/frameHost'
 export { answerSnapshot, requestSnapshot, type PendingSnapshot } from './dashboard/snapshot'
-export { buildSrcDoc, type DashboardResults, type QvTheme, type QvToken } from './dashboard/srcDoc'
+export {
+  buildSrcDoc,
+  frameStatus,
+  type DashboardResults,
+  type FrameStatus,
+  type QvTheme,
+  type QvToken,
+} from './dashboard/srcDoc'
 export {
   parseParamsRequest,
   queriesToRun,

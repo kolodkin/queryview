@@ -135,6 +135,21 @@ changed: read the project's `CHANGELOG.md` for the release, apply the renames
 it lists to the files (in a git-synced repo, commit them there), and run the
 migration command it names when there is one.
 
+A dashboard of one connection per tenant (federated) can let a tenant fail
+alone and skip the tenants a param does not list:
+
+```yaml
+orders_northwind:
+  connection: northwind
+  on_error: report                                  # fails alone, not the run
+  when: {param: workspace.tenants, has_line: northwind}   # runs only if listed
+  query: SELECT day, count(*) AS orders FROM orders GROUP BY day
+```
+
+A failed or skipped query is absent from `window.queries`; read why from
+`window.queryStatus[name]` (`{status: ok|failed|skipped, message?}`), never
+treat its absence as no rows.
+
 Two tags save hand-drawing a table or a selector; place them anywhere in the HTML:
 
 ```html

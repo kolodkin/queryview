@@ -11,6 +11,7 @@ import {
   FederatedPill,
   answerSnapshot,
   answerWidget,
+  frameStatus,
   listenToFrame,
   requestSnapshot,
   valuesOf,
@@ -19,6 +20,7 @@ import {
   withKeptText,
   type DashboardResults,
   type FederatedConnection,
+  type FrameStatus,
   type PendingSnapshot,
   type ResolvedParam,
 } from '../core'
@@ -34,7 +36,12 @@ import {
 // `connections` only on a federated dashboard.
 type Dashboard = { name: string; html: string; queries: string[]; connections?: string[] }
 // What the frame is built from: one load of one dashboard on one connection.
-type Shown = { dashboard: Dashboard; results: DashboardResults; params: ResolvedParam[] }
+type Shown = {
+  dashboard: Dashboard
+  results: DashboardResults
+  params: ResolvedParam[]
+  status: FrameStatus
+}
 
 // The pill's rows: every name the dashboard lists, each as a run's `connections`
 // reports it (one row per database), else the name alone. A run leaves widget
@@ -159,7 +166,7 @@ function ViewerApp() {
       const params = (run.params ?? []) as ResolvedParam[]
       resolvedRef.current = params
       shownResultsRef.current = results
-      setShown({ dashboard: dash, results, params })
+      setShown({ dashboard: dash, results, params, status: frameStatus(run) })
       setLoadSeq((n) => n + 1)
     })()
     return () => {
@@ -207,9 +214,16 @@ function ViewerApp() {
             ok: false,
             message: String(run.message ?? 'Failed to run queries.'),
             params: params ?? [],
+            ...frameStatus(run),
           }
         shownResultsRef.current = (run.results ?? {}) as DashboardResults
-        return { type: 'params-results', ok: true, results: shownResultsRef.current, params }
+        return {
+          type: 'params-results',
+          ok: true,
+          results: shownResultsRef.current,
+          params,
+          ...frameStatus(run),
+        }
       },
     })
   }, [shown, connection])
@@ -291,6 +305,7 @@ function ViewerApp() {
           html={shown.dashboard.html}
           results={shown.results}
           params={shown.params}
+          status={shown.status}
         />
       )}
     </main>
