@@ -7,6 +7,7 @@ text, which a column's own affinity turns back into its type."""
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 import time
 from collections.abc import Iterable, Sequence
@@ -83,7 +84,14 @@ async def _connect(c: SqliteConfig, timeout: float | None = None, read_only: boo
     timeout."""
     uri = f"{Path(c.path).absolute().as_uri()}?mode={'ro' if read_only else 'rw'}"
     factory = _NoAttach if read_only or in_agent_paths(c.path) else sqlite3.Connection
-    conn = await aiosqlite.connect(uri, uri=True, isolation_level=None, factory=factory)
+    conn = aiosqlite.connect(uri, uri=True, isolation_level=None, factory=factory)
+    try:
+        await conn
+    except BaseException:
+        # A failed open stops aiosqlite's thread without waiting; wait here, or
+        # it may answer a loop the caller has closed (asyncio.run) and die.
+        await asyncio.to_thread(conn._thread.join, 5)
+        raise
     try:
         deadline = time.monotonic() + (query_timeout.get() if timeout is None else timeout)
         await conn.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)

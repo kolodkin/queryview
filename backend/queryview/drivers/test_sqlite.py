@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import threading
 
 import pytest
 
@@ -95,6 +96,19 @@ def test_execute_script_refuses_attach_on_a_file_inside_the_agent_paths(tmp_path
 def test_execute_script_does_not_create_a_missing_file(tmp_path):
     results = _run(SqliteDriver().execute_script(SqliteConfig(str(tmp_path / "typo.sqlite")), "SELECT 1", None))
     assert results[0].ok is False and not (tmp_path / "typo.sqlite").exists()
+
+
+def test_a_failed_open_waits_for_its_worker_thread(tmp_path, monkeypatch):
+    # aiosqlite stops its thread without waiting on a failed open; unwaited, it
+    # can answer a loop asyncio.run has already closed, and die with an error.
+    errors = []
+    monkeypatch.setattr(threading, "excepthook", errors.append)
+    for _ in range(20):
+        _run(SqliteDriver().execute_script(SqliteConfig(str(tmp_path / "typo.sqlite")), "SELECT 1", None))
+    for t in threading.enumerate():
+        if "_connection_worker_thread" in t.name:
+            t.join(5)
+    assert errors == []
 
 
 def test_a_query_past_the_timeout_is_aborted(monkeypatch, db_path):

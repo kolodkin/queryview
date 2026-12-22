@@ -13,6 +13,15 @@ version, anything else the patch version.
 
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
+- Explorer: a Postgres, MySQL or SQLite table whose primary key a foreign key
+  links to another table shows its rows as a graph, with **Table**, **Graph**
+  and **Side by side** views, and marks the rows that have linked rows. See
+  [explorer.md](./docs/user_guide/explorer.md#rows-as-a-graph).
+
+### Fixed
+
+- A SQLite file that fails to open no longer leaves aiosqlite's worker thread
+  to die with "Event loop is closed".
 
 ## [0.1.0] - 2026-12-21
 
