@@ -94,7 +94,14 @@ async function runDashboard(
     const connections = data.connections as FederatedConnection[] | undefined
     const query_status = data.query_status as RunReply['query_status']
     if (!res.ok || !data.ok)
-      return { ok: false, message: runError(data), params: resolved, warning, connections, query_status }
+      return {
+        ok: false,
+        message: runError(data),
+        params: resolved,
+        warning,
+        connections,
+        query_status,
+      }
     return {
       ok: true,
       connections,

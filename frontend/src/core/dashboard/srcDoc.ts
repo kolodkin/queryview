@@ -9,7 +9,10 @@ export type DashboardResults = Record<string, Record<string, unknown[]>>
 // `window.queryStatus` and `window.connections`; empty when unfederated.
 export type QueryStatus = Record<string, { status: 'ok' | 'failed' | 'skipped'; message?: string }>
 export type FrameStatus = { queryStatus: QueryStatus; connections: unknown[] }
-export const frameStatus = (r: { query_status?: QueryStatus; connections?: unknown[] }): FrameStatus => ({
+export const frameStatus = (r: {
+  query_status?: QueryStatus
+  connections?: unknown[]
+}): FrameStatus => ({
   queryStatus: r.query_status ?? {},
   connections: r.connections ?? [],
 })

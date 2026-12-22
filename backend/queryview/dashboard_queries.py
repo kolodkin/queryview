@@ -185,20 +185,20 @@ async def _run_queries(
                     task.cancel()  # failed already: its other values are not read
                     continue
                 r = await task
-                message = None
                 if isinstance(r, Err):
                     label = qname if value is None else f"{qname}[{value}]"
                     message = f"{label}: {r.message}"
                 elif stacked is not None and [c.name for c in r.rows.meta] != [c.name for c in stacked.meta]:
                     message = f"{qname}: columns differ between values"
-                if message is not None:
-                    if qname not in report:
-                        return {"ok": False, "reason": "query", "message": message}, qname, reported
-                    reported[qname] = message
-                elif stacked is None:
-                    stacked = r.rows
                 else:
-                    stacked.data.extend(r.rows.data[: limit - len(stacked.data)])
+                    if stacked is None:
+                        stacked = r.rows
+                    else:
+                        stacked.data.extend(r.rows.data[: limit - len(stacked.data)])
+                    continue
+                if qname not in report:
+                    return {"ok": False, "reason": "query", "message": message}, qname, reported
+                reported[qname] = message
             if qname in reported:
                 continue
             stacked = stacked or QueryRows([], [])  # an `each` with no values

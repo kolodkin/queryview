@@ -35,7 +35,10 @@ export function DashboardFrame({
   // so an inline object doesn't reload the frame on every render.
   const themeKey = JSON.stringify(theme)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const srcDoc = useMemo(() => buildSrcDoc(html, results, params, theme, status), [html, results, themeKey])
+  const srcDoc = useMemo(
+    () => buildSrcDoc(html, results, params, theme, status),
+    [html, results, themeKey],
+  )
   return (
     <iframe
       ref={ref}
