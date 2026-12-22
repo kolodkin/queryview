@@ -3,9 +3,9 @@ lists real databases and the selected one is where queries run.
 
 Rows as a graph (docs/architecture/api.md, "Rows as a graph"): the
 `public` schema's primary and foreign keys are read from `pg_constraint`;
-`around` fetches the picked row, then one `UNION ALL` of a SELECT per foreign
-key touching its table, each joining the row to the one at the other end;
-`linked` asks, for a page of rows at once, which have such a row at all."""
+`around` fetches the picked row, then one SELECT per foreign key end joining
+it to the rows at the other end, each read as a page row is; `linked` asks,
+for a page of rows at once, which have such a row at all."""
 
 from __future__ import annotations
 
@@ -155,6 +155,12 @@ def _q(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def _props(attrs: Any, values: list[Any]) -> dict[str, Any]:
+    """A row's columns by name, converted as a page row's are."""
+    rows = _to_rows(attrs, [values])
+    return {c.name: v for c, v in zip(rows.meta, rows.data[0], strict=True)}
+
+
 def _on(f: Fk, is_child: bool) -> str:
     """The join of row `t` to the row `o` at the other end of `f`."""
     return " AND ".join(f"o.{_q(b)} = t.{_q(a)}" for a, b in pairs(f, is_child))
@@ -270,31 +276,25 @@ class PostgresDriver:
                 if key is None or len(key) != len(values):
                     return Err("no such table or key")
                 picked = " AND ".join(f"t.{_q(c)} = ${i}::text::{t}" for i, (c, t) in enumerate(key, 1))
-                found = await conn.fetchrow(f"SELECT to_json(t) AS row FROM {_q(table)} t WHERE {picked}", *values)
-                if found is None:
+                picked_stmt = await conn.prepare(f"SELECT t.* FROM {_q(table)} t WHERE {picked}")
+                found = await picked_stmt.fetch(*values)
+                if not found:
                     return Err("row not found")
-                touching = ends(table, keys, fks)
-                selects = []
-                for i, (f, other, is_child) in enumerate(touching):
-                    other_key = ", ".join(f"o.{_q(c)}::text" for c, _ in keys[other])
-                    selects.append(
-                        f'SELECT {i} AS i, to_json(o) AS "row", ARRAY[{other_key}] AS key '
-                        f"FROM {_q(table)} t JOIN {_q(other)} o ON {_on(f, is_child)} WHERE {picked}"
+                links = []
+                for f, other, is_child in ends(table, keys, fks):
+                    if len(links) >= limit:
+                        break
+                    width = len(keys[other])
+                    texts = ", ".join(f"o.{_q(c)}::text AS _qv_k{n}" for n, (c, _) in enumerate(keys[other]))
+                    stmt = await conn.prepare(
+                        f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {_on(f, is_child)} "
+                        f"WHERE {picked} LIMIT ${len(key) + 1}"
                     )
-                links = (
-                    await conn.fetch(" UNION ALL ".join(selects) + f" LIMIT ${len(key) + 1}", *values, limit)
-                    if selects
-                    else []
-                )
-                return graph_rows(
-                    table,
-                    values,
-                    to_json_value(parse_json_text(found["row"])),
-                    [
-                        (*touching[link["i"]], list(link["key"]), to_json_value(parse_json_text(link["row"])))
-                        for link in links
-                    ],
-                )
+                    for r in await stmt.fetch(*values, limit - len(links)):
+                        vals = list(r)
+                        props = _props(stmt.get_attributes()[width:], vals[width:])
+                        links.append((f, other, is_child, vals[:width], props))
+                return graph_rows(table, values, _props(picked_stmt.get_attributes(), list(found[0])), links)
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 

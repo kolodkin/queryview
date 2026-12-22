@@ -194,6 +194,21 @@ def test_sqlite_list_tables_reports_keys_a_foreign_key_links(graph_path):
 
 
 # req: architecture/api/around
+def test_sqlite_lists_a_file_whose_virtual_table_module_is_missing(graph_path):
+    # A module this Python's sqlite3 lacks (sqlite-vec, spellfix1) fails any pragma on its table.
+    con = sqlite3.connect(graph_path.path)
+    con.execute("PRAGMA writable_schema = ON")
+    con.execute(
+        "INSERT INTO sqlite_master VALUES ('table', 'vec', 'vec', 0, 'CREATE VIRTUAL TABLE vec USING nosuchmod()')"
+    )
+    con.commit()
+    con.close()
+    r = _run(SqliteDriver().list_tables(graph_path, None))
+    assert isinstance(r, TablesResult)
+    assert {t["name"]: t.get("key") for t in r.tables}["authors"] == ["id"]
+
+
+# req: architecture/api/around
 def test_sqlite_around_returns_the_row_and_its_linked_rows_in_column_order(graph_path):
     r = _run(SqliteDriver().around(graph_path, None, '["authors","1"]', 300))
     assert isinstance(r, RowsResult)

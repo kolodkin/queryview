@@ -339,8 +339,8 @@ test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds
     db,
     "DROP TABLE IF EXISTS qv_books, qv_authors, qv_tags",
     "CREATE TABLE qv_authors (id bigint unsigned PRIMARY KEY, name varchar(20))",
-    // A composite key, one part text.
-    "CREATE TABLE qv_books (code varchar(10), ed int, title varchar(20), author_id bigint unsigned, PRIMARY KEY (code, ed), CONSTRAINT qv_books_author FOREIGN KEY (author_id) REFERENCES qv_authors(id))",
+    // A composite key, one part text in a collation other than the server's.
+    "CREATE TABLE qv_books (code varchar(10) COLLATE utf8mb4_unicode_ci, ed int, title varchar(20), author_id bigint unsigned, PRIMARY KEY (code, ed), CONSTRAINT qv_books_author FOREIGN KEY (author_id) REFERENCES qv_authors(id))",
     "CREATE TABLE qv_tags (id int PRIMARY KEY, label varchar(20))", // keyed, but no foreign key links it
     "INSERT INTO qv_authors VALUES (18446744073709551615, 'Ada'), (2, 'Ben')",
     "INSERT INTO qv_books VALUES ('it''s', 1, 'Tides', 18446744073709551615), ('salt', 2, 'Salt', 18446744073709551615), ('none', 1, 'Orphan', NULL)",

@@ -334,7 +334,7 @@ def test_mysql_around_returns_the_row_and_its_linked_rows_in_column_order(monkey
     assert "SET SESSION TRANSACTION READ ONLY" in log["sql"]
     # Values go in as hex literals, never as written.
     assert all("'1'" not in s and "Ada" not in s for s in log["sql"])
-    assert any("CAST(CONVERT(X'31' USING utf8mb4) AS SIGNED)" in s for s in log["sql"])
+    assert any("CAST(_utf8mb4 X'31' AS SIGNED)" in s for s in log["sql"])
     assert any(s.endswith("LIMIT 300") for s in log["sql"] if "JOIN `books`" in s)
 
 
@@ -361,9 +361,7 @@ def test_mysql_linked_asks_once_for_the_page(monkeypatch):
     r = asyncio.run(MySqlDriver().linked(CFG, "shop", ['["authors","1"]', '["authors","2"]']))
     assert r == ['["authors","1"]']
     (sql,) = [s for s in log["sql"] if "EXISTS" in s]
-    assert (
-        "t.`id` IN (CAST(CONVERT(X'31' USING utf8mb4) AS SIGNED), CAST(CONVERT(X'32' USING utf8mb4) AS SIGNED))" in sql
-    )
+    assert "t.`id` IN (CAST(_utf8mb4 X'31' AS SIGNED), CAST(_utf8mb4 X'32' AS SIGNED))" in sql
 
 
 # req: architecture/api/catalog-cache

@@ -261,8 +261,10 @@ def _q(name: str) -> str:
 
 
 def _value(text: str, kind: str) -> str:
-    """A key value as SQL: hex, so neither quotes nor backslash settings matter."""
-    lit = f"CONVERT(X'{text.encode().hex()}' USING utf8mb4)"
+    """A key value as SQL: hex, so neither quotes nor backslash settings matter.
+    The `_utf8mb4` introducer makes it a literal, which takes the column's own
+    collation; CONVERT(... USING) would clash with a non-default one."""
+    lit = f"_utf8mb4 X'{text.encode().hex()}'"
     return f"CAST({lit} AS {kind})" if kind else lit
 
 

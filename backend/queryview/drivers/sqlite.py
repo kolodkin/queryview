@@ -132,13 +132,15 @@ async def _declared_types(conn: aiosqlite.Connection, select: str) -> list[str]:
         return []
 
 
+# Virtual tables are skipped: a pragma on one fails when its module isn't loaded.
+_REAL = "m.type = 'table' AND m.sql NOT LIKE 'CREATE VIRTUAL%'"
 _PK_SQL = (
     "SELECT m.name, p.name, p.type FROM sqlite_master m JOIN pragma_table_info(m.name) p "
-    "WHERE m.type = 'table' AND p.pk > 0 ORDER BY m.name, p.pk"
+    f"WHERE {_REAL} AND p.pk > 0 ORDER BY m.name, p.pk"
 )
 _FK_SQL = (
     'SELECT m.name, f.id, f."table", f."from", f."to" FROM sqlite_master m '
-    "JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' ORDER BY m.name, f.id, f.seq"
+    f"JOIN pragma_foreign_key_list(m.name) f WHERE {_REAL} ORDER BY m.name, f.id, f.seq"
 )
 
 

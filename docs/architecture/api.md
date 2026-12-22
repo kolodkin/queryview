@@ -115,8 +115,9 @@ at its other end, and a row with none is a single `[n, null, null]`.
   partition's own page draws its rows without relationships.
 - Property values are written as `/api/db/query` writes a row's.
 - The statements run read-only and identifiers are quoted. Postgres and SQLite
-  bind key values; MySQL writes them as hex literals (`X'31'`), which no server setting
-  such as `NO_BACKSLASH_ESCAPES` reads differently.
+  bind key values. MySQL writes them as hex literals (`_utf8mb4 X'31'`): no
+  server setting such as `NO_BACKSLASH_ESCAPES` reads them differently, and
+  they take the key column's own collation.
 - `{ok:false}` messages: `invalid node id` (not a JSON array of two or more
   strings), `no such table or key`, `row not found`, and `this connection has
   no row graph` on any other driver.
