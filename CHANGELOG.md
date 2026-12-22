@@ -31,6 +31,8 @@ version, anything else the patch version.
   same login and database: a dashboard, the Explorer and the table list stop
   paying a connect and login per query. Scripts and `run_sql` still connect
   alone.
+- A Neo4j connection keeps its Bolt connections open between requests: only
+  the first query pays the connect and login, not every one.
 
 ### Fixed
 
