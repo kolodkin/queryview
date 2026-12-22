@@ -663,14 +663,18 @@ async def get_session(sid: str) -> dict[str, Any]:
 
 
 async def connect_new(
-    sid: str, name: str, config: DriverConfig, conn_type: str, session_only: bool = False
+    sid: str, name: str, config: DriverConfig, conn_type: str, session_only: bool = False, new: bool = False
 ) -> dict[str, Any]:
     """Create: open a config, save + activate it for this session. With
-    `session_only` it becomes a session connection instead of being saved."""
+    `session_only` it becomes a session connection instead of being saved.
+    `new` (the new-connection form) refuses a saved name with `exists`, where
+    an edit re-saves it: replacing one is the user's to confirm."""
     if session_only:
         state, message = await add_session_connection(sid, name, config, conn_type, "user")
     elif _session_name_taken(name):
         state, message = None, f'a connection named "{name}" already exists'
+    elif new and name in await list_connection_names():
+        return {"ok": False, "exists": name, "message": f'a connection named "{name}" already exists'}
     else:
         config = await _with_stored_password(name, config, conn_type)
         state, message = await _build_session(name, config, None, conn_type, await session_settings(sid))
