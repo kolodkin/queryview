@@ -60,9 +60,14 @@ export function withoutUnchangedWorkspace(
 
 // The queries a run limited to `only` must run: all of them when the dashboard
 // declares a workspace param, since the reply may bring a newer stored value
-// and a block left alone would keep rows from the older one.
-export function queriesToRun(only: string[] | null, resolved: ResolvedParam[]): string[] | null {
-  return only && !resolved.some((p) => p.name.startsWith(WORKSPACE_PREFIX)) ? only : null
+// and a block left alone would keep rows from the older one; and when it is
+// federated, since the statuses and an `on_error: report` judge the whole run.
+export function queriesToRun(
+  only: string[] | null,
+  resolved: ResolvedParam[],
+  federated: boolean,
+): string[] | null {
+  return federated || resolved.some((p) => p.name.startsWith(WORKSPACE_PREFIX)) ? null : only
 }
 
 // A set-params message from the dashboard page: values only, never SQL — the

@@ -17,6 +17,13 @@ export const frameStatus = (r: {
   connections: r.connections ?? [],
 })
 
+// `results` without the queries `status` calls failed or skipped: a page never
+// finds one in `window.queries`, whatever an earlier run left there.
+export const withoutFailed = (results: DashboardResults, status: QueryStatus): DashboardResults =>
+  Object.fromEntries(
+    Object.entries(results).filter(([n]) => !['failed', 'skipped'].includes(status[n]?.status)),
+  )
+
 // The kernel's theme tokens (core/kernel.css), each a --qv-<token> variable.
 // Keep in step with the @property list in kernel.css.
 const QV_TOKENS = ['accent', 'accent-strong', 'accent-soft', 'accent-text', 'accent-ink'] as const
@@ -193,7 +200,8 @@ window.addEventListener('message', function (e) {
   // The host says when a re-run starts and when the last one has answered.
   if (d && d.type === 'qv-loading') { document.documentElement.toggleAttribute('data-qv-loading', !!d.on); return; }
   if (!d || d.type !== 'params-results') return;
-  // A failed run keeps the previous results on screen and reports the message.
+  // A failed run keeps the previous results on screen, less its failed and
+  // skipped queries (withoutFailed), and reports the message.
   if (d.queryStatus) window.queryStatus = d.queryStatus;
   if (d.connections) window.connections = d.connections;
   if (d.results) { window.queries = d.results; bind(); }
@@ -213,7 +221,7 @@ export function buildSrcDoc(
   results: DashboardResults,
   params: ResolvedParam[] = [],
   theme: QvTheme = {},
-  status: FrameStatus = { queryStatus: {}, connections: [] },
+  status: FrameStatus = frameStatus({}),
 ): string {
   const safe = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c')
   return (

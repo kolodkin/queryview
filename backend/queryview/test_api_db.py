@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from queryview import connect, sessions
 from queryview.conftest import app
 from queryview.dashboard_entries import MIXED
+from queryview.dashboard_queries import SKIPPED
 from queryview.drivers.clickhouse import ChConfig
 
 
@@ -442,6 +443,25 @@ def test_db_query_and_describe_run_on_a_named_connection(tmp_path):
     for path in ("/api/db/query", "/api/db/describe"):
         r = c.post(path, json={"query": "SELECT 1", "connection": "nope"})
         assert r.status_code == 400 and r.json() == unknown, (path, r.text)
+
+
+# req: architecture/dashboards/skip-when-order
+def test_a_widgets_query_its_when_skips_is_never_looked_up():
+    c = TestClient(app)
+    body = {
+        "query": "SELECT 1",
+        "connection": "nope",
+        "params": [{"name": "tenants", "kind": "text"}],
+        "values": {"tenants": "eastgate"},
+        "when": {"param": "tenants", "has_line": "northwind"},
+    }
+    for path in ("/api/db/query", "/api/db/describe"):
+        r = c.post(path, json=body)
+        assert r.status_code == 400 and r.json()["message"] == SKIPPED, (path, r.text)
+        r = c.post(path, json={**body, "values": {"tenants": "northwind"}})
+        assert r.json()["message"] == 'unknown connection "nope"', (path, r.text)
+        r = c.post(path, json={**body, "when": "northwind"})
+        assert r.status_code == 400 and r.json()["message"].startswith("when: "), (path, r.text)
 
 
 # req: architecture/dashboards/workspace-param-run

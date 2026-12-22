@@ -25,10 +25,17 @@ version, anything else the patch version.
   An older QueryView refuses a dashboard using them (`unknown key 'when'`):
   upgrade every QueryView sharing a git-sync repo first.
 
+### Changed
+
+- **Execute** on a federated dashboard re-runs every query, not only the edited
+  ones, so the page's statuses cover the whole run.
+
 ### Fixed
 
 - A Neo4j graph with many labels lists them in the Explorer in one round trip
   per 500 labels, not one per label.
+- A `<qv-param>` on a text value with line breaks shows a multi-line box.
+  Leaving the one-line box joined the lines and stored the result.
 
 ## [0.1.0] - 2026-12-21
 

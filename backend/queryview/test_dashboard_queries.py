@@ -658,6 +658,7 @@ def test_without_report_one_bad_connection_fails_the_run(bad):
     *_, lookup = _isolating()
     out = asyncio.run(run_dashboard_on(None, lookup, _two(bad, False), [], {}))
     assert (out["ok"], out["reason"]) == (False, "query") and out["message"].startswith("orders: ")
+    assert out["query_status"] == {"orders": {"status": "failed", "message": out["message"]}}
 
 
 # req: architecture/dashboards/isolated-failure

@@ -5,6 +5,7 @@ import {
   api,
   armRemote,
   closeQueries,
+  dashboardFrame,
   connect,
   executeSql,
   expect,
@@ -79,6 +80,23 @@ test("a text param takes what is typed, as a literal", async ({ page, seeds, bas
   await input.fill("x' OR '1'='1"); // stays one string: no row is named that
   await input.press("Enter");
   await expect(frame.locator("#v")).toHaveText("—");
+});
+
+// req: user_guide/dashboard_authoring/qv-param
+test("a text param keeps its line breaks when its box is left", async ({ page, seeds, baseURL }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  const frame = await openDashboard(page, baseURL, {
+    name: `lines ${uid()}`,
+    html: '<qv-param name="pick"></qv-param><b id="v" data-qv-query="q" data-qv-column="n"></b>',
+    queries: { q: "SELECT length({pick}) AS n" },
+    params: [{ name: "pick", kind: "text", default: "a\nb" }],
+  });
+  await expect(frame.locator("#v")).toHaveText("3");
+  const input = frame.getByTestId("qv-param");
+  await input.fill("a\nb\nc");
+  await input.blur();
+  await expect(frame.locator("#v")).toHaveText("5");
+  await expect(input).toHaveValue("a\nb\nc");
 });
 
 // req: user_guide/dashboard_authoring/workspace-param, user_guide/dashboard_authoring/workspace-param-behind
@@ -345,6 +363,28 @@ test("Execute keeps the page state", async ({ page, seeds, baseURL, shot }) => {
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("gamma");
   await expect(frame.locator("#keep")).toHaveValue("x");
+});
+
+// req: user_guide/dashboard/new-query-draft
+test("an edited agent draft keeps its params over a reload", async ({ page, seeds, baseURL }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  const sid = await armRemote(page);
+  const out = await mcpCall(baseURL!, "push_dashboard", {
+    session_id: sid,
+    html: '<b id="v" data-qv-query="q" data-qv-column="v"></b>',
+    queries: { q: "SELECT {pick} AS v" },
+    params: [{ name: "pick", kind: "text", default: "alpha" }],
+  });
+  expect(out).toMatchObject({ pushed: true });
+  const v = dashboardFrame(page).locator("#v");
+  await expect(v).toHaveText("alpha");
+  await page.getByTestId("dashboard-edit-queries").click();
+  await page.getByTestId("dash-sql").fill("SELECT upper({pick}) AS v");
+  await page.getByTestId("dash-sql-execute").click();
+  await closeQueries(page);
+  await expect(v).toHaveText("ALPHA");
+  await page.reload();
+  await expect(v).toHaveText("ALPHA");
 });
 
 // req: user_guide/query/edit-lock

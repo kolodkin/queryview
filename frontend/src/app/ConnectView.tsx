@@ -223,7 +223,9 @@ function ConnectView({
 
   async function keep(name: string) {
     setError(null)
+    setOpening(name)
     const r = await saveSessionConnection(name)
+    setOpening(null)
     if (!r.ok) return setError(r.message)
     await refreshSaved()
   }

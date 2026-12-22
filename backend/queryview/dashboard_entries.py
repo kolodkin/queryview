@@ -53,12 +53,18 @@ def has_line(value: str, text: str) -> bool:
     return bool(want) and any(line.strip().casefold() == want for line in value.splitlines())
 
 
+def when_holds(when: Mapping[str, str] | None, values: Mapping[str, Any]) -> bool:
+    """Whether an entry with this `when` runs for the param `values`; always without one."""
+    return not when or has_line(str(values.get(when["param"]) or ""), when["has_line"])
+
+
 def _undeclared(entry: dict[str, Any], params: object) -> str | None:
     """The param a map entry's `when` names that `params` does not declare."""
     when = entry.get("when")
     if not isinstance(when, dict):
         return None
-    names = {p.get("name") for p in params if isinstance(p, dict)} if isinstance(params, list) else set()
+    # A list: `params` is not validated yet, so a name may be unhashable.
+    names = [p.get("name") for p in params if isinstance(p, dict)] if isinstance(params, list) else []
     return None if when.get("param") in names else str(when.get("param"))
 
 

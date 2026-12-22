@@ -62,6 +62,7 @@ export { answerSnapshot, requestSnapshot, type PendingSnapshot } from './dashboa
 export {
   buildSrcDoc,
   frameStatus,
+  withoutFailed,
   type DashboardResults,
   type FrameStatus,
   type QvTheme,

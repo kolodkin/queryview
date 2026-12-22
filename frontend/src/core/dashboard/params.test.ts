@@ -63,9 +63,10 @@ describe('a workspace value posted with a run', () => {
   })
 
   test('a run limited to some queries runs them all, so no block keeps an older value', () => {
-    expect(queriesToRun(['q1'], given)).toBeNull()
-    expect(queriesToRun(['q1'], given.slice(1))).toEqual(['q1'])
-    expect(queriesToRun(null, given)).toBeNull()
+    expect(queriesToRun(['q1'], given, false)).toBeNull()
+    expect(queriesToRun(['q1'], given.slice(1), false)).toEqual(['q1'])
+    expect(queriesToRun(['q1'], given.slice(1), true)).toBeNull()
+    expect(queriesToRun(null, given, false)).toBeNull()
   })
 
   test('an edit is sent, a cleared box included', () => {

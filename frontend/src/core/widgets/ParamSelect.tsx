@@ -41,7 +41,22 @@ export function ParamSelect({ name }: { name: string }) {
   return (
     <label className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 px-2 py-1 text-sm text-slate-200">
       <span className="text-slate-400">{name}</span>
-      {param.kind === 'text' ? (
+      {param.kind === 'text' && /[\r\n]/.test(param.value) ? (
+        // A one-line box would drop the line breaks, and send the joined text
+        // on leaving it. Enter adds a line; leaving it sends.
+        <textarea
+          data-testid="qv-param"
+          key={param.value}
+          defaultValue={param.value}
+          readOnly={param.readonly}
+          maxLength={MAX_TEXT_PARAM}
+          rows={3}
+          onBlur={(e) =>
+            e.target.value !== param.value.replace(/\r\n?/g, '\n') && choose(e.target.value)
+          }
+          className="glass-input px-2 py-1 text-sm"
+        />
+      ) : param.kind === 'text' ? (
         // Uncontrolled, keyed on the value: typing stays local until Enter or blur.
         <input
           type="text"

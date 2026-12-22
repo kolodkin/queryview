@@ -286,6 +286,7 @@ class Neo4jDriver:
         self, config: Neo4jConfig, database: str | None, union: bool = False, limit: int = DEFAULT_LIST_LIMIT
     ) -> TablesResult | Err:
         # The "tables" are node labels. A label's count comes from Neo4j's count store: no scan.
+        # `count(n)` stands alone in its WITH: beside `i` it is grouped, which scans every node.
         # The counts go in batches of UNION ALL queries, not one round trip per label.
         try:
             async with _session(config, database) as session:
@@ -294,7 +295,7 @@ class Neo4jDriver:
                 counts: dict[int, int] = {}
                 for start in range(0, len(names), _COUNT_BATCH):
                     cypher = " UNION ALL ".join(
-                        f"MATCH (n:{_quoted(name)}) RETURN {i} AS i, count(n) AS c"
+                        f"MATCH (n:{_quoted(name)}) WITH count(n) AS c RETURN {i} AS i, c"
                         for i, name in enumerate(names[start : start + _COUNT_BATCH], start)
                     )
                     _, rows = await _fetch(session, cypher, query_timeout.get())

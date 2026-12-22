@@ -382,6 +382,56 @@ test("a param picks the tenants that run, and one that fails leaves the others",
   await expect(frame.locator("#s")).toHaveText("duck=skipped gone=skipped | ");
 });
 
+// req: user_guide/dashboard_authoring/query-status, user_guide/dashboard_authoring/skip-when
+test("a failed re-run drops the skipped tenant's rows, and a widget honors when", async ({ page, seeds, baseURL }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  const tenants = (text: string) => ({ param: "tenants", has_line: text });
+  const frame = await openDashboard(page, baseURL, {
+    name: `switch ${uid()}`,
+    html: `<b id="v" data-qv-query="duck" data-qv-column="name"></b><pre id="s"></pre>
+<button id="gone" onclick="setParams({tenants: 'gone'})">gone</button>
+<qv-select-view query="rows"></qv-select-view>
+<script>window.onQueryResults = function (q, p, m) {
+  document.getElementById('s').textContent = (m ? 'failed' : 'ok') + ' | ' + Object.keys(q).join(',');
+};</script>`,
+    queries: {
+      duck: { connection: DUCK.id, query: "SELECT name FROM items ORDER BY name", when: tenants("duck") },
+      gone: { connection: `missing-${uid()}`, query: "SELECT 1", on_error: "report", when: tenants("gone") },
+      rows: { connection: DUCK.id, query: "SELECT name FROM items", when: tenants("duck") },
+    },
+    params: [{ name: "tenants", kind: "text", default: "duck" }],
+  });
+  await expect(frame.locator("#v")).toHaveText("alpha");
+  await expect(frame.getByTestId("qv-results")).toContainText("alpha");
+  await frame.locator("#gone").click();
+  await expect(frame.locator("#s")).toHaveText("failed | ");
+  await expect(frame.locator("#v")).toHaveText("—");
+  await expect(frame.locator("qv-select-view")).toContainText("Skipped");
+});
+
+// req: user_guide/dashboard/execute, user_guide/dashboard_authoring/on-error-report
+test("an edited query that reports its error leaves the other tenants on Execute", async ({ page, seeds, baseURL }) => {
+  await connect(page, DUCK, await seeds.duckdb());
+  const tenant = { connection: DUCK.id, query: "SELECT name FROM items ORDER BY name", on_error: "report" };
+  const frame = await openDashboard(page, baseURL, {
+    name: `edit ${uid()}`,
+    html: `<b id="v" data-qv-query="one" data-qv-column="name"></b><pre id="s"></pre>
+<script>window.onQueryResults = function () {
+  document.getElementById('s').textContent = Object.keys(queryStatus).map(function (n) { return n + '=' + queryStatus[n].status; }).sort().join(' ')
+    + ' | ' + connections.map(function (c) { return c.status; }).join();
+};</script>`,
+    queries: { one: tenant, two: tenant },
+  });
+  await expect(frame.locator("#v")).toHaveText("alpha");
+  await page.getByTestId("dashboard-edit-queries").click();
+  await page.getByTestId("dash-sql-query").selectOption("two");
+  await page.getByTestId("dash-sql").fill("SELECT nope FROM items");
+  await page.getByTestId("dash-sql-execute").click();
+  await expect(frame.locator("#s")).toHaveText("one=ok two=failed | failed");
+  await expect(frame.locator("#v")).toHaveText("alpha");
+  await expect(page.getByTestId("dashboard-error")).toHaveCount(0);
+});
+
 // req: user_guide/queryview/federated-pill
 test("a locked and an unknown connection show in the pill, and Unlock opens the locked one", async ({ page, seeds, baseURL }) => {
   const pg = await savePostgresMarks(baseURL, seeds);

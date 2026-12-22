@@ -73,8 +73,9 @@ orders_northwind:
 that param's value is `<text>`, compared after trimming spaces and ignoring
 case: `acme` does not match an `acmecorp` line, and an empty value matches nothing.
 A skipped entry opens no connection and cannot fail the run; it is left out of
-`window.queries` and reads `skipped` in `window.queryStatus`. The param must be
-declared, or the dashboard is refused.
+`window.queries` and reads `skipped` in `window.queryStatus`, and a
+[`<qv-select-view>`](#widgets) over it says so. The param must be declared, or
+the dashboard is refused.
 
 ```yaml
 orders_northwind:
@@ -135,6 +136,7 @@ reading it:
 for (const [name, s] of Object.entries(window.queryStatus))
   if (s.status === 'failed') show(`${name}: ${s.message}`)
 ```
+
 Load any chart library from a CDN inside the HTML. A minimal dashboard:
 
 ```html
@@ -201,8 +203,9 @@ frame with the rest of the page.
   <!-- req: qv-param -->
 - **`<qv-param name>`** — the selector for one
   [dashboard parameter](#dashboard-parameters): a dropdown, or a checkbox for a
-  `dimension`, a text box for a `text` (sent on Enter or on leaving it). A
-  change re-runs the dashboard.
+  `dimension`, a text box for a `text`, sent on Enter or on leaving it (a value with
+  line breaks gets a multi-line box, sent on leaving it). A change re-runs the
+  dashboard.
 
 <!-- req: widget-owns-query -->
 A query a `<qv-select-view>` names belongs to that widget: it runs per page, is **not** in `window.queries`, and a failure shows in
@@ -377,8 +380,9 @@ values with the dashboard's **own** queries; the backend substitutes them and
 runs the queries on the session's connection, and the host posts the results
 back; `window.onQueryResults(queries, params,
 message)` then fires with the new `window.queries` and `window.params`
-(`message` is set when the run failed and the previous results were kept). The
-iframe isn't reloaded, so the page keeps its state.
+(`message` is set when the run failed; the previous results are then kept, less
+the federated queries that failed or were skipped). The iframe isn't reloaded,
+so the page keeps its state.
 
 <!-- req: loading-mark -->
 While that re-run is in flight the page's `<html>` carries

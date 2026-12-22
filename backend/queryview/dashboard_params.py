@@ -262,12 +262,12 @@ def resolve_order(params: list[Param]) -> list[Param]:
     return ordered
 
 
-def needed(sql: str, params: list[Param]) -> list[Param]:
-    """The params a query references, and those their options_query reference in
-    turn: all that resolving its values takes."""
+def needed(sql: str, params: list[Param], when: str | None = None) -> list[Param]:
+    """The params a query references, the one its `when` names, and those their
+    options_query reference in turn: all that resolving its values takes."""
     by_name = {p.name: p for p in params}
-    names: set[str] = set()
-    todo = [sql]
+    names = {when} if when in by_name else set()
+    todo = [sql, *(by_name[n].options_query or "" for n in names)]
     while todo:
         for name in placeholders_in(todo.pop()):
             if name in by_name and name not in names:

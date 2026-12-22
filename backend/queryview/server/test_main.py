@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from queryview import serving
+from queryview.dashboard_queries import SKIPPED
 from queryview.drivers.sqlite import SqliteDriver
 from queryview.gitsync import GitSyncError, dashboard_reldir
 from queryview.server.config import ServerConfig, load_config
@@ -479,6 +480,19 @@ def test_a_widget_pages_on_its_querys_connection(fed_client):
     assert r.json()["data"] == [["a", 1]]
     r = fed_client.post("/api/describe", json={**ON_FED, "query": "orders"})
     assert [f["name"] for f in r.json()["fields"]] == ["sku", "qty"]
+
+
+# req: architecture/dashboards/skip-when-order
+def test_a_widgets_query_its_when_skips_is_never_looked_up(fed_client, dash_repo):
+    entry = {"connection": "nope", "query": "SELECT 1", "when": {"param": "tenants", "has_line": "northwind"}}
+    params = [{"name": "tenants", "kind": "text"}]
+    dash_repo.commit([{**FED, "queries": {**FED["queries"], "orders": entry}, "params": params}])
+    asyncio.run(fed_client.app.state.repo.refresh())
+    for path in ("/api/query", "/api/describe"):
+        r = fed_client.post(path, json={**ON_FED, "query": "orders"})
+        assert r.status_code == 400 and r.json()["message"] == SKIPPED, (path, r.text)
+        r = fed_client.post(path, json={**ON_FED, "query": "orders", "values": {"tenants": "northwind"}})
+        assert r.json()["message"] == 'orders: unknown connection "nope"', (path, r.text)
 
 
 # req: architecture/viewer_server_api/named-connection, architecture/viewer_server_api/names-not-sql

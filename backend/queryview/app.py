@@ -44,9 +44,10 @@ from .connect import (
     session_settings,
     unlock_connection,
 )
-from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade, when_error
+from .dashboard_entries import MIXED, When, clean_queries, is_federated, upgrade, when_error, when_holds
 from .dashboard_params import WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
+    SKIPPED,
     LookupError_,
     Target,
     clean_values,
@@ -66,6 +67,7 @@ from .drivers.base import Err
 from .drivers.clickhouse import close_client
 from .mcp_server import mcp
 from .serving import serve_static
+from .strict import refusal
 from .validation import dashboard_params_dropped, dashboard_params_error, page_bounds
 
 
@@ -435,14 +437,22 @@ async def _with_params(
 async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple[Target, str] | JSONResponse:
     """A federated widget's query: the target its `connection` and `database`
     name (docs/architecture/dashboards.md — "Which connection, which database")
-    and the SQL with any `values` substituted, or the failed response."""
+    and the SQL with any `values` substituted, or the failed response. A false
+    `when` fails it before the connection is looked up."""
+    values = await _widget_values(request, b) if "params" in b else {}
+    if (when := b.get("when")) is not None:
+        why = refusal(When, when) if isinstance(when, dict) else "must be a map"
+        if why is not None:
+            return JSONResponse({"ok": False, "message": f"when: {why}"}, status_code=400)
+        if not when_holds(when, values):
+            return JSONResponse({"ok": False, "message": SKIPPED, "reason": "params"}, status_code=400)
     database = b.get("database")
     t = await session_lookup(request.state.sid)(b["connection"], database if isinstance(database, str) else None)
     if isinstance(t, LookupError_):
         return JSONResponse({"ok": False, "reason": "query", "message": t.message}, status_code=400)
     if "params" not in b:
         return t, sql
-    ready, why = ready_sql(sql, b["params"], await _widget_values(request, b), dialect_of(t.driver))
+    ready, why = ready_sql(sql, b["params"], values, dialect_of(t.driver))
     if ready is None:
         return JSONResponse({"ok": False, "message": why, "reason": "params"}, status_code=400)
     return t, ready
