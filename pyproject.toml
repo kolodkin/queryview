@@ -42,6 +42,7 @@ queryview-server = "queryview.server.main:run"
 test = [
     "graphql-core>=3.2",
     "pytest>=8",
+    "pytest-xdist>=3.6",
 ]
 dev = [
     { include-group = "test" },
