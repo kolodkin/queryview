@@ -196,6 +196,9 @@ function ConnectView({
   }
 
   function closeForm() {
+    // The link is spent: left in the URL, a reload or the session's remembered
+    // page would open its form again.
+    if (linked) navigate('/connect', { replace: true })
     setLinked(null)
     setFormType(null)
     setEditing(null)
@@ -263,7 +266,6 @@ function ConnectView({
   const [promptTitle, promptAction] = prompt ? PROMPT_TITLES[prompt.kind](prompt.name) : ['', '']
 
   function startNew(type: string) {
-    setLinked(null)
     setEditing(null)
     setFormType(type)
     setNewOpen(false)

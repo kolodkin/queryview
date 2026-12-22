@@ -149,11 +149,13 @@ def _agent_duck_config(name: str) -> DuckConfig:
     return DuckConfig(str(path))
 
 
-def _agent_add(sid: str, name: str) -> dict:
-    """A connection the agent owns, on an offline DuckDB file, added directly: no session's, whatever `sid`."""
+def _agent_add(name: str) -> dict:
+    """A connection the agent owns, on an offline DuckDB file, added directly."""
     from queryview.connect import add_session_connection
 
-    state, message = _run(add_session_connection(sid, name, _agent_duck_config(name), "duckdb", "agent"))
+    state, message = _run(
+        add_session_connection(connect.AGENT_CONNS, name, _agent_duck_config(name), "duckdb", "agent")
+    )
     return {"ok": state is not None, "message": message}
 
 
@@ -268,6 +270,10 @@ def test_agent_connection_lifecycle():
     assert "ag-mem" not in _names(_run(list_connections(sid)))
     assert _run(run_query(sid, "SELECT 1", connection="ag-mem"))["message"] == 'unknown connection "ag-mem"'
     assert _run(run_query(other, "SELECT 1")) == {"ok": False, "message": "not connected"}  # disconnected with it
+    # The user removes one from any tab (its card's ✕), as the agent does.
+    assert _agent_add("ag-mem-ui")["ok"]
+    assert _run(connect.delete_connection(other, "ag-mem-ui", "")) == {"ok": True}
+    assert "ag-mem-ui" not in _names(_run(list_connections(sid)))
     assert _run(run_query(sid, "SELECT 1")) == {"ok": False, "message": "not connected"}
 
 
@@ -442,7 +448,7 @@ def _push(sid: str, **kw) -> tuple[dict, dict | None]:
 # req: architecture/mcp/push-dashboard
 def test_push_takes_a_query_naming_a_connection():
     sid = _run(sessions.create_session()).id  # disconnected: a federated push needs no connection
-    assert _agent_add(sid, "pd-wh")["ok"]
+    assert _agent_add("pd-wh")["ok"]
     out, msg = _push(sid, html="<p></p>", queries=_orders("pd-wh"))
     assert out["ok"] is True and out["pushed"] is True
     assert msg is not None and msg["queries"] == _orders("pd-wh")
@@ -459,7 +465,7 @@ def test_push_refuses_a_file_connection_the_agent_did_not_add():
 # req: architecture/mcp/push-dashboard
 def test_push_refuses_an_unknown_connection():
     sid = _run(sessions.create_session()).id
-    assert _agent_add(sid, "pd-known")["ok"]
+    assert _agent_add("pd-known")["ok"]
     out, msg = _push(sid, html="<p></p>", queries=_orders("pd-absent"))
     assert out["pushed"] is False and msg is None and out["message"] == 'orders: unknown connection "pd-absent"'
     params = [{"name": "region", "options_query": "SELECT 1", "connection": "pd-absent"}]
@@ -476,7 +482,7 @@ def test_push_reads_a_query_naming_a_connection_from_a_folder(tmp_path):
     (tmp_path / "dashboard.html").write_text("<p></p>")
     (tmp_path / "queries.yaml").write_text("orders:\n  connection: pd-dir-wh\n  query: SELECT 1\n")
     sid = _run(sessions.create_session()).id
-    assert _agent_add(sid, "pd-dir-wh")["ok"]
+    assert _agent_add("pd-dir-wh")["ok"]
     out, msg = _push(sid, dir=str(tmp_path))
     assert out["pushed"] is True and msg is not None and msg["queries"] == _orders("pd-dir-wh")
 

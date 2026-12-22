@@ -33,14 +33,14 @@ def _ctx(url: str) -> Any:
     return SimpleNamespace(request_context=SimpleNamespace(request=SimpleNamespace(url=URL(url))))
 
 
-def _agent_duck(sid: str, name: str) -> None:
-    assert _agent_add(sid, name)["ok"]
+def _agent_duck(name: str) -> None:
+    assert _agent_add(name)["ok"]
 
 
 # req: architecture/mcp/tab-queue, architecture/mcp/agent-tabs
 def test_new_script_opens_a_connected_tab_whose_pushes_wait_for_it():
     ctx = _ctx("http://localhost:5555/mcp/")
-    _agent_duck("", "tabs-duck")
+    _agent_duck("tabs-duck")
     # The agent's connection is no session's: a new tab opens on it by name.
     out = _run(new_script("orders", "SELECT 1", "tabs-duck", ctx=ctx))
     sid = out["session_id"]
@@ -75,7 +75,7 @@ def test_new_hook_queues_into_a_tab_that_arms_later():
 # req: architecture/mcp/run-sql, architecture/mcp/run-script, architecture/mcp/run-dashboard
 def test_runs_naming_a_connection_leave_the_session_alone():
     sid = _connected_session("tabs-own")
-    _agent_duck(sid, "tabs-agent-duck")
+    _agent_duck("tabs-agent-duck")
     out = _run(run_query(sid, "SELECT 42 AS answer", connection="tabs-agent-duck"))
     assert out["rows"] == [[42]]
     assert _run(run_script(sid, "SELECT 1 AS a; SELECT 2 AS b", connection="tabs-agent-duck"))["ok"]

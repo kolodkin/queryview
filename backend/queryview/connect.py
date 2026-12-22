@@ -871,15 +871,14 @@ async def add_session_connection(
 ) -> tuple[_SessionState | None, str | None]:
     """Add a session connection after checking it connects; its built state, or
     the error. A name already used by a saved or session connection is refused,
-    so a name means one thing. The agent's belongs to no session (AGENT_CONNS)."""
-    owner = AGENT_CONNS if created_by == "agent" else sid
+    so a name means one thing. The agent's has AGENT_CONNS for `sid`."""
     if not sid and created_by != "agent":
         return None, "no session"
     if (taken := await _name_taken(name)) is not None:
         return None, taken
     state, message = await _build_session(name, config, None, conn_type, await session_settings(sid))
     if state is not None:
-        _session_conns.setdefault(owner, {})[name] = _SessionConn(conn_type, config, created_by, _now_ms())
+        _session_conns.setdefault(sid, {})[name] = _SessionConn(conn_type, config, created_by, _now_ms())
         remote.notify_all({"type": "connections"})
     return state, message
 
