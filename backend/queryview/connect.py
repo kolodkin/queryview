@@ -1060,7 +1060,7 @@ async def run_query(
     if s is None:
         return err  # type: ignore[return-value]
     r = await DRIVERS[s.type].run_query(s.config, sql, s.database, limit, offset, order_by)
-    return _rows_reply(s.database, r)
+    return rows_reply(s.database, r)
 
 
 async def run_sql_at(
@@ -1068,13 +1068,15 @@ async def run_sql_at(
 ) -> dict[str, Any]:
     """Run one read-only statement as written (the agent's MCP run_query):
     `{ok, database, meta, data}`, at most `max_rows` rows."""
-    return _rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
+    return rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
 
 
-def _rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
+def rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
     if isinstance(r, Err):
         return {"ok": False, "message": r.message}
-    return {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
+    reply = {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
+    # A cursor-paged page (docs/architecture/api.md, "Cursor paging") adds where the next one starts.
+    return reply | {"cursor_paged": True, "next_cursor": r.next_cursor} if r.cursor_paged else reply
 
 
 async def execute_script(sid: str, sql: str) -> dict[str, Any]:

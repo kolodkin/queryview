@@ -17,10 +17,10 @@ revise it with `push_*` on its `session_id`.
 ## Connections
 
 Every `new_*` tool takes any connection `list_connections` shows as `reachable`, or one
-you add: ClickHouse/Postgres/MySQL/Neo4j, or a DuckDB or SQLite file inside its
+you add: ClickHouse/Postgres/MySQL/Neo4j/GraphQL, or a DuckDB or SQLite file inside its
 `file_paths`. Asked for an unreachable one, tell the user its file is outside the
 operator's AGENT_FILE_PATHS (or that the list is empty). A `query` or `script` argument is SQL,
-or Cypher on a Neo4j connection; a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
+Cypher on a Neo4j connection, or a GraphQL query on a GraphQL one; a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
 one, open another tab. To read another connection, pass `connection` (and
 `database`) to `run_query`, `run_script` or `run_dashboard`; no session changes. A locked
 connection (see `session_info`) refuses every push and query with "connection is
@@ -30,7 +30,8 @@ When the user asks to enter a connection themselves, or would rather not give yo
 its password, open `<origin>/connect?new=<type>&name=…&port=…&username=…&database=…`
 in their browser (`path=…` for a DuckDB or SQLite file; `<origin>` as in any tab `url`,
 the server you reach over MCP). The new-connection form opens filled in and they type
-the host and password: the link carries neither, so tell them the host. Once they
+the host and password (a GraphQL URL, token URL and secret): the link carries none of
+these, so tell them the host or URL. Once they
 connect it is saved; use it by name.
 
 ## Running SQL

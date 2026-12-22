@@ -153,6 +153,9 @@ Values arrive in the same JSON shape as every other result
   the run's connection, in write mode. A statement that returns columns shows
   its rows; any other reports what it changed
   (`2 nodes created, 1 relationship created`), or `OK`.
+<!-- req: graphql-script -->
+- **GraphQL** — each statement is a whole document: an operation with the
+  fragments it uses. This is where a `mutation` runs.
 <!-- req: neo4j-graph -->
 - A Neo4j statement whose rows hold nodes or relationships shows them as a
   graph beside its table ([graph.md](./graph.md)).

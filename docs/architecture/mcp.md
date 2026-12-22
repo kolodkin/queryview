@@ -24,8 +24,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - `list_databases(session_id, connection?)` lists the databases of each
     listed connection, or of `connection` only. Each is marked `reachable`
     too; an unreachable one lists no databases.
-  - `add_connection(name, type, config)` adds a ClickHouse, Postgres, MySQL
-    or Neo4j connection, or a reachable DuckDB or SQLite one. It takes no
+  - `add_connection(name, type, config)` adds a ClickHouse, Postgres, MySQL,
+    Neo4j or GraphQL connection, or a reachable DuckDB or SQLite one. It takes no
     session: every session resolves it by name, so a `new_*` tool opens a tab
     on it. `read_only: true` in `config` makes it
     [read-only](../user_guide/connect.md#read-only-connections).

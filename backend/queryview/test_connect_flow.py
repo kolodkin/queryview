@@ -38,6 +38,7 @@ class _FakeDriver:
     ident_quote = '"'
     backslash_escapes = False
     doubles_quotes = True
+    string_quote = "'"
 
     def parse_config(self, body):
         return {"v": 1}, None

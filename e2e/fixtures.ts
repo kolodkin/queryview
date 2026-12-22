@@ -412,6 +412,38 @@ export async function connectNeo4j(page: Page): Promise<void> {
   await expect(page.getByTestId("connection-status")).toContainText("· neo4j");
 }
 
+/** Connect to the mock GraphQL API at `url` (`seeds.graphql()`). It has no
+ * database picker, so this lands connected. */
+export async function connectGraphql(page: Page, url: string): Promise<void> {
+  await openConnect(page);
+  await startNewConnection(page, "graphql");
+  const form = page.getByTestId("graphql-form");
+  await page.getByTestId("gql-url").fill(`${url}/graphql`);
+  await page.getByTestId("gql-connect").click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByTestId("connection-status")).toContainText("graphql");
+}
+
+/** Start the mock GraphQL server the backend tests use
+ * (`queryview.drivers.graphql_mock`) on a free port. */
+async function startGraphqlMock(): Promise<{ url: string; stop: () => void }> {
+  const proc = spawn(join(VENV_BIN, "python"), ["-m", "queryview.drivers.graphql_mock"], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  const port = await new Promise<string>((ok, fail) => {
+    const read = (chunk: Buffer) => {
+      output += chunk;
+      const m = /listening on (\d+)/.exec(output);
+      if (m) ok(m[1]);
+    };
+    proc.stdout.on("data", read);
+    proc.stderr.on("data", read);
+    proc.once("exit", () => fail(new Error(`the mock GraphQL server did not start:\n${output}`)));
+  });
+  return { url: `http://127.0.0.1:${port}`, stop: () => void proc.kill() };
+}
+
 /** Start a server (`queryview`, `queryview-server`) on a free port and
  * a throwaway DATA_DIR, with `env(dataDir)` added to its environment. */
 async function startServer(
@@ -531,6 +563,10 @@ type Seeds = {
   /** The Neo4j database `neo4j` with a small graph: three `QvPerson`, two
    * `QvCompany`, one `QvProduct`, six relationships. Returns the database name. */
   graph(): Promise<string>;
+  /** The base URL of this worker's mock GraphQL API: 250 `Item`s behind plain,
+   * offset-, page- and cursor-paged fields, at `/graphql`; `/secure` needs the
+   * token `/token` issues to client `qv` with secret `s3cret`. */
+  graphql(): Promise<string>;
   /** A DuckDB file with an `items` table; returns its path. */
   duckdb(): Promise<string>;
   /** A SQLite file with the same `items` table. */
@@ -609,6 +645,7 @@ export const test = base.extend<
         return root;
       };
       const rows = "id,name\n1,alpha\n2,beta\n3,gamma\n";
+      let mock: { url: string; stop: () => void } | undefined;
       const seeds: Seeds = {
         testDb: once("testDb", async () => {
           await chExec(`DROP DATABASE IF EXISTS ${db}`);
@@ -630,6 +667,10 @@ export const test = base.extend<
         graph: once("graph", async () => {
           await dbExec("neo4j", "neo4j", GRAPH_DROP, GRAPH);
           return "neo4j";
+        }),
+        graphql: once("graphql", async () => {
+          mock = await startGraphqlMock();
+          return mock.url;
         }),
         duckdb: once("duckdb", () => duck("qv", "items")),
         sqlite: once("sqlite", async () => {
@@ -665,6 +706,7 @@ export const test = base.extend<
       if (memo.has("pgDb")) await dbExec("postgres", "postgres", `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
       if (memo.has("myDb")) await dbExec("mysql", "", `DROP DATABASE IF EXISTS ${db}`);
       if (memo.has("graph")) await dbExec("neo4j", "neo4j", GRAPH_DROP);
+      mock?.stop();
       rmSync(tmp, { recursive: true, force: true });
     },
     { scope: "worker" },

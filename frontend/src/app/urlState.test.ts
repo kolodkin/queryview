@@ -11,6 +11,18 @@ describe('formFromLink', () => {
     })
   })
 
+  it('never reads a GraphQL endpoint or token URL either', () => {
+    const link =
+      '?new=graphql&name=orders_api&url=https://api.example.internal&token_url=https://x.example.internal&client_id=reporting'
+    expect(formFromLink(link)?.values).toEqual({
+      name: 'orders_api',
+      url: '',
+      password: '',
+      token_url: '',
+      client_id: 'reporting',
+    })
+  })
+
   it('is null without a known type', () => {
     expect(formFromLink('?name=sales')).toBeNull()
     expect(formFromLink('?new=constructor')).toBeNull()

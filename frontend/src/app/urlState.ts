@@ -7,9 +7,11 @@ import type { OrderCol } from '../core'
 import { DRIVERS } from './drivers'
 
 // A `/connect?new=<type>&<field>=…` link's form (docs/user_guide/connect.md,
-// "A link that fills the form"), or null without a known type. Host and
-// password are never read and come back blank: a link must not choose where
-// the password the user types is sent.
+// "A link that fills the form"), or null without a known type. The secret and
+// where it is sent (TYPED) are never read and come back blank: a link must
+// not choose where the password the user types goes.
+const TYPED = new Set(['password', 'host', 'url', 'token_url'])
+
 export function formFromLink(
   search: string,
 ): { type: string; values: Record<string, string> } | null {
@@ -18,7 +20,7 @@ export function formFromLink(
   if (!Object.hasOwn(DRIVERS, type)) return null
   const values: Record<string, string> = {}
   for (const { key } of DRIVERS[type].fields) {
-    if (key === 'host' || key === 'password') values[key] = ''
+    if (TYPED.has(key)) values[key] = ''
     else if (params.has(key)) values[key] = params.get(key) ?? ''
   }
   return { type, values }
