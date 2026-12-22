@@ -17,6 +17,11 @@ version, anything else the patch version.
   as a saved connection under the same name and config
   (`POST /api/db/connections/save`).
 
+### Fixed
+
+- A Neo4j graph with many labels lists them in the Explorer in one round trip
+  per 500 labels, not one per label.
+
 ## [0.1.0] - 2026-12-21
 
 Query text is named `query` instead of `sql`: on a Neo4j connection it is
