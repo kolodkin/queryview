@@ -49,7 +49,8 @@ Two actions:
 link's other parameters, each named after a field: `name`, `port`, `username`,
 `database`, or `path` for a file. **Host** and **Password** are never read from
 a link and start blank, so a link cannot choose the host the password you type
-is sent to. Closing the form or connecting drops the link's parameters. An [agent](./mcp.md) opens this link for you when you would rather type
+is sent to. Opening the link spends it: its parameters leave the address, so a
+reload shows the cards. An [agent](./mcp.md) opens this link for you when you would rather type
 the password yourself.
 
 ```

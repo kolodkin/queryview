@@ -85,6 +85,12 @@ function ConnectView({
   // A `/connect?new=<type>` link opens the form on its values, until closed.
   const [linked, setLinked] = useState(() => formFromLink(window.location.search))
   const [formType, setFormType] = useState<string | null>(linked?.type ?? null)
+  // The link is spent once read: left in the URL, a reload or the session's
+  // remembered page would open its form again.
+  useEffect(() => {
+    if (linked) navigate('/connect', { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [editing, setEditing] = useState<{ name: string; values: Record<string, string> } | null>(
     null,
   )
@@ -196,9 +202,6 @@ function ConnectView({
   }
 
   function closeForm() {
-    // The link is spent: left in the URL, a reload or the session's remembered
-    // page would open its form again.
-    if (linked) navigate('/connect', { replace: true })
     setLinked(null)
     setFormType(null)
     setEditing(null)
@@ -327,7 +330,6 @@ function ConnectView({
           meta={form}
           editing={editing?.values ?? null}
           prefill={linked?.values ?? null}
-          isSaved={(name) => !!saved?.some((c) => c.name === name && c.scope !== 'session')}
           onBack={closeForm}
           onConnected={adopt}
         />
@@ -622,7 +624,6 @@ function ConnectionForm({
   meta,
   editing,
   prefill,
-  isSaved,
   onBack,
   onConnected,
 }: {
@@ -631,8 +632,6 @@ function ConnectionForm({
   editing: Record<string, string> | null
   // A link's values for a new connection, in place of the defaults.
   prefill: Record<string, string> | null
-  // Whether a saved connection has this name: a new one would replace it.
-  isSaved: (name: string) => boolean
   onBack: () => void
   onConnected: (connection: Connection) => void
 }) {
@@ -666,20 +665,18 @@ function ConnectionForm({
     }
   }
 
-  async function connect() {
-    // Saving a new connection under a saved name replaces it, and a blank
-    // password keeps the stored one: never without asking.
-    const name = values.name?.trim() ?? ''
-    if (!editing && !sessionOnly && isSaved(name)) {
-      if (!window.confirm(`Replace the saved connection '${name}'?`)) return
-    }
+  // A new connection goes out marked `new`, so the server refuses a saved
+  // name: replacing one (a blank password keeps its stored one) is asked first.
+  async function connect(replace = false) {
     setBusy(true)
     setResult(null)
     try {
-      const res = await postJson('/api/db/connect', body())
+      const res = await postJson('/api/db/connect', { ...body(), new: !editing && !replace })
       const data = await res.json()
       if (data.ok) {
         onConnected(toConnection({ type: meta.type, ...data }))
+      } else if (data.exists && window.confirm(`Replace the saved connection '${data.exists}'?`)) {
+        await connect(true)
       } else {
         setResult({ ok: false, message: data.message ?? 'connect failed' })
       }

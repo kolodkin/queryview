@@ -209,8 +209,7 @@ test("a link fills the new-connection form, leaving host and password to type", 
   await expect(page.getByTestId("pg-username")).toHaveValue("reporting");
   await expect(page.getByTestId("pg-host")).toHaveValue("");
   await expect(page.getByTestId("pg-password")).toHaveValue("");
-  // Closing the form spends the link: a reload shows the cards, not the form again.
-  await page.getByTestId("form-back").click();
+  // The link is spent once read: a reload shows the cards, not the form again.
   await expect(page).toHaveURL(/\/connect$/);
 });
 
