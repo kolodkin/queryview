@@ -166,7 +166,7 @@ async def _read_catalog(conn: aiosqlite.Connection) -> Catalog:
         fk_rows = await cur.fetchall()
     grouped: dict[tuple[str, int], Fk] = {}
     for child, fid, parent, col, pcol in fk_rows:
-        parent = named.get(parent.lower(), parent)
+        parent = named.get(parent.lower()) or parent
         f = grouped.setdefault((child, fid), Fk("", child, [], parent, []))
         f.child_cols.append(col)
         f.parent_cols.append(pcol)
@@ -273,8 +273,8 @@ class SqliteDriver:
 
     async def linked(self, config: SqliteConfig, database: str | None, node_ids: list[str]) -> list[str] | Err:
         """Those of `node_ids`, rows of one table, that have a row one foreign key away."""
-        parsed = [parse_id(i) for i in node_ids]
-        if any(p is None for p in parsed) or len({p[0] for p in parsed if p}) > 1:
+        parsed = [p for p in map(parse_id, node_ids) if p is not None]
+        if len(parsed) < len(node_ids) or len({p[0] for p in parsed}) > 1:
             return Err("invalid node id")
         if not parsed:
             return []

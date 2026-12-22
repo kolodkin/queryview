@@ -212,7 +212,9 @@ def test_sqlite_around_follows_a_composite_key_to_its_parent(graph_path):
     assert isinstance(r, RowsResult)
     [[n, rel, m]] = r.rows.data
     assert n["properties"]["title"] == "Tides" and m["id"] == '["authors","1"]'
-    assert _run(SqliteDriver().around(graph_path, None, '["books","none","1"]', 300)).rows.data == [
+    alone = _run(SqliteDriver().around(graph_path, None, '["books","none","1"]', 300))
+    assert isinstance(alone, RowsResult)
+    assert alone.rows.data == [
         [
             {
                 "id": '["books","none","1"]',
@@ -231,7 +233,8 @@ def test_sqlite_around_rejects_bad_ids_and_missing_rows(graph_path):
     assert _run(d.around(graph_path, None, "nope", 300)) == Err("invalid node id")
     assert _run(d.around(graph_path, None, '["notes","x"]', 300)) == Err("no such table or key")
     assert _run(d.around(graph_path, None, '["authors","9"]', 300)) == Err("row not found")
-    assert len(_run(d.around(graph_path, None, '["authors","1"]', 1)).rows.data) == 1
+    one = _run(d.around(graph_path, None, '["authors","1"]', 1))
+    assert isinstance(one, RowsResult) and len(one.rows.data) == 1
 
 
 # req: architecture/api/linked
@@ -239,7 +242,8 @@ def test_sqlite_linked_names_the_page_rows_with_linked_rows(graph_path):
     d = SqliteDriver()
     assert _run(d.linked(graph_path, None, ['["authors","1"]', '["authors","2"]'])) == ['["authors","1"]']
     books = ['["books","it\'s","1"]', '["books","none","1"]', '["books","salt","2"]']
-    assert sorted(_run(d.linked(graph_path, None, books))) == [books[0], books[2]]
+    marked = _run(d.linked(graph_path, None, books))
+    assert isinstance(marked, list) and sorted(marked) == [books[0], books[2]]
     assert _run(d.linked(graph_path, None, ['["authors","1"]', '["books","x","1"]'])) == Err("invalid node id")
 
 

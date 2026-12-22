@@ -483,7 +483,9 @@ def _fake_graph(monkeypatch, captured, row=None, links=()):
 # req: architecture/api/around
 def test_list_tables_reports_usable_keys(monkeypatch):
     d, cfg = _fake_graph(monkeypatch, {})
-    tables = {t["name"]: t for t in asyncio.run(d.list_tables(cfg, "shop")).tables}
+    r = asyncio.run(d.list_tables(cfg, "shop"))
+    assert isinstance(r, TablesResult)
+    tables = {t["name"]: t for t in r.tables}
     assert tables["orders"]["key"] == ["id"]
     assert tables["order_lines"]["key"] == ["order_id", "line_no"]
     assert "key" not in tables["events"] and "key" not in tables["notes"]
@@ -526,6 +528,7 @@ def test_around_returns_the_row_and_both_sides(monkeypatch):
 def test_around_a_row_with_no_relationships_is_one_row_of_nulls(monkeypatch):
     d, cfg = _fake_graph(monkeypatch, {}, _ORDER)
     r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert isinstance(r, RowsResult)
     assert [row[1:] for row in r.rows.data] == [[None, None]] and r.rows.data[0][0]["id"] == '["orders","42"]'
 
 
@@ -535,6 +538,7 @@ def test_around_self_reference_draws_manager_and_reports_once(monkeypatch):
     captured = {}
     d, cfg = _fake_graph(monkeypatch, captured, '{"id": 2, "manager_id": 1}', links)
     r = asyncio.run(d.around(cfg, "shop", '["staff","2"]', 300))
+    assert isinstance(r, RowsResult)
     up, down = r.rows.data[0][1], r.rows.data[1][1]
     assert (up["start"], up["end"]) == ('["staff","2"]', '["staff","1"]')
     assert (down["start"], down["end"]) == ('["staff","3"]', '["staff","2"]')
@@ -603,7 +607,9 @@ def test_around_matches_every_column_of_a_composite_key(monkeypatch):
 def test_around_values_survive_the_browser_like_a_page_row(monkeypatch):
     big = '{"id": 7, "ref": 9007199254740993, "amount": 1234.50}'
     d, cfg = _fake_graph(monkeypatch, {}, '{"id": 42, "customer_id": 7, "total": 0.10}', [(0, big, ["7"])])
-    n, _, m = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300)).rows.data[0]
+    r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert isinstance(r, RowsResult)
+    n, _, m = r.rows.data[0]
     assert n["properties"]["total"] == "0.10"
     assert m["properties"] == {"id": 7, "ref": "9007199254740993", "amount": "1234.50"}
 

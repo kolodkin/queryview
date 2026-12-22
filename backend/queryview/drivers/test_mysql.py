@@ -314,7 +314,9 @@ def _graph(monkeypatch, row=((1, "Ada"),), books=(("18446744073709551615", 18446
 # req: architecture/api/around
 def test_mysql_list_tables_reports_keys_a_foreign_key_links(monkeypatch):
     _graph(monkeypatch)
-    tables = {t["name"]: t for t in asyncio.run(MySqlDriver().list_tables(CFG, "shop")).tables}
+    r = asyncio.run(MySqlDriver().list_tables(CFG, "shop"))
+    assert isinstance(r, TablesResult)
+    tables = {t["name"]: t for t in r.tables}
     assert tables["authors"]["key"] == ["id"] and tables["books"]["key"] == ["id"]
     assert "key" not in tables["events"] and "key" not in tables["tags"]  # a datetime key; no link
 
