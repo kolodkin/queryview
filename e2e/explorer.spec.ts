@@ -16,12 +16,11 @@ const hold = (ms: number) => async (route: Route) => {
 };
 
 // req: user_guide/explorer/browse
-test("explorer stale run does not overwrite the newest", async ({ page, seeds }) => {
+test("explorer stale run does not overwrite the newest", async ({ duckPage: page }) => {
   // Adding an order-by column and flipping its direction fire two browse runs
   // back to back. The two are held at the network and released in reverse,
   // so the superseded ASC response always lands after the DESC one; the rows
   // shown must still be the newest run's.
-  await connect(page, DUCK, await seeds.duckdb());
 
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "items").click();
@@ -163,9 +162,7 @@ test("sidebar width is draggable and remembered", async ({ page, seeds, shot }) 
 });
 
 // req: user_guide/explorer/loading
-test("panels show loaders until data arrives", async ({ page, seeds, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
-
+test("panels show loaders until data arrives", async ({ duckPage: page, shot }) => {
   // Already on the explorer, so reload to refetch the list with the response held back.
   await page.route("**/api/db/tables", hold(500));
   await page.reload();

@@ -6,8 +6,7 @@ import {
   CH_PASSWORD,
   CH_PORT,
   CH_USER,
-  DUCK,
-  api,
+    api,
   chDb,
   chExec,
   connCard,
@@ -147,10 +146,9 @@ test("a database switched elsewhere reaches the tab on its heartbeat", async ({ 
 });
 
 // req: user_guide/queryview/connection-status
-test("connect page and disconnect", async ({ page, seeds }) => {
+test("connect page and disconnect", async ({ duckPage: page }) => {
   // Connect keeps the cards up for a ready connection, and the pill's menu
   // (even a picker-less driver's) ends with Disconnect.
-  await connect(page, DUCK, await seeds.duckdb());
 
   await page.getByTestId("nav-connect").click();
   await expect(page).toHaveURL(/\/connect/);
@@ -241,10 +239,9 @@ test("many connections", async ({ page, seeds, baseURL }) => {
 });
 
 // req: user_guide/queryview/query-timeout
-test("the query timeout chip is remembered with the session", async ({ page, seeds, shot }) => {
+test("the query timeout chip is remembered with the session", async ({ duckPage: page, shot }) => {
   // The header's Timeout chip shows the default, takes whole seconds in
   // 1..600, and keeps its value across a reload: it lives in the session.
-  await connect(page, DUCK, await seeds.duckdb());
   const chip = page.getByTestId("query-timeout");
   await expect(chip).toHaveValue("30");
 

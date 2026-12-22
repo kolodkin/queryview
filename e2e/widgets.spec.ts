@@ -1,11 +1,9 @@
 // Dashboard widgets: the <qv-*> tags an agent drops into dashboard HTML. Once
 // on DuckDB (no service); drivers.spec.ts runs the widget's query path per driver.
 import {
-  DUCK,
   api,
   armRemote,
   closeQueries,
-  connect,
   executeSql,
   expect,
   holdRoute,
@@ -19,8 +17,7 @@ import {
 } from "./fixtures";
 
 // req: user_guide/dashboard_authoring/loading-mark
-test("the frame marks itself while a re-run is in flight", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("the frame marks itself while a re-run is in flight", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "loading-mark",
     html:
@@ -62,8 +59,7 @@ test("the frame marks itself while a re-run is in flight", async ({ page, seeds,
 });
 
 // req: user_guide/dashboard_authoring/qv-param
-test("a text param takes what is typed, as a literal", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a text param takes what is typed, as a literal", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "typed",
     html: '<qv-param name="pick"></qv-param><b id="v" data-qv-query="q" data-qv-column="name"></b>',
@@ -82,8 +78,7 @@ test("a text param takes what is typed, as a literal", async ({ page, seeds, bas
 });
 
 // req: user_guide/dashboard_authoring/workspace-param, user_guide/dashboard_authoring/workspace-param-behind
-test("a workspace param is typed once and shared by the workspace's dashboards", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a workspace param is typed once and shared by the workspace's dashboards", async ({ duckPage: page, baseURL }) => {
   const shared = `workspace.w_${uid()}`; // the value outlives the test: a name of its own
   const dash = (name: string) => ({
     name,
@@ -123,8 +118,7 @@ test("a workspace param is typed once and shared by the workspace's dashboards",
 });
 
 // req: user_guide/dashboard_authoring/workspace-param-push, user_guide/dashboard_authoring/workspace-param-readonly
-test("a pushed workspace value shows in a read-only box", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a pushed workspace value shows in a read-only box", async ({ duckPage: page, baseURL }) => {
   const key = `p_${uid()}`; // the value outlives the test: a name of its own
   await api(`${baseURL}/api/workspaces/default/values/${key}`, { method: "PUT", json: { value: "pushed" } });
   const frame = await openDashboard(page, baseURL, {
@@ -140,8 +134,7 @@ test("a pushed workspace value shows in a read-only box", async ({ page, seeds, 
 });
 
 // req: user_guide/dashboard_authoring/qv-param
-test("typed text survives another selector changed before its re-run answers", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("typed text survives another selector changed before its re-run answers", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "typed-then-picked",
     html:
@@ -167,8 +160,7 @@ test("typed text survives another selector changed before its re-run answers", a
 });
 
 // req: user_guide/dashboard_authoring/qv-param
-test("qv-param reruns the dashboard", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("qv-param reruns the dashboard", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "param-widget",
     html:
@@ -184,13 +176,7 @@ test("qv-param reruns the dashboard", async ({ page, seeds, baseURL }) => {
 });
 
 // req: user_guide/dashboard_authoring/bound-values
-test("data-qv-query binds an element to a value and follows a param", async ({
-  page,
-  seeds,
-  baseURL,
-  shot,
-}) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("data-qv-query binds an element to a value and follows a param", async ({ duckPage: page, baseURL, shot }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "bound-values",
     html:
@@ -219,8 +205,7 @@ const VIEW = '<qv-select-view query="q" limit="2" order-by="id"></qv-select-view
 const ITEMS = { q: "SELECT id, name FROM items" };
 
 // req: user_guide/dashboard_authoring/select-view
-test("qv-select-view pages a query", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("qv-select-view pages a query", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "paging", html: VIEW, queries: ITEMS });
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
   await expect(rows).toHaveCount(2);
@@ -234,8 +219,7 @@ test("qv-select-view pages a query", async ({ page, seeds, baseURL }) => {
 });
 
 // req: user_guide/dashboard_authoring/cell-template
-test("a cell template designs a column", async ({ page, seeds, baseURL, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a cell template designs a column", async ({ duckPage: page, baseURL, shot }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "templated",
     html:
@@ -251,8 +235,7 @@ test("a cell template designs a column", async ({ page, seeds, baseURL, shot }) 
 });
 
 // req: user_guide/dashboard_authoring/widget-owns-query
-test("a widget query error stays in the widget", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a widget query error stays in the widget", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "typo",
     html: VIEW,
@@ -265,8 +248,7 @@ test("a widget query error stays in the widget", async ({ page, seeds, baseURL }
 // req: user_guide/dashboard_authoring/widget-owns-query
 // `constructor` is on every object: a lookup must not find it.
 for (const query of ["missing", "constructor"]) {
-  test(`an unknown query name runs nothing [${query}]`, async ({ page, seeds, baseURL }) => {
-    await connect(page, DUCK, await seeds.duckdb());
+  test(`an unknown query name runs nothing [${query}]`, async ({ duckPage: page, baseURL }) => {
     const frame = await openDashboard(page, baseURL, {
       name: `unknown-${query}`,
       html: `<qv-select-view query="${query}"></qv-select-view>`,
@@ -277,8 +259,7 @@ for (const query of ["missing", "constructor"]) {
 }
 
 // req: user_guide/dashboard_authoring/select-view
-test("the fields picker stays open on an inside click", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("the fields picker stays open on an inside click", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "fields", html: VIEW, queries: ITEMS });
   await expect(frame.getByTestId("qv-results").locator("th")).toHaveCount(2);
   await frame.getByTestId("qv-fields").click();
@@ -290,8 +271,7 @@ test("the fields picker stays open on an inside click", async ({ page, seeds, ba
 });
 
 // req: user_guide/dashboard_authoring/widget-owns-query
-test("a widget query is not in window.queries", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a widget query is not in window.queries", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "owned",
     html:
@@ -305,8 +285,7 @@ test("a widget query is not in window.queries", async ({ page, seeds, baseURL })
 });
 
 // req: user_guide/dashboard/new-query-draft
-test("New query runs ad-hoc SQL and saves as a dashboard", async ({ page, seeds, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("New query runs ad-hoc SQL and saves as a dashboard", async ({ duckPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await expect(frame.getByTestId("qv-error")).toHaveText("Enter a query.");
 
@@ -324,8 +303,7 @@ test("New query runs ad-hoc SQL and saves as a dashboard", async ({ page, seeds,
 });
 
 // req: user_guide/dashboard/execute
-test("Execute keeps the page state", async ({ page, seeds, baseURL, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Execute keeps the page state", async ({ duckPage: page, baseURL, shot }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "stateful",
     html: '<input id="keep">' + VIEW,
@@ -351,8 +329,7 @@ test("Execute keeps the page state", async ({ page, seeds, baseURL, shot }) => {
 });
 
 // req: user_guide/query/edit-lock
-test("an agent push is blocked while the SQL panel has focus", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("an agent push is blocked while the SQL panel has focus", async ({ duckPage: page, baseURL }) => {
   const sid = await armRemote(page);
   await openDashboard(page, baseURL, { name: "locked", html: VIEW, queries: ITEMS });
   await page.getByTestId("dashboard-edit-queries").click();
@@ -370,8 +347,7 @@ test("an agent push is blocked while the SQL panel has focus", async ({ page, se
 });
 
 // req: user_guide/dashboard/execute
-test("Execute reports a failing chart query", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Execute reports a failing chart query", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "chart",
     html: '<div id="out"></div><script>document.getElementById("out").textContent = window.queries.q.name[0];</script>',
@@ -386,8 +362,7 @@ test("Execute reports a failing chart query", async ({ page, seeds, baseURL }) =
 });
 
 // req: user_guide/dashboard_authoring/select-view
-test("limit and offset apply on Enter", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("limit and offset apply on Enter", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "limits", html: VIEW, queries: ITEMS });
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
   await expect(rows).toHaveCount(2);
@@ -400,8 +375,7 @@ test("limit and offset apply on Enter", async ({ page, seeds, baseURL }) => {
 });
 
 // req: user_guide/dashboard_authoring/select-view
-test("a slow page does not overwrite a later one", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a slow page does not overwrite a later one", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "slow", html: VIEW, queries: ITEMS });
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
   await expect(rows.first()).toContainText("alpha");
@@ -429,8 +403,7 @@ test("a slow page does not overwrite a later one", async ({ page, seeds, baseURL
 });
 
 // req: user_guide/dashboard/execute
-test("a widget pages the executed SQL, not a half-typed edit", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a widget pages the executed SQL, not a half-typed edit", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "draft-sql", html: VIEW, queries: ITEMS });
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
   await expect(rows).toHaveCount(2);
@@ -443,8 +416,7 @@ test("a widget pages the executed SQL, not a half-typed edit", async ({ page, se
 });
 
 // req: user_guide/dashboard/save-edits
-test("a saved edit is what reopens, not the draft it was saved from", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a saved edit is what reopens, not the draft it was saved from", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT name FROM items WHERE id = 1");
   page.once("dialog", (d) => d.accept("first"));
@@ -466,8 +438,7 @@ test("a saved edit is what reopens, not the draft it was saved from", async ({ p
 });
 
 // req: user_guide/dashboard/save-edits
-test("saving a draft does not run a half-typed edit", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("saving a draft does not run a half-typed edit", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT name FROM items WHERE id = 1");
   await expect(frame.getByTestId("qv-results")).toContainText("alpha");
@@ -483,8 +454,7 @@ test("saving a draft does not run a half-typed edit", async ({ page, seeds }) =>
 });
 
 // req: user_guide/dashboard/new-query-draft
-test("Back from a draft opened by link leaves the dashboard page", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Back from a draft opened by link leaves the dashboard page", async ({ duckPage: page }) => {
   await page.getByTestId("nav-scripts").click();
   await expect(page.getByTestId("scripts-input")).toBeVisible();
   await page.goto("/dashboard?new");
@@ -494,8 +464,7 @@ test("Back from a draft opened by link leaves the dashboard page", async ({ page
 });
 
 // req: user_guide/dashboard_authoring/select-view
-test("Fields keeps the columns already picked", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Fields keeps the columns already picked", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "picked",
     html: '<qv-select-view query="q" fields="name"></qv-select-view>',
@@ -509,8 +478,7 @@ test("Fields keeps the columns already picked", async ({ page, seeds, baseURL })
 });
 
 // req: user_guide/dashboard_authoring/select-view
-test("a failed CSV download says why", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a failed CSV download says why", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "csv-fail",
     html: '<qv-select-view query="q"></qv-select-view>',
@@ -522,8 +490,7 @@ test("a failed CSV download says why", async ({ page, seeds, baseURL }) => {
 });
 
 // req: user_guide/dashboard/new-query-draft
-test("a New query draft survives leaving the page and a reload", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a New query draft survives leaving the page and a reload", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT name FROM items WHERE id = 2");
   await expect(frame.getByTestId("qv-results")).toContainText("beta");
@@ -541,8 +508,7 @@ test("a New query draft survives leaving the page and a reload", async ({ page, 
 });
 
 // req: user_guide/dashboard/execute
-test("Execute re-runs only the queries that were edited", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Execute re-runs only the queries that were edited", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "partial",
     html:

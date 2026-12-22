@@ -568,7 +568,7 @@ type Seeds = {
 };
 
 export const test = base.extend<
-  { shot: (label: string) => Promise<void> },
+  { duckPage: Page; neo4jPage: Page; shot: (label: string) => Promise<void> },
   { backendURL: string; seeds: Seeds }
 >({
   /** The app under test. BASE_URL points at one started separately (then run
@@ -722,6 +722,19 @@ export const test = base.extend<
       });
     sessions.set(context, { baseURL: baseURL!, sid: body.session.id });
     await use(context);
+  },
+
+  /** `page`, on the Explorer and connected to the seeded DuckDB file. */
+  duckPage: async ({ page, seeds }, use) => {
+    await connect(page, DUCK, await seeds.duckdb());
+    await use(page);
+  },
+
+  /** `page`, on the Explorer and connected to Neo4j with the seeded graph. */
+  neo4jPage: async ({ page, seeds }, use) => {
+    await seeds.graph();
+    await connectNeo4j(page);
+    await use(page);
   },
 
   /** Save labeled, numbered screenshots into the test's output directory, so

@@ -8,7 +8,6 @@ import {
   NEO_PASSWORD,
   NEO_PORT,
   NEO_USER,
-  connectNeo4j,
   executeSql,
   expect,
   mcpCall,
@@ -43,9 +42,7 @@ test("connects to Neo4j and picks the database", async ({ page, seeds, shot }) =
 });
 
 // req: user_guide/query/cypher
-test("runs Cypher as written and pages it", async ({ page, seeds, shot }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("runs Cypher as written and pages it", async ({ neo4jPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "MATCH (p:QvPerson) RETURN p.name ORDER BY p.name");
 
@@ -69,18 +66,14 @@ test("runs Cypher as written and pages it", async ({ page, seeds, shot }) => {
 });
 
 // req: user_guide/query/cypher
-test("a query cannot write", async ({ page, seeds }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("a query cannot write", async ({ neo4jPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "CREATE (:QvTmp)");
   await expect(frame.getByTestId("qv-error")).toContainText("read access mode");
 });
 
 // req: user_guide/explorer/neo4j-labels
-test("the Explorer lists labels with node counts", async ({ page, seeds, shot }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("the Explorer lists labels with node counts", async ({ neo4jPage: page, shot }) => {
   await page.getByTestId("nav-explorer").click();
   for (const [label, count] of [["QvPerson", 3], ["QvCompany", 2], ["QvProduct", 1]] as const) {
     await expect(tableRow(page, label).getByTestId("explorer-table-meta")).toHaveText(`${count} rows`);
@@ -94,9 +87,7 @@ test("the Explorer lists labels with node counts", async ({ page, seeds, shot })
 
 // req: user_guide/explorer/neo4j-graph
 // req: user_guide/graph/neighbourhood
-test("the Explorer draws a picked node's neighbourhood", async ({ page, seeds, baseURL, shot }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvPerson").click();
   const [graph, nodes, empty] = [page.getByTestId("qv-graph"), page.getByTestId("qv-nodes"), page.getByTestId("qv-graph-empty")];
@@ -138,9 +129,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ page, seeds, b
 });
 
 // req: user_guide/graph/neighbourhood
-test("picks on one label page add up, keep the cap note, and show a failed fetch", async ({ page, seeds, baseURL }) => {
-  await seeds.graph(); // also drops any QvTmp left from before
-  await connectNeo4j(page);
+test("picks on one label page add up, keep the cap note, and show a failed fetch", async ({ neo4jPage: page, baseURL }) => {
   await page.getByTestId("nav-scripts").click();
   await page.getByTestId("scripts-input").fill(
     "CREATE (:QvTmp {name: 'Loner'}), (:QvTmp {name: 'Linked'})-[:KNOWS]->(:QvTmp {name: 'Friend'});\n" +
@@ -195,9 +184,7 @@ test("picks on one label page add up, keep the cap note, and show a failed fetch
 });
 
 // req: user_guide/scripts/neo4j-graph
-test("a script's nodes and relationships show as a graph beside their table", async ({ page, seeds, shot }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("a script's nodes and relationships show as a graph beside their table", async ({ neo4jPage: page, shot }) => {
   await page.getByTestId("nav-scripts").click();
   await page.getByTestId("scripts-input").fill("MATCH (p:QvPerson)-[r:KNOWS]->(q) RETURN p, r, q");
   await page.getByTestId("scripts-run-all").click();
@@ -212,9 +199,7 @@ test("a script's nodes and relationships show as a graph beside their table", as
 });
 
 // req: user_guide/scripts/neo4j-script
-test("a script writes and reports what changed", async ({ page, seeds, shot }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("a script writes and reports what changed", async ({ neo4jPage: page, shot }) => {
   await page.getByTestId("nav-scripts").click();
   const input = page.getByTestId("scripts-input");
   const status = page.getByTestId("scripts-status");
@@ -232,9 +217,7 @@ test("a script writes and reports what changed", async ({ page, seeds, shot }) =
 });
 
 // req: architecture/mcp/connections
-test("the agent may add a Neo4j connection and run Cypher", async ({ page, seeds, baseURL }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("the agent may add a Neo4j connection and run Cypher", async ({ neo4jPage: page, baseURL }) => {
   const sid = await sessionId(page);
   const name = `agent-neo-${uid(6)}`;
   const config = { host: NEO_HOST, port: Number(NEO_PORT), username: NEO_USER, password: NEO_PASSWORD };
@@ -256,7 +239,6 @@ const TRIPLES = "MATCH (a:QvPerson)-[r]->(b) RETURN a, r, b";
 
 /** A New query draft showing `cypher`. */
 async function openGraph(page: Page, cypher: string): Promise<FrameLocator> {
-  await connectNeo4j(page);
   const frame = await openNewQuery(page);
   await executeSql(page, cypher);
   return frame;
@@ -273,8 +255,7 @@ async function clickElement(page: Page, frame: Page | FrameLocator, baseURL: str
 }
 
 // req: user_guide/graph/graph-view
-test("a graph result opens as a graph, with the table and the rows behind the toggle", async ({ page, seeds, shot }) => {
-  await seeds.graph();
+test("a graph result opens as a graph, with the table and the rows behind the toggle", async ({ neo4jPage: page, shot }) => {
   const frame = await openGraph(page, TRIPLES);
   const graph = frame.getByTestId("qv-graph");
   // Five rows, but each node and relationship is drawn once.
@@ -324,8 +305,7 @@ test("a graph result opens as a graph, with the table and the rows behind the to
 });
 
 // req: user_guide/graph/travel
-test("a chip picks what the graph and the table show", async ({ page, seeds, baseURL, shot }) => {
-  await seeds.graph();
+test("a chip picks what the graph and the table show", async ({ neo4jPage: page, baseURL, shot }) => {
   const frame = await openGraph(page, TRIPLES);
   const chips = frame.getByTestId("qv-chips").getByRole("button");
   // MATCH order is not fixed: compare the chips sorted.
@@ -358,9 +338,7 @@ test("a chip picks what the graph and the table show", async ({ page, seeds, bas
 });
 
 // req: user_guide/graph/travel
-test("a chip the next page lacks gives way to the opening chip", async ({ page, seeds }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("a chip the next page lacks gives way to the opening chip", async ({ neo4jPage: page }) => {
   const frame = await openNewQuery(page);
   await frame.getByTestId("qv-limit").fill("3");
   await frame.getByTestId("qv-limit").press("Enter");
@@ -378,8 +356,7 @@ test("a chip the next page lacks gives way to the opening chip", async ({ page, 
 });
 
 // req: user_guide/graph/graph-view
-test("clicking a node or a relationship shows its details", async ({ page, seeds, baseURL, shot }) => {
-  await seeds.graph();
+test("clicking a node or a relationship shows its details", async ({ neo4jPage: page, baseURL, shot }) => {
   const frame = await openGraph(page, TRIPLES);
   const details = frame.getByTestId("qv-details");
   await expect(details).toHaveCount(0);
@@ -429,8 +406,7 @@ test("clicking a node or a relationship shows its details", async ({ page, seeds
 });
 
 // req: user_guide/graph/graph-view
-test("a relationship without its nodes still draws, and a scalar result stays a table", async ({ page, seeds, baseURL }) => {
-  await seeds.graph();
+test("a relationship without its nodes still draws, and a scalar result stays a table", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openGraph(page, "MATCH (:QvPerson)-[r:KNOWS]->() RETURN r");
   const graph = frame.getByTestId("qv-graph");
   await expect(graph).toHaveAttribute("data-edges", "2");
@@ -465,9 +441,7 @@ test("a relationship without its nodes still draws, and a scalar result stays a 
 });
 
 // req: user_guide/graph/travel
-test("a large page draws 300 nodes, and a click travels", async ({ page, seeds, shot }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("a large page draws 300 nodes, and a click travels", async ({ neo4jPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await frame.getByTestId("qv-limit").fill("400");
   await frame.getByTestId("qv-limit").press("Enter");
@@ -506,9 +480,7 @@ test("a large page draws 300 nodes, and a click travels", async ({ page, seeds, 
 });
 
 // req: user_guide/graph/graph-view
-test("a graph in a hidden part of the page is drawn when shown", async ({ page, seeds, baseURL }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("a graph in a hidden part of the page is drawn when shown", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: `hidden-${uid(6)}`,
     html:
@@ -526,9 +498,7 @@ test("a graph in a hidden part of the page is drawn when shown", async ({ page, 
 });
 
 // req: user_guide/graph/graph-view, user_guide/dashboard/snapshot
-test("a snapshot keeps the graph as an image", async ({ page, seeds, baseURL, browser }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("a snapshot keeps the graph as an image", async ({ neo4jPage: page, baseURL, browser }) => {
   const name = `graph-${uid(6)}`;
   const frame = await openDashboard(page, baseURL, {
     name,
@@ -561,9 +531,7 @@ test("a snapshot keeps the graph as an image", async ({ page, seeds, baseURL, br
 });
 
 // req: user_guide/dashboard_authoring/param-casts
-test("a Cypher map is not taken for a cast", async ({ page, seeds, baseURL }) => {
-  await seeds.graph();
-  await connectNeo4j(page);
+test("a Cypher map is not taken for a cast", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: `map-${uid(6)}`,
     html: '<qv-select-view query="q"></qv-select-view>',

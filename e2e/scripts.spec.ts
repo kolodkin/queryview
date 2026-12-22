@@ -134,8 +134,7 @@ test("clickhouse row cap leaves subqueries alone", async ({ page, seeds }) => {
 });
 
 // req: user_guide/scripts/error-stops
-test("run all stops at the first failing statement", async ({ page, seeds, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("run all stops at the first failing statement", async ({ duckPage: page, shot }) => {
   await openScriptsPage(page);
 
   await page.getByTestId("scripts-input").fill("SELECT 1 AS a; SELECT * FROM no_such_table; SELECT 2 AS b");
@@ -160,8 +159,7 @@ test("run all stops at the first failing statement", async ({ page, seeds, shot 
 });
 
 // req: user_guide/scripts/run-current
-test("run current runs the statement under the cursor", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("run current runs the statement under the cursor", async ({ duckPage: page }) => {
   await openScriptsPage(page);
 
   const textarea = page.getByTestId("scripts-input");
@@ -180,8 +178,7 @@ test("run current runs the statement under the cursor", async ({ page, seeds }) 
 });
 
 // req: user_guide/scripts/session-text
-test("sql text is remembered and results are not", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("sql text is remembered and results are not", async ({ duckPage: page }) => {
   await openScriptsPage(page);
 
   const script = "SELECT 1 AS a;\nSELECT 2 AS b";
@@ -198,10 +195,9 @@ test("sql text is remembered and results are not", async ({ page, seeds }) => {
 });
 
 // req: user_guide/scripts/textarea-sizes
-test("textarea sizes collapse and expand", async ({ page, seeds, shot }) => {
+test("textarea sizes collapse and expand", async ({ duckPage: page, shot }) => {
   // Min collapses the textbox so the results get the room; the other steps
   // set its height in rows. The text survives every step.
-  await connect(page, DUCK, await seeds.duckdb());
   await openScriptsPage(page);
 
   const textarea = page.getByTestId("scripts-input");
@@ -260,13 +256,12 @@ for (const id of ["mysql", "postgres"]) {
 const scriptName = () => `s_${uid()}`;
 
 // req: user_guide/scripts/saved-scripts
-test("a script saves, reopens without running, renames and deletes", async ({ page, seeds, baseURL, shot }) => {
+test("a script saves, reopens without running, renames and deletes", async ({ duckPage: page, baseURL, shot }) => {
   const name = scriptName();
   const renamed = scriptName();
   const table = `t_${uid()}`;
   const ddl = `CREATE TABLE ${table} (id INTEGER)`;
   try {
-    await connect(page, DUCK, await seeds.duckdb());
     await openScriptsPage(page);
     const input = page.getByTestId("scripts-input");
     const select = page.getByTestId("script-select");
@@ -309,10 +304,9 @@ test("a script saves, reopens without running, renames and deletes", async ({ pa
 });
 
 // req: user_guide/scripts/saved-scripts
-test("unsaved text is confirmed before a pick replaces it", async ({ page, seeds, baseURL }) => {
+test("unsaved text is confirmed before a pick replaces it", async ({ duckPage: page, baseURL }) => {
   const name = scriptName();
   try {
-    await connect(page, DUCK, await seeds.duckdb());
     await openScriptsPage(page);
     const input = page.getByTestId("scripts-input");
     const select = page.getByTestId("script-select");
@@ -335,10 +329,9 @@ test("unsaved text is confirmed before a pick replaces it", async ({ page, seeds
 });
 
 // req: user_guide/scripts/saved-scripts
-test("saving the scratchpad under a taken name is refused", async ({ page, seeds, baseURL, shot }) => {
+test("saving the scratchpad under a taken name is refused", async ({ duckPage: page, baseURL, shot }) => {
   const name = scriptName();
   try {
-    await connect(page, DUCK, await seeds.duckdb());
     await openScriptsPage(page);
     const input = page.getByTestId("scripts-input");
     await input.fill("SELECT 1");
@@ -357,10 +350,9 @@ test("saving the scratchpad under a taken name is refused", async ({ page, seeds
 });
 
 // req: user_guide/scripts/saved-scripts
-test("the script list waits while a save is in flight", async ({ page, seeds, baseURL }) => {
+test("the script list waits while a save is in flight", async ({ duckPage: page, baseURL }) => {
   const name = scriptName();
   try {
-    await connect(page, DUCK, await seeds.duckdb());
     await openScriptsPage(page);
     const select = page.getByTestId("script-select");
     await page.getByTestId("scripts-input").fill("SELECT 1");
@@ -387,10 +379,9 @@ test("the script list waits while a save is in flight", async ({ page, seeds, ba
 });
 
 // req: user_guide/scripts/saved-scripts
-test("a script deleted elsewhere falls back to the scratchpad",async ({ page, seeds, baseURL }) => {
+test("a script deleted elsewhere falls back to the scratchpad",async ({ duckPage: page, baseURL }) => {
   const name = scriptName();
   try {
-    await connect(page, DUCK, await seeds.duckdb());
     await openScriptsPage(page);
     const input = page.getByTestId("scripts-input");
     await input.fill("SELECT 1");
@@ -409,11 +400,10 @@ test("a script deleted elsewhere falls back to the scratchpad",async ({ page, se
 
 // req: user_guide/scripts/saved-scripts
 for (const why of ["deleted elsewhere", "failing to load"]) {
-  test(`picking a script ${why} keeps the text`, async ({ page, seeds, baseURL, shot }) => {
+  test(`picking a script ${why} keeps the text`, async ({ duckPage: page, baseURL, shot }) => {
     const deleted = why === "deleted elsewhere";
     const name = scriptName();
     try {
-      await connect(page, DUCK, await seeds.duckdb());
       await openScriptsPage(page);
       const input = page.getByTestId("scripts-input");
       const select = page.getByTestId("script-select");
@@ -477,10 +467,9 @@ test("a workspace switch moves the text to the scratchpad", async ({ page, seeds
 });
 
 // req: user_guide/scripts/saved-scripts
-test("an agent push lands on the scratchpad", async ({ page, seeds, baseURL, shot }) => {
+test("an agent push lands on the scratchpad", async ({ duckPage: page, baseURL, shot }) => {
   const name = scriptName();
   try {
-    await connect(page, DUCK, await seeds.duckdb());
     await openScriptsPage(page);
     const input = page.getByTestId("scripts-input");
     await input.fill("SELECT 1 AS saved");
@@ -520,11 +509,10 @@ test("a synced workspace commits its scripts", async ({ page, seeds, baseURL }) 
 });
 
 // req: user_guide/export_import/script-yaml
-test("a script exports and imports as YAML", async ({ page, seeds, baseURL }, testInfo) => {
+test("a script exports and imports as YAML", async ({ duckPage: page, baseURL }, testInfo) => {
   const name = scriptName();
   const sql = "DELETE FROM staging_orders";
   try {
-    await connect(page, DUCK, await seeds.duckdb());
     await openScriptsPage(page);
     await page.getByTestId("scripts-input").fill(sql);
     await saveScriptAs(page, name);

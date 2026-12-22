@@ -75,8 +75,7 @@ test("edit reopens the form on the saved values", async ({ page, seeds }) => {
 });
 
 // req: user_guide/connect/read-only
-test("read-only is saved with the connection and can be switched off", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("read-only is saved with the connection and can be switched off", async ({ duckPage: page }) => {
   const reopen = async () => {
     await openConnect(page);
     await card(page, DUCK.id).getByTestId("conn-edit").click();
@@ -100,8 +99,7 @@ test("read-only is saved with the connection and can be switched off", async ({ 
   await expect(page.getByTestId("conn-read-only")).not.toBeChecked();
 });
 
-test("delete drops the card and disconnects", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("delete drops the card and disconnects", async ({ duckPage: page }) => {
   await openConnect(page);
   page.once("dialog", (d) => d.dismiss());
   await card(page, DUCK.id).getByTestId("conn-delete").click();
@@ -112,8 +110,7 @@ test("delete drops the card and disconnects", async ({ page, seeds }) => {
   await expect(page.getByTestId("connection-status")).toHaveCount(0);
 });
 
-test("a locked connection edits and deletes with its passphrase", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a locked connection edits and deletes with its passphrase", async ({ duckPage: page }) => {
   await openConnect(page);
   const c = card(page, DUCK.id);
   await c.getByTestId("conn-lock").click();
@@ -143,8 +140,7 @@ test("a locked connection edits and deletes with its passphrase", async ({ page,
 });
 
 // req: user_guide/connect/locked-hidden-from-agent, user_guide/creds/locked-until-unlocked
-test("locked connection keeps the agent out", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("locked connection keeps the agent out", async ({ duckPage: page, baseURL }) => {
   const sessionId = await armRemote(page);
   const mcp = (tool: string, args: Record<string, unknown>) => mcpCall(baseURL!, tool, { session_id: sessionId, ...args });
   expect((await mcp("run_query", { query: "SELECT count(*) FROM items" })).ok).toBeTruthy();
