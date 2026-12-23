@@ -79,37 +79,31 @@ test("a text param takes what is typed, as a literal", async ({ duckPage: page, 
 });
 
 // req: user_guide/dashboard_authoring/qv-param
-test("a text param keeps its line breaks when its box is left", async ({ duckPage: page, baseURL }) => {
+test("a text param takes several lines, by its value or with multiline", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: `lines ${uid()}`,
-    html: '<qv-param name="pick"></qv-param><b id="v" data-qv-query="q" data-qv-column="n"></b>',
-    queries: { q: "SELECT length({pick}) AS n" },
-    params: [{ name: "pick", kind: "text", default: "a\nb" }],
+    html:
+      '<qv-param name="list"></qv-param><qv-param name="word" multiline></qv-param>' +
+      '<b id="v" data-qv-query="q" data-qv-column="n"></b>',
+    queries: { q: "SELECT length({list}) || '-' || length({word}) AS n" },
+    params: [
+      { name: "list", kind: "text", default: "a\nb" },
+      { name: "word", kind: "text", default: "a" },
+    ],
   });
-  await expect(frame.locator("#v")).toHaveText("3");
-  const input = frame.getByTestId("qv-param");
-  await input.fill("a\nb\nc");
-  await input.blur();
-  await expect(frame.locator("#v")).toHaveText("5");
-  await expect(input).toHaveValue("a\nb\nc");
-});
-
-// req: user_guide/dashboard_authoring/qv-param
-test("a multiline text param grows a one-line value into a list", async ({ duckPage: page, baseURL }) => {
-  const frame = await openDashboard(page, baseURL, {
-    name: `multiline ${uid()}`,
-    html: '<qv-param name="pick" multiline></qv-param><b id="v" data-qv-query="q" data-qv-column="n"></b>',
-    queries: { q: "SELECT length({pick}) AS n" },
-    params: [{ name: "pick", kind: "text", default: "a" }],
-  });
-  await expect(frame.locator("#v")).toHaveText("1");
-  const input = frame.getByTestId("qv-param");
-  await input.press("End");
-  await input.press("Enter"); // a line, not a send
-  await input.pressSequentially("b");
-  await input.blur();
-  await expect(frame.locator("#v")).toHaveText("3");
-  await expect(input).toHaveValue("a\nb");
+  await expect(frame.locator("#v")).toHaveText("3-1");
+  const list = frame.getByTestId("qv-param").first();
+  await list.fill("a\nb\nc");
+  await list.blur();
+  await expect(frame.locator("#v")).toHaveText("5-1");
+  await expect(list).toHaveValue("a\nb\nc");
+  const word = frame.getByTestId("qv-param").last();
+  await word.press("End");
+  await word.press("Enter"); // a line, not a send
+  await word.pressSequentially("b");
+  await word.blur();
+  await expect(frame.locator("#v")).toHaveText("5-3");
+  await expect(word).toHaveValue("a\nb");
 });
 
 // req: user_guide/dashboard_authoring/workspace-param, user_guide/dashboard_authoring/workspace-param-behind

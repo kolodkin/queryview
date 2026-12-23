@@ -341,45 +341,24 @@ test("the SQL panel makes a dashboard federated and back", async ({ page, seeds,
   }
 });
 
-// req: user_guide/dashboard_authoring/skip-when, user_guide/dashboard_authoring/on-error-report, user_guide/dashboard_authoring/query-status
+// req: user_guide/dashboard_authoring/skip-when, user_guide/dashboard_authoring/on-error-report, user_guide/dashboard_authoring/query-status, user_guide/dashboard/execute
 test("a param picks the tenants that run, and one that fails leaves the others", async ({ duckPage: page, baseURL }) => {
   const tenants = (text: string) => ({ param: "tenants", has_line: text });
   const frame = await openDashboard(page, baseURL, {
     name: `tenants ${uid()}`,
-    html: `<pre id="s"></pre>
+    html: `<b id="v" data-qv-query="duck" data-qv-column="name"></b><pre id="s"></pre>
 <button id="both" onclick="setParams({tenants: 'duck\\ngone'})">both</button>
+<button id="gone" onclick="setParams({tenants: 'gone'})">gone</button>
 <button id="none" onclick="setParams({tenants: ''})">none</button>
+<qv-select-view query="rows"></qv-select-view>
 <script>
-  window.onQueryResults = function () {
+  window.onQueryResults = function (queries, params, error) {
     var st = Object.entries(window.queryStatus).map(function (e) { return e[0] + '=' + e[1].status; }).sort();
-    document.getElementById('s').textContent = st.join(' ') + ' | ' + Object.keys(window.queries).join(',');
+    document.getElementById('s').textContent = (error ? 'failed: ' : '') + st.join(' ') + ' | ' + Object.keys(window.queries).join(',')
+      + ' | ' + window.connections.map(function (c) { return c.status; }).join(',');
   };
   window.onQueryResults();
 </script>`,
-    queries: {
-      duck: { connection: DUCK.id, query: "SELECT name FROM items", when: tenants("duck") },
-      gone: { connection: `missing-${uid()}`, query: "SELECT 1", on_error: "report", when: tenants("gone") },
-    },
-    params: [{ name: "tenants", kind: "text", default: "duck" }],
-  });
-  await expect(frame.locator("#s")).toHaveText("duck=ok gone=skipped | duck");
-  await frame.locator("#both").click();
-  await expect(frame.locator("#s")).toHaveText("duck=ok gone=failed | duck");
-  await frame.locator("#none").click();
-  await expect(frame.locator("#s")).toHaveText("duck=skipped gone=skipped | ");
-});
-
-// req: user_guide/dashboard_authoring/query-status, user_guide/dashboard_authoring/skip-when
-test("a failed re-run drops the skipped tenant's rows, and a widget honors when", async ({ duckPage: page, baseURL }) => {
-  const tenants = (text: string) => ({ param: "tenants", has_line: text });
-  const frame = await openDashboard(page, baseURL, {
-    name: `switch ${uid()}`,
-    html: `<b id="v" data-qv-query="duck" data-qv-column="name"></b><pre id="s"></pre>
-<button id="gone" onclick="setParams({tenants: 'gone'})">gone</button>
-<qv-select-view query="rows"></qv-select-view>
-<script>window.onQueryResults = function (q, p, m) {
-  document.getElementById('s').textContent = (m ? 'failed' : 'ok') + ' | ' + Object.keys(q).join(',');
-};</script>`,
     queries: {
       duck: { connection: DUCK.id, query: "SELECT name FROM items ORDER BY name", when: tenants("duck") },
       gone: { connection: `missing-${uid()}`, query: "SELECT 1", on_error: "report", when: tenants("gone") },
@@ -387,34 +366,29 @@ test("a failed re-run drops the skipped tenant's rows, and a widget honors when"
     },
     params: [{ name: "tenants", kind: "text", default: "duck" }],
   });
-  await expect(frame.locator("#v")).toHaveText("alpha");
+  const status = frame.locator("#s");
+  await expect(status).toHaveText("duck=ok gone=skipped | duck | ok,skipped");
   await expect(frame.getByTestId("qv-results")).toContainText("alpha");
+  await frame.locator("#both").click();
+  await expect(status).toHaveText("duck=ok gone=failed | duck | ok,unknown");
+  await expect(page.getByTestId("dashboard-error")).toHaveCount(0);
+
+  // Executing one edited query runs them all, so the failed one still shows.
+  await page.getByTestId("dashboard-edit-queries").click();
+  await page.getByTestId("dash-sql-query").selectOption("duck");
+  await page.getByTestId("dash-sql").fill("SELECT upper(name) AS name FROM items ORDER BY name");
+  await page.getByTestId("dash-sql-execute").click();
+  await closeQueries(page);
+  await expect(frame.locator("#v")).toHaveText("ALPHA");
+  await expect(status).toHaveText("duck=ok gone=failed | duck | ok,unknown");
+
+  // Nothing ran without failing: the skipped tenant's rows go too.
   await frame.locator("#gone").click();
-  await expect(frame.locator("#s")).toHaveText("failed | ");
+  await expect(status).toHaveText("failed: duck=skipped gone=failed |  | skipped,unknown");
   await expect(frame.locator("#v")).toHaveText("—");
   await expect(frame.locator("qv-select-view")).toContainText("Skipped");
-});
-
-// req: user_guide/dashboard/execute, user_guide/dashboard_authoring/on-error-report
-test("an edited query that reports its error leaves the other tenants on Execute", async ({ duckPage: page, baseURL }) => {
-  const tenant = { connection: DUCK.id, query: "SELECT name FROM items ORDER BY name", on_error: "report" };
-  const frame = await openDashboard(page, baseURL, {
-    name: `edit ${uid()}`,
-    html: `<b id="v" data-qv-query="one" data-qv-column="name"></b><pre id="s"></pre>
-<script>window.onQueryResults = function () {
-  document.getElementById('s').textContent = Object.keys(queryStatus).map(function (n) { return n + '=' + queryStatus[n].status; }).sort().join(' ')
-    + ' | ' + connections.map(function (c) { return c.status; }).join();
-};</script>`,
-    queries: { one: tenant, two: tenant },
-  });
-  await expect(frame.locator("#v")).toHaveText("alpha");
-  await page.getByTestId("dashboard-edit-queries").click();
-  await page.getByTestId("dash-sql-query").selectOption("two");
-  await page.getByTestId("dash-sql").fill("SELECT nope FROM items");
-  await page.getByTestId("dash-sql-execute").click();
-  await expect(frame.locator("#s")).toHaveText("one=ok two=failed | failed");
-  await expect(frame.locator("#v")).toHaveText("alpha");
-  await expect(page.getByTestId("dashboard-error")).toHaveCount(0);
+  await frame.locator("#none").click();
+  await expect(status).toHaveText("duck=skipped gone=skipped |  | skipped,skipped");
 });
 
 // req: user_guide/queryview/federated-pill

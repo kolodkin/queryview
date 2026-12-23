@@ -420,32 +420,23 @@ def test_save_turns_a_session_connection_into_a_saved_one():
 
 
 # req: architecture/api/save-session-connection
-def test_a_second_save_at_once_finds_nothing_to_save():
+def test_a_failed_save_keeps_the_session_connection_and_two_at_once_save_it_once(monkeypatch):
     c = _client()
-    body = {"type": "duckdb", "name": "save-twice-duck", "path": ":memory:", "session": True}
-    assert c.post("/api/db/connect", json=body).json()["ok"]
-    sid = c.headers["X-QV-Session"]
-
-    async def twice():
-        return await asyncio.gather(*(connect.save_session_connection(sid, "save-twice-duck") for _ in range(2)))
-
-    first, second = asyncio.run(twice())
-    assert first == {"ok": True} and second["not_found"]
-    assert c.get("/api/db/connections/save-twice-duck").json()["ok"]
-
-
-# req: architecture/api/save-session-connection
-def test_a_failed_save_keeps_the_session_connection(monkeypatch):
-    c = _client()
-    body = {"type": "duckdb", "name": "save-fails-duck", "path": ":memory:", "session": True}
+    name = "save-twice-duck"
+    body = {"type": "duckdb", "name": name, "path": ":memory:", "session": True}
     assert c.post("/api/db/connect", json=body).json()["ok"]
     sid = c.headers["X-QV-Session"]
 
     async def full(*args):
         raise OSError("disk full")
 
-    monkeypatch.setattr(connect, "_save_active_connection", full)
-    with pytest.raises(OSError):
-        asyncio.run(connect.save_session_connection(sid, "save-fails-duck"))
-    monkeypatch.undo()
-    assert c.post("/api/db/connections/save", json={"name": "save-fails-duck"}).json() == {"ok": True}
+    async def twice():
+        return await asyncio.gather(*(connect.save_session_connection(sid, name) for _ in range(2)))
+
+    with monkeypatch.context() as m:
+        m.setattr(connect, "_save_active_connection", full)
+        with pytest.raises(OSError):
+            asyncio.run(connect.save_session_connection(sid, name))
+    first, second = asyncio.run(twice())
+    assert first == {"ok": True} and second["not_found"]
+    assert c.get(f"/api/db/connections/{name}").json()["ok"]

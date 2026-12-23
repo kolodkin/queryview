@@ -364,7 +364,7 @@ async def db_unlock(request: Request):
     return r if r["ok"] else _gate_error(r, (), default=400)
 
 
-# Save this session's session connection as a saved one.
+# Save this session's session connection, or the agent's, as a saved one.
 @router.post("/api/db/connections/save")
 async def db_connection_save(request: Request):
     body = await _read_json(request)

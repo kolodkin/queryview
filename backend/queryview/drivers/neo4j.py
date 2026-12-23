@@ -286,9 +286,8 @@ class Neo4jDriver:
     async def list_tables(
         self, config: Neo4jConfig, database: str | None, union: bool = False, limit: int = DEFAULT_LIST_LIMIT
     ) -> TablesResult | Err:
-        # The "tables" are node labels. A label's count comes from Neo4j's count store: no scan.
-        # `count(n)` stands alone in its WITH: beside `i` it is grouped, which scans every node.
-        # The counts go in batches of UNION ALL queries, not one round trip per label.
+        # The "tables" are node labels. `count(n)` stands alone in its WITH so it reads
+        # Neo4j's count store: beside `i` it is grouped, which scans every node.
         try:
             async with _session(config, database) as session:
                 _, labels = await _fetch(session, "CALL db.labels()", query_timeout.get())

@@ -200,8 +200,7 @@ window.addEventListener('message', function (e) {
   // The host says when a re-run starts and when the last one has answered.
   if (d && d.type === 'qv-loading') { document.documentElement.toggleAttribute('data-qv-loading', !!d.on); return; }
   if (!d || d.type !== 'params-results') return;
-  // A failed run keeps the previous results on screen, less its failed and
-  // skipped queries (withoutFailed), and reports the message.
+  // A failed run keeps the previous results on screen, less its failed and skipped queries.
   if (d.queryStatus) window.queryStatus = d.queryStatus;
   if (d.connections) window.connections = d.connections;
   if (d.results) { window.queries = d.results; bind(); }

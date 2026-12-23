@@ -102,10 +102,7 @@ def test_on_error_and_when_are_entry_keys():
         ({"when": {**when, "x": 1}}, "unknown key 'x'"),
     ):
         assert queries_error({"orders": {**ORDERS, **extra}}, params) == f"query 'orders': {why}"
-
-
-def test_when_names_a_declared_param():
-    q = {"orders": {**ORDERS, "when": {"param": "workspace.tenants", "has_line": "northwind"}}}
+    q = {"orders": {**ORDERS, "when": when}}
     assert queries_error(q, []) == "query 'orders': when names undeclared param 'workspace.tenants'"
     assert clean_queries(q, []) == {}  # lenient: dropped, never run unguarded
     assert clean_queries(q, [{"name": ["workspace.tenants"]}]) == {}  # a malformed name is no match

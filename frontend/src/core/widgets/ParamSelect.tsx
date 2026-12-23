@@ -2,7 +2,7 @@
 // needn't draw its own. Reads `window.params` and asks for a re-run through
 // `window.setParams`, the page's existing channel (see ../dashboard/srcDoc.ts).
 
-import { useEffect, useState } from 'react'
+import { type FocusEvent, useEffect, useState } from 'react'
 
 import { MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
 import { timeAgo } from '../timeAgo'
@@ -38,39 +38,34 @@ export function ParamSelect({ name, multiline }: { name: string; multiline: bool
     frame().setParams?.(values)
   }
 
+  // Uncontrolled, keyed on the value: typing stays local until the box is left.
+  const textBox = {
+    'data-testid': 'qv-param',
+    defaultValue: param.value,
+    readOnly: param.readonly,
+    maxLength: MAX_TEXT_PARAM,
+    onBlur: (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      // A textarea's value has every line break as \n.
+      if (e.target.value !== param.value.replace(/\r\n?/g, '\n')) choose(e.target.value)
+    },
+    className: 'glass-input px-2 py-1 text-sm',
+  }
+
   return (
     <label className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 px-2 py-1 text-sm text-slate-200">
       <span className="text-slate-400">{name}</span>
       {param.kind === 'text' && (multiline || /[\r\n]/.test(param.value)) ? (
-        // Also for any value with line breaks: a one-line box would drop them, and
-        // send the joined text on leaving it. Enter adds a line; leaving it sends.
-        <textarea
-          data-testid="qv-param"
-          key={param.value}
-          defaultValue={param.value}
-          readOnly={param.readonly}
-          maxLength={MAX_TEXT_PARAM}
-          rows={3}
-          onBlur={(e) =>
-            e.target.value !== param.value.replace(/\r\n?/g, '\n') && choose(e.target.value)
-          }
-          className="glass-input px-2 py-1 text-sm"
-        />
+        // Also for any value with line breaks, which a one-line box would drop.
+        <textarea key={param.value} rows={3} {...textBox} />
       ) : param.kind === 'text' ? (
-        // Uncontrolled, keyed on the value: typing stays local until Enter or blur.
         <input
           type="text"
-          data-testid="qv-param"
           key={param.value}
-          defaultValue={param.value}
-          readOnly={param.readonly}
-          maxLength={MAX_TEXT_PARAM}
+          {...textBox}
           onKeyDown={(e) => {
             // Not the Enter that accepts an IME candidate.
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
           }}
-          onBlur={(e) => e.target.value !== param.value && choose(e.target.value)}
-          className="glass-input px-2 py-1 text-sm"
         />
       ) : param.kind === 'dimension' ? (
         <input

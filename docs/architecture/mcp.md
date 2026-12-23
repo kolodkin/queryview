@@ -138,10 +138,9 @@ dashboard before anything runs. A pushed page's script can send
 `window.queries` anywhere, so either tool reads data, and a named connection
 obeys the agent's [connection rules](#tools): one `list_connections` does not
 show is `unknown connection "warehouse"`, and an unreachable one is refused.
-`run_dashboard` fails that query;
-`push_dashboard` refuses the push, naming the first query or param that names
-it (`orders: unknown connection "warehouse"`), also when its `on_error` or `when`
-would let the run go on: the page runs in the user's tab, which may have
+`run_dashboard` fails that query. `push_dashboard` refuses the push, naming the
+first query or param on it (`orders: unknown connection "warehouse"`), whatever
+its `on_error` or `when`: the page runs in the user's tab, which may have
 unlocked what the agent may not reach.
 
 ## Agent file paths

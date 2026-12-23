@@ -222,10 +222,12 @@ def _entry_pair(entry: Entry) -> Pair:
     return _pair(*(entry_connection(entry) or (None, None)))
 
 
-async def _look_up(lookup: Lookup | None, pairs: list[Pair]) -> dict[Pair, Target | LookupError_]:
-    """Each distinct pair looked up once, in first-use order."""
+async def _look_up(
+    lookup: Lookup | None, pairs: list[Pair], known: Mapping[Pair, Target | LookupError_] | None = None
+) -> dict[Pair, Target | LookupError_]:
+    """`known` plus each other pair looked up once, in first-use order."""
     assert lookup is not None, "a federated run needs a lookup"
-    found: dict[Pair, Target | LookupError_] = {}
+    found = dict(known or {})
     for pair in pairs:
         if pair not in found:
             found[pair] = await lookup(*pair)
@@ -287,18 +289,11 @@ def _connections(
     for pair in dict.fromkeys(pairs):
         names = [n for n, e in queries.items() if _entry_pair(e) == pair]
         t = found.get(pair)
-        if t is None:
-            out[pair] = {"name": pair[0], "database": pair[1], "status": "skipped", "queries": names}
-        elif isinstance(t, Target):
-            out[pair] = {"name": pair[0], "database": t.database, "status": "ok", "queries": names}
-        else:
-            out[pair] = {
-                "name": pair[0],
-                "database": pair[1],
-                "status": t.status,
-                "queries": names,
-                "message": t.message,
-            }
+        out[pair] = {"name": pair[0], "database": pair[1], "status": "skipped", "queries": names}
+        if isinstance(t, Target):
+            out[pair].update(database=t.database, status="ok")
+        elif t is not None:
+            out[pair].update(status=t.status, message=t.message)
     return out
 
 
@@ -322,19 +317,16 @@ async def run_dashboard_on(
 ) -> dict[str, Any]:
     """Resolve the selectors, then run the queries that are ready (one waiting
     on a choice is left out), `limit` rows of each at most. run_queries_on's
-    reply plus "params":
-    [{name, kind, options, value}] — also on a failing query, so the page keeps
-    its selectors. A bad declaration or value fails with `reason`: params.
+    reply plus "params": [{name, kind, options, value}], also on a failing
+    query, so the page keeps its selectors. A bad declaration or value fails
+    with `reason`: params.
 
-    Unfederated, `default` runs everything and `lookup` is unused. Federated
-    (`default` None), the params' connections are looked up and the params
-    resolved; then an entry whose `when` is false is skipped, never looked up;
-    then the rest are looked up. A failed lookup fails its query (`reason`:
-    query, the first in order), a param's is a params error. An `on_error:
-    report` entry fails alone (docs/architecture/dashboards.md, "isolated-failure").
-    The reply carries `connections`: [{name, database, status, queries,
-    message?}] in first-use order, a connection whose query or options_query
-    failed `failed` with its message, and `query_status`: {name: {status, message?}}."""
+    See docs/architecture/dashboards.md for a federated run's order, failures,
+    `connections` and `query_status`.
+
+    Unfederated, `default` runs everything and `lookup` is unused; federated,
+    `default` is None. A failed lookup fails its query (`reason`: query), a
+    param's is a params error."""
     declared = parse_params(params)
     federated = default is None
     found: dict[Pair, Target | LookupError_] = await _look_up(lookup, _params_pairs(declared)) if federated else {}
@@ -351,7 +343,7 @@ async def run_dashboard_on(
         resolved = await _resolve_with(_param_targets(default, found, declared), declared, values, failed_params)
     except ParamError as e:
         if federated:  # no `when` can be judged: every entry's connection is reported
-            found.update(await _look_up(lookup, [p for p in pairs if p not in found]))
+            found = await _look_up(lookup, pairs, found)
             connections = _connections(pairs, found, queries)
             if failed_params:
                 p = failed_params[0]
@@ -360,7 +352,7 @@ async def run_dashboard_on(
     skipped = _skipped(queries, resolved) if federated else set()
     live = {n: e for n, e in queries.items() if n not in skipped}
     if federated:
-        found.update(await _look_up(lookup, [p for p in (_entry_pair(e) for e in live.values()) if p not in found]))
+        found = await _look_up(lookup, [_entry_pair(e) for e in live.values()], found)
         connections = _connections(pairs, found, queries)
         status.update({n: {"status": "skipped"} for n in skipped})
     targets: dict[str, Target] = {}
