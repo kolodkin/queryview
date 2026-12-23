@@ -34,6 +34,7 @@ import {
   type SavedConnection,
 } from './savedConnections'
 import { postJson } from './api'
+import { formFromLink } from './urlState'
 
 type TestResult = { ok: boolean; message: string }
 
@@ -82,7 +83,15 @@ function ConnectView({
   const listRef = useRef<HTMLDivElement>(null)
   // The driver whose form is open, if any; `editing` holds a saved
   // connection's values when the form edits one instead of creating.
-  const [formType, setFormType] = useState<string | null>(null)
+  // A `/connect?new=<type>` link opens the form on its values, until closed.
+  const [linked, setLinked] = useState(() => formFromLink(window.location.search))
+  const [formType, setFormType] = useState<string | null>(linked?.type ?? null)
+  // The link is spent once read: left in the URL, a reload or the session's
+  // remembered page would open its form again.
+  useEffect(() => {
+    if (linked) navigate('/connect', { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [editing, setEditing] = useState<{ name: string; values: Record<string, string> } | null>(
     null,
   )
@@ -194,6 +203,7 @@ function ConnectView({
   }
 
   function closeForm() {
+    setLinked(null)
     setFormType(null)
     setEditing(null)
   }
@@ -330,6 +340,7 @@ function ConnectView({
           key={editing?.name ?? 'new'}
           meta={form}
           editing={editing?.values ?? null}
+          prefill={linked?.values ?? null}
           onBack={closeForm}
           onConnected={adopt}
         />
@@ -638,17 +649,22 @@ function SavedCard({
 function ConnectionForm({
   meta,
   editing,
+  prefill,
   onBack,
   onConnected,
 }: {
   meta: DriverMeta
   // A saved connection's values: the form re-saves it under its name.
   editing: Record<string, string> | null
+  // A link's values for a new connection, in place of the defaults.
+  prefill: Record<string, string> | null
   onBack: () => void
   onConnected: (connection: Connection) => void
 }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(meta.fields.map((f) => [f.key, editing?.[f.key] ?? f.default])),
+    Object.fromEntries(
+      meta.fields.map((f) => [f.key, editing?.[f.key] ?? prefill?.[f.key] ?? f.default]),
+    ),
   )
   const [result, setResult] = useState<TestResult | null>(null)
   const [busy, setBusy] = useState(false)
@@ -675,14 +691,18 @@ function ConnectionForm({
     }
   }
 
-  async function connect() {
+  // A new connection goes out marked `new`, so the server refuses a saved
+  // name: replacing one (a blank password keeps its stored one) is asked first.
+  async function connect(replace = false) {
     setBusy(true)
     setResult(null)
     try {
-      const res = await postJson('/api/db/connect', body())
+      const res = await postJson('/api/db/connect', { ...body(), new: !editing && !replace })
       const data = await res.json()
       if (data.ok) {
         onConnected(toConnection({ type: meta.type, ...data }))
+      } else if (data.exists && window.confirm(`Replace the saved connection '${data.exists}'?`)) {
+        await connect(true)
       } else {
         setResult({ ok: false, message: data.message ?? 'connect failed' })
       }

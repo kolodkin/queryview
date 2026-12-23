@@ -118,11 +118,11 @@ def push(remote_id: str, payload: dict[str, Any]) -> tuple[bool, str]:
     return True, "delivered" if channel.pending_since is None else "queued for the tab"
 
 
-def notify(remote_id: str, payload: dict[str, Any]) -> None:
-    """Best-effort UI refresh hint: no validation or lock, a no-op when unarmed."""
-    channel = _live(remote_id)
-    if channel is not None:
-        channel.queue.put_nowait(payload)
+def notify_all(payload: dict[str, Any]) -> None:
+    """Best-effort UI refresh hint to every armed channel: no validation or lock."""
+    for remote_id in list(_channels):
+        if (channel := _live(remote_id)) is not None:
+            channel.queue.put_nowait(payload)
 
 
 async def next_message(remote_id: str, timeout: float) -> dict[str, Any] | None:

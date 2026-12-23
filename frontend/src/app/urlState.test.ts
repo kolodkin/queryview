@@ -1,6 +1,33 @@
 import { describe, expect, it } from 'vitest'
 
-import { decodeOrder, encodeOrder, withConnection } from './urlState'
+import { decodeOrder, encodeOrder, formFromLink, withConnection } from './urlState'
+
+describe('formFromLink', () => {
+  it('reads the named driver fields, never host or password', () => {
+    const link = '?new=postgres&name=sales_reporting&port=6543&host=db.example.internal&password=x'
+    expect(formFromLink(link)).toEqual({
+      type: 'postgres',
+      values: { name: 'sales_reporting', port: '6543', host: '', password: '' },
+    })
+  })
+
+  it('never reads a GraphQL endpoint or token URL either', () => {
+    const link =
+      '?new=graphql&name=orders_api&url=https://api.example.internal&token_url=https://x.example.internal&client_id=reporting'
+    expect(formFromLink(link)?.values).toEqual({
+      name: 'orders_api',
+      url: '',
+      password: '',
+      token_url: '',
+      client_id: 'reporting',
+    })
+  })
+
+  it('is null without a known type', () => {
+    expect(formFromLink('?name=sales')).toBeNull()
+    expect(formFromLink('?new=constructor')).toBeNull()
+  })
+})
 
 describe('withConnection', () => {
   const picked = { name: 'sales', database: 'reporting', picksDatabase: true }

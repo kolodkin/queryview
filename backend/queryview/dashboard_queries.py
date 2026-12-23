@@ -72,7 +72,7 @@ Pair = tuple[str, str | None]
 
 
 def dialect_of(driver: Driver) -> Dialect:
-    return Dialect(driver.ident_quote, driver.backslash_escapes, driver.doubles_quotes)
+    return Dialect(driver.ident_quote, driver.backslash_escapes, driver.doubles_quotes, driver.string_quote)
 
 
 def sendable(text: str) -> bool:

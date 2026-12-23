@@ -149,11 +149,13 @@ def _agent_duck_config(name: str) -> DuckConfig:
     return DuckConfig(str(path))
 
 
-def _agent_add(sid: str, name: str) -> dict:
-    """A session connection the agent owns, on an offline DuckDB file, added directly."""
+def _agent_add(name: str) -> dict:
+    """A connection the agent owns, on an offline DuckDB file, added directly."""
     from queryview.connect import add_session_connection
 
-    state, message = _run(add_session_connection(sid, name, _agent_duck_config(name), "duckdb", "agent"))
+    state, message = _run(
+        add_session_connection(connect.AGENT_CONNS, name, _agent_duck_config(name), "duckdb", "agent")
+    )
     return {"ok": state is not None, "message": message}
 
 
@@ -168,13 +170,22 @@ def test_add_connection_refuses_duckdb_and_adds_a_network_one_directly(monkeypat
 
     monkeypatch.setattr(DRIVERS["clickhouse"], "list_databases", two_dbs)
     sid = _run(sessions.create_session()).id
-    out = _run(add_connection(sid, "ag-duck", "duckdb", {"path": "/etc/passwd"}))
+    out = _run(add_connection("ag-duck", "duckdb", {"path": "/etc/passwd"}))
     assert out["ok"] is False and ", ".join(_AGENT_DRIVERS) in out["message"]
     cfg = {"host": "db.example.internal", "port": 8123, "username": "u", "password": "p"}
-    out = _run(add_connection(sid, "ag-ch", "clickhouse", cfg))
+    out = _run(add_connection("ag-ch", "clickhouse", cfg))
     assert out == {"ok": True, "name": "ag-ch", "type": "clickhouse", "databases": ["a", "b"]}
     entry = _names(_run(list_connections(sid)))["ag-ch"]
     assert entry["scope"] == "session" and entry["created_by"] == "agent"
+
+
+# req: architecture/mcp/connections
+def test_add_connection_adds_a_graphql_endpoint(gql):
+    sid = _run(sessions.create_session()).id
+    out = _run(add_connection("ag-gql", "graphql", {"url": gql + "/graphql"}))
+    assert out == {"ok": True, "name": "ag-gql", "type": "graphql", "databases": []}
+    rows = _run(run_query(sid, "{ items { id } }", connection="ag-gql"))
+    assert rows["ok"] and rows["rows"] == [["1"], ["2"], ["3"]]
 
 
 # req: architecture/mcp/connections, architecture/mcp/agent-file-paths
@@ -194,12 +205,12 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
         ("af-folder", "duckdb", allowed),
         ("af-mem", "duckdb", ":memory:"),
     ):
-        assert _run(add_connection(sid, name, kind, {"path": str(path)})) == {"ok": False, "message": refused}
-    assert _run(add_connection(sid, "af-lite", "sqlite", {"path": str(lite)}))["ok"] is True
+        assert _run(add_connection(name, kind, {"path": str(path)})) == {"ok": False, "message": refused}
+    assert _run(add_connection("af-lite", "sqlite", {"path": str(lite)}))["ok"] is True
     # QueryView's own db.sqlite (saved connections, locks) stays out, even when a path covers it.
     monkeypatch.setenv("AGENT_FILE_PATHS", f"{allowed}{os.pathsep}{os.environ['DATA_DIR']}")
     own = {"path": str(connect._db_path())}
-    assert _run(add_connection(sid, "af-own", "sqlite", own)) == {"ok": False, "message": refused}
+    assert _run(add_connection("af-own", "sqlite", own)) == {"ok": False, "message": refused}
     # The agent's own is checked at every use: once out of the paths, it is refused too.
     monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path / "elsewhere"))
     assert _run(run_query(sid, "SELECT 1", connection="af-lite"))["message"] == _FILE_REFUSED
@@ -244,17 +255,18 @@ def _names(out):
 
 
 # req: architecture/mcp/connections
-def test_agent_session_connection_lifecycle():
-    """Added in memory only, usable and removable by the agent, never saved."""
+def test_agent_connection_lifecycle():
+    """Added in memory only, usable from every session and removable by the agent, never saved."""
     from queryview import connect
     from queryview.mcp_server import list_connections, remove_connection, run_query
 
     sid = _run(sessions.create_session()).id
     other = _run(sessions.create_session()).id
-    out = _agent_add(sid, "ag-mem")
-    assert out["ok"] is True
+    duck = connect.DRIVERS["duckdb"].config_to_dict(_agent_duck_config("ag-mem"))
+    assert _run(add_connection("ag-mem", "duckdb", duck))["ok"] is True
     assert "ag-mem" not in _run(connect.list_connection_names())
-    assert "ag-mem" not in _names(_run(list_connections(other)))
+    assert _names(_run(list_connections(other)))["ag-mem"]["created_by"] == "agent"
+    assert _run(open_saved(other, "ag-mem"))["ok"]  # another session is on it
 
     entry = _names(_run(list_connections(sid)))["ag-mem"]
     assert entry["scope"] == "session" and entry["created_by"] == "agent" and entry["active"] is False
@@ -263,9 +275,14 @@ def test_agent_session_connection_lifecycle():
     assert _run(run_query(sid, "SELECT 1 AS one", connection="ag-mem"))["rows"] == [[1]]
     assert _names(_run(list_connections(sid)))["ag-mem"]["active"] is False
 
-    assert _run(remove_connection(sid, "ag-mem"))["ok"] is True
+    assert _run(remove_connection("ag-mem"))["ok"] is True
     assert "ag-mem" not in _names(_run(list_connections(sid)))
     assert _run(run_query(sid, "SELECT 1", connection="ag-mem"))["message"] == 'unknown connection "ag-mem"'
+    assert _run(run_query(other, "SELECT 1")) == {"ok": False, "message": "not connected"}  # disconnected with it
+    # The user removes one from any tab (its card's ✕), as the agent does.
+    assert _agent_add("ag-mem-ui")["ok"]
+    assert _run(connect.delete_connection(other, "ag-mem-ui", "")) == {"ok": True}
+    assert "ag-mem-ui" not in _names(_run(list_connections(sid)))
     assert _run(run_query(sid, "SELECT 1")) == {"ok": False, "message": "not connected"}
 
 
@@ -274,11 +291,10 @@ def test_add_connection_refuses_a_taken_name_and_bad_input():
     from queryview.mcp_server import add_connection
 
     _run(_save_active_connection("ag-taken", DuckConfig(":memory:"), "duckdb"))
-    sid = _run(sessions.create_session()).id
     cfg = {"host": "db.example.internal", "port": 8123, "username": "u", "password": "p"}
-    assert "already exists" in _run(add_connection(sid, "ag-taken", "clickhouse", cfg))["message"]
-    assert _run(add_connection(sid, "x", "nope", {}))["ok"] is False
-    assert _run(add_connection(sid, "x", "clickhouse", {"host": "h", "port": 0}))["ok"] is False
+    assert "already exists" in _run(add_connection("ag-taken", "clickhouse", cfg))["message"]
+    assert _run(add_connection("x", "nope", {}))["ok"] is False
+    assert _run(add_connection("x", "clickhouse", {"host": "h", "port": 0}))["ok"] is False
 
 
 # req: architecture/mcp/connections
@@ -289,7 +305,7 @@ def test_agent_cannot_remove_saved_or_user_connections_nor_switch_to_their_duckd
     sid = _connected_session("ag-saved")
     _run(add_session_connection(sid, "ag-user", DuckConfig(":memory:"), "duckdb", "user"))
     for name in ("ag-saved", "ag-user"):
-        out = _run(remove_connection(sid, name))
+        out = _run(remove_connection(name))
         assert out["ok"] is False and "ask the user" in out["message"]
     out = _run(new_script("t", "SELECT 1", "ag-saved"))
     assert out["ok"] is False and ", ".join(_AGENT_DRIVERS) in out["message"]
@@ -413,16 +429,16 @@ def test_add_and_remove_connection_tell_an_armed_browser_to_refresh(monkeypatch)
         return DatabasesResult(databases=["a"])
 
     monkeypatch.setattr(DRIVERS["clickhouse"], "list_databases", one_db)
-    sid = _run(sessions.create_session()).id
-    rid = remote.register(sid)
+    rids = [remote.register(_run(sessions.create_session()).id) for _ in range(2)]  # every armed tab
     try:
         cfg = {"host": "db.example.internal", "port": 8123, "username": "u", "password": "p"}
-        assert _run(add_connection(sid, "ag-notify", "clickhouse", cfg))["ok"]
-        assert _run(remote.next_message(rid, 1.0)) == {"type": "connections"}
-        assert _run(remove_connection(sid, "ag-notify"))["ok"]
-        assert _run(remote.next_message(rid, 1.0)) == {"type": "connections"}
+        assert _run(add_connection("ag-notify", "clickhouse", cfg))["ok"]
+        assert [_run(remote.next_message(rid, 1.0)) for rid in rids] == [{"type": "connections"}] * 2
+        assert _run(remove_connection("ag-notify"))["ok"]
+        assert [_run(remote.next_message(rid, 1.0)) for rid in rids] == [{"type": "connections"}] * 2
     finally:
-        remote.unregister(rid)
+        for rid in rids:
+            remote.unregister(rid)
 
 
 def _orders(connection: str) -> dict:
@@ -441,7 +457,7 @@ def _push(sid: str, **kw) -> tuple[dict, dict | None]:
 # req: architecture/mcp/push-dashboard
 def test_push_takes_a_query_naming_a_connection():
     sid = _run(sessions.create_session()).id  # disconnected: a federated push needs no connection
-    assert _agent_add(sid, "pd-wh")["ok"]
+    assert _agent_add("pd-wh")["ok"]
     out, msg = _push(sid, html="<p></p>", queries=_orders("pd-wh"))
     assert out["ok"] is True and out["pushed"] is True
     assert msg is not None and msg["queries"] == _orders("pd-wh")
@@ -458,7 +474,7 @@ def test_push_refuses_a_file_connection_the_agent_did_not_add():
 # req: architecture/mcp/push-dashboard
 def test_push_refuses_an_unknown_connection():
     sid = _run(sessions.create_session()).id
-    assert _agent_add(sid, "pd-known")["ok"]
+    assert _agent_add("pd-known")["ok"]
     out, msg = _push(sid, html="<p></p>", queries=_orders("pd-absent"))
     assert out["pushed"] is False and msg is None and out["message"] == 'orders: unknown connection "pd-absent"'
     params = [{"name": "region", "options_query": "SELECT 1", "connection": "pd-absent"}]
@@ -475,7 +491,7 @@ def test_push_reads_a_query_naming_a_connection_from_a_folder(tmp_path):
     (tmp_path / "dashboard.html").write_text("<p></p>")
     (tmp_path / "queries.yaml").write_text("orders:\n  connection: pd-dir-wh\n  query: SELECT 1\n")
     sid = _run(sessions.create_session()).id
-    assert _agent_add(sid, "pd-dir-wh")["ok"]
+    assert _agent_add("pd-dir-wh")["ok"]
     out, msg = _push(sid, dir=str(tmp_path))
     assert out["pushed"] is True and msg is not None and msg["queries"] == _orders("pd-dir-wh")
 
@@ -512,7 +528,7 @@ def test_a_read_only_connection_the_agent_adds_runs_scripts_through_run_sql(monk
     monkeypatch.setattr(DRIVERS["clickhouse"], "run_sql", refuse)
     sid = _run(sessions.create_session()).id
     cfg = {"host": "db.example.internal", "port": 8123, "username": "u", "password": "p", "read_only": True}
-    assert _run(add_connection(sid, "ag-ro", "clickhouse", cfg))["ok"]
+    assert _run(add_connection("ag-ro", "clickhouse", cfg))["ok"]
     out = _run(run_script(sid, "INSERT INTO t VALUES (1); SELECT 1", connection="ag-ro", database="a"))
     assert seen == [("INSERT INTO t VALUES (1)", "a", True)]
     assert [(r["ok"], r["message"]) for r in out["results"]] == [(False, "Cannot execute query in readonly mode")]

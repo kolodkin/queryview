@@ -14,7 +14,6 @@ from starlette.datastructures import URL
 
 from queryview import mcp_server, remote, sessions
 from queryview.mcp_server import (
-    new_connection,
     new_hook,
     new_script,
     push_script,
@@ -34,20 +33,22 @@ def _ctx(url: str) -> Any:
     return SimpleNamespace(request_context=SimpleNamespace(request=SimpleNamespace(url=URL(url))))
 
 
-def _agent_duck(sid: str, name: str) -> None:
-    assert _agent_add(sid, name)["ok"]
+def _agent_duck(name: str) -> None:
+    assert _agent_add(name)["ok"]
 
 
 # req: architecture/mcp/tab-queue, architecture/mcp/agent-tabs
 def test_new_script_opens_a_connected_tab_whose_pushes_wait_for_it():
     ctx = _ctx("http://localhost:5555/mcp/")
-    users = _connected_session("tabs-users")  # so the agent has a session to add its connection on
-    _agent_duck(users, "tabs-duck")
-    # A session connection belongs to its session: the tab can't see the user's.
-    assert "no connection named" in _run(new_script("orders", "SELECT 1", "tabs-duck", ctx=ctx))["message"]
+    _agent_duck("tabs-duck")
+    # The agent's connection is no session's: a new tab opens on it by name.
+    out = _run(new_script("orders", "SELECT 1", "tabs-duck", ctx=ctx))
+    sid = out["session_id"]
+    assert (out["ok"], out["url"]) == (True, f"http://localhost:5555/?session={sid}")
+    rec = _run(sessions.get_session_rec(sid))
+    assert rec is not None and rec.connection_name == "tabs-duck"
+    remote.unregister(sid)
 
-    out = _run(new_connection("orders", "tabs-ch", "clickhouse", {"host": "h", "port": 0}, ctx))
-    assert out["ok"] is False and "session_id" not in out  # refused: no tab left behind
     before = len(_run(sessions.list_sessions()))
     assert _run(new_script(" ", "SELECT 1", "x", ctx=ctx))["message"] == "session_name required"
     assert _run(new_script("orders", "SELECT 1", "absent", ctx=ctx))["ok"] is False
@@ -74,7 +75,7 @@ def test_new_hook_queues_into_a_tab_that_arms_later():
 # req: architecture/mcp/run-sql, architecture/mcp/run-script, architecture/mcp/run-dashboard
 def test_runs_naming_a_connection_leave_the_session_alone():
     sid = _connected_session("tabs-own")
-    _agent_duck(sid, "tabs-agent-duck")
+    _agent_duck("tabs-agent-duck")
     out = _run(run_query(sid, "SELECT 42 AS answer", connection="tabs-agent-duck"))
     assert out["rows"] == [[42]]
     assert _run(run_script(sid, "SELECT 1 AS a; SELECT 2 AS b", connection="tabs-agent-duck"))["ok"]

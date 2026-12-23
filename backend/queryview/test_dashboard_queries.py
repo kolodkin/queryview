@@ -33,6 +33,7 @@ class _RowsDriver:
     ident_quote = '"'
     backslash_escapes = False
     doubles_quotes = True
+    string_quote = "'"
 
     def parse_config(self, body):
         return {"v": 1}, None
@@ -286,6 +287,7 @@ class _BacktickDriver(_SeenDriver):
     ident_quote = "`"
     backslash_escapes = True
     doubles_quotes = True
+    string_quote = "'"
 
 
 def _target(driver, config, database):
