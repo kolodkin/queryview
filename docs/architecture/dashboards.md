@@ -55,8 +55,8 @@ is false, and only then looks up the rest. A param error still fails the run.
 Each `(connection, database)` a federated run names is looked up once, before
 any query runs, on the requesting session:
 
-1. The name resolves to this session's session connection, else the saved
-   one. None: `orders: unknown connection "warehouse"`.
+1. The name resolves to this session's session connection or one the agent
+   added, else the saved one. None: `orders: unknown connection "warehouse"`.
 2. A locked saved connection needs this tab's unlock token. Without it:
    `orders: connection "warehouse" is locked`.
 3. The database is the entry's `database`; else the session's selected one

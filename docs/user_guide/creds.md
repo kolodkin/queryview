@@ -27,7 +27,7 @@ The agent's tools return connection metadata only — name, type, scope,
 creator, selected database. No tool returns a stored config. The edit form's
 endpoint blanks the password before sending it, so a saved password leaves the
 server only as an empty string. A connection the agent adds itself with
-`add_connection` is held in session memory and is never readable back.
+`add_connection` is held in memory and is never readable back.
 
 ## Locked connections
 

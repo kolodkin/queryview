@@ -94,6 +94,21 @@ def test_execute_runs_a_script_per_statement(tmp_path):
 
 
 # req: architecture/api/session-scoped-api
+def test_connect_marked_new_refuses_a_saved_name_until_sent_without():
+    c = TestClient(app, headers={"X-QV-Session": "new-flag-test"})
+    body = {"type": "duckdb", "name": "", "path": ":memory:", "new": True}  # blank: saved as "duckdb"
+    first = c.post("/api/db/connect", json=body).json()
+    assert first["ok"] or first["exists"] == "duckdb"  # another test may have saved the default name
+    assert c.post("/api/db/connect", json=body).json() == {
+        "ok": False,
+        "exists": "duckdb",
+        "message": 'a connection named "duckdb" already exists',
+    }
+    assert c.post("/api/db/connect", json={**body, "new": False}).json()["ok"]  # an edit, or after asking
+    assert c.post("/api/db/connect", json={**body, "name": "nf-session", "session": True}).json()["ok"]
+
+
+# req: architecture/api/session-scoped-api
 def test_session_only_connect_lists_for_its_session_only():
     c = TestClient(app, headers={"X-QV-Session": "session-only-test"})
     other = TestClient(app, headers={"X-QV-Session": "session-only-other"})

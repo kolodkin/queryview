@@ -14,6 +14,7 @@ from mcp.server.mcpserver import Context, MCPServer
 
 from . import dashboard_entries, dashboard_queries, gitsync, hook_run, hooks, remote, sessions
 from .connect import (
+    AGENT_CONNS,
     LOCKED,
     _data_dir,
     _gated_session,
@@ -205,7 +206,7 @@ async def session_info(session_id: str) -> dict[str, Any]:
 @mcp.tool()
 async def list_connections(session_id: str) -> dict[str, Any]:
     """List the connections a session can use: its session connections (memory
-    only, this session only) and the saved ones, each tagged with "scope"
+    only; the user's are this session's only, yours every session's) and the saved ones, each tagged with "scope"
     ("session" | "saved"), "created_by" ("agent" | "user") and "active".
     Locked saved connections are left out, even while a tab has one unlocked.
 
@@ -278,14 +279,13 @@ _FILE_REFUSED = f"the agent may switch only to {_FILE_KINDS}"
 
 
 @mcp.tool()
-async def add_connection(session_id: str, name: str, type: str, config: dict[str, Any]) -> dict[str, Any]:
-    """Add a session connection of your own: kept in this session's memory
-    only, never saved, gone when the session is deleted or QueryView restarts.
-    Checks it connects; a push with `connection` switches your own tab to it,
-    and new_connection adds one to a new tab in one call.
+async def add_connection(name: str, type: str, config: dict[str, Any]) -> dict[str, Any]:
+    """Add a connection of your own: kept in memory only, never saved, gone
+    when you remove it or QueryView restarts. Checks it connects. It belongs to
+    no session: name it as `connection` in a new_* tool to open a tab on it, or
+    in a run on any session.
 
     Args:
-        session_id: The session id shown in the QueryView popover.
         name: A name no saved or session connection uses yet.
         type: "clickhouse", "postgres", "mysql", "neo4j" or "graphql"; "duckdb" or "sqlite" only for a
             file that would be reachable (see list_connections).
@@ -297,8 +297,6 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
 
     Returns {"ok": True, "name", "type", "databases"} or {"ok": False, "message"}.
     """
-    if await sessions.get_session_rec(session_id) is None:
-        return {"ok": False, "message": "unknown session"}
     if not name.strip():
         return {"ok": False, "message": "name required"}
     _, parsed, error = parse_driver_config({**(config if isinstance(config, dict) else {}), "type": type})
@@ -306,24 +304,25 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
         return {"ok": False, "message": error or "invalid config"}
     if type in _FILE_DRIVERS and not _agent_file(parsed.path):
         return {"ok": False, "message": f"the agent may add only {_FILE_KINDS}"}
-    state, message = await add_session_connection(session_id, name.strip(), parsed, type, "agent")
+    state, message = await add_session_connection(AGENT_CONNS, name.strip(), parsed, type, "agent")
     if state is None:
         return {"ok": False, "message": message}
     return {"ok": True, "name": state.name, "type": type, "databases": state.databases}
 
 
 @mcp.tool()
-async def remove_connection(session_id: str, name: str) -> dict[str, Any]:
-    """Remove a session connection you added (disconnecting the session if it
-    was active). Saved and user-added connections are refused.
+async def remove_connection(name: str) -> dict[str, Any]:
+    """Remove a connection you added (disconnecting every session on it).
+    Saved and user-added connections are refused.
 
     Returns {"ok": True} or {"ok": False, "message"}.
     """
-    sc = _session_conn(session_id, name)
-    if sc is None or sc.created_by != "agent":
-        whose = "a session connection the user added" if sc is not None else "not one of your session connections"
-        return {"ok": False, "message": f'"{name}" is {whose}; ask the user to remove it in QueryView'}
-    return await remove_session_connection(session_id, name)
+    if _session_conn(AGENT_CONNS, name) is None:
+        return {
+            "ok": False,
+            "message": f'"{name}" is not a connection you added; ask the user to remove it in QueryView',
+        }
+    return await remove_session_connection(AGENT_CONNS, name)
 
 
 async def _open_on(sid: str, connection: str, database: str | None) -> str | None:
@@ -967,26 +966,6 @@ async def new_explorer(
     Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """
     return await _in_new_tab(session_name, connection, database, ctx, _failed, lambda sid: open_explorer(sid, table))
-
-
-@mcp.tool()
-async def new_connection(
-    session_name: str, name: str, type: str, config: dict[str, Any], ctx: Context | None = None
-) -> dict[str, Any]:
-    """add_connection to a new tab of your own and open it there, in one call.
-    Arguments as add_connection's (`read_only` in `config` included); reply too, plus "session_id" and "url". A
-    refusal creates no tab.
-    Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
-    """
-
-    async def fill(sid: str) -> dict[str, Any]:
-        added = await add_connection(sid, name, type, config)
-        # The agent's own, of an agent driver: open_saved needs none of _open_on's checks.
-        if added["ok"] and not (opened := await open_saved(sid, name.strip()))["ok"]:
-            return {"ok": False, "message": opened["message"]}
-        return _with_url(sid, added)
-
-    return await _in_new_tab(session_name, None, None, ctx, lambda m: {"ok": False, "message": m}, fill)
 
 
 # The link of each tab this process opened, so every reply about it can carry

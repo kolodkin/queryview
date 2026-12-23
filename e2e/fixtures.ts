@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
-import { test as base, expect, type FrameLocator, type Page } from "@playwright/test";
+import { test as base, expect, type BrowserContext, type FrameLocator, type Page } from "@playwright/test";
 
 export { expect };
 
@@ -158,14 +158,30 @@ const ITEMS_DDL = (t: string) => `CREATE TABLE ${t} (id INTEGER, name TEXT)`;
 const ITEMS_ROWS = (t: string) => `INSERT INTO ${t} VALUES (1,'alpha'),(2,'beta'),(3,'gamma')`;
 
 // Neo4j Community has one user database, shared by every run: the suite owns
-// only the nodes under these labels, and neo4j.spec.ts runs serially.
-const GRAPH_DROP = "MATCH (n) WHERE n:QvPerson OR n:QvCompany OR n:QvProduct OR n:QvTmp DETACH DELETE n";
+// only the nodes under these labels, and seeds them once per run.
+const GRAPH_DROP = "MATCH (n) WHERE n:QvPerson OR n:QvCompany OR n:QvProduct OR n:QvTmp OR n:QvScript DETACH DELETE n";
 const GRAPH = `CREATE
   (ada:QvPerson {name: 'Ada', age: 34}), (ben:QvPerson {name: 'Ben', age: 41}), (chloe:QvPerson {name: 'Chloe', age: 29}),
   (labs:QvCompany {name: 'Northwind Labs'}), (harbor:QvCompany {name: 'Blue Harbor'}), (atlas:QvProduct {name: 'Atlas'}),
   (ada)-[:KNOWS {since: 2016}]->(ben), (ben)-[:KNOWS {since: 2021}]->(chloe),
   (ada)-[:WORKS_AT {role: 'engineer'}]->(labs), (ben)-[:WORKS_AT {role: 'designer'}]->(labs),
   (chloe)-[:WORKS_AT {role: 'analyst'}]->(harbor), (labs)-[:MAKES]->(atlas)`;
+
+/** Seed the graph in the first worker that asks; the run's others wait for it.
+ * It stays afterwards, since no worker knows it is the last to use it, and the
+ * next run replaces it. */
+async function seedGraphOnce(): Promise<void> {
+  const lock = join(tmpdir(), `qv-e2e-graph-${process.env.E2E_RUN_ID}`);
+  const done = join(lock, "done");
+  try {
+    mkdirSync(lock);
+  } catch {
+    await expect.poll(() => existsSync(done), { message: "another worker seeds the graph", timeout: 30_000 }).toBe(true);
+    return;
+  }
+  await dbExec("neo4j", "neo4j", GRAPH_DROP, GRAPH);
+  writeFileSync(done, "");
+}
 
 // --- Navigation helpers ----------------------------------------------------
 
@@ -178,19 +194,23 @@ export async function openConnect(page: Page): Promise<void> {
   await expect(page.getByTestId("connect-page")).toBeVisible();
 }
 
+/** The servers the suite uses, as connection configs. */
+const SERVERS: Record<string, Record<string, string>> = {
+  clickhouse: { host: CH_HOST, port: CH_PORT, username: CH_USER, password: CH_PASSWORD },
+  postgres: { host: PG_HOST, port: PG_PORT, username: PG_USER, password: PG_PASSWORD },
+  mysql: { host: MY_HOST, port: MY_PORT, username: MY_USER, password: MY_PASSWORD },
+  neo4j: { host: NEO_HOST, port: NEO_PORT, username: NEO_USER, password: NEO_PASSWORD },
+};
+const FORM_PREFIX: Record<string, string> = { clickhouse: "ch", postgres: "pg", mysql: "my", neo4j: "neo" };
+
 /** Open a driver's connection form through the Connect page's "+ New" menu and
  * point it at the suite's server: the form defaults are a passwordless
  * localhost login. */
 export async function startNewConnection(page: Page, driver: string): Promise<void> {
   await page.getByTestId("new-menu-toggle").click();
   await page.getByTestId("new-menu").getByTestId(`new-conn-${driver}`).click();
-  const servers: Record<string, Record<string, string>> = {
-    clickhouse: { "ch-host": CH_HOST, "ch-port": CH_PORT, "ch-username": CH_USER, "ch-password": CH_PASSWORD },
-    postgres: { "pg-host": PG_HOST, "pg-port": PG_PORT, "pg-username": PG_USER, "pg-password": PG_PASSWORD },
-    mysql: { "my-host": MY_HOST, "my-port": MY_PORT, "my-username": MY_USER, "my-password": MY_PASSWORD },
-    neo4j: { "neo-host": NEO_HOST, "neo-port": NEO_PORT, "neo-username": NEO_USER, "neo-password": NEO_PASSWORD },
-  };
-  for (const [id, value] of Object.entries(servers[driver] ?? {})) await page.getByTestId(id).fill(value);
+  for (const [field, value] of Object.entries(SERVERS[driver] ?? {}))
+    await page.getByTestId(`${FORM_PREFIX[driver]}-${field}`).fill(value);
 }
 
 /** For federated dashboards: a `marks(v)` table on the worker's ClickHouse
@@ -209,7 +229,7 @@ export async function savePostgresMarks(baseURL: string | undefined, seeds: Seed
   const sid = `e2e-pg-${uid()}`;
   const headers = { "X-QV-Session": sid };
   await api(`${baseURL}/api/db/connect`, {
-    json: { type: "postgres", name, host: PG_HOST, port: PG_PORT, username: PG_USER, password: PG_PASSWORD, database: pg },
+    json: { type: "postgres", name, ...SERVERS.postgres, database: pg },
     headers,
   });
   // The worker's databases are shared by its later tests (the explorer counts tables).
@@ -226,7 +246,7 @@ export async function savePostgresMarks(baseURL: string | undefined, seeds: Seed
 export async function saveClickhouse(baseURL: string) {
   const name = `ch-${uid()}`;
   await api(`${baseURL}/api/db/connect`, {
-    json: { type: "clickhouse", name, host: CH_HOST, port: CH_PORT, username: CH_USER, password: CH_PASSWORD },
+    json: { type: "clickhouse", name, ...SERVERS.clickhouse },
     headers: { "X-QV-Session": `e2e-ch-${uid()}` },
   });
   const drop = () => api(`${baseURL}/api/db/connections`, { method: "DELETE", json: { name }, ok: false });
@@ -376,53 +396,35 @@ export const caseById = (id: string) => CASES.find((c) => c.id === id)!;
 export const DUCK = caseById("duckdb");
 export const CH = caseById("clickhouse");
 
+/** Each test's seeded session, for connecting it before its page loads. */
+const sessions = new WeakMap<BrowserContext, { baseURL: string; sid: string }>();
+
+/** Connect the test's session through the API, pick `database` if given, and
+ * open the app on the Explorer: where the form leaves you, without the clicks.
+ * The form itself is tested in acceptance.spec.ts, "a new connection is saved". */
+async function connectSession(page: Page, config: Record<string, unknown>, database?: string): Promise<void> {
+  const { baseURL, sid } = sessions.get(page.context())!;
+  const headers = { "X-QV-Session": sid };
+  const { body } = await api(`${baseURL}/api/db/connect`, { json: config, headers });
+  expect(body.ok, body.message).toBe(true);
+  if (database) await api(`${baseURL}/api/db/database`, { json: { database }, headers });
+  await page.goto("/explorer");
+  await expect(page.getByTestId("connection-status")).toContainText(database ? `· ${database}` : String(config.type));
+}
+
 export async function connect(page: Page, c: DriverCase, seed: string, readOnly = false): Promise<void> {
-  await openConnect(page);
-  await startNewConnection(page, c.id);
-  const form = page.getByTestId(`${c.id}-form`);
-  await expect(form).toBeVisible();
-  if (c.pathField) await page.getByTestId(c.pathField).fill(seed);
-  if (readOnly) await page.getByTestId("conn-read-only").check();
-  await page.getByTestId(c.connectTestid).click();
-  // The status pill can already read "connected" from the session the shell
-  // auto-resumed on load, so wait for the form to close: only the connect
-  // response's handler dismisses it, and that handler moves on to the picker
-  // or the explorer.
-  await expect(form).toHaveCount(0);
-  if (!c.pathField) {
-    await expect(page.getByTestId("db-picker")).toBeVisible();
-    await page.locator(`[data-db="${chDb()}"]`).click();
-  } else {
-    // Picker-less driver (DuckDB, SQLite): connecting goes straight to ready.
-    await expect(page.getByTestId("db-picker")).toHaveCount(0);
-  }
-  await expect(page.getByTestId("connection-status")).toContainText(c.pathField ? c.id : `· ${chDb()}`);
+  const config = c.pathField ? { path: seed } : SERVERS[c.id];
+  await connectSession(page, { type: c.id, ...config, read_only: readOnly }, c.pathField ? undefined : chDb());
 }
 
-/** Connect to Neo4j and pick its `neo4j` database. Not a `CASES` entry: those
+/** Connect to Neo4j on its `neo4j` database. Not a `CASES` entry: those
  * run SQL against an `items` table. */
-export async function connectNeo4j(page: Page): Promise<void> {
-  await openConnect(page);
-  await startNewConnection(page, "neo4j");
-  const form = page.getByTestId("neo4j-form");
-  await expect(form).toBeVisible();
-  await page.getByTestId("neo-connect").click();
-  await expect(form).toHaveCount(0);
-  await page.getByTestId("db-picker").locator('[data-db="neo4j"]').click();
-  await expect(page.getByTestId("connection-status")).toContainText("· neo4j");
-}
+export const connectNeo4j = (page: Page): Promise<void> =>
+  connectSession(page, { type: "neo4j", ...SERVERS.neo4j }, "neo4j");
 
-/** Connect to the mock GraphQL API at `url` (`seeds.graphql()`). It has no
- * database picker, so this lands connected. */
-export async function connectGraphql(page: Page, url: string): Promise<void> {
-  await openConnect(page);
-  await startNewConnection(page, "graphql");
-  const form = page.getByTestId("graphql-form");
-  await page.getByTestId("gql-url").fill(`${url}/graphql`);
-  await page.getByTestId("gql-connect").click();
-  await expect(form).toHaveCount(0);
-  await expect(page.getByTestId("connection-status")).toContainText("graphql");
-}
+/** Connect to the mock GraphQL API at `url` (`seeds.graphql()`). */
+export const connectGraphql = (page: Page, url: string): Promise<void> =>
+  connectSession(page, { type: "graphql", url: `${url}/graphql` });
 
 /** Start the mock GraphQL server the backend tests use
  * (`queryview.drivers.graphql_mock`) on a free port. */
@@ -582,7 +584,7 @@ type Seeds = {
 };
 
 export const test = base.extend<
-  { shot: (label: string) => Promise<void> },
+  { duckPage: Page; neo4jPage: Page; shot: (label: string) => Promise<void> },
   { backendURL: string; seeds: Seeds }
 >({
   /** The app under test. BASE_URL points at one started separately (then run
@@ -665,7 +667,7 @@ export const test = base.extend<
           return db;
         }),
         graph: once("graph", async () => {
-          await dbExec("neo4j", "neo4j", GRAPH_DROP, GRAPH);
+          await seedGraphOnce();
           return "neo4j";
         }),
         graphql: once("graphql", async () => {
@@ -705,7 +707,6 @@ export const test = base.extend<
       if (memo.has("testDb")) await chExec(`DROP DATABASE IF EXISTS ${db}`);
       if (memo.has("pgDb")) await dbExec("postgres", "postgres", `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
       if (memo.has("myDb")) await dbExec("mysql", "", `DROP DATABASE IF EXISTS ${db}`);
-      if (memo.has("graph")) await dbExec("neo4j", "neo4j", GRAPH_DROP);
       mock?.stop();
       rmSync(tmp, { recursive: true, force: true });
     },
@@ -726,7 +727,36 @@ export const test = base.extend<
     // Release it so the page's own tab token can claim it on load.
     await api(`${baseURL}/api/sessions/release`, { json: { tab } });
     await context.addInitScript((sid) => sessionStorage.setItem("qv_session", sid), body.session.id);
+    // Tests share the backend, so a form often saves a name an earlier test
+    // saved: accept its "Replace…?" confirm. Any other dialog is dismissed, as
+    // with no listener at all; a test that set its own handler answers its own.
+    context.on("dialog", (d) => {
+      if (d.page()?.listenerCount("dialog")) return;
+      void (d.message().startsWith("Replace the saved connection") ? d.accept() : d.dismiss());
+    });
+    // Headless Chromium blurs in software on every frame, which slows each
+    // click. Screenshots keep the real look.
+    if (process.env.E2E_SHOTS !== "1")
+      await context.addInitScript(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync("*, ::before, ::after, ::backdrop { backdrop-filter: none !important; }");
+        document.adoptedStyleSheets.push(sheet);
+      });
+    sessions.set(context, { baseURL: baseURL!, sid: body.session.id });
     await use(context);
+  },
+
+  /** `page`, on the Explorer and connected to the seeded DuckDB file. */
+  duckPage: async ({ page, seeds }, use) => {
+    await connect(page, DUCK, await seeds.duckdb());
+    await use(page);
+  },
+
+  /** `page`, on the Explorer and connected to Neo4j with the seeded graph. */
+  neo4jPage: async ({ page, seeds }, use) => {
+    await seeds.graph();
+    await connectNeo4j(page);
+    await use(page);
   },
 
   /** Save labeled, numbered screenshots into the test's output directory, so

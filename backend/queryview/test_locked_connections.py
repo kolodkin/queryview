@@ -407,6 +407,13 @@ def test_save_turns_a_session_connection_into_a_saved_one():
     assert [(x["scope"], x["created_by"]) for x in listed] == [("saved", "user")]
     assert c.get("/api/session").json()["connected"] is True
     assert c.get("/api/db/connections/save-session-duck").json()["config"]["path"] == ":memory:"
-    # Only this session's own session connections: a saved one or an unknown name is a 404.
+    # Only a session connection: a saved one or an unknown name is a 404.
     assert c.post("/api/db/connections/save", json={"name": "save-session-duck"}).status_code == 404
     assert c.post("/api/db/connections/save", json={"name": "nope"}).status_code == 404
+    # The agent's, no session's: any session saves it.
+    agent = add_session_connection(
+        connect.AGENT_CONNS, "save-agent-duck", _agent_duck_config("save-agent-duck"), "duckdb", "agent"
+    )
+    assert asyncio.run(agent)[0] is not None
+    assert c.post("/api/db/connections/save", json={"name": "save-agent-duck"}).json() == {"ok": True}
+    assert connect._session_conn(connect.AGENT_CONNS, "save-agent-duck") is None
