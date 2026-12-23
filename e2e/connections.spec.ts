@@ -16,6 +16,7 @@ import {
   mcpCall,
   openConnect,
   openNewQuery,
+  startNewConnection,
   sessionId,
   executeSql,
   test,
@@ -199,29 +200,69 @@ test("locked connection keeps the agent out", async ({ duckPage: page, baseURL }
   expect((await mcp("run_query", { query: "SELECT 1" })).ok).toBeTruthy();
 });
 
-// req: user_guide/connect/agent-file-paths
+// req: user_guide/connect/agent-file-paths, user_guide/connect/agent-connections
 test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", async ({ context, seeds, baseURL }) => {
   test.skip(Boolean(process.env.BASE_URL), "needs a backend this suite starts, which sets AGENT_FILE_PATHS");
   const outside = await seeds.duckdb();
   const inside = join(AGENT_DIR, `sales-${uid()}.duckdb`);
   copyFileSync(outside, inside);
   try {
-    const add = (path: string) =>
-      mcpCall(baseURL!, "new_connection", {
-        session_name: "sales",
-        name: `agent-duck-${uid()}`,
-        type: "duckdb",
-        config: { path },
-      });
+    const name = `agent-duck-${uid()}`;
+    const add = (path: string) => mcpCall(baseURL!, "add_connection", { name, type: "duckdb", config: { path } });
     expect(await add(outside)).toMatchObject({ ok: false });
-    const made = await add(inside);
+    expect(await add(inside)).toMatchObject({ ok: true });
+    // Added on no session: a tab of the agent's own opens on it by name.
+    const made = await mcpCall(baseURL!, "new_explorer", { session_name: "sales", connection: name, table: "items" });
     expect(made).toMatchObject({ ok: true });
-    const explored = await mcpCall(baseURL!, "open_explorer", { session_id: made.session_id, table: "items" });
-    expect(explored).toMatchObject({ ok: true });
     const tab = await context.newPage();
     await tab.goto(made.url as string);
     await expect(tab.getByTestId("explorer-output")).toContainText("gamma");
   } finally {
     rmSync(inside, { force: true });
   }
+});
+
+// req: user_guide/connect/link-fills-form
+test("a link fills the new-connection form, leaving host and password to type", async ({ page }) => {
+  const name = `linked-${uid()}`;
+  const typed = "host=db.example.internal&password=x"; // never read from a link
+  await page.goto(`/connect?new=postgres&name=${name}&port=6543&username=reporting&${typed}`);
+  await expect(page.getByTestId("postgres-form")).toBeVisible();
+  await expect(page.getByTestId("pg-name")).toHaveValue(name);
+  await expect(page.getByTestId("pg-port")).toHaveValue("6543");
+  await expect(page.getByTestId("pg-username")).toHaveValue("reporting");
+  await expect(page.getByTestId("pg-host")).toHaveValue("");
+  await expect(page.getByTestId("pg-password")).toHaveValue("");
+  // The link is spent once read: a reload shows the cards, not the form again.
+  await expect(page).toHaveURL(/\/connect$/);
+});
+
+// req: user_guide/connect/replace-asks
+test("a new connection under a saved name asks before replacing it", async ({ page, seeds }) => {
+  const name = `taken-${uid()}`;
+  const path = await seeds.duckdb();
+  const fill = async () => {
+    await startNewConnection(page, "duckdb");
+    await page.getByTestId("duck-name").fill(name);
+    await page.getByTestId("duck-path").fill(path);
+  };
+  await openConnect(page);
+  await fill();
+  await page.getByTestId("duck-connect").click();
+  await expect(page.getByTestId("duckdb-form")).toHaveCount(0);
+
+  await openConnect(page);
+  await expect(card(page, name)).toBeVisible();
+  await fill();
+  let asked = "";
+  page.once("dialog", (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await page.getByTestId("duck-connect").click();
+  await expect.poll(() => asked).toContain(name);
+  await expect(page.getByTestId("duckdb-form")).toBeVisible(); // dismissed: still on the form
+  page.once("dialog", (d) => d.accept());
+  await page.getByTestId("duck-connect").click();
+  await expect(page.getByTestId("duckdb-form")).toHaveCount(0);
 });

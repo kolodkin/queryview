@@ -44,8 +44,8 @@ sessions alone unless you hand it an id. One call opens a tab and fills it:
 `new_script`, `new_dashboard`, `new_hook` and `new_explorer` create a
 [tab session](./session.md#tabs) named `session_name`, on their `connection`
 and `database` when given, and push into it as `push_script`,
-`push_dashboard`, `push_hook` and `open_explorer` would; `new_connection`
-opens one on a connection the agent adds. Every reply about the tab, this
+`push_dashboard`, `push_hook` and `open_explorer` would, a
+[connection the agent added](./connect.md#session-connections) included. Every reply about the tab, this
 one included, carries its `session_id` and `url`, `<origin>/?session=<id>`. The agent opens the link in
 your browser (`open` on macOS, `xdg-open` on Linux) or gives it to you; the tab
 lists as **Agent › orders**, arms itself on load, and is gone once closed.

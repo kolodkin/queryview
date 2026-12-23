@@ -221,7 +221,7 @@ test("the agent may add a Neo4j connection and run Cypher", async ({ neo4jPage: 
   const sid = await sessionId(page);
   const name = `agent-neo-${uid(6)}`;
   const config = { host: NEO_HOST, port: Number(NEO_PORT), username: NEO_USER, password: NEO_PASSWORD };
-  expect((await mcpCall(baseURL!, "add_connection", { session_id: sid, name, type: "neo4j", config })).ok).toBeTruthy();
+  expect((await mcpCall(baseURL!, "add_connection", { name, type: "neo4j", config })).ok).toBeTruthy();
 
   const out = await mcpCall(baseURL!, "run_query", {
     session_id: sid,

@@ -307,8 +307,10 @@ async def db_connect(request: Request):
     b = body if isinstance(body, dict) else {}
     raw_name = b.get("name")
     name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else driver.type
-    r = await connect_new(request.state.sid, name, config, driver.type, session_only=b.get("session") is True)
-    return r if r["ok"] else _gate_error(r, ())
+    r = await connect_new(
+        request.state.sid, name, config, driver.type, session_only=b.get("session") is True, new=b.get("new") is True
+    )
+    return r if r["ok"] or "exists" in r else _gate_error(r, ())
 
 
 # Open a saved connection by name for this session (a Connect page card).

@@ -11,6 +11,9 @@ version, anything else the patch version.
 
 ### Added
 
+- A `/connect?new=<type>&name=…` link opens the new-connection form filled
+  in, leaving **Host** and **Password** for you to type; the agent's skill
+  tells it to open one when asked.
 - GraphQL connections: an API's URL with a header secret or OAuth client
   credentials. The Explorer lists root query fields, queries page by their
   declared variables, and mutations run from Scripts. See
@@ -28,6 +31,19 @@ version, anything else the patch version.
   [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#one-tenant-failing).
   An older QueryView refuses a dashboard using them (`unknown key 'when'`):
   upgrade every QueryView sharing a git-sync repo first.
+
+### Changed
+
+- A new connection under a name already saved asks before replacing it.
+- **Breaking:** a connection the agent adds over MCP belongs to no session:
+  every tab lists it, and `new_script`, `new_explorer` and `new_dashboard`
+  open a tab on it by name. `add_connection` and
+  `remove_connection` take no `session_id`.
+
+### Removed
+
+- **Breaking:** the `new_connection` MCP tool. Call `add_connection`, then a
+  `new_*` tool naming the connection.
 
 ### Fixed
 
