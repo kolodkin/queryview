@@ -264,7 +264,7 @@ test("qv-coverage draws the same cell in a column and bound to a query", async (
       '<qv-param name="pick"></qv-param>' +
       '<qv-select-view query="rows"><template column="filled">' +
       '<qv-coverage value="{cell}" total="{row.total}"></qv-coverage></template></qv-select-view>' +
-      '<qv-coverage id="bound" query="totals" value-column="filled" total-column="total"></qv-coverage>' +
+      '<qv-coverage id="bound" query="totals" value-column="filled" total-column="total" color="tomato"></qv-coverage>' +
       '<qv-coverage id="none" value="3" total="0" empty-text="nothing yet"></qv-coverage>',
     queries: {
       rows: "SELECT 311::BIGINT AS filled, 382::BIGINT AS total",
@@ -283,6 +283,9 @@ test("qv-coverage draws the same cell in a column and bound to a query", async (
     await expect(cell).toHaveText("81.4%311 of 382");
     expect(await barWidth(cell)).toBeCloseTo((128 * 311) / 382, 0);
   }
+  const bar = (cell: typeof bound) => cell.getByTestId("qv-coverage-bar");
+  await expect(bar(inCell)).toHaveCSS("background-color", "rgb(129, 140, 248)");
+  await expect(bar(bound)).toHaveCSS("background-color", "rgb(255, 99, 71)");
   const none = frame.locator("#none").getByTestId("qv-coverage");
   await expect(none).toHaveText("nothing yet");
   await expect(none.getByTestId("qv-coverage-bar")).toHaveCount(0);

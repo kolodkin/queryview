@@ -197,6 +197,7 @@ As a column of a `<qv-select-view>`, or bound to row 1 of a query like a
 | `value`, `total` | numbers, or numeric strings |
 | `query`, `value-column`, `total-column` | instead of `value` and `total`: row 1 of a query in `window.queries`, followed on each re-run |
 | `empty-text` | shown when there is no total; default `no values` |
+| `color` | the bar's colour, any CSS colour; default the theme's accent |
 
 - The percentage rounds down: `100.0%` only when the value equals the total
   (`3,102 of 3,103` shows `99.9%`). Above zero but under 0.1% shows `<0.1%`.
@@ -205,7 +206,7 @@ As a column of a `<qv-select-view>`, or bound to row 1 of a query like a
 - A NULL value counts as 0. A value above the total fills the bar, keeps its
   real percentage and logs a console warning.
 - The tooltip and `aria-label` read `311 of 382 (81.4%), 71 missing`.
-- The bar is the theme's accent; the text takes the colour around it.
+- The text takes the colour around it.
 
 ## Dashboard parameters
 

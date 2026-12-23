@@ -23,6 +23,7 @@ export function Coverage({
   valueColumn,
   totalColumn,
   emptyText,
+  color,
 }: {
   value: string | null
   total: string | null
@@ -30,6 +31,8 @@ export function Coverage({
   valueColumn: string | null
   totalColumn: string | null
   emptyText: string
+  // Any CSS colour for the bar; the theme accent when absent.
+  color: string | null
 }) {
   // The prologue's listener was added first, so window.queries is already
   // updated when this one runs.
@@ -64,7 +67,7 @@ export function Coverage({
           <span
             data-testid="qv-coverage-bar"
             className="block h-full rounded-full bg-[var(--qv-accent)]"
-            style={{ width: `${c.fill * 100}%` }}
+            style={{ width: `${c.fill * 100}%`, background: color ?? undefined }}
           />
         </span>
         <b>{c.percent}</b>

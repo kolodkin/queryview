@@ -40,5 +40,6 @@ defineWidget('qv-coverage', (host) => (
     valueColumn={host.getAttribute('value-column')}
     totalColumn={host.getAttribute('total-column')}
     emptyText={host.getAttribute('empty-text') ?? 'no values'}
+    color={host.getAttribute('color')}
   />
 ))

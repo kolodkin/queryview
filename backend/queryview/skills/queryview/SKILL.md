@@ -143,7 +143,8 @@ placeholders in text, inside `href` / `src`, or in a `<qv-coverage>`'s `value` /
 `total` only.
 
 For "how many of the total are filled", `<qv-coverage>` draws the bar, the
-percentage (rounded down) and `311 of 382`, as a column or bound to row 1 of a query:
+percentage (rounded down) and `311 of 382`, as a column or bound to row 1 of a
+query; `color` sets the bar's colour:
 
 ```html
 <qv-select-view query="coverage">
