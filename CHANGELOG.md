@@ -11,6 +11,9 @@ version, anything else the patch version.
 
 ### Added
 
+- `<qv-coverage>`: a dashboard tag drawing how many of a total are filled (a
+  bar, the percentage and `311 of 382`), as a `<qv-select-view>` column or
+  bound to row 1 of a query. `color` sets the bar's colour.
 - A `/connect?new=<type>&name=…` link opens the new-connection form filled
   in, leaving **Host** and **Password** for you to type; the agent's skill
   tells it to open one when asked.
