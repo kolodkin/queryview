@@ -45,6 +45,10 @@ replies `ok`. Its fan-out values stop at the first failing one, and the
 other queries are not cancelled. When no query that ran succeeded, the run
 fails as above with the first failure.
 
+**Why per entry:** a must-have query stays fatal beside tenants that may fail,
+and a saved dashboard behaves the same whoever runs it. A dashboard-wide field
+would need carrying through the store, git sync, exports and every push.
+
 <!-- req: skip-when-order -->
 A run resolves the params first, looking up only their connections. It
 then drops each entry whose [`when`](../user_guide/dashboard_authoring.md#skipping-a-query-by-a-parameter)
