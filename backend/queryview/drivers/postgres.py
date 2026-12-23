@@ -1,5 +1,11 @@
 """Postgres driver (asyncpg). Short-lived connections per request; the picker
-lists real databases and the selected one is where queries run."""
+lists real databases and the selected one is where queries run.
+
+Rows as a graph (docs/architecture/api.md, "Rows as a graph"): the
+`public` schema's primary and foreign keys are read from `pg_constraint`;
+`around` fetches the picked row, then one SELECT per foreign key end joining
+it to the rows at the other end, each read as a page row is; `linked` asks,
+for a page of rows at once, which have such a row at all."""
 
 from __future__ import annotations
 
@@ -36,6 +42,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
+from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 _BOOTSTRAP_DBS = ("postgres", "template1")
 
@@ -114,6 +121,66 @@ def _to_rows(attrs: Any, records: list[Any], decode_json: bool = True) -> QueryR
     )
 
 
+# shortcut: keys of int, text, varchar or uuid columns only; widen when a text
+# form the browser can reproduce exists for other types.
+_KEY_TYPES = {"int2", "int4", "int8", "text", "varchar", "uuid"}
+
+_PK_SQL = (
+    'SELECT c.relname AS "table", a.attname AS "column", '
+    "format_type(a.atttypid, a.atttypmod) AS type, t.typname AS typname "
+    "FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid "
+    "JOIN pg_namespace n ON n.oid = c.relnamespace "
+    "CROSS JOIN LATERAL unnest(k.conkey) WITH ORDINALITY AS u(attnum, ord) "
+    "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.attnum "
+    "JOIN pg_type t ON t.oid = a.atttypid "
+    "WHERE k.contype = 'p' AND n.nspname = 'public' ORDER BY c.relname, u.ord"
+)
+_FK_COLS = (
+    "(SELECT array_agg(a.attname::text ORDER BY u.ord) FROM unnest(k.{key}) WITH ORDINALITY AS u(attnum, ord) "
+    "JOIN pg_attribute a ON a.attrelid = k.{rel} AND a.attnum = u.attnum)"
+)
+_FK_SQL = (
+    "SELECT k.conname AS name, c.relname AS child, p.relname AS parent, "
+    f"{_FK_COLS.format(key='conkey', rel='conrelid')} AS child_cols, "
+    f"{_FK_COLS.format(key='confkey', rel='confrelid')} AS parent_cols "
+    "FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class p ON p.oid = k.confrelid "
+    "JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_namespace pn ON pn.oid = p.relnamespace "
+    # conparentid = 0: a partitioned table's key is stored once more per partition.
+    "WHERE k.contype = 'f' AND k.conparentid = 0 AND n.nspname = 'public' AND pn.nspname = 'public' "
+    "ORDER BY k.conname"
+)
+
+
+def _q(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _rows(attrs: Any, values: list[list[Any]]) -> list[dict[str, Any]]:
+    """Rows as {column: value}, converted as a page row's are."""
+    rows = _to_rows(attrs, values)
+    return [dict(zip((c.name for c in rows.meta), r, strict=True)) for r in rows.data]
+
+
+async def _primary_keys(conn: Any) -> Keys:
+    """Each public table's usable key: `{table: [(column, type), ...]}` in key order."""
+    keys: Keys = {}
+    unusable = set()
+    for r in await conn.fetch(_PK_SQL):
+        keys.setdefault(r["table"], []).append((r["column"], r["type"]))
+        if r["typname"] not in _KEY_TYPES:
+            unusable.add(r["table"])
+    return {t: k for t, k in keys.items() if t not in unusable}
+
+
+async def _catalog(conn: Any, c: PgConfig, database: str | None, fresh: bool = False) -> Catalog:
+    """The database's usable primary keys and its foreign keys, kept once read."""
+
+    async def read() -> Catalog:
+        return await _primary_keys(conn), [Fk(**r) for r in await conn.fetch(_FK_SQL)]
+
+    return await cached(("postgres", c.host, c.port, c.username, database), read, fresh)
+
+
 @asynccontextmanager
 async def _connect_bootstrap(c: PgConfig):
     """Short-lived connection to a maintenance database, closed on exit."""
@@ -187,7 +254,73 @@ class PostgresDriver:
                     "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm') "
                     "ORDER BY c.relname"
                 )
-                return TablesResult([dict(r) for r in rows])
+                return TablesResult(with_keys([dict(r) for r in rows], await _catalog(conn, config, database, True)))
+        except Exception as e:  # noqa: BLE001
+            return Err(error_message(e))
+
+    async def around(self, config: PgConfig, database: str | None, node_id: str, limit: int) -> RowsResult | Err:
+        """The row `node_id` names and the rows one foreign key away, as the
+        `n, r, m` rows the Explorer's Cypher returns."""
+        parsed = parse_id(node_id)
+        if parsed is None:
+            return Err("invalid node id")
+        table, values = parsed[0], parsed[1:]
+        try:
+            async with _connect(config, database) as conn, conn.transaction(readonly=True):
+                keys, fks = await _catalog(conn, config, database)
+                key = key_of(keys, [parsed])
+                if isinstance(key, Err):
+                    return key
+                picked = " AND ".join(f"t.{_q(c)} = ${i}::text::{t}" for i, (c, t) in enumerate(key, 1))
+                picked_stmt = await conn.prepare(f"SELECT t.* FROM {_q(table)} t WHERE {picked}")
+                found = await picked_stmt.fetch(*values)
+                if not found:
+                    return Err("row not found")
+                links = []
+                for f, other, is_child in ends(table, keys, fks):
+                    if len(links) >= limit:
+                        break
+                    width = len(keys[other])
+                    texts = ", ".join(f"o.{_q(c)}::text AS _qv_k{n}" for n, (c, _) in enumerate(keys[other]))
+                    stmt = await conn.prepare(
+                        f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {on(f, is_child, _q)} "
+                        f"WHERE {picked} LIMIT ${len(key) + 1}"
+                    )
+                    rows = [list(r) for r in await stmt.fetch(*values, limit - len(links))]
+                    props = _rows(stmt.get_attributes()[width:], [r[width:] for r in rows])
+                    links += [(f, other, is_child, r[:width], p) for r, p in zip(rows, props, strict=True)]
+                return graph_rows(table, values, _rows(picked_stmt.get_attributes(), [list(found[0])])[0], links)
+        except Exception as e:  # noqa: BLE001
+            return Err(error_message(e))
+
+    async def linked(self, config: PgConfig, database: str | None, node_ids: list[str]) -> list[str] | Err:
+        """Those of `node_ids`, rows of one table, that have a row one foreign key away."""
+        parsed = page_ids(node_ids)
+        if isinstance(parsed, Err):
+            return parsed
+        if not parsed:
+            return []
+        table = parsed[0][0]
+        try:
+            async with _connect(config, database) as conn, conn.transaction(readonly=True):
+                keys, fks = await _catalog(conn, config, database)
+                key = key_of(keys, parsed)
+                if isinstance(key, Err):
+                    return key
+                n = range(1, len(key) + 1)
+                page = f"unnest({', '.join(f'${i}::text[]' for i in n)}) AS p({', '.join(f'c{i}' for i in n)})"
+                same = " AND ".join(f"t.{_q(c)} = p.c{i}::{t}" for i, (c, t) in zip(n, key, strict=True))
+                texts = ", ".join(f"t.{_q(c)}::text" for c, _ in key)
+                # One branch per end: an OR of EXISTS would probe each row's ends one by one.
+                branches = [
+                    f"SELECT ARRAY[{texts}] AS key FROM {_q(table)} t JOIN {page} ON {same} "
+                    f"WHERE EXISTS (SELECT 1 FROM {_q(other)} o WHERE {on(f, is_child, _q)})"
+                    for f, other, is_child in ends(table, keys, fks)
+                ]
+                if not branches:
+                    return []
+                rows = await conn.fetch(" UNION ".join(branches), *([p[i] for p in parsed] for i in n))
+                return [node_id(table, list(r["key"])) for r in rows]
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 

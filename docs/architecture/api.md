@@ -51,7 +51,9 @@ between releases carries a `.dev` suffix.
 | POST   | `/api/db/query`     | `{query, limit?, offset?, format?, order_by?, params?, values?, connection?, database?, when?}` | Run SQL against this session's selected database, paginated by `limit`/`offset` (defaults 100/0). `order_by` is `[{name, dir}]` (`dir` ASC/DESC, names quoted with the driver's identifier quote; one holding that quote character, or a backslash where the dialect escapes with it, fails the query with `{ok:false, message}`) sorting the pagination wrapper. `{ok, meta:[{name, type}], data:[[…]]}` — ClickHouse's `JSONCompact` shape, 64-bit integers and decimals quoted, collections as JSON arrays/objects — \| `{ok:false, message}`. `format:"csv"` returns `{ok, output}` (CSV text) instead. With `params` (a dashboard's declaration) and `values`, `query` is a template: its `{name}` placeholders are substituted server-side from `values` as given; a bad value or one still unchosen → `400` (see [dashboard.md](../user_guide/dashboard_authoring.md#dashboard-parameters)). With `connection` (a [federated](./dashboards.md#which-connection-which-database) widget's query) it runs on that connection and `database`, not the session's, and a failed lookup is a `400` `{ok:false, reason:"query", message}`; so is a [`when`](./dashboards.md#running-the-queries-apirunqueries) that `values` do not meet. Empty query → `400`; no session → `409`. |
 | POST   | `/api/db/execute`   | `{script}`                               | Run a `;`-separated script as written on this session's selected database — writes and DDL included, no pagination — statement by statement on one connection, stopping at the first failure (the Scripts page). `{ok, database, results:[{statement, ok, meta, data, truncated, status, message, elapsed_ms}]}`, one entry per statement run; `meta`/`data` for a row-returning statement (`data` capped at 100 rows), else `status` is the driver's word (`OK`, `INSERT 0 3`). See [scripts.md](../user_guide/scripts.md). Empty `script` → `400`; no session / no database → `409`. |
 | POST   | `/api/db/describe`  | `{query, params?, values?, connection?, database?, when?}` | Describe the query's output columns via ClickHouse `DESCRIBE` (no data scanned). `{ok, fields:[{name, type}]}` \| `{ok:false, message}`. `params`, `values`, `connection`, `database` and `when` as for `/api/db/query`. Empty query → `400`; without `connection`, no session / no database → `409`. |
-| GET    | `/api/db/tables`    | `?union=1` (optional)                  | Tables of this session's selected database (the Explorer sidebar). `{ok, tables:[{name, rows, bytes, query}]}` — rows/bytes are engine estimates (null when untracked); `query` is the browse SELECT quoted with the driver's identifier quote, or the driver's own `read_*` call for a DuckDB folder, where `union=1` adds `union_by_name` to glob entries and `truncated: true` marks a file list cut at the Explorer's Max entries — \| `{ok:false, message}`. No session / no database → `409`. |
+| GET    | `/api/db/tables`    | `?union=1` (optional)                  | Tables of this session's selected database (the Explorer sidebar). `{ok, tables:[{name, rows, bytes, query, key?}]}` — rows/bytes are engine estimates (null when untracked); `key` is a Postgres, MySQL or SQLite table's primary key columns ([Rows as a graph](#rows-as-a-graph)); `query` is the browse SELECT quoted with the driver's identifier quote, or the driver's own `read_*` call for a DuckDB folder, where `union=1` adds `union_by_name` to glob entries and `truncated: true` marks a file list cut at the Explorer's Max entries — \| `{ok:false, message}`. No session / no database → `409`. |
+| POST   | `/api/db/around`    | `{id, limit?}`                         | A row and the rows one foreign key away, on this session's Postgres, MySQL or SQLite database ([Rows as a graph](#rows-as-a-graph)). `limit` is clamped to 1..300 (default 300). `{ok, meta, data}` \| `{ok:false, message}`; no `id` → `400`. |
+| POST   | `/api/db/linked`    | `{ids}`                                | Which of a page's rows, given as node ids of one table, have a row one foreign key away ([Rows as a graph](#rows-as-a-graph)). At most 1000 ids are read. `{ok, ids}` \| `{ok:false, message}`; no `ids` → `400`. |
 | POST   | `/api/sessions/attach`      | `{tab, session_id?, keep?}`            | Resolve and claim this tab's session: its own id if free, else the most recently active named session if no tab holds it, else a new one. Also sweeps unnamed sessions unheld and idle for 90s. Doubles as the 90s-TTL claim heartbeat, sent with `keep`: then a session another live tab holds → `409` instead of a different one. `{ok, created, session}`. Missing `tab` → `400`. |
 | POST   | `/api/sessions/select`      | `{tab, id?, force?}`                   | Switch this tab to session `id`, or to a brand-new session when `id` is omitted; sweeps as `attach` does. `{ok, session}`; a session another live tab holds → `409`, unless `force` takes it over. |
 | GET    | `/api/sessions`             | —                                      | Every session, most recently active first: `{sessions:[{id, label, pinned, connection, database, held, last_active_at}]}`. |
@@ -94,6 +96,70 @@ hubs the matching REST endpoints call. See [mcp.md](../user_guide/mcp.md) and
 <!-- req: mcp-mount -->
 A slashless `/mcp` redirects to `/mcp/` for every MCP method (`POST`, `GET`,
 `DELETE`), and `/mcp/` itself is not redirected.
+
+## Rows as a graph
+
+What the Explorer draws is in
+[explorer.md](../user_guide/explorer.md#rows-as-a-graph).
+
+<!-- req: around -->
+`POST /api/db/around` answers with columns `n`, `r`, `m` typed `Node`,
+`Relationship`, `Node`: the shape a Neo4j result has ([neo4j.md](./neo4j.md)).
+`n` is the row `id` names; each row adds one relationship `r` and the row `m`
+at its other end, and a row with none is a single `[n, null, null]`.
+
+- A node is `{id, labels: [table], properties}`, its properties the row's
+  columns, in the table's order. Its `id` is a compact JSON array of the table name and the key
+  values as text, in key order: `["orders","42"]`.
+- A relationship is `{id, type, start, end, properties: {}}`: `type` is the
+  foreign key's constraint name, `start` the referencing row, `end` the
+  referenced one.
+- Only a table with a usable key is a node: a primary key whose columns are
+  all of the driver's key types. `/api/db/tables` gives such a table its `key`
+  when a foreign key links it to another; a foreign key to or from any other
+  table is left out.
+  - Postgres reads `pg_constraint`; key types `int2`, `int4`, `int8`, `text`,
+    `varchar`, `uuid`.
+  - MySQL reads `information_schema`; key types the integer ones, signed or
+    unsigned, `char` and `varchar`.
+  - SQLite reads `pragma_table_info` and `pragma_foreign_key_list`, skipping
+    virtual tables; key columns of INTEGER or TEXT affinity. A foreign key
+    naming no parent column references the parent's primary key.
+- A foreign key of a partitioned table is read once, on the table itself: a
+  partition's own page draws its rows without relationships.
+- Property values are written as `/api/db/query` writes a row's.
+- The statements run read-only and identifiers are quoted. Postgres and SQLite
+  bind key values. MySQL writes them as hex literals (`_utf8mb4 X'31'`): no
+  server setting such as `NO_BACKSLASH_ESCAPES` reads them differently, and
+  they take the key column's own collation.
+- `{ok:false}` messages: `invalid node id` (not a JSON array of two or more
+  strings), `no such table or key`, `row not found`, and `this connection has
+  no row graph` on any other driver.
+
+<!-- req: linked -->
+`POST /api/db/linked` takes the node ids of one table's rows and returns those
+that `around` would give a relationship: one statement, the page bound once
+and a `UNION` branch per foreign key end. Ids of two tables are an `invalid node id`.
+
+<!-- req: catalog-cache -->
+The keys are read from the catalog once per host, port, user and database (a
+SQLite file's path) and kept in the server's memory. Loading the table list
+(`/api/db/tables`) reads them again; `around` and `linked` use what was kept.
+
+**Why the keys are cached:** they change only when the schema does, yet every
+row click and every page would otherwise read them again, two catalog queries
+each time. Reloading the table list, by reopening the Explorer or pressing its
+refresh, is when a changed schema is expected to show. Until then a dropped or
+altered table can fail the next click with the database's own error.
+
+**Memory:** one entry per database (or SQLite file) opened since the server
+started. An entry holds only names: each key's table,
+columns and types, and each foreign key's constraint, tables and columns, about
+100 to 200 bytes apiece. A database with a thousand tables and as many foreign
+keys stays under half a megabyte.
+
+**Why text keys of a few types:** the browser builds the same id from the page
+it already shows, so the id must not depend on how the database prints a type.
 
 ## Persistence
 

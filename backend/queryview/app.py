@@ -22,6 +22,7 @@ from fastapi.responses import (
 from . import gitsync, hook_run, hook_schedule, hooks, remote, saved_scripts, sessions, workspaces, yamlio
 from .connect import (
     _ensure_schema,
+    around,
     connect_new,
     delete_connection,
     describe_query,
@@ -29,6 +30,7 @@ from .connect import (
     execute_script,
     export_csv,
     get_session,
+    linked,
     list_connections_for,
     list_tables,
     lock_connection,
@@ -69,7 +71,7 @@ from .drivers.clickhouse import close_client
 from .mcp_server import mcp
 from .serving import serve_static
 from .strict import refusal
-from .validation import dashboard_params_dropped, dashboard_params_error, page_bounds
+from .validation import PAGE_MAX, dashboard_params_dropped, dashboard_params_error, page_bounds
 
 
 async def _read_json(request: Request) -> Any:
@@ -504,6 +506,39 @@ async def db_query(request: Request):
 def _page_reply(r: dict[str, Any]) -> dict[str, Any]:
     """A page of rows as `/api/db/query` answers it: no `database`, the cursor fields only when cursor-paged."""
     return {k: r[k] for k in ("ok", "meta", "data", "cursor_paged", "next_cursor") if k in r}
+
+
+# The most relationships one /api/db/around call returns (docs/user_guide/graph.md).
+AROUND_LIMIT = 300
+
+
+# A row and the rows one foreign key away (the Explorer's graph).
+@router.post("/api/db/around")
+async def db_around(request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    node_id = b.get("id")
+    if not isinstance(node_id, str) or not node_id:
+        return JSONResponse({"ok": False, "message": "id required"}, status_code=400)
+    raw = b.get("limit")
+    limit = max(1, min(raw, AROUND_LIMIT)) if isinstance(raw, int) and not isinstance(raw, bool) else AROUND_LIMIT
+    r = await around(request.state.sid, node_id, limit)
+    if not r["ok"]:
+        return _gate_error(r, ("no-session", "no-database"))
+    return {"ok": True, "meta": r["meta"], "data": r["data"]}
+
+
+# Which of a page's rows have linked rows (the Explorer's graph mark).
+@router.post("/api/db/linked")
+async def db_linked(request: Request):
+    body = await _read_json(request)
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        return JSONResponse({"ok": False, "message": "ids required"}, status_code=400)
+    r = await linked(request.state.sid, ids[:PAGE_MAX])
+    if not r["ok"]:
+        return _gate_error(r, ("no-session", "no-database"))
+    return r
 
 
 # Run a script as written, one result per statement (the Scripts page).
