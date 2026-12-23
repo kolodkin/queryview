@@ -9,9 +9,12 @@ never SQL. Errors are `{ok:false, message}`: `404` for an unknown dashboard,
 query name or (unfederated) connection, `400` for a bad body, a bad value or
 a failing query.
 
+<!-- req: health-version -->
+`/api/health` reports `version`, as [the app's](api.md) does.
+
 | Method | Path                     | Body                                             | Description |
 | ------ | ------------------------ | ------------------------------------------------ | ----------- |
-| GET    | `/api/health`            | —                                                | `{status, service}`. |
+| GET    | `/api/health`            | —                                                | `{status, service, version}`. |
 | GET    | `/api/connections`       | —                                                | `[{name, type}]`, in config order; never a config. |
 | GET    | `/api/dashboards`        | —                                                | `[{name}]`, the dashboards at the repo's head. |
 | GET    | `/api/dashboards/{name}` | —                                                | `{name, html, queries:[name], connections?:[name]}`: names only, no SQL. |
@@ -27,16 +30,10 @@ connection's own. The body needs no `connection`; one sent is ignored.
 message?}]`, `status` being `ok`, `failed` or `unknown`. A name the config
 lacks fails its query as `orders: unknown connection "nope"` (`400`).
 `connections` on `GET /api/dashboards/{name}` lists the names its queries,
-then its `options_sql` params, use, each once. A dashboard mixing named and
+then its `options_query` params, use, each once. A dashboard mixing named and
 unnamed queries is not served.
 
 <!-- req: values-checked -->
 Every POST resolves the selectors first, so a value outside a param's options
 falls back to its default and never reaches the SQL
 ([why](./mcp.md#why-a-param-value-is-matched-as-the-pages-text)).
-
-## Related docs
-
-- [viewer_server.md](../user_guide/viewer_server.md) — the viewer server.
-- [api.md](api.md) — the app's API.
-- [dashboard.md](../user_guide/dashboard.md#dashboard-parameters) — parameters and how they are substituted.

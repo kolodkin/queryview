@@ -6,8 +6,7 @@ import {
   CH_PASSWORD,
   CH_PORT,
   CH_USER,
-  DUCK,
-  api,
+    api,
   chDb,
   chExec,
   connCard,
@@ -68,7 +67,7 @@ for (const c of PICKER) {
 
   // req: user_guide/queryview/connection-status
   test(`a database switch refreshes dashboard param options [${c.id}]`, async ({ page, seeds, baseURL }) => {
-    // `options_sql` choices are resolved on the viewing session, so they follow
+    // `options_query` choices are resolved on the viewing session, so they follow
     // its database, and the re-run the switch triggers substitutes the new ones.
     await connect(page, c, await seeds[c.seed]());
     const other = OTHER_DB[c.id];
@@ -76,7 +75,7 @@ for (const c of PICKER) {
       name: `by-database-${c.id}`,
       html: '<qv-param name="db"></qv-param><qv-select-view query="q"></qv-select-view>',
       queries: { q: "SELECT {db} AS picked" },
-      params: [{ name: "db", options_sql: `SELECT ${CURRENT_DB[c.id]}` }],
+      params: [{ name: "db", options_query: `SELECT ${CURRENT_DB[c.id]}` }],
     });
     const options = frame.getByTestId("qv-param").locator("option");
     const output = frame.getByTestId("qv-results");
@@ -146,22 +145,10 @@ test("a database switched elsewhere reaches the tab on its heartbeat", async ({ 
   await expect(tableRow(page, "databases")).toBeVisible();
 });
 
-// req: user_guide/dashboard/new-query-draft
-test("ready connection opens a New query draft", async ({ page, seeds }) => {
-  // Connecting lands on the explorer; ad-hoc SQL is a New query draft on the
-  // Dashboard page.
-  await connect(page, DUCK, await seeds.duckdb());
-  await expect(page.getByTestId("explorer-tables")).toBeVisible();
-
-  const frame = await openNewQuery(page);
-  await expect(frame.getByTestId("qv-error")).toHaveText("Enter a query.");
-});
-
 // req: user_guide/queryview/connection-status
-test("connect page and disconnect", async ({ page, seeds }) => {
+test("connect page and disconnect", async ({ duckPage: page }) => {
   // Connect keeps the cards up for a ready connection, and the pill's menu
   // (even a picker-less driver's) ends with Disconnect.
-  await connect(page, DUCK, await seeds.duckdb());
 
   await page.getByTestId("nav-connect").click();
   await expect(page).toHaveURL(/\/connect/);
@@ -252,10 +239,9 @@ test("many connections", async ({ page, seeds, baseURL }) => {
 });
 
 // req: user_guide/queryview/query-timeout
-test("the query timeout chip is remembered with the session", async ({ page, seeds, shot }) => {
+test("the query timeout chip is remembered with the session", async ({ duckPage: page, shot }) => {
   // The header's Timeout chip shows the default, takes whole seconds in
   // 1..600, and keeps its value across a reload: it lives in the session.
-  await connect(page, DUCK, await seeds.duckdb());
   const chip = page.getByTestId("query-timeout");
   await expect(chip).toHaveValue("30");
 

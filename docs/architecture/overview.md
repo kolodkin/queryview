@@ -46,6 +46,29 @@ Every registered driver answers the shared operations (parse, config round trip,
 <!-- req: static-spa -->
 The backend serves the built SPA's files, falls back to `index.html` for client-side routes, and answers `404` for a missing file.
 
+## Table listing per driver
+
+<!-- req: table-listing -->
+[`GET /api/db/tables`](./api.md) lists tables through the driver's
+`list_tables`. The session layer attaches each entry's `query`, the browse
+SELECT quoted with the driver's own identifier quote, so the frontend never
+guesses dialect quoting; a driver with a database picker answers `no-database`
+until one is selected.
+
+Rows and bytes are cheap engine estimates, never a `COUNT(*)` scan, and null
+when the engine doesn't track them:
+
+| Driver     | Names                                                       | Estimates |
+| ---------- | ----------------------------------------------------------- | --------- |
+| ClickHouse | `system.tables` for the selected database (same set as `SHOW TABLES`); `view: true` for the `View`, `MaterializedView`, `LiveView` and `WindowView` engines | `total_rows` / `total_bytes` (null for views) |
+| Postgres   | `pg_class` for the `public` schema, tables and views — what an unqualified name resolves to under the default `search_path`; `view: true` for `relkind` `v`/`m`; other schemas need explicit SQL on the query page | planner's `reltuples` (null until first ANALYZE/VACUUM) / `pg_total_relation_size` |
+| MySQL      | `information_schema.TABLES` for the selected database; `view: true` for `TABLE_TYPE` `VIEW` / `SYSTEM VIEW` | `TABLE_ROWS` (estimate, null for views) / `DATA_LENGTH + INDEX_LENGTH` |
+| Neo4j      | the selected database's node labels (`CALL db.labels()`) | node count from the count store, no scan; no size |
+| GraphQL    | the API's root query fields that need no argument (no database picker) | none (both null) |
+| DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) |
+| DuckDB folder | the selected folder's data files and `*.<ext>` globs ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)) | rows null (never scanned); bytes = file size, summed for a glob |
+| SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) |
+
 ## Isolation & security
 
 The HTML renders in
@@ -56,7 +79,7 @@ has neither the session id nor any credential). A link the page opens with
 `target="_blank"` lands in a normal tab. The page cannot print or download;
 [Snapshot](../user_guide/dashboard.md#snapshot) is the way out; its file runs no script because the
 host puts a script-blocking policy ahead of the frame's text. Data reaches the page only through the
-injected `window.queries` and the [widget](../user_guide/dashboard.md#widgets) replies; the
+injected `window.queries` and the [widget](../user_guide/dashboard_authoring.md#widgets) replies; the
 `window.queries` JSON has `<` escaped so result data containing `</script>` can't break out
 of the prologue.
 
@@ -82,18 +105,10 @@ refuses, a read-only script statement is refused too:
 - Postgres: `COPY` and `DO`.
 - MySQL: `INTO OUTFILE` and `INTO DUMPFILE`.
 - Neo4j: `TERMINATE TRANSACTIONS`.
+- GraphQL: a `mutation` or `subscription`.
 - DuckDB: anything but one query-shaped statement.
 - ClickHouse: a `SET`, a statement naming its own `FORMAT`, and one longer
   than the server's URI limit, since it travels in the URL.
 
 The split, the row cap and the stop at the first failure stay the script
 run's.
-
-## Related docs
-
-- [api.md](./api.md) — the HTTP endpoint reference.
-- [sessions.md](./sessions.md) — how a session is stored.
-- [dashboards.md](./dashboards.md) — how a dashboard's queries run.
-- [mcp.md](./mcp.md) — MCP tools and the channel behind arming.
-- [storage.md](./storage.md) — the data directory and migrations.
-- [viewer_server_api.md](./viewer_server_api.md) — the viewer server's endpoints.

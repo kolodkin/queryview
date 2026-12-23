@@ -52,8 +52,8 @@ connection config or an HTTP client. A refusal raises in the script, which
 fails the run unless the script catches it.
 
 <!-- req: host-query -->
-`await query(connection, sql, database=None)` returns the rows as lists. It
-runs one statement through the driver's read-only `run_sql`, at most 1,000
+`await query(connection, query, database=None)` returns the rows as lists. It
+runs one statement through the driver's read-only `run_query`, at most 1,000
 rows, on the saved connection of that name. A locked connection is refused
 (`connection "warehouse" is locked`): a scheduled run has no tab to unlock it
 from, and **Run now** follows the same rule so that it predicts the schedule.
@@ -99,7 +99,3 @@ own worker processes and adds no dependency. CPython on WebAssembly
 dependencies, at 62 ms a run against Monty's 1 ms; it is the fallback if
 Monty's Python subset proves too small. A container per run needs a second
 runtime and the Docker socket.
-
-## Related docs
-
-- [dashboard.md](../user_guide/dashboard.md#workspace-parameters) — the workspace parameters a hook sets.

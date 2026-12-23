@@ -1,0 +1,41 @@
+name: Databases
+description: >-
+  The e2e suite's databases (compose.yaml), pulled and started side by side.
+  `run: start` returns at once, so the job's other setup overlaps it (job
+  `services:` start one by one, before any step); `run: wait` blocks until all
+  are healthy, and fails with their logs when one is not.
+
+inputs:
+  run:
+    description: start or wait
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Start databases
+      if: inputs.run == 'start'
+      shell: bash
+      env:
+        COMPOSE_FILE: ${{ github.action_path }}/compose.yaml
+      run: |
+        nohup bash -c 'docker compose up --detach --wait --quiet-pull; echo $? > "$RUNNER_TEMP/databases.exit"' \
+          > "$RUNNER_TEMP/databases.log" 2>&1 &
+
+    - name: Wait for databases
+      if: inputs.run == 'wait'
+      shell: bash
+      env:
+        COMPOSE_FILE: ${{ github.action_path }}/compose.yaml
+      run: |
+        for i in $(seq 1 300); do
+          [ -s "$RUNNER_TEMP/databases.exit" ] && break
+          sleep 1
+        done
+        cat "$RUNNER_TEMP/databases.log"
+        if [ "$(cat "$RUNNER_TEMP/databases.exit" 2>/dev/null)" != 0 ]; then
+          docker compose ps --all
+          docker compose logs
+          echo "the databases did not become healthy" >&2
+          exit 1
+        fi

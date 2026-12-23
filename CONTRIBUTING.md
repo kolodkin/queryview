@@ -34,10 +34,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [scripts.md](docs/architecture/scripts.md) — how the Scripts page and the server split a script alike.
 - [hooks.md](docs/architecture/hooks.md) — how a hook's script runs in a sandbox.
 - [neo4j.md](docs/architecture/neo4j.md) — how the Neo4j driver turns a graph into rows.
-
-### Other
-
-- [contributor.md](docs/contributor.md) — what CI exercises.
+- [graphql.md](docs/architecture/graphql.md) — how the GraphQL driver turns a response into rows and pages it.
 
 ## Prerequisites
 
@@ -105,7 +102,7 @@ Backend tests live beside the code they test inside `backend/queryview`, and
 ship in the wheel; the `vmodel_check` script's tests in `scripts/` do not:
 
 ```bash
-uv run --group test pytest backend/queryview scripts
+uv run --group test pytest -n auto backend/queryview scripts
 ```
 
 The e2e suite is [Playwright Test](https://playwright.dev/docs/intro) in
@@ -124,6 +121,10 @@ point at it with `BASE_URL=http://localhost:5173 npx playwright test`; it then
 runs on one worker. That server must run with `DATA_DIR` set to a scratch
 folder: the suite writes dashboards, connections and sessions, and refuses a
 backend on the default `~/.queryview`.
+
+CI splits the suite over shards by `e2e/shard-weights.txt`, a share of the tests per
+shard. `test-py-nightly.yml` opens a PR with new weights when the shards have drifted
+apart; changing the number of shards in `ci.yml` needs a weight for each.
 
 The suite needs a real ClickHouse (`:8123`), Postgres (`:5432`), MySQL (`:3306`) and Neo4j
 (Bolt on `:7687`, authentication off), the way CI
@@ -164,6 +165,24 @@ the Playwright e2e suite driving the packaged server (skippable via the
 [`queryview`](https://pypi.org/project/queryview/) via PyPI trusted publishing,
 pushes the tag, and creates the GitHub release. The package version comes
 from the tag (no version bump in `pyproject.toml`).
+
+[`CHANGELOG.md`](CHANGELOG.md) follows
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): record each
+notable change under **Unreleased** in the change that makes it. After merging
+`main` into a branch, fix the changelog in the same merge: keep both sides'
+entries, and move the branch's entries back under **Unreleased** when `main`
+has released the section they were in. To release:
+
+1. On a `release/vX.Y.Z` branch, rename **Unreleased** to
+   `## [X.Y.Z] - YYYY-MM-DD`, add an empty **Unreleased** above it and update
+   the compare links at the bottom.
+2. Merge its pull request to `main`.
+3. Run the workflow on `main` with the tag.
+
+The workflow refuses any other branch, a tag that is not the changelog's
+latest section, and a build whose `/api/health` reports another version. QueryView is still on `0.x.y`
+versions: a breaking change bumps the minor version (`0.1.0` → `0.2.0`),
+anything else the patch version (`0.1.0` → `0.1.1`).
 
 An installed wheel serves the bundled UI by default — see the
 [quick start](README.md#quick-start).

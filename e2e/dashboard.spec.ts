@@ -21,8 +21,7 @@ const DASHBOARD_HTML =
   "</script>";
 
 // req: user_guide/dashboard/reopen-by-name
-test("dashboard push and reopen", async ({ page, seeds, baseURL, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("dashboard push and reopen", async ({ duckPage: page, baseURL, shot }) => {
   await shot("connected");
 
   const sessionId = await armRemote(page);
@@ -58,9 +57,8 @@ test("dashboard push and reopen", async ({ page, seeds, baseURL, shot }) => {
   await shot("reopened from store");
 });
 
-// req: user_guide/dashboard/malformed-param
-test("a malformed param is named above the dashboard, which still renders", async ({ page, seeds, baseURL, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+// req: user_guide/dashboard_authoring/malformed-param
+test("a malformed param is named above the dashboard, which still renders", async ({ duckPage: page, baseURL, shot }) => {
   const name = `odd ${uid(6)}`;
   await api(`${baseURL}/api/dashboards`, { json: { name, html: DASHBOARD_HTML, queries: { items: "SELECT name FROM items ORDER BY id" } } });
   // Saving refuses a malformed param, so one is put into the stored copy as it is read.
@@ -80,10 +78,9 @@ test("a malformed param is named above the dashboard, which still renders", asyn
 });
 
 // req: architecture/dashboards/fail-fast
-test("dashboard runqueries error shows banner", async ({ page, seeds, baseURL, shot }) => {
+test("dashboard runqueries error shows banner", async ({ duckPage: page, baseURL, shot }) => {
   // A dashboard whose query is invalid opens on a fail-fast error banner
   // instead of rendering the iframe.
-  await connect(page, DUCK, await seeds.duckdb());
   await api(`${baseURL}/api/dashboards`, {
     json: { name: "broken", html: DASHBOARD_HTML, queries: { items: "SELECT name FROM no_such_table" } },
   });
@@ -95,11 +92,10 @@ test("dashboard runqueries error shows banner", async ({ page, seeds, baseURL, s
   await shot("fail-fast error banner");
 });
 
-// req: user_guide/dashboard/viewing-connection
-test("a dashboard runs on the viewing sessions connection", async ({ page, seeds, baseURL }) => {
+// req: user_guide/dashboard_authoring/viewing-connection
+test("a dashboard runs on the viewing sessions connection", async ({ duckPage: page, baseURL }) => {
   // A saved dashboard names no connection: a disconnected session is told to
   // connect rather than failing on some connection the dashboard remembers.
-  await connect(page, DUCK, await seeds.duckdb());
   await api(`${baseURL}/api/dashboards`, {
     json: { name: "portable", html: DASHBOARD_HTML, queries: { items: "SELECT name FROM items ORDER BY id" } },
   });
@@ -129,22 +125,21 @@ const PARAMS_HTML =
   "window.onQueryResults = function(q){show(q);};" +
   "</script>";
 
-// req: user_guide/dashboard/set-params
-test("dashboard params resolve and rerun through setParams", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+// req: user_guide/dashboard_authoring/set-params
+test("dashboard params resolve and rerun through setParams", async ({ duckPage: page, baseURL }) => {
   await api(`${baseURL}/api/dashboards`, {
     json: {
       name: "picker",
       html: PARAMS_HTML,
       queries: { items: "SELECT name FROM items WHERE name = {n}" },
-      params: [{ name: "n", options_sql: "SELECT name FROM items ORDER BY id" }],
+      params: [{ name: "n", options_query: "SELECT name FROM items ORDER BY id" }],
     },
   });
 
   await page.getByTestId("nav-dashboard").click();
   await page.getByTestId("dashboard-select").selectOption("picker");
   const frame = page.frameLocator('[data-testid="dashboard-frame"]');
-  // options_sql ran on the session; the first option is the default.
+  // options_query ran on the session; the first option is the default.
   await expect(frame.locator("#pick")).toHaveText("alpha|beta|gamma");
   await expect(frame.locator("#out")).toHaveText("alpha");
 
@@ -152,21 +147,19 @@ test("dashboard params resolve and rerun through setParams", async ({ page, seed
   await expect(frame.locator("#out")).toHaveText("beta");
 });
 
-// req: user_guide/dashboard/each-param
-test("a query naming an each param is the rows of every value", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+// req: user_guide/dashboard_authoring/each-param
+test("a query naming an each param is the rows of every value", async ({ duckPage: page, baseURL }) => {
   await openDashboard(page, baseURL, {
     name: "per value",
     html: PARAMS_HTML,
     queries: { items: "SELECT name FROM items WHERE name = {n}" },
-    params: [{ name: "n", kind: "each", options_sql: "SELECT name FROM items ORDER BY id" }],
+    params: [{ name: "n", kind: "each", options_query: "SELECT name FROM items ORDER BY id" }],
   });
   await expect(dashboardFrame(page).locator("#out")).toHaveText("alpha,beta,gamma");
 });
 
 // req: user_guide/dashboard/rename-delete
-test("rename and delete a saved dashboard", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("rename and delete a saved dashboard", async ({ duckPage: page, baseURL }) => {
   const tag = uid(6);
   const [name, renamed] = [`ren ${tag}`, `ren ${tag} 2026`];
   await openDashboard(page, baseURL, { name, html: DASHBOARD_HTML, queries: { items: "SELECT name FROM items ORDER BY id" } });
@@ -198,8 +191,7 @@ test("rename and delete a saved dashboard", async ({ page, seeds, baseURL }) => 
 });
 
 // req: user_guide/dashboard/snapshot
-test("Snapshot downloads the dashboard as a static file", async ({ page, seeds, baseURL, browser }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Snapshot downloads the dashboard as a static file", async ({ duckPage: page, baseURL, browser }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "snap",
     html:
@@ -208,7 +200,7 @@ test("Snapshot downloads the dashboard as a static file", async ({ page, seeds, 
       "<script>const x = document.getElementById('c').getContext('2d'); x.fillStyle = 'red'; x.fillRect(0, 0, 40, 20);</script>" +
       '<qv-select-view query="rows" limit="200" order-by="n desc" fields="n,p"></qv-select-view>',
     queries: { rows: "SELECT range AS n, range * 2 AS m, {pick} AS p FROM range(200)", q: "SELECT name FROM items WHERE name = {pick}" },
-    params: [{ name: "pick", options_sql: "SELECT name FROM items ORDER BY id" }],
+    params: [{ name: "pick", options_query: "SELECT name FROM items ORDER BY id" }],
   });
   await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(200);
   await expect(frame.getByTestId("qv-view-graph")).toHaveCount(0); // rows of SQL get no graph toggle
@@ -250,8 +242,35 @@ test("Snapshot downloads the dashboard as a static file", async ({ page, seeds, 
 });
 
 // req: user_guide/dashboard/snapshot
-test("Snapshot is refused while a widget is loading", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Snapshot wraps a long value between words, not inside them", async ({ duckPage: page, baseURL, browser }) => {
+  // Half a dashboard's width, as in a two-column layout.
+  const frame = await openDashboard(page, baseURL, {
+    name: "wrap",
+    html: '<div style="width: 640px"><qv-select-view query="rows"></qv-select-view></div>',
+    queries: { rows: "SELECT 'Shakshuka' AS dish, 'Middle Eastern' AS cuisine, 1 AS n, repeat('x', 200) AS note" },
+  });
+  await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(1);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("dashboard-snapshot").click()]);
+  const path = test.info().outputPath("wrap.html");
+  await download.saveAs(path);
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const still = await context.newPage();
+  await still.goto(`file://${path}`);
+  const cell = (text: string) => still.getByTestId("qv-results").locator(".cell-scroll", { hasText: text });
+  const height = async (text: string) => (await cell(text).boundingBox())!.height;
+  const line = await height("1");
+  // One word stays on one line: the column is never narrower than it.
+  expect(await height("Shakshuka")).toBe(line);
+  expect(await height("Middle Eastern")).toBeLessThanOrEqual(2 * line);
+  // A word wider than its cell is the one thing broken, and the table still fits.
+  expect(await height("xxxx")).toBeGreaterThan(2 * line);
+  expect((await still.getByTestId("qv-results").locator("table").boundingBox())!.width).toBeLessThanOrEqual(640);
+  await context.close();
+});
+
+// req: user_guide/dashboard/snapshot
+test("Snapshot is refused while a widget is loading", async ({ duckPage: page, baseURL }) => {
   const release = await holdRoute(page, "**/api/db/query");
   const frame = await openDashboard(page, baseURL, {
     name: "loading",
@@ -270,8 +289,7 @@ test("Snapshot is refused while a widget is loading", async ({ page, seeds, base
 });
 
 // req: user_guide/dashboard/snapshot
-test("Snapshot is not held up by a qv- tag the bundle does not know", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Snapshot is not held up by a qv- tag the bundle does not know", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "unknown-tag",
     html: '<qv-nope></qv-nope><b id="v" data-qv-query="q"></b>',
@@ -283,8 +301,7 @@ test("Snapshot is not held up by a qv- tag the bundle does not know", async ({ p
 });
 
 // req: user_guide/dashboard/picker
-test("the dashboard's name can be copied", async ({ page, context, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("the dashboard's name can be copied", async ({ duckPage: page, context, baseURL }) => {
   await expect(page.getByTestId("dashboard-copy")).toHaveCount(0); // nothing open: nothing to copy
   await openDashboard(page, baseURL, { name: "copy me", html: "<p>hi</p>", queries: {} });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -324,6 +341,34 @@ test("the SQL panel makes a dashboard federated and back", async ({ page, seeds,
   }
 });
 
+// req: user_guide/dashboard_authoring/skip-when, user_guide/dashboard_authoring/on-error-report, user_guide/dashboard_authoring/query-status
+test("a param picks the tenants that run, and one that fails leaves the others", async ({ duckPage: page, baseURL }) => {
+  const tenants = (text: string) => ({ param: "tenants", has_line: text });
+  const frame = await openDashboard(page, baseURL, {
+    name: `tenants ${uid()}`,
+    html: `<pre id="s"></pre>
+<button id="both" onclick="setParams({tenants: 'duck\\ngone'})">both</button>
+<button id="none" onclick="setParams({tenants: ''})">none</button>
+<script>
+  window.onQueryResults = function () {
+    var st = Object.entries(window.queryStatus).map(function (e) { return e[0] + '=' + e[1].status; }).sort();
+    document.getElementById('s').textContent = st.join(' ') + ' | ' + Object.keys(window.queries).join(',');
+  };
+  window.onQueryResults();
+</script>`,
+    queries: {
+      duck: { connection: DUCK.id, query: "SELECT name FROM items", when: tenants("duck") },
+      gone: { connection: `missing-${uid()}`, query: "SELECT 1", on_error: "report", when: tenants("gone") },
+    },
+    params: [{ name: "tenants", kind: "text", default: "duck" }],
+  });
+  await expect(frame.locator("#s")).toHaveText("duck=ok gone=skipped | duck");
+  await frame.locator("#both").click();
+  await expect(frame.locator("#s")).toHaveText("duck=ok gone=failed | duck");
+  await frame.locator("#none").click();
+  await expect(frame.locator("#s")).toHaveText("duck=skipped gone=skipped | ");
+});
+
 // req: user_guide/queryview/federated-pill
 test("a locked and an unknown connection show in the pill, and Unlock opens the locked one", async ({ page, seeds, baseURL }) => {
   const pg = await savePostgresMarks(baseURL, seeds);
@@ -338,8 +383,8 @@ test("a locked and an unknown connection show in the pill, and Unlock opens the 
         name,
         html: '<b id="pg" data-qv-query="pg" data-qv-column="v"></b>',
         queries: {
-          pg: { connection: pg.name, sql: "SELECT v FROM marks" },
-          gone: { connection: missing, sql: "SELECT 1" },
+          pg: { connection: pg.name, query: "SELECT v FROM marks" },
+          gone: { connection: missing, query: "SELECT 1" },
         },
       },
     });
@@ -379,7 +424,7 @@ test("closing a federated dashboard shows the session's pill again", async ({ pa
   await connect(page, CH, await seeds.testDb());
   const name = `fed-close-${uid()}`;
   await api(`${baseURL}/api/dashboards`, {
-    json: { name, html: "<p></p>", queries: { a: { connection: "clickhouse", sql: "SELECT 1" } } },
+    json: { name, html: "<p></p>", queries: { a: { connection: "clickhouse", query: "SELECT 1" } } },
   });
   await page.getByTestId("nav-dashboard").click();
   await page.getByTestId("dashboard-select").selectOption(name);
@@ -399,7 +444,7 @@ test("a re-run answering after the page was left leaves no federated pill", asyn
     json: {
       name,
       html: '<qv-param name="pick"></qv-param><b id="v" data-qv-query="q" data-qv-column="v"></b>',
-      queries: { q: { connection: "clickhouse", sql: "SELECT {pick} AS v" } },
+      queries: { q: { connection: "clickhouse", query: "SELECT {pick} AS v" } },
       params: [{ name: "pick", options: ["a", "b"] }],
     },
   });
@@ -421,16 +466,16 @@ test("a re-run answering after the page was left leaves no federated pill", asyn
   await expect(page.getByTestId("connection-status")).toContainText(`clickhouse · ${chDb()}`);
 });
 
-// req: user_guide/dashboard/federated
+// req: user_guide/dashboard_authoring/federated
 test("a dashboard mixing SQL strings and connection entries is refused", async ({ baseURL }) => {
   const r = await api(`${baseURL}/api/dashboards`, {
     json: {
       name: `mixed-${uid()}`,
       html: "<p></p>",
-      queries: { a: "SELECT 1", b: { connection: "warehouse", sql: "SELECT 1" } },
+      queries: { a: "SELECT 1", b: { connection: "warehouse", query: "SELECT 1" } },
     },
     ok: false,
   });
   expect(r.status).toBe(400);
-  expect(JSON.stringify(r.body)).toContain("every query and options_sql names a connection, or none does");
+  expect(JSON.stringify(r.body)).toContain("every query and options_query names a connection, or none does");
 });

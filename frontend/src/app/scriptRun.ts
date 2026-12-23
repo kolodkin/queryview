@@ -7,7 +7,7 @@ import type { ColumnMeta, Cell } from '../core'
 // a row-returning statement; otherwise `status` is the driver's word for what
 // happened (`OK`, Postgres's `INSERT 0 3`). `message` is set when it failed.
 export type StatementResult = {
-  sql: string
+  statement: string
   ok: boolean
   meta: ColumnMeta[] | null
   data: Cell[][] | null
@@ -20,6 +20,8 @@ export type StatementResult = {
 export type Span = { start: number; end: number } // the trimmed statement's [start, end)
 
 const DOLLAR_TAG = /\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$/y
+// GraphQL's block strings, strings and `#` comments.
+const GRAPHQL_NOT_CODE = /"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*/g
 const MYSQL_CODE_COMMENT = /\/\*!\d*/y // `/*!` and its optional version, as in `/*!50000`
 
 // The index just past the string quoted by `text[i]` opening at `i` (a
@@ -42,6 +44,7 @@ function skipQuoted(text: string, i: number): number {
 // backslash escapes. The backend's mask_sql; split_cases.json in the drivers
 // package checks both.
 function maskSql(text: string, dialect: string): string {
+  if (dialect === 'graphql') return text.replace(GRAPHQL_NOT_CODE, (m) => ' '.repeat(m.length))
   const mysql = dialect === 'mysql'
   const cypher = dialect === 'neo4j'
   let out = ''

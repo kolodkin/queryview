@@ -82,6 +82,16 @@ def test_run_sql_refuses_attach_and_vacuum_into(tmp_path, db_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["qv.sqlite"]
 
 
+def test_execute_script_refuses_attach_on_a_file_inside_the_agent_paths(tmp_path, db_path, monkeypatch):
+    script = f"ATTACH '{tmp_path}/new.db' AS n"
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path / "elsewhere"))
+    assert _run(SqliteDriver().execute_script(SqliteConfig(db_path), script, None))[0].ok
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path))
+    for sql in (f"ATTACH '{tmp_path}/other.db' AS o", f"VACUUM INTO '{tmp_path}/copy.db'"):
+        assert _run(SqliteDriver().execute_script(SqliteConfig(db_path), sql, None))[0].ok is False
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["new.db", "qv.sqlite"]
+
+
 def test_execute_script_does_not_create_a_missing_file(tmp_path):
     results = _run(SqliteDriver().execute_script(SqliteConfig(str(tmp_path / "typo.sqlite")), "SELECT 1", None))
     assert results[0].ok is False and not (tmp_path / "typo.sqlite").exists()

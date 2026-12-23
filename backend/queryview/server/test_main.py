@@ -8,6 +8,7 @@ import json
 import sqlite3
 import time
 from dataclasses import replace
+from importlib.metadata import version
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,7 +28,7 @@ SALES = {
         "rows": "SELECT * FROM orders ORDER BY {col}",
     },
     "params": [
-        {"name": "region", "options_sql": "SELECT DISTINCT region FROM orders ORDER BY 1"},
+        {"name": "region", "options_query": "SELECT DISTINCT region FROM orders ORDER BY 1"},
         {"name": "col", "kind": "identifier", "options": ["amount", "region"]},
     ],
 }
@@ -58,9 +59,11 @@ def client(tmp_path, dash_repo):
         yield c
 
 
+# req: architecture/viewer_server_api/health-version
 def test_health(client):
     r = client.get("/api/health")
     assert r.status_code == 200 and r.json()["status"] == "ok"
+    assert r.json()["version"] == version("queryview")
 
 
 # req: architecture/viewer_server_api/names-not-sql
@@ -79,7 +82,7 @@ def test_dashboards_list_names(client):
 def test_a_dashboard_carries_no_sql(client):
     r = client.get("/api/dashboards/sales")
     assert r.json() == {"name": "sales", "html": SALES["html"], "queries": ["total", "rows"]}
-    assert "SELECT" not in r.text and "options_sql" not in r.text
+    assert "SELECT" not in r.text and "options_query" not in r.text
 
 
 def test_run_resolves_and_runs(client):
@@ -392,8 +395,8 @@ def test_an_unexpected_sync_error_does_not_stop_polling(tmp_path, dash_repo, mon
 
 
 def test_a_widget_page_runs_only_the_options_its_query_needs(client, dash_repo, monkeypatch):
-    by = {"name": "by", "options_sql": "SELECT DISTINCT region FROM orders ORDER BY 1"}
-    unused = {"name": "unused", "options_sql": "SELECT DISTINCT amount FROM orders ORDER BY 1"}
+    by = {"name": "by", "options_query": "SELECT DISTINCT region FROM orders ORDER BY 1"}
+    unused = {"name": "unused", "options_query": "SELECT DISTINCT amount FROM orders ORDER BY 1"}
     queries = {"rows": "SELECT * FROM orders WHERE region = {by}", "plain": "SELECT * FROM orders"}
     wide = {"name": "wide", "html": "<p>wide</p>", "queries": queries, "params": [by, unused]}
     _show(client, dash_repo, wide)
@@ -408,7 +411,7 @@ def test_a_widget_page_runs_only_the_options_its_query_needs(client, dash_repo, 
     on = {"connection": "local", "dashboard": "wide"}
     r = client.post("/api/query", json={**on, "query": "rows", "values": {"by": "us", "unused": "10"}})
     assert r.json()["data"] == [["us", 20]]
-    assert ran == [by["options_sql"], "SELECT * FROM orders WHERE region = 'us'"]
+    assert ran == [by["options_query"], "SELECT * FROM orders WHERE region = 'us'"]
     ran.clear()
     assert client.post("/api/query", json={**on, "query": "plain"}).status_code == 200
     assert ran == ["SELECT * FROM orders"]
@@ -418,8 +421,8 @@ FED = {
     "name": "fed",
     "html": '<qv-select-view query="orders"></qv-select-view>',
     "queries": {
-        "total": {"connection": "local", "sql": "SELECT sum(amount) AS t FROM orders"},
-        "orders": {"connection": "warehouse", "sql": "SELECT sku, qty FROM stock ORDER BY sku"},
+        "total": {"connection": "local", "query": "SELECT sum(amount) AS t FROM orders"},
+        "orders": {"connection": "warehouse", "query": "SELECT sku, qty FROM stock ORDER BY sku"},
     },
     "params": [],
 }
@@ -458,7 +461,7 @@ def test_a_query_runs_on_the_connection_it_names(fed_client):
 
 # req: architecture/viewer_server_api/named-connection
 def test_a_query_naming_an_unconfigured_connection_fails_by_name(fed_client, dash_repo):
-    dash_repo.commit([{**FED, "queries": {**FED["queries"], "orders": {"connection": "nope", "sql": "SELECT 1"}}}])
+    dash_repo.commit([{**FED, "queries": {**FED["queries"], "orders": {"connection": "nope", "query": "SELECT 1"}}}])
     asyncio.run(fed_client.app.state.repo.refresh())
     r = fed_client.post("/api/run", json=ON_FED)
     assert r.status_code == 400
@@ -489,8 +492,8 @@ def test_the_dashboard_listing_never_carries_an_entry(fed_client):
 # req: architecture/viewer_server_api/named-connection
 def test_the_dashboard_listing_names_its_params_connections_too(fed_client, dash_repo):
     params = [
-        {"name": "s", "options_sql": "SELECT sku FROM stock", "connection": "warehouse"},
-        {"name": "r", "options_sql": "SELECT 1", "connection": "archive"},
+        {"name": "s", "options_query": "SELECT sku FROM stock", "connection": "warehouse"},
+        {"name": "r", "options_query": "SELECT 1", "connection": "archive"},
     ]
     dash_repo.commit([{**FED, "name": "picked", "params": params}])
     asyncio.run(fed_client.app.state.repo.refresh())

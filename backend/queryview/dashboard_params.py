@@ -1,7 +1,7 @@
 """Dashboard parameters: selectors declared in a dashboard's `params` and
 substituted into its queries via `{name}` placeholders.
 
-See docs/user_guide/dashboard.md — "Dashboard parameters".
+See docs/user_guide/dashboard_authoring.md — "Dashboard parameters".
 
     value       a literal: {region} -> 'eu'
     identifier  a table/column: {field} -> "city"
@@ -14,9 +14,9 @@ grammar here, its value kept per workspace by the caller. Only a workspace
 parameter may say `readonly: true`; the caller then takes no value from a run.
 
 Pure: no session, request or driver. The caller passes a dialect per query and
-per param, and a runner for `options_sql` that is given the param, so each
-`options_sql` can run on its param's own connection (`connection`/`database`,
-read beside `options_sql` only)."""
+per param, and a runner for `options_query` that is given the param, so each
+`options_query` can run on its param's own connection (`connection`/`database`,
+read beside `options_query` only)."""
 
 from __future__ import annotations
 
@@ -54,6 +54,7 @@ class Dialect:
     quote: str
     backslash_escapes: bool
     doubles_quotes: bool = True
+    string_quote: str = "'"
 
 
 @dataclass(frozen=True)
@@ -61,20 +62,20 @@ class Param:
     name: str
     kind: str
     options: tuple[str, ...] | None = None
-    options_sql: str | None = None
+    options_query: str | None = None
     # Whether the first option is chosen for you. `default: none` leaves the
     # selector empty, holding back queries that need it until a choice is made.
     auto_select: bool = True
     # A text param's opening value (its `default`, else empty).
     text: str | None = None
-    # The stored connection (and database) an options_sql runs on; None: the caller's one.
+    # The stored connection (and database) an options_query runs on; None: the caller's one.
     connection: str | None = None
     database: str | None = None
     # A workspace param set only from outside: a run's value for it is ignored.
     readonly: bool = False
 
 
-# A param and its options_sql, substituted -> its first column's values. Raises ParamError on failure.
+# A param and its options_query, substituted -> its first column's values. Raises ParamError on failure.
 Runner = Callable[[Param, str], Awaitable[list[Any]]]
 
 
@@ -122,7 +123,7 @@ def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
     auto_select = default != "none"
     options = o.get("options")
     has_options = isinstance(options, list)
-    sql = o["options_sql"].strip() if isinstance(o.get("options_sql"), str) else ""
+    sql = o["options_query"].strip() if isinstance(o.get("options_query"), str) else ""
     if has_options and sql:
         return None  # ambiguous
     if kind == "text":
@@ -135,7 +136,7 @@ def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
         return Param(
             name,
             kind,
-            options_sql=sql,
+            options_query=sql,
             auto_select=auto_select,
             connection=conn if isinstance(conn, str) and conn else None,
             database=db if isinstance(db, str) and db else None,
@@ -188,9 +189,10 @@ def placeholders_in(sql: str) -> list[str]:
 
 def _quote_literal(value: str, dialect: Dialect) -> str:
     """A quoted string literal: backslashes doubled where the dialect reads them
-    as escapes, single quotes doubled or (Cypher) backslash-escaped."""
+    as escapes, its string quote doubled or (Cypher, GraphQL) backslash-escaped."""
+    q = dialect.string_quote
     v = value.replace("\\", "\\\\") if dialect.backslash_escapes else value
-    return "'" + v.replace("'", "''" if dialect.doubles_quotes else "\\'") + "'"
+    return q + v.replace(q, q + q if dialect.doubles_quotes else "\\" + q) + q
 
 
 def _quote_identifier(name: str, param: str, dialect: Dialect) -> str:
@@ -235,7 +237,7 @@ def substitute(sql: str, params: list[Param], values: dict[str, str], dialect: D
 
 
 def resolve_order(params: list[Param]) -> list[Param]:
-    """Declaration order, except a param whose options_sql references another
+    """Declaration order, except a param whose options_query references another
     is resolved after it. Raises on a cycle rather than spinning."""
     by_name = {p.name: p for p in params}
     ordered: list[Param] = []
@@ -248,10 +250,10 @@ def resolve_order(params: list[Param]) -> list[Param]:
         if p.name in visiting:
             raise ParamError(f"params dependency cycle at {p.name}")
         visiting.add(p.name)
-        for dep in placeholders_in(p.options_sql or ""):
+        for dep in placeholders_in(p.options_query or ""):
             if dep in by_name:
                 if by_name[dep].kind == "each":
-                    raise ParamError(f"{p.name}: options_sql cannot use the each param {dep}")
+                    raise ParamError(f"{p.name}: options_query cannot use the each param {dep}")
                 visit(by_name[dep])
         visiting.discard(p.name)
         done.add(p.name)
@@ -263,7 +265,7 @@ def resolve_order(params: list[Param]) -> list[Param]:
 
 
 def needed(sql: str, params: list[Param]) -> list[Param]:
-    """The params a query references, and those their options_sql reference in
+    """The params a query references, and those their options_query reference in
     turn: all that resolving its values takes."""
     by_name = {p.name: p for p in params}
     names: set[str] = set()
@@ -272,7 +274,7 @@ def needed(sql: str, params: list[Param]) -> list[Param]:
         for name in placeholders_in(todo.pop()):
             if name in by_name and name not in names:
                 names.add(name)
-                todo.append(by_name[name].options_sql or "")
+                todo.append(by_name[name].options_query or "")
     return [p for p in params if p.name in names]
 
 
@@ -293,10 +295,10 @@ async def resolve(
 ) -> list[dict[str, Any]]:
     """Every selector's options and chosen value, in dependency order:
     `[{name, kind, options, value}]`. A value is kept only while its options
-    still offer it. A param whose options_sql depends on one not chosen yet
+    still offer it. A param whose options_query depends on one not chosen yet
     resolves to no options and no value — with `default: none` that is the
     normal opening state, not a failure. A text left out opens on its default.
-    `dialects[p.name]` quotes param `p`'s options_sql; only params with one are looked up."""
+    `dialects[p.name]` quotes param `p`'s options_query; only params with one are looked up."""
     resolved: list[dict[str, Any]] = []
     chosen: dict[str, str] = {}
 
@@ -311,12 +313,12 @@ async def resolve(
             settle(p, [], (p.text or "" if want is None else want)[:MAX_TEXT_PARAM])
             continue
         options = list(p.options or ())
-        if p.options_sql:
-            if missing(p.options_sql, params, chosen):
+        if p.options_query:
+            if missing(p.options_query, params, chosen):
                 settle(p, [], "")
                 continue
             options = [
-                option_text(v) for v in await run(p, substitute(p.options_sql, params, chosen, dialects[p.name]))
+                option_text(v) for v in await run(p, substitute(p.options_query, params, chosen, dialects[p.name]))
             ]
         if p.kind == "each":
             options = list(dict.fromkeys(options))  # a repeated option runs once
@@ -360,7 +362,7 @@ def apply_to_queries(
             raise ParamError(f"{name}: {e}") from None
         if each is None:
             out[name] = substitute(sql, params, values, dialects[name])
-        elif missing(each.options_sql or "", params, values):
+        elif missing(each.options_query or "", params, values):
             continue  # its list waits on a choice, so the query does too
         else:
             dialect = dialects[name]

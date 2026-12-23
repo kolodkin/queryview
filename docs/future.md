@@ -48,6 +48,11 @@ no picker and lists only what `SHOW TABLES` returns.
   one in the repo. Refuse Save when the dashboard is behind, until the user
   takes the repo's copy with **Restore**.
 
+- **Format version in committed files.** Stamp each committed item (a
+  dashboard folder, a hook, an export document) with the format version that
+  wrote it, so a reader can tell a file from an older QueryView from a broken
+  one and name the upgrade it needs.
+
 ## Deferred
 
 Out of scope by design, not planned yet.
@@ -58,13 +63,3 @@ Out of scope by design, not planned yet.
   protocol but lacks `max_execution_time` (it has `max_statement_time`, in
   seconds), so the MySQL driver's connect step fails there. Support would set
   the timeout per server.
-
-## Related docs
-
-- [api.md](./architecture/api.md) — backend JSON API.
-- [connect.md](./user_guide/connect.md) — connecting, storage.
-- [gitsync.md](./user_guide/gitsync.md) — git backup & restore, whose follow-ups live here.
-- [workspace.md](./user_guide/workspace.md) — workspaces and their git remotes.
-- [session.md](./user_guide/session.md) — sessions and what they remember.
-- [queryview.md](./user_guide/queryview.md) — the Connect page and the app's pages.
-- [query.md](./user_guide/query.md) — querying: pagination, the results grid, CSV.

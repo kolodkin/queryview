@@ -136,10 +136,9 @@ test("Run now shows a value's lines as lines", async ({ page }) => {
 });
 
 // req: user_guide/hooks/agent-push
-test("an agent's push lands on the page as a draft", async ({ page, seeds, baseURL, shot }) => {
+test("an agent's push lands on the page as a draft", async ({ duckPage: page, baseURL, shot }) => {
   const name = `e2e_${uid(6)}`;
   // The agent toggle shows once a connection is open.
-  await connect(page, DUCK, await seeds.duckdb());
   const sid = await armRemote(page);
   const pushed = await mcpCall(baseURL!, "push_hook", { session_id: sid, script: OK, every: 120 });
   expect(pushed.ok).toBeTruthy();
@@ -180,7 +179,7 @@ test("a synced workspace commits its hooks", async ({ page, baseURL }) => {
   }
 });
 
-// req: user_guide/export-import/hook-yaml
+// req: user_guide/export_import/hook-yaml
 test("a hook exports and imports as YAML", async ({ page, baseURL, shot }, testInfo) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);

@@ -40,8 +40,7 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
   menu; either opens that driver's form in place (see
   [connect.md](./connect.md)).
   <!-- req: many-connections -->
-- **Many connections** — past six, the page reorganizes
-  (`savedConnections.ts`):
+- **Many connections** — past six, the page reorganizes:
   - the three most recent sit in a **Recent** row; the rest scroll in a
     height-capped **All connections** box, so the page never grows;
   - a **search** box (`/` focuses it) matches every typed term against name,
@@ -65,7 +64,7 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
     these two).
   <!-- req: federated-pill -->
   - **Federated** — while `/dashboard` shows a
-    [federated dashboard](./dashboard.md#federated-dashboards), in any session
+    [federated dashboard](./dashboard_authoring.md#federated-dashboards), in any session
     state: **⛓ Federated · N connections**, whose list has a row per
     connection (status icon, name, database, query count). The session's
     connection is unchanged, and leaving the page restores the session pill.
@@ -116,12 +115,12 @@ to browse (see [explorer.md](./explorer.md)).
 <!-- req: query-timeout -->
 The **Timeout** chip beside the connection pill: how long one request to the
 database may take, in whole seconds 1–600, 30 by default. It covers queries,
-describes, table and database lists and the connect probe; an agent's `run_sql`
+describes, table and database lists and the connect probe; an agent's `run_query`
 and a script run connect within it, then have their own longer limits. Applied
 on blur or Enter, remembered with the session and read by the server on each
 request. ClickHouse, Postgres, MySQL, Neo4j and SQLite honour it; a DuckDB query runs to
 completion. MySQL ends only a `SELECT` on the server at a limit, this one or a
-script's or `run_sql`'s; anything else runs on there after QueryView has given
+script's or `run_query`'s; anything else runs on there after QueryView has given
 up on it.
 
 ## Why

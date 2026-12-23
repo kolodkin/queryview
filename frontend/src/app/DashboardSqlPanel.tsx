@@ -1,6 +1,6 @@
 import { useState, type Ref } from 'react'
 
-import { DashboardFrame, entryConnection, entrySql, useDismiss, type QueryEntry } from '../core'
+import { DashboardFrame, entryConnection, entryQuery, useDismiss, type QueryEntry } from '../core'
 import { useEditLock } from './sessionLock'
 import { queryViewHtml } from './widgetHost'
 import TextareaSizes from './controls/TextareaSizes'
@@ -14,7 +14,7 @@ const NO_RESULTS = {}
 // are a `<qv-select-view>` in a frame of the popup's own, answered by the
 // dashboard page like any widget. Focus inside holds the human edit lock,
 // like the Scripts page. **Federated** switches the whole dashboard's kind;
-// while on, each query picks its connection (docs/user_guide/dashboard.md).
+// while on, each query picks its connection (docs/user_guide/dashboard_authoring.md).
 function DashboardSqlPanel({
   queries,
   federated,
@@ -121,7 +121,7 @@ function DashboardSqlPanel({
           </button>
         </div>
         <textarea
-          value={name ? entrySql(queries[name]) : ''}
+          value={name ? entryQuery(queries[name]) : ''}
           onChange={(e) => onChange(name, e.target.value)}
           disabled={!name}
           aria-label="SQL"

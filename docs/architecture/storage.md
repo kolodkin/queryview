@@ -77,7 +77,7 @@ tokens until each remote is entered again.
 ## Workspace values
 
 <!-- req: workspace-values -->
-A [workspace parameter](../user_guide/dashboard.md#workspace-parameters)'s
+A [workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters)'s
 value is one row of `workspace_values`: `workspace_id`, `name` (without the
 `workspace.` prefix) and `value`, one row per workspace and name. The rows
 follow a renamed workspace, are deleted with it, and are not among the
@@ -94,8 +94,59 @@ A saved script is one row of `scripts`: `workspace_id`, `name`, `sql` and
 `updated_at`, unique per workspace and name. The rows follow a renamed
 workspace and, like dashboards and hooks, keep it from being deleted.
 
-## Related docs
+## Strict YAML
 
-- [connect.md](../user_guide/connect.md) — connections, drivers and the Connect page.
-- [creds.md](../user_guide/creds.md) — how credentials are protected.
-- [api.md](./api.md) — backend JSON API.
+<!-- req: strict-yaml -->
+Every YAML file QueryView reads holds only the keys it uses. Any other key
+refuses the file by name, `unknown key 'theme'`:
+
+- an import document, and each entry of a workspace document;
+- a git-sync folder's `queries.yaml` and `meta.yaml`, a dashboard's and a
+  hook's, also in a folder an agent passes as `dir`;
+- a dashboard's query entries and params, wherever they come from;
+- the viewer server's config: its top level, `git`, and each connection.
+
+A dashboard's `meta.yaml` holds `params` only, a hook's `every` and `env`. A
+sync skips a refused folder; the viewer server does not start on a refused
+config.
+
+**Why strict:** a typo that is silently dropped shows up later as a missing
+selector or a default nobody chose. A refusal names the key where it was
+written, which an agent can fix in one step.
+
+## Renamed keys
+
+Query text is `query`, a `;`-separated script is `script`, and each statement
+of a script run is `statement`. The `scripts.sql` column maps to `script` in
+the API.
+
+<!-- req: legacy-sql-keys -->
+A dashboard holding the old keys still loads: a query entry's `sql` reads as
+`query` and a param's `options_sql` as `options_query`, from:
+
+- a stored row;
+- the workspace's git-sync repo, the viewer server's too, at any commit;
+- a browser's `/api/runqueries` or Save body;
+- a New query draft the session kept.
+
+A YAML import and an agent's tool arguments, a folder passed as `dir`
+included, take the new names only: `sql` and `options_sql` are refused by name
+(`sql is now query`).
+
+<!-- req: upgrade-query-keys -->
+`python -m queryview.migrations.upgrade_query_keys`, run once with QueryView
+stopped, rewrites each dashboard that has an old key, in its row or in its
+repo files, and prints each one's outcome per workspace: `rewritten`,
+`skipped` or the git error.
+
+- Without a remote it rewrites the row.
+- With one, after a merge-in, it rewrites only a dashboard whose row holds the
+  remote's latest commit of it, all in one commit
+  `dashboards: rename sql keys to query` and one push.
+- One edited locally, or behind the remote, is `skipped`: it gets the new keys
+  on its next Save.
+
+**Why a one-off script:** the rewrite commits to the user's remote, and an
+older QueryView reading that repo refuses the new keys, so the operator
+chooses when it runs. The latest-commit check keeps it from overwriting
+another instance's newer work.

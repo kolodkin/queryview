@@ -197,8 +197,8 @@ def test_runqueries_resolves_static_params_on_a_disconnected_session():
     assert r.status_code == 200, r.text
     assert r.json()["results"] == {}
     assert [(p["name"], p["value"]) for p in r.json()["params"]] == [("region", "us"), ("by_city", ""), ("note", "hi")]
-    # An options_sql needs the connection.
-    sql = [{"name": "region", "options_sql": "SELECT 'eu'"}]
+    # An options_query needs the connection.
+    sql = [{"name": "region", "options_query": "SELECT 'eu'"}]
     assert client.post("/api/runqueries", json={"queries": {}, "params": sql}).status_code == 409
 
 
@@ -375,9 +375,44 @@ def test_save_reports_no_commit_without_a_remote():
 def test_dashboards_save_federated_entries():
     client = TestClient(app)
     name = f"fed-{uuid.uuid4().hex[:8]}"
-    orders = {"connection": "warehouse", "sql": "SELECT 1"}
-    body = {"name": name, "html": "<p>x</p>", "queries": {"orders": orders, "bad": {"sql": "SELECT 1"}}}
+    orders = {"connection": "warehouse", "query": "SELECT 1"}
+    body = {"name": name, "html": "<p>x</p>", "queries": {"orders": orders, "bad": {"query": "SELECT 1"}}}
     assert client.post("/api/dashboards", json=body).status_code == 200
     assert client.get(f"/api/dashboards/{name}").json()["queries"] == {"orders": orders}
     r = client.post("/api/dashboards", json={**body, "queries": {"orders": orders, "sales": "SELECT 1"}})
     assert (r.status_code, r.json()["message"]) == (400, MIXED)
+
+
+# req: architecture/storage/legacy-sql-keys
+def test_a_row_and_a_browser_body_with_the_old_keys_read_as_query(default_ws_id):
+    old_entry = {"connection": "warehouse", "sql": "SELECT 1"}
+    old_param = {"name": "region", "options_sql": "SELECT r", "connection": "warehouse"}
+    _run(upsert_dashboard("legacy-row", "<p>x</p>", {"orders": old_entry}, [old_param], workspace_id=default_ws_id))
+    d = _run(get_dashboard("legacy-row", default_ws_id)) or {}
+    assert d["queries"] == {"orders": {"connection": "warehouse", "query": "SELECT 1"}}
+    assert d["params"] == [{"name": "region", "options_query": "SELECT r", "connection": "warehouse"}]
+    client = TestClient(app)
+    name = f"legacy-{uuid.uuid4().hex[:8]}"
+    body = {"name": name, "html": "<p>x</p>", "queries": {"orders": old_entry}, "params": [old_param]}
+    assert client.post("/api/dashboards", json=body).status_code == 200
+    saved = client.get(f"/api/dashboards/{name}").json()
+    assert saved["queries"] == d["queries"] and saved["params"] == d["params"]
+
+
+# req: architecture/dashboards/skip-when-order
+def test_save_keeps_a_when_and_refuses_one_naming_an_undeclared_param():
+    client = TestClient(app)
+    name = f"when {uuid.uuid4().hex}"
+    entry = {
+        "connection": "warehouse",
+        "query": "SELECT 1",
+        "on_error": "report",
+        "when": {"param": "tenants", "has_line": "northwind"},
+    }
+    body = {"name": name, "html": "<p>x</p>", "queries": {"q": entry}}
+    r = client.post("/api/dashboards", json=body)
+    assert r.status_code == 400 and r.json()["message"] == "query 'q': when names undeclared param 'tenants'"
+    params = [{"name": "tenants", "kind": "text"}]
+    assert client.post("/api/dashboards", json={**body, "params": params}).json()["ok"]
+    assert client.get(f"/api/dashboards/{name}").json()["queries"] == {"q": entry}
+    client.delete(f"/api/dashboards/{name}")

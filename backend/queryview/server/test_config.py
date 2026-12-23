@@ -81,6 +81,19 @@ def test_rejects_a_bad_interval(tmp_path, interval):
         load_config(_write(tmp_path, doc))
 
 
+# req: architecture/storage/strict-yaml
+def test_rejects_an_unknown_key_by_name(tmp_path):
+    conn = _sqlite(tmp_path)
+    for doc, said in (
+        ({"git": GIT, "connections": [conn], "theme": "dark"}, "server.yaml: unknown key 'theme'"),
+        ({"git": {**GIT, "depth": 1}, "connections": [conn]}, "git: unknown key 'depth'"),
+        ({"git": GIT, "connections": [{**conn, "label": "x"}]}, "connection 'local': unknown key 'label'"),
+    ):
+        with pytest.raises(ConfigError) as e:
+            load_config(_write(tmp_path, doc))
+        assert str(e.value).endswith(said)
+
+
 def test_rejects_duplicate_names(tmp_path):
     doc = {"git": GIT, "connections": [_sqlite(tmp_path), _sqlite(tmp_path)]}
     with pytest.raises(ConfigError, match="connection 'local': duplicate name"):

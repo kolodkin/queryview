@@ -5,7 +5,7 @@ import dispatches on file content, never on the filename. Import validates the
 whole document before writing anything, then upserts (same overwrite semantics
 as gitsync restore). This module also owns the entity <-> plain-mapping codec
 and the YAML dumper that gitsync's per-entity repo files build on.
-Docs: docs/user_guide/export-import.md."""
+Docs: docs/user_guide/export_import.md."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from .dashboard_entries import is_federated, queries_error
 from .dashboards import get_dashboard, list_dashboards, list_dashboards_full, upsert_dashboards
 from .hooks import all_hooks, get_hook, hook_fields_error, upsert_hook
 from .saved_scripts import all_scripts, get_script, script_fields_error, upsert_script
+from .strict import Strict, Text, refusal
 from .validation import dashboard_params_error
 from .workspaces import WorkspaceRec
 
@@ -98,11 +99,44 @@ def name_error(name: str, others: list[str]) -> tuple[int, str] | None:
 # --- Entity <-> mapping codec (shared with gitsync) -------------------------
 
 
-def _require_str(data: dict[str, Any], key: str, where: str) -> str:
-    value = data.get(key)
-    if not isinstance(value, str) or not value.strip():
-        raise YamlIOError(f"malformed {where}: {key} must be a non-empty string")
-    return value
+class DashboardDoc(Strict):
+    kind: Any = None
+    name: Text
+    html: Text
+    queries: Any = None
+    params: Any = None
+
+
+class HookDoc(Strict):
+    kind: Any = None
+    name: Any = None
+    script: Any = None
+    every: Any = None
+    env: Any = None
+
+
+class ScriptDoc(Strict):
+    renamed = {"sql": "script"}
+
+    kind: Any = None
+    name: Any = None
+    script: Any = None
+
+
+class WorkspaceDoc(Strict):
+    kind: Any = None
+    dashboards: Any = None
+    hooks: Any = None
+    scripts: Any = None
+    queries: Any = None  # refused by its own message when it holds any
+
+
+def _check(model: type[Strict], data: Any, where: str) -> None:
+    """Raise unless `data` is a mapping holding only the model's keys."""
+    if not isinstance(data, dict):
+        raise YamlIOError(f"malformed {where}: expected a mapping")
+    if why := refusal(model, data):
+        raise YamlIOError(f"malformed {where}: {why}")
 
 
 def dashboard_to_data(d: dict[str, Any]) -> dict[str, Any]:
@@ -118,32 +152,28 @@ def dashboard_to_data(d: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def dashboard_from_data(
-    data: Any, where: str = "dashboard file", require_html: bool = True, require_name: bool = True
+def dashboard_fields(
+    name: str | None, html: str, queries: Any, params: Any, where: str = "dashboard file"
 ) -> dict[str, Any]:
-    """Validate a dashboard mapping back to the upsert_dashboard shape.
-    gitsync passes require_html=False: its repo format stores the HTML as a
-    separate file that may legitimately be empty. require_name=False lets an
-    agent's unsaved draft carry no name (None)."""
-    if not isinstance(data, dict):
-        raise YamlIOError(f"malformed {where}: expected a mapping")
-    name = _require_str(data, "name", where) if require_name or "name" in data else None
-    # A top-level `connection` key (older documents) is ignored: an unfederated
-    # dashboard runs on the viewing session's connection.
-    html = _require_str(data, "html", where) if require_html else str(data.get("html") or "")
-    queries = data.get("queries") or {}
-    qerr = queries_error(queries)
-    if qerr is not None:
-        raise YamlIOError(f"malformed {where}: {qerr}")
-    params = data.get("params") or []
-    perr = dashboard_params_error(params)
-    if perr is not None:
-        raise YamlIOError(f"malformed {where}: {perr}")
-    try:
-        is_federated(queries, params)
-    except ValueError as e:
-        raise YamlIOError(f"malformed {where}: {e}") from e
+    """The upsert_dashboard shape, once the queries and params pass. gitsync
+    calls it with a folder's files: the folder names the dashboard, an agent's
+    draft has no name (None), and the HTML file may be empty."""
+    queries, params = queries or {}, params or []
+    err = queries_error(queries, params) or dashboard_params_error(params)
+    if err is None:
+        try:
+            is_federated(queries, params)
+        except ValueError as e:
+            err = str(e)
+    if err is not None:
+        raise YamlIOError(f"malformed {where}: {err}")
     return {"name": name, "html": html, "queries": queries, "params": params}
+
+
+def dashboard_from_data(data: Any, where: str = "dashboard file") -> dict[str, Any]:
+    """Validate a dashboard mapping back to the upsert_dashboard shape."""
+    _check(DashboardDoc, data, where)
+    return dashboard_fields(data["name"], data["html"], data.get("queries"), data.get("params"), where)
 
 
 def hook_to_data(h: dict[str, Any]) -> dict[str, Any]:
@@ -152,8 +182,7 @@ def hook_to_data(h: dict[str, Any]) -> dict[str, Any]:
 
 def hook_from_data(data: Any, where: str) -> dict[str, Any]:
     """Validate a hook mapping (`env` defaults to none) to upsert_hook's fields."""
-    if not isinstance(data, dict):
-        raise YamlIOError(f"malformed {where}: expected a mapping")
+    _check(HookDoc, data, where)
     h = {
         "name": data.get("name"),
         "script": data.get("script"),
@@ -166,15 +195,14 @@ def hook_from_data(data: Any, where: str) -> dict[str, Any]:
 
 
 def script_to_data(sc: dict[str, Any]) -> dict[str, Any]:
-    return {"name": sc["name"], "sql": sc["sql"]}
+    return {"name": sc["name"], "script": sc["script"]}
 
 
 def script_from_data(data: Any, where: str) -> dict[str, Any]:
     """Validate a script mapping to upsert_script's fields."""
-    if not isinstance(data, dict):
-        raise YamlIOError(f"malformed {where}: expected a mapping")
-    sc = {"name": data.get("name"), "sql": data.get("sql")}
-    if err := script_fields_error(sc["name"], sc["sql"]):
+    _check(ScriptDoc, data, where)
+    sc = {"name": data.get("name"), "script": data.get("script")}
+    if err := script_fields_error(sc["name"], sc["script"]):
         raise YamlIOError(f"malformed {where}: {err}")
     return sc
 
@@ -208,6 +236,7 @@ def parse_document(text: str) -> tuple[str, Any]:
     if kind == "workspace":
         if data.get("queries"):
             raise YamlIOError(f"{_NO_QUERIES}: remove `queries` from the workspace document")
+        _check(WorkspaceDoc, data, "workspace document")
         raw_dashboards = data.get("dashboards") or []
         raw_hooks = data.get("hooks") or []
         raw_scripts = data.get("scripts") or []
@@ -294,5 +323,5 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
     for h in hooks:
         await upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=workspace_id)
     for sc in scripts:
-        await upsert_script(sc["name"], sc["sql"], workspace_id=workspace_id)
+        await upsert_script(sc["name"], sc["script"], workspace_id=workspace_id)
     return {"kind": kind, "dashboards": len(dashboards), "hooks": len(hooks), "scripts": len(scripts)}

@@ -130,6 +130,7 @@ class PostgresDriver:
     ident_quote: str = '"'
     backslash_escapes: bool = False
     doubles_quotes: bool = True
+    string_quote: str = "'"
 
     def parse_config(self, body: Any) -> tuple[PgConfig | None, str | None]:
         return parse_pg_config(body)
@@ -223,7 +224,7 @@ class PostgresDriver:
 
     async def run_sql(self, config: PgConfig, sql: str, database: str | None, max_rows: int) -> RowsResult | Err:
         if _FILE_WRITE.match(mask_sql(sql)):
-            return Err("run_sql refuses COPY and DO: they can write a file on the server")
+            return Err("run_query refuses COPY and DO: they can write a file on the server")
         try:
             async with (
                 _connect(config, database, RUN_SQL_TIMEOUT_SECONDS) as conn,

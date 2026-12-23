@@ -140,8 +140,7 @@ test("connect, pick a database, find it reconnected after a reload", async ({ pa
 });
 
 // req: user_guide/query/run-sql
-test("run SQL, pick columns, page and download CSV", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("run SQL, pick columns, page and download CSV", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items ORDER BY id");
   const output = frame.getByTestId("qv-results");
@@ -344,7 +343,7 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   await expect(rows.first()).not.toHaveAttribute("aria-current");
 });
 
-// req: user_guide/export-import/yaml-export-import, user_guide/export-import/ui
+// req: user_guide/export_import/yaml-export-import, user_guide/export_import/ui
 test("dashboard export import round trip", async ({ page, baseURL, shot }, testInfo) => {
   // Download a dashboard as YAML from the UI, drift the stored copy, then
   // import the downloaded file back and verify it overwrote the drift.
@@ -386,7 +385,7 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`session "${sid}"`);
 
   const script = "SELECT 1 AS a; SELECT name FROM items ORDER BY id";
-  const out = await mcpCall(baseURL!, "push_script", { session_id: sid, sql: script, run: true });
+  const out = await mcpCall(baseURL!, "push_script", { session_id: sid, script: script, run: true });
   expect(out.ok).toBe(true);
 
   // The browser opened the Scripts page, loaded the script and ran it all.
@@ -402,7 +401,7 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   ]);
   await textarea.press("End");
   await page.keyboard.type(" -- mine");
-  const blocked = await mcpCall(baseURL!, "push_script", { session_id: sid, sql: "SELECT 2" });
+  const blocked = await mcpCall(baseURL!, "push_script", { session_id: sid, script: "SELECT 2" });
   expect(blocked).toMatchObject({ ok: false, message: "blocked, user editing" });
   await expect(textarea).toHaveValue(script + " -- mine");
 
@@ -429,11 +428,11 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   await page.getByTestId("agent-toggle").click(); // disarm again
   await expect(page.getByTestId("agent-toggle")).not.toHaveAttribute("data-session-id");
   // ...and a push to an unknown id is reported as not delivered.
-  const lost = await mcpCall(baseURL!, "push_script", { session_id: "deadbeef", sql: "SELECT 2" });
+  const lost = await mcpCall(baseURL!, "push_script", { session_id: "deadbeef", script: "SELECT 2" });
   expect(lost.ok).toBe(false);
 });
 
-// req: user_guide/dashboard/dashboard-many-connections, user_guide/dashboard/federated, user_guide/queryview/federated-pill
+// req: user_guide/dashboard/dashboard-many-connections, user_guide/dashboard_authoring/federated, user_guide/queryview/federated-pill
 test("one dashboard shows ClickHouse and Postgres side by side", async ({ page, seeds, baseURL }) => {
   await connect(page, CH, await seeds.testDb());
   const pg = await savePostgresMarks(baseURL, seeds);
@@ -444,8 +443,8 @@ test("one dashboard shows ClickHouse and Postgres side by side", async ({ page, 
         name,
         html: '<b id="ch" data-qv-query="ch" data-qv-column="v"></b><b id="pg" data-qv-query="pg" data-qv-column="v"></b>',
         queries: {
-          ch: { connection: "clickhouse", sql: "SELECT v FROM marks" },
-          pg: { connection: pg.name, sql: "SELECT v FROM marks" },
+          ch: { connection: "clickhouse", query: "SELECT v FROM marks" },
+          pg: { connection: pg.name, query: "SELECT v FROM marks" },
         },
       },
     });

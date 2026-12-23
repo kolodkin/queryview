@@ -239,6 +239,7 @@ class MySqlDriver:
     ident_quote: str = "`"
     backslash_escapes: bool = True  # MySQL reads `\` as an escape in string literals by default
     doubles_quotes: bool = True
+    string_quote: str = "'"
 
     def parse_config(self, body: Any) -> tuple[MySqlConfig | None, str | None]:
         return parse_mysql_config(body)
@@ -320,7 +321,7 @@ class MySqlDriver:
 
     async def run_sql(self, config: MySqlConfig, sql: str, database: str | None, max_rows: int) -> RowsResult | Err:
         if _FILE_WRITE.search(mask_sql(sql, "mysql")):
-            return Err("run_sql refuses INTO OUTFILE and INTO DUMPFILE: they write a file on the server")
+            return Err("run_query refuses INTO OUTFILE and INTO DUMPFILE: they write a file on the server")
         try:
             async with _connect(config, database, RUN_SQL_TIMEOUT_SECONDS) as conn:
                 # Unwrapped SQL could otherwise write.

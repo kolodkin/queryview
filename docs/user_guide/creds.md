@@ -17,13 +17,17 @@ that file as private as the credentials: whoever reads it can decrypt them. The
 cipher and what happens when the key changes are in
 [storage.md](../architecture/storage.md#config-encryption).
 
+A GraphQL connection's **Secret** is stored the same way. The access token an
+OAuth sign-in returns is never stored: it is kept in memory and fetched again
+after a restart ([graphql.md](../architecture/graphql.md#connection)).
+
 ## The agent never reads credentials
 
 The agent's tools return connection metadata only — name, type, scope,
 creator, selected database. No tool returns a stored config. The edit form's
 endpoint blanks the password before sending it, so a saved password leaves the
 server only as an empty string. A connection the agent adds itself with
-`add_connection` is held in session memory and is never readable back.
+`add_connection` is held in memory and is never readable back.
 
 ## Locked connections
 
@@ -108,9 +112,3 @@ Browsing and queries open the database file read-only, with `ATTACH` and
 SQLite has no `read_text`-style function, so there is nothing to read an
 arbitrary file with. The Scripts page opens the file read-write so a script's
 own statements can write; `ATTACH` is available there.
-
-## Related docs
-
-- [connect.md](./connect.md) — creating, saving, and locking connections.
-- [mcp.md](./mcp.md) — the agent's tools and what they expose.
-- [storage.md](../architecture/storage.md#config-encryption) — how configs are encrypted.

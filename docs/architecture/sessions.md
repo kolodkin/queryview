@@ -100,7 +100,8 @@ browsers throttle a hidden tab's timers to about one run a minute.
 <!-- req: attach -->
 `POST /api/sessions/attach` decides in one server-side pass, so two tabs opening
 at once cannot race: the id the tab already has if it is free or already this
-tab's, else the most recently active unheld session, else a new one. The first
+tab's, else the most recently active named session if no tab holds it, else a
+new one — a held last session is not passed over for an older one. The first
 case falls through when a *different* live tab holds that id — duplicating a tab
 copies its `sessionStorage`, and the copy must not hijack the original.
 
@@ -116,10 +117,3 @@ The row is also the truth for the connection and its database. Every row the tab
 adopts is checked against the connection it shows. A switch the tab makes itself
 holds the heartbeat off, so no beat that read the row before it lands after it
 with the old database.
-
-## Related docs
-
-- [session.md](../user_guide/session.md) — sessions: what a tab remembers, refresh and the claim.
-- [storage.md](./storage.md) — the SQLite data directory and migrations.
-- [mcp.md](./mcp.md) — the MCP tools and channels.
-- [api.md](./api.md) — backend JSON API.

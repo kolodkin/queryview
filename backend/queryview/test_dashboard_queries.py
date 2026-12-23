@@ -33,6 +33,7 @@ class _RowsDriver:
     ident_quote = '"'
     backslash_escapes = False
     doubles_quotes = True
+    string_quote = "'"
 
     def parse_config(self, body):
         return {"v": 1}, None
@@ -76,7 +77,7 @@ def test_run_queries_needs_a_connected_session():
     assert out["ok"] is False and out["reason"] == "no-session"
 
 
-# --- With params: resolved and substituted here (docs/user_guide/dashboard.md#dashboard-parameters) ---
+# --- With params: resolved and substituted here (docs/user_guide/dashboard_authoring.md#dashboard-parameters) ---
 
 
 class _SeenDriver(_RowsDriver):
@@ -97,7 +98,7 @@ def _connected(monkeypatch, sid: str, driver=None):
 
 def test_run_dashboard_resolves_then_substitutes(monkeypatch):
     driver = _connected(monkeypatch, "s-p1")
-    params = [{"name": "pick", "options_sql": "SELECT n"}]
+    params = [{"name": "pick", "options_query": "SELECT n"}]
     out = asyncio.run(run_dashboard("s-p1", {"q": "SELECT {pick}"}, params, {}))
     assert out["ok"] and set(out["results"]) == {"q"}
     assert out["params"] == [{"name": "pick", "kind": "value", "options": ["1", "2"], "value": "1"}]
@@ -106,7 +107,7 @@ def test_run_dashboard_resolves_then_substitutes(monkeypatch):
 
 def test_run_dashboard_keeps_a_sent_value_the_options_offer(monkeypatch):
     driver = _connected(monkeypatch, "s-p1b")
-    params = [{"name": "pick", "options_sql": "SELECT n"}]
+    params = [{"name": "pick", "options_query": "SELECT n"}]
     out = asyncio.run(run_dashboard("s-p1b", {"q": "SELECT {pick}"}, params, {"pick": "2"}))
     assert out["params"][0]["value"] == "2" and driver.seen[-1] == "SELECT '2'"
 
@@ -125,9 +126,9 @@ def test_run_dashboard_reports_a_bad_value(monkeypatch):
     assert out == {"ok": False, "reason": "params", "message": "{r} is text: it cannot be an identifier"}
 
 
-def test_run_dashboard_reports_a_failing_options_sql(monkeypatch):
+def test_run_dashboard_reports_a_failing_options_query(monkeypatch):
     _connected(monkeypatch, "s-p4")
-    out = asyncio.run(run_dashboard("s-p4", {"q": "SELECT 1"}, [{"name": "r", "options_sql": "fail"}], {}))
+    out = asyncio.run(run_dashboard("s-p4", {"q": "SELECT 1"}, [{"name": "r", "options_query": "fail"}], {}))
     assert out == {"ok": False, "reason": "params", "message": "bad sql"}
 
 
@@ -199,7 +200,7 @@ def test_a_failing_query_stops_the_ones_still_running(monkeypatch):
     assert driver.finished == [] and driver.running == 0
 
 
-# --- A query run once per value of an `each` param (docs/user_guide/dashboard.md) ---
+# --- A query run once per value of an `each` param (docs/user_guide/dashboard_authoring.md) ---
 
 EACH = [{"name": "region", "kind": "each", "options": ["eu", "us", "ap"]}]
 
@@ -249,7 +250,7 @@ def test_no_values_is_an_empty_result(monkeypatch):
         monkeypatch,
         "s-each-none",
         {"sales": "SELECT {region}"},
-        [{"name": "region", "kind": "each", "options_sql": "SELECT 'none' WHERE 0"}],
+        [{"name": "region", "kind": "each", "options_query": "SELECT 'none' WHERE 0"}],
     )
     assert (out["results"], out["meta"]) == ({"sales": {}}, {"sales": []})
 
@@ -286,6 +287,7 @@ class _BacktickDriver(_SeenDriver):
     ident_quote = "`"
     backslash_escapes = True
     doubles_quotes = True
+    string_quote = "'"
 
 
 def _target(driver, config, database):
@@ -310,8 +312,8 @@ def _targets():
 def test_each_entry_runs_on_its_own_connection():
     here, there, looked, lookup = _targets()
     q = {
-        "sales": {"connection": "analytics", "sql": "SELECT 1"},
-        "orders": {"connection": "warehouse", "sql": "SELECT 2"},
+        "sales": {"connection": "analytics", "query": "SELECT 1"},
+        "orders": {"connection": "warehouse", "query": "SELECT 2"},
     }
     out = asyncio.run(run_dashboard_on(None, lookup, q, [], {}))
     assert out["ok"] and set(out["results"]) == {"sales", "orders"}
@@ -325,14 +327,17 @@ def test_each_entry_runs_on_its_own_connection():
 
 def test_a_connection_is_looked_up_once_per_run():
     _, there, looked, lookup = _targets()
-    q = {n: {"connection": "warehouse", "sql": f"SELECT {i}"} for i, n in enumerate("abc")}
+    q = {n: {"connection": "warehouse", "query": f"SELECT {i}"} for i, n in enumerate("abc")}
     asyncio.run(run_dashboard_on(None, lookup, q, [], {}))
     assert looked == [("warehouse", None)] and len(there.seen) == 3
 
 
 def test_an_unknown_connection_fails_its_query_by_name():
     *_, lookup = _targets()
-    q = {"sales": {"connection": "analytics", "sql": "SELECT 1"}, "orders": {"connection": "nope", "sql": "SELECT 2"}}
+    q = {
+        "sales": {"connection": "analytics", "query": "SELECT 1"},
+        "orders": {"connection": "nope", "query": "SELECT 2"},
+    }
     out = asyncio.run(run_dashboard_on(None, lookup, q, [], {}))
     assert (out["ok"], out["reason"], out["message"]) == (False, "query", 'orders: unknown connection "nope"')
     assert {c["name"]: c["status"] for c in out["connections"]} == {"analytics": "ok", "nope": "unknown"}
@@ -341,7 +346,10 @@ def test_an_unknown_connection_fails_its_query_by_name():
 
 def test_a_failing_query_fails_its_connection_only():
     *_, lookup = _targets()
-    q = {"sales": {"connection": "analytics", "sql": "SELECT 1"}, "orders": {"connection": "warehouse", "sql": "fail"}}
+    q = {
+        "sales": {"connection": "analytics", "query": "SELECT 1"},
+        "orders": {"connection": "warehouse", "query": "fail"},
+    }
     out = asyncio.run(run_dashboard_on(None, lookup, q, [], {}))
     assert (out["ok"], out["message"]) == (False, "orders: bad sql")
     assert [(c["status"], c.get("message")) for c in out["connections"]] == [
@@ -354,16 +362,16 @@ def test_a_value_is_quoted_for_the_connection_its_query_runs_on():
     here, there, _, lookup = _targets()
     params = [{"name": "col", "kind": "identifier", "options": ["city"]}, {"name": "who", "options": ["a\\b"]}]
     sql = "SELECT {col} WHERE u = {who}"
-    q = {"sales": {"connection": "analytics", "sql": sql}, "orders": {"connection": "warehouse", "sql": sql}}
+    q = {"sales": {"connection": "analytics", "query": sql}, "orders": {"connection": "warehouse", "query": sql}}
     asyncio.run(run_dashboard_on(None, lookup, q, params, {}))
     assert here.seen == ["SELECT \"city\" WHERE u = 'a\\b'"]
     assert there.seen == ["SELECT `city` WHERE u = 'a\\\\b'"]
 
 
-def test_options_sql_runs_on_the_params_connection():
+def test_options_query_runs_on_the_params_connection():
     here, there, _, lookup = _targets()
-    params = [{"name": "r", "options_sql": "SELECT r", "connection": "warehouse"}]
-    q = {"sales": {"connection": "analytics", "sql": "SELECT {r}"}}
+    params = [{"name": "r", "options_query": "SELECT r", "connection": "warehouse"}]
+    q = {"sales": {"connection": "analytics", "query": "SELECT {r}"}}
     out = asyncio.run(run_dashboard_on(None, lookup, q, params, {}))
     assert there.seen == ["SELECT r"] and len(here.seen) == 1
     assert [(c["name"], c["queries"]) for c in out["connections"]] == [("analytics", ["sales"]), ("warehouse", [])]
@@ -371,16 +379,16 @@ def test_options_sql_runs_on_the_params_connection():
 
 def test_an_unknown_connection_on_a_param_is_a_params_error():
     *_, lookup = _targets()
-    params = [{"name": "r", "options_sql": "SELECT r", "connection": "nope"}]
+    params = [{"name": "r", "options_query": "SELECT r", "connection": "nope"}]
     out = asyncio.run(run_dashboard_on(None, lookup, {}, params, {}))
     assert (out["ok"], out["reason"], out["message"]) == (False, "params", 'r: unknown connection "nope"')
     assert [c["status"] for c in out["connections"]] == ["unknown"]
 
 
-def test_a_failing_options_sql_fails_its_params_connection():
+def test_a_failing_options_query_fails_its_params_connection():
     *_, lookup = _targets()
-    params = [{"name": "r", "options_sql": "fail", "connection": "warehouse"}]
-    q = {"sales": {"connection": "analytics", "sql": "SELECT {r}"}}
+    params = [{"name": "r", "options_query": "fail", "connection": "warehouse"}]
+    q = {"sales": {"connection": "analytics", "query": "SELECT {r}"}}
     out = asyncio.run(run_dashboard_on(None, lookup, q, params, {}))
     assert (out["ok"], out["reason"]) == (False, "params")
     assert [(c["name"], c["status"], c.get("message")) for c in out["connections"]] == [
@@ -392,7 +400,7 @@ def test_a_failing_options_sql_fails_its_params_connection():
 def test_a_query_per_value_fans_out_on_its_own_connection():
     here, there, _, lookup = _targets()
     params = [{"name": "region", "kind": "each", "options": ["eu", "us"]}]
-    q = {"orders": {"connection": "warehouse", "sql": "SELECT {region}"}}
+    q = {"orders": {"connection": "warehouse", "query": "SELECT {region}"}}
     asyncio.run(run_dashboard_on(None, lookup, q, params, {}))
     assert there.seen == ["SELECT 'eu'", "SELECT 'us'"] and here.seen == []
 
@@ -440,7 +448,7 @@ def _warehouse(monkeypatch, owner="s-wh-owner", requires_database=False):
     return wh
 
 
-ORDERS = {"orders": {"connection": "warehouse", "sql": "SELECT 2"}}
+ORDERS = {"orders": {"connection": "warehouse", "query": "SELECT 2"}}
 
 
 # req: architecture/dashboards/named-connection
@@ -497,7 +505,7 @@ def test_naming_the_sessions_own_connection_uses_its_selected_database(monkeypat
 def test_the_entrys_database_wins(monkeypatch):
     wh = _warehouse(monkeypatch, owner="s-entry-db")
     assert asyncio.run(connect.select_database("s-entry-db", "today"))["ok"]
-    q = {"orders": {"connection": "warehouse", "sql": "SELECT 2", "database": "archive"}}
+    q = {"orders": {"connection": "warehouse", "query": "SELECT 2", "database": "archive"}}
     out = asyncio.run(run_dashboard("s-entry-db", q, [], {}))
     assert out["ok"] and wh.databases == ["archive"] and out["connections"][0]["database"] == "archive"
 
@@ -535,7 +543,7 @@ def test_a_query_with_its_own_database_runs_under_the_sessions_timeout(monkeypat
     wh = _warehouse(monkeypatch)
     sid = asyncio.run(sessions.create_session()).id
     asyncio.run(sessions.patch_session(sid, ui={"app": {"queryTimeout": 45}}))
-    q = {"orders": {"connection": "warehouse", "sql": "SELECT 2", "database": "archive"}}
+    q = {"orders": {"connection": "warehouse", "query": "SELECT 2", "database": "archive"}}
     assert asyncio.run(run_dashboard(sid, q, [], {}))["ok"]
     assert wh.timeouts == [45]
 
@@ -598,3 +606,113 @@ def test_a_query_reads_the_stored_workspace_value(monkeypatch):
     _ws_value(sid, "inq", "eu", store=True)
     out = asyncio.run(run_dashboard(sid, {"q": "SELECT {workspace.inq}"}, _ws_param("inq"), {}))
     assert out["ok"] and driver.seen[-1] == "SELECT 'eu'"
+
+
+# --- on_error: report and when (docs/architecture/dashboards.md, isolated-failure, skip-when-order) ---
+
+
+class _DownDriver(_SeenDriver):
+    async def run_query(self, c, sql, database, limit, offset, order_by):
+        self.seen.append(sql)
+        return Err("connection refused")
+
+
+def _isolating():
+    """analytics works; down refuses connections; locked and nope fail their lookup."""
+    here, down = _SeenDriver(), _DownDriver()
+    looked: list[str] = []
+
+    async def lookup(name, database):
+        looked.append(name)
+        if name == "analytics":
+            return _target(here, {"v": 1}, "main")
+        if name == "down":
+            return _target(down, {"v": 3}, "main")
+        if name == "locked":
+            return LookupError_("locked", f'connection "{name}" is locked')
+        return LookupError_("unknown", f'unknown connection "{name}"')
+
+    return here, looked, lookup
+
+
+def _two(bad: str, report: bool) -> dict:
+    extra = {"on_error": "report"} if report else {}
+    return {
+        "sales": {"connection": "analytics", "query": "SELECT 1", **extra},
+        "orders": {"connection": bad, "query": "SELECT 2", **extra},
+    }
+
+
+# req: architecture/dashboards/isolated-failure
+@pytest.mark.parametrize("bad, status", [("nope", "unknown"), ("locked", "locked"), ("down", "failed")])
+def test_report_keeps_the_other_connection(bad, status):
+    *_, lookup = _isolating()
+    out = asyncio.run(run_dashboard_on(None, lookup, _two(bad, True), [], {}))
+    assert out["ok"] and set(out["results"]) == {"sales"} and "orders" not in out["meta"]
+    assert out["query_status"]["sales"] == {"status": "ok"}
+    assert out["query_status"]["orders"]["status"] == "failed"
+    assert {c["name"]: c["status"] for c in out["connections"]}[bad] == status
+
+
+# req: architecture/dashboards/fail-fast
+@pytest.mark.parametrize("bad", ["nope", "locked", "down"])
+def test_without_report_one_bad_connection_fails_the_run(bad):
+    *_, lookup = _isolating()
+    out = asyncio.run(run_dashboard_on(None, lookup, _two(bad, False), [], {}))
+    assert (out["ok"], out["reason"]) == (False, "query") and out["message"].startswith("orders: ")
+
+
+# req: architecture/dashboards/isolated-failure
+def test_a_failing_query_leaves_its_sibling_on_the_same_connection():
+    here, _, lookup = _isolating()
+    q = {
+        "good": {"connection": "analytics", "query": "SELECT 1", "on_error": "report"},
+        "bad": {"connection": "analytics", "query": "fail", "on_error": "report"},
+    }
+    out = asyncio.run(run_dashboard_on(None, lookup, q, [], {}))
+    assert out["ok"] and set(out["results"]) == {"good"}
+    assert out["query_status"]["bad"] == {"status": "failed", "message": "bad: bad sql"}
+    assert [(c["status"], c["message"]) for c in out["connections"]] == [("failed", "bad: bad sql")]
+
+
+# req: architecture/dashboards/isolated-failure
+def test_when_every_query_fails_the_run_fails():
+    *_, lookup = _isolating()
+    q = {
+        "a": {"connection": "nope", "query": "SELECT 1", "on_error": "report"},
+        "b": {"connection": "down", "query": "SELECT 2", "on_error": "report"},
+    }
+    out = asyncio.run(run_dashboard_on(None, lookup, q, [], {}))
+    assert (out["ok"], out["reason"], out["message"]) == (False, "query", 'a: unknown connection "nope"')
+    assert set(out["query_status"]) == {"a", "b"}
+
+
+TENANTS = [{"name": "tenants", "kind": "text", "default": "analytics"}]
+
+
+def _when(name: str) -> dict:
+    return {"param": "tenants", "has_line": name}
+
+
+# req: architecture/dashboards/skip-when-order
+def test_a_skipped_query_is_never_looked_up():
+    here, looked, lookup = _isolating()
+    q = {
+        "sales": {"connection": "analytics", "query": "SELECT 1", "when": _when("analytics")},
+        "orders": {"connection": "nope", "query": "SELECT 2", "when": _when("nope")},
+    }
+    out = asyncio.run(run_dashboard_on(None, lookup, q, TENANTS, {}))
+    assert out["ok"] and set(out["results"]) == {"sales"}
+    assert looked == ["analytics"] and here.seen == ["SELECT 1"]
+    assert out["query_status"]["orders"] == {"status": "skipped"}
+    assert [(c["name"], c["status"]) for c in out["connections"]] == [("analytics", "ok"), ("nope", "skipped")]
+
+
+# req: architecture/dashboards/skip-when-order
+def test_the_params_value_picks_what_runs():
+    _, looked, lookup = _isolating()
+    q = {n: {"connection": "analytics", "query": f"SELECT '{n}'", "when": _when(n)} for n in ("eastgate", "acmecorp")}
+    out = asyncio.run(run_dashboard_on(None, lookup, q, TENANTS, {"tenants": " Acmecorp \n"}))
+    assert set(out["results"]) == {"acmecorp"} and out["query_status"]["eastgate"] == {"status": "skipped"}
+    out = asyncio.run(run_dashboard_on(None, lookup, q, TENANTS, {"tenants": ""}))
+    assert out["ok"] and out["results"] == {} and looked == ["analytics"]

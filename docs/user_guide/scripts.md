@@ -4,7 +4,7 @@ The **Scripts** page (`/scripts`) is a flat SQL textbox: whatever you type runs
 **as written** against the session's selected database — `CREATE`, `INSERT`,
 `ALTER`, `DROP` included — with no pagination wrapper and no column pickers.
 A dashboard's [**New query**](./dashboard.md#the-page-dashboard) wraps a
-single `SELECT` for paging, saving and presentation; the MCP `run_sql` tool
+single `SELECT` for paging, saving and presentation; the MCP `run_query` tool
 stays read-only (see
 [Agent pushes](#agent-pushes) for the script tools). Before a
 database is selected the page redirects to Connect.
@@ -15,7 +15,7 @@ database is selected the page redirects to Connect.
 You can run a multi-statement script, writes included, that stops at the
 first error.
 
-- A `;`-separated script runs as written, `CREATE` and `INSERT` included, and
+- A `;`-separated script ([how it is split](../architecture/scripts.md)) runs as written, `CREATE` and `INSERT` included, and
   shows the last statement's rows.
 - A failing statement stops the run: you are told which one failed and
   why, and the statements after it do not run.
@@ -72,7 +72,7 @@ The header keeps scripts by name, per workspace; every connection lists them.
   characters — and refuses one already taken.
 - **Rename** — renames the script shown.
 - **Delete** — deletes it; its text stays on the scratchpad.
-- **Export** / **Import** — the script as YAML ([export-import.md](./export-import.md)).
+- **Export** / **Import** — the script as YAML ([export_import.md](./export_import.md)).
 
 While a script loads, saves, renames or deletes, the list and these buttons wait for it.
 
@@ -153,6 +153,9 @@ Values arrive in the same JSON shape as every other result
   the run's connection, in write mode. A statement that returns columns shows
   its rows; any other reports what it changed
   (`2 nodes created, 1 relationship created`), or `OK`.
+<!-- req: graphql-script -->
+- **GraphQL** — each statement is a whole document: an operation with the
+  fragments it uses. This is where a `mutation` runs.
 <!-- req: neo4j-graph -->
 - A Neo4j statement whose rows hold nodes or relationships shows them as a
   graph beside its table ([graph.md](./graph.md)).
@@ -184,7 +187,7 @@ you are not typing in it replaces unsaved text.
 On a DuckDB or SQLite connection a script, the agent's included, can write
 any file QueryView's process can: DuckDB's `COPY ... TO` writes any path, and
 SQLite's `ATTACH` opens or creates any SQLite file, QueryView's own
-`db.sqlite` among them. `run_sql` refuses both.
+`db.sqlite` among them. `run_query` refuses both.
 
 ```sql
 ATTACH '/home/user/elsewhere.db' AS x;
@@ -202,18 +205,9 @@ privileges decide, read-only transaction or not:
 - **Postgres**, for a superuser: `COPY … TO` writes a file, `COPY … TO PROGRAM`
   runs a command.
 
-`run_sql` refuses `INTO OUTFILE`, `INTO DUMPFILE`, `COPY` and `DO` (a block
+`run_query` refuses `INTO OUTFILE`, `INTO DUMPFILE`, `COPY` and `DO` (a block
 can run `COPY`) outside quotes and comments. The check reads the text, so it
 can be dodged, and scripts get none: give an agent's connection a login
 without file privileges — no FILE on MySQL; no superuser,
 `pg_read_server_files`, `pg_write_server_files` or
 `pg_execute_server_program` on Postgres.
-
-## Related docs
-
-- [query.md](./query.md) — querying: pagination, the results grid, CSV.
-- [dashboard.md](./dashboard.md) — dashboards and **New query**.
-- [queryview.md](./queryview.md) — the Connect page and the app's pages.
-- [session.md](./session.md) — what a session remembers.
-- [export-import.md](./export-import.md) — scripts as YAML.
-- [scripts.md](../architecture/scripts.md) — how this page and the server split a script alike.

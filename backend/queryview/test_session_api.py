@@ -25,6 +25,21 @@ def test_attach_requires_a_tab_token():
     assert r.status_code == 400
 
 
+# req: architecture/sessions/attach
+def test_attach_starts_a_new_session_when_the_last_named_one_is_held():
+    client = TestClient(app)
+    ids = []
+    for tab, label in (("tab-http-old", "older report"), ("tab-http-last", "last report")):
+        sid = client.post("/api/sessions/select", json={"tab": tab}).json()["session"]["id"]
+        client.patch(f"/api/sessions/{sid}", json={"label": label})
+        ids.append(sid)
+    client.post("/api/sessions/release", json={"tab": "tab-http-old"})
+    # The older one is free, but the last one is held: no falling back to it.
+    fresh = client.post("/api/sessions/attach", json={"tab": "tab-http-new"}).json()["session"]
+    assert fresh["id"] not in ids
+    assert fresh["pinned"] is False
+
+
 # req: architecture/api/session-scoped-api
 def test_patch_and_read_back_through_the_header():
     client = TestClient(app)

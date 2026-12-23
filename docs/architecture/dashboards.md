@@ -1,7 +1,8 @@
 # Dashboard query runs
 
-How a dashboard's queries run and which connection each runs on. Building and
-using a dashboard is in [dashboard.md](../user_guide/dashboard.md); the request
+How a dashboard's queries run and which connection each runs on. Building a
+dashboard is in [dashboard_authoring.md](../user_guide/dashboard_authoring.md)
+and using one in [dashboard.md](../user_guide/dashboard.md); the request
 and reply are in [api.md](./api.md).
 
 ## Running the queries: `/api/runqueries`
@@ -16,14 +17,16 @@ returns column-oriented results and the resolved selectors. Up to five queries
 run at once, across connections. Switching the connection or database re-runs
 them.
 
-A [federated](../user_guide/dashboard.md#federated-dashboards) dashboard's queries and
-`options_sql` each run on the connection they name instead, with no session
+A [federated](../user_guide/dashboard_authoring.md#federated-dashboards) dashboard's queries and
+`options_query` each run on the connection they name instead, with no session
 gate: it runs in a disconnected session, or one on a locked connection. Its
 reply, failed or not, carries `connections`, one entry per named connection
 in first-use order: `{name, database, status, queries, message?}`, `status`
-being `ok`, `failed` (a query or `options_sql` on it failed, or it has no
-database), `locked` or `unknown`. A mixed body is a `400`:
-`every query and options_sql names a connection, or none does`.
+being `ok`, `failed` (a query or `options_query` on it failed, or it has no
+database), `locked`, `unknown` or `skipped` (every query on it was skipped,
+and no param uses it). It also carries `query_status`, `{name: {status,
+message?}}` per query. A mixed body is a `400`:
+`every query and options_query names a connection, or none does`.
 
 <!-- req: fail-fast -->
 It is **fail-fast**: if any query fails, or the session is not connected or has
@@ -33,14 +36,27 @@ query is present in `window.queries`. A failing query's message is prefixed with
 its panel name (e.g. `churn: Unknown table …`) so it's clear which one to fix. When
 several fail, the first in the dashboard's order is the one reported.
 
+<!-- req: isolated-failure -->
+An entry with [`on_error: report`](../user_guide/dashboard_authoring.md#one-tenant-failing)
+is the exception: its failed lookup or query is recorded in `query_status`
+and on its connection, it is left out of `results` and `meta`, and the run
+replies `ok`. Its fan-out values stop at the first failing one, and the
+other queries are not cancelled. When no query that ran succeeded, the run
+fails as above with the first failure.
+
+<!-- req: skip-when-order -->
+A run resolves the params first, looking up only their connections. It
+then drops each entry whose [`when`](../user_guide/dashboard_authoring.md#skipping-a-query-by-a-parameter)
+is false, and only then looks up the rest. A param error still fails the run.
+
 ## Which connection, which database
 
 <!-- req: named-connection -->
 Each `(connection, database)` a federated run names is looked up once, before
 any query runs, on the requesting session:
 
-1. The name resolves to this session's session connection, else the saved
-   one. None: `orders: unknown connection "warehouse"`.
+1. The name resolves to this session's session connection or one the agent
+   added, else the saved one. None: `orders: unknown connection "warehouse"`.
 2. A locked saved connection needs this tab's unlock token. Without it:
    `orders: connection "warehouse" is locked`.
 3. The database is the entry's `database`; else the session's selected one
@@ -48,9 +64,9 @@ any query runs, on the requesting session:
    stored one; else the one its config pins. None on a driver that needs one:
    `orders: no database selected on "warehouse"`.
 
-A failed lookup fails the query (`reason: query`), or for an `options_sql`,
+A failed lookup fails the query (`reason: query`), or for an `options_query`,
 its params (`reason: params`). Placeholders are quoted in the dialect of the
-connection the SQL runs on. A [widget](../user_guide/dashboard.md#widgets) over a
+connection the SQL runs on. A [widget](../user_guide/dashboard_authoring.md#widgets) over a
 federated query sends `connection` and `database` to `/api/db/query` and
 `/api/db/describe`, which apply the same lookup.
 
@@ -58,7 +74,7 @@ federated query sends `connection` and `database` to `/api/db/query` and
 
 <!-- req: workspace-param-run -->
 A run for a session settles each declared
-[workspace parameter](../user_guide/dashboard.md#workspace-parameters) from
+[workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters) from
 the session's workspace before the other params resolve. A run that carries a
 value for it uses that value; one that does not uses the
 [stored](./storage.md#workspace-values) one, else the `default`.
@@ -85,9 +101,3 @@ since a newer value would leave the other blocks on the older one.
 
 **Why:** sent as is, a page opened before someone else's edit would write its
 old text back on its next re-run of any other selector.
-
-## Related docs
-
-- [dashboard.md](../user_guide/dashboard.md) — dashboards and how agents author them.
-- [api.md](./api.md) — `/api/runqueries`, `/api/db/query` and `/api/db/describe`.
-- [overview.md](./overview.md#isolation--security) — how a dashboard's HTML is isolated.

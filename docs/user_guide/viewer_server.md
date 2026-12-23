@@ -19,10 +19,10 @@ endpoints. For how dashboards reach the repo see [gitsync.md](gitsync.md).
 ```
 
 <!-- req: same-rendering -->
-- **Same rendering:** [parameters](dashboard.md#dashboard-parameters),
-  [widgets](dashboard.md#widgets) (paging, sorting, CSV) and
+- **Same rendering:** [parameters](dashboard_authoring.md#dashboard-parameters),
+  [widgets](dashboard_authoring.md#widgets) (paging, sorting, CSV) and
   [**Snapshot**](dashboard.md#snapshot) work as in the app, except a
-  [workspace parameter](dashboard.md#workspace-parameters): the server keeps
+  [workspace parameter](dashboard_authoring.md#workspace-parameters): the server keeps
   no workspace values, so its box opens on `default` and an edit lasts the visit
   (a read-only one takes none).
   <!-- req: shareable -->
@@ -30,7 +30,7 @@ endpoints. For how dashboards reach the repo see [gitsync.md](gitsync.md).
   connection. Without it the page reopens the browser's last pick (kept in its
   local storage), else the first connection.
   <!-- req: federated -->
-- **Federated:** a [federated dashboard](./dashboard.md#federated-dashboards) names
+- **Federated:** a [federated dashboard](./dashboard_authoring.md#federated-dashboards) names
   its connections from the config file's `connections`, so the connection
   picker is hidden and the page lists them (without **Unlock**; there are no
   locks). An unknown name fails that query.
@@ -63,6 +63,8 @@ connections:
 - A connection is a `name` and `type` plus that driver's
   [connection fields](connect.md#drivers). `database` is the one database it runs
   on, required for ClickHouse, Postgres, MySQL and Neo4j: there is no picker.
+- A key the file does not list here is
+  [refused](../architecture/storage.md#strict-yaml) at startup.
 - A DuckDB connection whose `path` is a folder is refused: its SQL could read
   any file on the server, this config included.
 
@@ -99,12 +101,4 @@ repo appears within `sync_interval`, with nothing to click.
   as a quoted string, at most 10,000 characters.
 - **The repo decides the SQL.** Whoever can push to it chooses what runs, so
   give each connection a read-only database login without file privileges
-  (see [future.md](../future.md#run_sql-server-side-file-access)).
-
-## Related docs
-
-- [dashboard.md](dashboard.md) — what a dashboard is and how it renders.
-- [gitsync.md](gitsync.md) — how dashboards reach the repo, and its URL form.
-- [connect.md](connect.md) — drivers and their connection fields.
-- [viewer_server_docker.md](./viewer_server_docker.md) — running the server.
-- [viewer_server_api.md](../architecture/viewer_server_api.md) — its endpoints.
+  (see [scripts.md](./scripts.md#file-writes)).

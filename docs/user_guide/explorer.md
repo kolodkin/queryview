@@ -36,8 +36,7 @@ You can browse tables and page through their rows without typing SQL.
 ```
 
 <!-- req: sidebar -->
-- **Sidebar** — the tables of the session's selected database, from
-  `GET /api/db/tables`. A DuckDB folder connection adds a **Union by name**
+- **Sidebar** — the tables of the session's selected database. A DuckDB folder connection adds a **Union by name**
   checkbox beside the heading (see [DuckDB folder mode](#duckdb-folder-mode)).
   ClickHouse, Postgres and MySQL views (materialized ones included) follow
   the tables under a **Views** heading; other drivers list views among the tables.
@@ -56,8 +55,7 @@ You can browse tables and page through their rows without typing SQL.
   256px default (200–600px); ←/→ nudge it, Home or a double-click resets, as
   does a **Reset width** button beside the *Tables* heading. A name that still
   overflows truncates, with the full name as a tooltip. The width persists
-  under the the session's `ui` blob key (see `frontend/src/app/session.ts`:
-  one key per view, settings as JSON, so a new option costs no new key).
+  with the session.
 - **Rows panel** — the selected table's rows. The selection lives in the URL
   (`/explorer?table=<name>`), with the shown columns and sort, so reloads and
   links land on the same view (see
@@ -87,37 +85,14 @@ semantics:
   <!-- req: refresh -->
 - **Refresh** — the ↻ after the table name re-runs the browse query at the
   current offset; the row loader shows meanwhile.
-- **Pagination** — Limit (applies on blur) plus Previous/Next, mapping to the
-  query API's `limit`/`offset`.
+- **Pagination** — Limit (applies on blur) plus Previous/Next.
 - **Long values** — columns fit their widest value, capped at 50 characters;
   longer values scroll inside their cell and get a button opening the
   parsed/raw [cell popup](./query.md#long-values).
 
-The browse SELECT always selects `*` and comes from the server: each
-`/api/db/tables` entry carries its ready-to-run `query`, quoted with the
-driver's own identifier quote (backticks for ClickHouse, double quotes for
-Postgres/DuckDB/SQLite) — the frontend never guesses dialect quoting.
-
-## Table listing per driver
-
-`GET /api/db/tables` lists `{name, rows, bytes, query}` per table via the
-driver's `list_tables` (`query` is attached by the session layer). Rows and
-bytes are cheap engine estimates — never a `COUNT(*)` scan — and null when the
-engine doesn't track them:
-
-| Driver     | Names                                                       | Estimates |
-| ---------- | ----------------------------------------------------------- | --------- |
-| ClickHouse | `system.tables` for the selected database (same set as `SHOW TABLES`); `view: true` for the `View`, `MaterializedView`, `LiveView` and `WindowView` engines | `total_rows` / `total_bytes` (null for views) |
-| Postgres   | `pg_class` for the `public` schema, tables and views — what an unqualified name resolves to under the default `search_path`; `view: true` for `relkind` `v`/`m`; other schemas need explicit SQL on the query page | planner's `reltuples` (null until first ANALYZE/VACUUM) / `pg_total_relation_size` |
-| MySQL      | `information_schema.TABLES` for the selected database; `view: true` for `TABLE_TYPE` `VIEW` / `SYSTEM VIEW` | `TABLE_ROWS` (estimate, null for views) / `DATA_LENGTH + INDEX_LENGTH` |
-| Neo4j      | the selected database's node labels (`CALL db.labels()`) | node count from the count store, no scan; no size |
-| DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) |
-| DuckDB folder | the selected folder's data files and `*.<ext>` globs (below) | rows null (never scanned); bytes = file size, summed for a glob |
-| SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) |
-
-Like `/api/db/query` and `/api/db/describe`, the endpoint is session-scoped and
-gated: no active connection or (for drivers with a picker) no selected database
-is a 409.
+The browse SELECT always selects `*`, quoted for the connection's driver; where
+each driver's names and estimates come from is in
+[overview.md](../architecture/overview.md#table-listing-per-driver).
 
 ## Neo4j labels
 
@@ -131,6 +106,28 @@ on the [Dashboard page](./query.md#cypher-on-neo4j).
 A label page opens with its table on the left and an empty graph on the
 right; picking a node draws its neighbourhood
 ([graph.md](./graph.md#a-nodes-neighbourhood)).
+
+## GraphQL fields
+
+<!-- req: graphql-fields -->
+On a GraphQL connection the sidebar lists the API's root query fields. Picking
+one runs a query of that field's plain values; a field that only wraps a list
+shows the list's rows. An API that does not allow introspection shows an error
+there, and its queries still run on the [Dashboard page](./query.md#graphql).
+
+## Cursor paging
+
+<!-- req: cursor-paging -->
+Some GraphQL fields page by cursor: the API hands out an opaque marker for the
+next page and cannot jump to a page or go back. On such a result:
+
+- **Next →** fetches the page after this one, and is disabled on the last.
+- **← Previous** is disabled.
+- `offset N` reads `cursor …` and the cursor's last 5 characters, the part
+  that changes from page to page; hover it for the whole value. The first page
+  reads `cursor`.
+- **Refresh**, a new **Limit** and a change of **Order by** start again from
+  the first page.
 
 ## DuckDB folder mode
 

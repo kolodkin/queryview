@@ -12,7 +12,7 @@ from queryview import mcp_server, sessions
 from queryview.connect import _save_active_connection, open_saved
 from queryview.dashboard_entries import MIXED
 from queryview.drivers.duckdb import DuckConfig
-from queryview.mcp_server import _AGENT_DRIVERS, mcp, push_dashboard, run_dashboard
+from queryview.mcp_server import _FILE_REFUSED, mcp, push_dashboard, run_dashboard
 from queryview.test_mcp_connections import _agent_add, _connected_session, _run
 
 REGION = [{"name": "region", "options": ["eu", "us"]}]
@@ -136,13 +136,13 @@ def test_a_blank_query_is_skipped():
 
 
 def _orders(connection: str) -> dict:
-    return {"orders": {"connection": connection, "sql": "SELECT 2 AS n"}}
+    return {"orders": {"connection": connection, "query": "SELECT 2 AS n"}}
 
 
 # req: architecture/mcp/run-dashboard
 def test_a_query_runs_on_the_connection_it_names():
     sid = _connected_session("rd-named-main")
-    assert _agent_add(sid, "rd-named-wh")["ok"]
+    assert _agent_add("rd-named-wh")["ok"]
     out = _run(run_dashboard(sid, _orders("rd-named-wh")))
     assert out["ok"] is True and out["results"] == {"orders": {"n": [2]}}
     assert [(c["name"], c["status"], c["queries"]) for c in out["connections"]] == [("rd-named-wh", "ok", ["orders"])]
@@ -151,7 +151,7 @@ def test_a_query_runs_on_the_connection_it_names():
 # req: architecture/mcp/run-dashboard
 def test_a_disconnected_session_runs_named_queries():
     sid = _run(sessions.create_session()).id
-    assert _agent_add(sid, "rd-loose-wh")["ok"]
+    assert _agent_add("rd-loose-wh")["ok"]
     out = _run(run_dashboard(sid, _orders("rd-loose-wh")))
     assert out["ok"] is True and out["results"] == {"orders": {"n": [2]}} and out["database"] is None
 
@@ -161,7 +161,7 @@ def test_a_file_connection_the_agent_did_not_add_is_refused():
     _run(_save_active_connection("rd-user-duck", DuckConfig(":memory:"), "duckdb"))
     out = _run(run_dashboard(_run(sessions.create_session()).id, _orders("rd-user-duck")))
     assert out["ok"] is False
-    assert out["message"] == f"orders: the agent may switch only to {', '.join(_AGENT_DRIVERS)} connections"
+    assert out["message"] == f"orders: {_FILE_REFUSED}"
     assert [c["status"] for c in out["connections"]] == ["failed"]
 
 
@@ -171,10 +171,23 @@ def test_a_malformed_entry_is_refused():
     assert out == {"ok": False, "message": "query 'orders': connection must be a non-empty string"}
 
 
+# req: architecture/storage/legacy-sql-keys
+def test_the_old_keys_are_refused_by_name(tmp_path):
+    sid = _connected_session("rd-old-keys")
+    out = _run(run_dashboard(sid, {"orders": {"connection": "warehouse", "sql": "SELECT 1"}}))
+    assert out == {"ok": False, "message": "query 'orders': sql is now query"}
+    old_param = [{"name": "col", "kind": "dimension", "options_sql": "SELECT 1"}]
+    out = _run(run_dashboard(sid, {"q": "SELECT 1"}, params=old_param))
+    assert out == {"ok": False, "message": "invalid params[0] options_sql is now options_query"}
+    (tmp_path / "queries.yaml").write_text("orders:\n  connection: warehouse\n  sql: SELECT 1\n")
+    out = _run(run_dashboard(sid, dir=str(tmp_path)))
+    assert out == {"ok": False, "message": "malformed dashboard file: query 'orders': sql is now query"}
+
+
 # req: architecture/mcp/run-dashboard
 def test_a_mixed_dashboard_is_refused():
     sid = _connected_session("rd-mixed")
-    assert _agent_add(sid, "rd-mixed-wh")["ok"]
+    assert _agent_add("rd-mixed-wh")["ok"]
     out = _run(run_dashboard(sid, {**_orders("rd-mixed-wh"), "q": "SELECT 1"}))
     assert out == {"ok": False, "message": MIXED}
 

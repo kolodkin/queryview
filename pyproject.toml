@@ -1,7 +1,7 @@
 [project]
 name = "queryview"
 dynamic = ["version"]
-description = "Local SQL workbench for ClickHouse, Postgres, MySQL, DuckDB and SQLite (and Cypher for Neo4j), with a built-in MCP server for AI agents"
+description = "Local SQL workbench for ClickHouse, Postgres, MySQL, DuckDB and SQLite (Cypher for Neo4j, queries for GraphQL APIs), with a built-in MCP server for AI agents"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
@@ -23,6 +23,7 @@ dependencies = [
     "duckdb>=2.0.1",
     "pyyaml>=6",
     "aiomysql>=0.2",
+    "pydantic>=2",
     "pydantic-monty==1.7.0",
     "neo4j>=6",
     "python-dotenv>=1.2.4",
@@ -39,7 +40,9 @@ queryview-server = "queryview.server.main:run"
 
 [dependency-groups]
 test = [
+    "graphql-core>=3.2",
     "pytest>=8",
+    "pytest-xdist>=3.6",
 ]
 dev = [
     { include-group = "test" },

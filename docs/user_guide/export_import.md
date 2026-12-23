@@ -46,7 +46,7 @@ html: |
   <html>...</html>
 queries:
   panel1: SELECT ...
-params: # optional selectors, see dashboard.md#dashboard-parameters
+params: # optional selectors, see dashboard_authoring.md#dashboard-parameters
   - { name: region, options: [eu, us] }
 ```
 
@@ -65,7 +65,7 @@ env: [WATCH_REGION] # optional
 # kind: script — one saved script
 kind: script
 name: load_staging
-sql: DELETE FROM staging_orders
+script: DELETE FROM staging_orders
 ```
 
 ```yaml
@@ -76,7 +76,7 @@ dashboards: # list of dashboard entries (as above, minus kind)
 hooks: # list of hook entries, only when the workspace has any
   - { name: ..., script: ..., every: 600, env: [] }
 scripts: # list of script entries, only when the workspace has any
-  - { name: ..., sql: ... }
+  - { name: ..., script: ... }
 ```
 
 Import overwrites dashboards, hooks and scripts of the same name in the workspace you import into
@@ -87,15 +87,6 @@ bundle carrying a non-empty `queries` list, is refused with
 imports into whichever one you choose.
 
 A query entry is written as stored: a SQL string, or a
-[federated](./dashboard.md#federated-dashboards) map
-`{connection, sql, database?}`. A dashboard mixing the two is refused with
-`every query and options_sql names a connection, or none does`.
-
-## Related docs
-
-- [gitsync.md](./gitsync.md) — versioned backup/restore of the same entities via git.
-- [hooks.md](./hooks.md) — hooks.
-- [scripts.md](./scripts.md) — saved scripts.
-- [dashboard.md](./dashboard.md) — dashboards.
-- [workspace.md](./workspace.md) — workspaces: entity ownership.
-- [api.md](../architecture/api.md) — the export and import endpoints.
+[federated](./dashboard_authoring.md#federated-dashboards) map
+`{connection, query, database?}`. A dashboard mixing the two is refused with
+`every query and options_query names a connection, or none does`.

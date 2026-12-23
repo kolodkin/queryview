@@ -46,7 +46,7 @@ def test_old_clickhouse_path_is_gone():
     [
         ("GET", "/api/db/tables", None),
         ("GET", "/api/db/databases", None),
-        ("POST", "/api/db/execute", {"sql": "SELECT 1"}),
+        ("POST", "/api/db/execute", {"script": "SELECT 1"}),
     ],
 )
 def test_gated_routes_without_session_are_409(method, path, body):
@@ -61,7 +61,7 @@ def test_gated_routes_without_session_are_409(method, path, body):
 
 def test_execute_requires_sql():
     c = TestClient(app)
-    r = c.post("/api/db/execute", json={"sql": "   "})
+    r = c.post("/api/db/execute", json={"script": "   "})
     assert r.status_code == 400
     assert r.json()["ok"] is False
 
@@ -74,7 +74,7 @@ def test_execute_runs_a_script_per_statement(tmp_path):
     r = c.post(
         "/api/db/execute",
         json={
-            "sql": "CREATE TABLE t (id INTEGER); INSERT INTO t VALUES (1), (2); SELECT id FROM t ORDER BY id; SELECT nope"
+            "script": "CREATE TABLE t (id INTEGER); INSERT INTO t VALUES (1), (2); SELECT id FROM t ORDER BY id; SELECT nope"
         },
     )
     assert r.status_code == 200
@@ -87,6 +87,21 @@ def test_execute_runs_a_script_per_statement(tmp_path):
     assert results[2]["data"] == [[1], [2]] and results[2]["truncated"] is False
     assert "nope" in results[3]["message"]
     assert all(isinstance(x["elapsed_ms"], int) for x in results)
+
+
+# req: architecture/api/session-scoped-api
+def test_connect_marked_new_refuses_a_saved_name_until_sent_without():
+    c = TestClient(app, headers={"X-QV-Session": "new-flag-test"})
+    body = {"type": "duckdb", "name": "", "path": ":memory:", "new": True}  # blank: saved as "duckdb"
+    first = c.post("/api/db/connect", json=body).json()
+    assert first["ok"] or first["exists"] == "duckdb"  # another test may have saved the default name
+    assert c.post("/api/db/connect", json=body).json() == {
+        "ok": False,
+        "exists": "duckdb",
+        "message": 'a connection named "duckdb" already exists',
+    }
+    assert c.post("/api/db/connect", json={**body, "new": False}).json()["ok"]  # an edit, or after asking
+    assert c.post("/api/db/connect", json={**body, "name": "nf-session", "session": True}).json()["ok"]
 
 
 # req: architecture/api/session-scoped-api
@@ -169,7 +184,7 @@ def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(t
     # The row still says ".", but the path is no longer a folder: file mode
     # would create a database file there, so the session reads disconnected.
     assert c.get("/api/session").json()["connected"] is False
-    assert c.post("/api/db/execute", json={"sql": "SELECT 1"}).status_code == 409
+    assert c.post("/api/db/execute", json={"script": "SELECT 1"}).status_code == 409
     assert not root.exists()
 
 
@@ -292,7 +307,7 @@ def test_requests_run_within_the_session_query_timeout(monkeypatch, tmp_path):
     assert seen == [("test", 45), ("list", 45), ("query", 45), *[("query", 30)] * 4]
 
 
-# --- Dashboard params: substituted here, not in the browser (docs/user_guide/dashboard.md#dashboard-parameters) ---
+# --- Dashboard params: substituted here, not in the browser (docs/user_guide/dashboard_authoring.md#dashboard-parameters) ---
 
 REGION = [{"name": "r", "options": ["eu", "us"]}]
 
@@ -302,7 +317,7 @@ def _duck(tmp_path, sid: str) -> TestClient:
     r = c.post("/api/db/connect", json={"type": "duckdb", "name": sid, "path": str(tmp_path / f"{sid}.duckdb")})
     assert r.json()["ok"], r.text
     # A query opens the file read-only, so it must exist first.
-    assert c.post("/api/db/execute", json={"sql": "CREATE TABLE t (id INTEGER)"}).json()["ok"]
+    assert c.post("/api/db/execute", json={"script": "CREATE TABLE t (id INTEGER)"}).json()["ok"]
     return c
 
 
@@ -408,14 +423,14 @@ def test_a_query_with_params_still_needs_a_session():
 
 def _named(tmp_path, name: str) -> TestClient:
     """A fresh, never-connected session, and a saved DuckDB connection `name` holding table t."""
-    _duck(tmp_path, name).post("/api/db/execute", json={"sql": "INSERT INTO t VALUES (7)"})
+    _duck(tmp_path, name).post("/api/db/execute", json={"script": "INSERT INTO t VALUES (7)"})
     return TestClient(app, headers={"X-QV-Session": f"{name}-viewer"})
 
 
 # req: architecture/dashboards/runqueries, architecture/dashboards/named-connection
 def test_runqueries_runs_a_federated_body_on_its_connections(tmp_path):
     c = _named(tmp_path, "fed-run")
-    body = {"queries": {"orders": {"connection": "fed-run", "sql": "SELECT id FROM t"}}}
+    body = {"queries": {"orders": {"connection": "fed-run", "query": "SELECT id FROM t"}}}
     r = c.post("/api/runqueries", json=body)
     assert r.status_code == 200, r.text
     assert r.json()["results"] == {"orders": {"id": [7]}}
@@ -464,3 +479,35 @@ def test_a_server_connection_picks_its_database_only_with_show_all():
 
     assert opened("")["picks_database"] is True
     assert opened("sales_reporting")["picks_database"] is False
+
+
+CONNECTION_QUERY = """query($first: Int, $after: String) {
+  itemsConnection(first: $first, after: $after) { pageInfo { endCursor hasNextPage } edges { node { id } } }
+}"""
+
+
+# req: architecture/api/query-cursor
+def test_a_cursor_paged_query_hands_back_the_next_cursor_and_takes_it(gql):
+    c = TestClient(app, headers={"X-QV-Session": "gql-cursor"})
+    assert c.post("/api/db/connect", json={"type": "graphql", "name": "gql-cursor", "url": gql + "/graphql"}).json()[
+        "ok"
+    ]
+    first = c.post("/api/db/query", json={"query": CONNECTION_QUERY, "limit": 100}).json()
+    assert first["cursor_paged"] is True and first["data"][0] == ["1"] and first["next_cursor"]
+    second = c.post("/api/db/query", json={"query": CONNECTION_QUERY, "limit": 100, "cursor": first["next_cursor"]})
+    assert second.json()["data"][0] == ["101"]
+    csv = c.post(
+        "/api/db/query",
+        json={"query": CONNECTION_QUERY, "limit": 2, "cursor": first["next_cursor"], "format": "csv"},
+    )
+    assert csv.json()["output"].splitlines() == ["id", "101", "102"]
+    named = c.post(
+        "/api/db/query",
+        json={"query": CONNECTION_QUERY, "limit": 100, "cursor": first["next_cursor"], "connection": "gql-cursor"},
+    ).json()
+    assert named["data"][0] == ["101"] and named["cursor_paged"] is True
+    # The last page says so, and any other query carries neither field.
+    last = c.post("/api/db/query", json={"query": CONNECTION_QUERY, "limit": 100, "cursor": named["next_cursor"]})
+    assert last.json()["cursor_paged"] is True and last.json()["next_cursor"] is None
+    plain = c.post("/api/db/query", json={"query": "{ items { id } }"}).json()
+    assert plain["ok"] and "cursor_paged" not in plain and "next_cursor" not in plain

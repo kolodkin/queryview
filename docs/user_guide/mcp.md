@@ -4,7 +4,7 @@ Let an AI agent query your databases and drive your open tab. QueryView serves
 an MCP server (Streamable HTTP) at `http://localhost:8312/mcp/`, inside the
 same process, so there is nothing extra to start. Sessions and agent tabs are
 in [session.md](./session.md); what an agent can build is in
-[dashboard.md](./dashboard.md).
+[dashboard_authoring.md](./dashboard_authoring.md).
 
 ## Connect your agent
 
@@ -44,8 +44,8 @@ sessions alone unless you hand it an id. One call opens a tab and fills it:
 `new_script`, `new_dashboard`, `new_hook` and `new_explorer` create a
 [tab session](./session.md#tabs) named `session_name`, on their `connection`
 and `database` when given, and push into it as `push_script`,
-`push_dashboard`, `push_hook` and `open_explorer` would; `new_connection`
-opens one on a connection the agent adds. Every reply about the tab, this
+`push_dashboard`, `push_hook` and `open_explorer` would, a
+[connection the agent added](./connect.md#session-connections) included. Every reply about the tab, this
 one included, carries its `session_id` and `url`, `<origin>/?session=<id>`. The agent opens the link in
 your browser (`open` on macOS, `xdg-open` on Linux) or gives it to you, unless a
 chat app [shows the dashboard inline](../architecture/mcp.md#dashboard-view); the tab
@@ -57,7 +57,7 @@ waits for it, a minute at most.
 The agent never switches the connection or database of a session, yours or
 its own: a tab keeps the one its `new_*` tool opened, and for another the
 agent opens another tab. To read another connection it names it in
-`run_sql`, `run_script` or `run_dashboard`, which leave every session as it
+`run_query`, `run_script` or `run_dashboard`, which leave every session as it
 is.
 
 ## Arming a session
@@ -110,11 +110,3 @@ The agent drafts and edits; you name and save. No tool saves.
 - **No tool renames or deletes.** The store's names are yours: **Rename**
   and **Delete** live on the dashboard, Hooks and Scripts pages. An agent asked to rename
   says so; pushing the same dashboard under a new name is not a rename.
-
-## Related docs
-
-- [session.md](./session.md) — sessions and agent tabs.
-- [dashboard.md](./dashboard.md) — how agents author dashboards.
-- [query.md](./query.md) — querying: pagination, the results grid, CSV.
-- [docker.md](./docker.md) — port mapping when running the container.
-- [architecture/mcp.md](../architecture/mcp.md) — the tools and what a locked connection refuses.

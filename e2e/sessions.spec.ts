@@ -3,7 +3,7 @@
 import { CH, DUCK, api, chDb, connect, expect, openConnect, sessionId, startNewConnection, tableRow, test as base, uid } from "./fixtures";
 
 /** An earlier test's session: named, state saved, then released by its closing
- * tab, so it is the most recently active unheld named session — what a new tab
+ * tab, so it is the last named session, unheld — what a new tab
  * resumes. Listed before `page`, so it exists when `context` seeds this test's. */
 const test = base.extend<{ leftBehind: string }>({
   leftBehind: async ({ baseURL }, use) => {
@@ -18,8 +18,7 @@ const test = base.extend<{ leftBehind: string }>({
 });
 
 // req: user_guide/session/refresh-new-tab
-test("refresh keeps the page you were on", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("refresh keeps the page you were on", async ({ duckPage: page }) => {
   await page.getByTestId("nav-explorer").click();
   await expect(page).toHaveURL(/\/explorer/);
   await page.waitForTimeout(600);
@@ -30,10 +29,9 @@ test("refresh keeps the page you were on", async ({ page, seeds }) => {
 });
 
 // req: user_guide/session/refresh-new-tab
-test("a second tab gets its own session", async ({ page, context, seeds }) => {
+test("a second tab gets its own session", async ({ duckPage: page, context }) => {
   // The first tab holds its session, so a new tab starts a fresh one rather
   // than showing the same state twice.
-  await connect(page, DUCK, await seeds.duckdb());
   const first = await sessionId(page);
 
   const second = await context.newPage();
@@ -46,10 +44,9 @@ test("a second tab gets its own session", async ({ page, context, seeds }) => {
 });
 
 // req: user_guide/session/taken-greys-out
-test("a tab whose session is taken greys out until it takes it back", async ({ page, seeds, baseURL }) => {
+test("a tab whose session is taken greys out until it takes it back", async ({ duckPage: page, baseURL }) => {
   // A backgrounded tab's claim can lapse and another tab take its session.
   // The tab must say so instead of silently moving to some other session.
-  await connect(page, DUCK, await seeds.duckdb());
   const sid = await sessionId(page);
   const other = `e2e-thief-${crypto.randomUUID()}`;
   await api(`${baseURL}/api/sessions/select`, { json: { tab: other, id: sid, force: true } });
@@ -68,8 +65,7 @@ test("a tab whose session is taken greys out until it takes it back", async ({ p
 });
 
 // req: user_guide/session/new-session
-test("the switcher opens a new session", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("the switcher opens a new session", async ({ duckPage: page }) => {
   await page.getByTestId("session-switcher").click();
   await expect(page.getByTestId("session-menu")).toBeVisible();
 
@@ -81,8 +77,7 @@ test("the switcher opens a new session", async ({ page, seeds }) => {
 });
 
 // req: user_guide/session/rename
-test("a renamed session keeps its name", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a renamed session keeps its name", async ({ duckPage: page }) => {
   await page.getByTestId("session-switcher").click();
   await page.getByTestId("session-rename").click();
   await page.getByTestId("session-rename-input").fill("nightly audit");
@@ -96,8 +91,7 @@ test("a renamed session keeps its name", async ({ page, seeds }) => {
 });
 
 // req: user_guide/session/rename
-test("leaving the rename box unchanged does not pin the automatic name", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("leaving the rename box unchanged does not pin the automatic name", async ({ duckPage: page, baseURL }) => {
   const sid = await sessionId(page);
   await page.getByTestId("session-switcher").click();
   await page.getByTestId("session-rename").click();
@@ -109,8 +103,7 @@ test("leaving the rename box unchanged does not pin the automatic name", async (
 });
 
 // req: user_guide/session/rename
-test("inline rename: Escape cancels, a reserved name is refused, focus-out saves", async ({ page, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("inline rename: Escape cancels, a reserved name is refused, focus-out saves", async ({ duckPage: page }) => {
   const switcher = page.getByTestId("session-switcher");
   const before = await switcher.textContent();
   await switcher.click();
@@ -161,8 +154,7 @@ test("a switch made elsewhere names the new connection", async ({ page, seeds, b
 });
 
 // req: user_guide/session/url-connection, user_guide/session/url-open
-test("the explorer URL carries connection, columns and sort, and opens them in a new tab", async ({ page, context, seeds }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("the explorer URL carries connection, columns and sort, and opens them in a new tab", async ({ duckPage: page, context }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "items").click();
   await expect(page.getByTestId("explorer-output")).toContainText("alpha");

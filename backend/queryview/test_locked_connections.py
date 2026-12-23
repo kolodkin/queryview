@@ -15,7 +15,7 @@ from queryview import connect, mcp_server, remote, sessions
 from queryview.conftest import app
 from queryview.connect import _db_path, _hash_passphrase, _passphrase_matches, add_session_connection
 from queryview.dashboard_queries import LookupError_
-from queryview.drivers.duckdb import DuckConfig
+from queryview.test_mcp_connections import _agent_duck_config
 
 
 def _run(coro):
@@ -40,10 +40,10 @@ def _client() -> TestClient:
     return TestClient(app, headers={"X-QV-Session": _run(sessions.create_session()).id})
 
 
-def _connected(name: str) -> TestClient:
-    """A client whose session is on a saved in-memory DuckDB connection `name`."""
+def _connected(name: str, path: str = ":memory:") -> TestClient:
+    """A client whose session is on a saved DuckDB connection `name`, in memory by default."""
     c = _client()
-    r = c.post("/api/db/connect", json={"type": "duckdb", "name": name, "path": ":memory:"})
+    r = c.post("/api/db/connect", json={"type": "duckdb", "name": name, "path": path})
     assert r.json()["ok"], r.text
     return c
 
@@ -72,7 +72,7 @@ def test_lock_keeps_the_locking_tab_working_and_shuts_out_everyone_else():
     assert lock_hash and "open sesame" not in lock_hash
 
     # The same session without the token: what an agent copying the id sends.
-    for path, body in (("/api/db/query", {"query": "SELECT 1"}), ("/api/db/execute", {"sql": "SELECT 1"})):
+    for path, body in (("/api/db/query", {"query": "SELECT 1"}), ("/api/db/execute", {"script": "SELECT 1"})):
         r = c.post(path, json=body)
         assert r.status_code == 403 and r.json()["message"] == "connection is locked", (path, r.text)
     assert c.get("/api/db/tables").status_code == 403
@@ -99,7 +99,7 @@ def test_mcp_tools_are_refused_on_a_locked_connection():
     sid = c.headers["X-QV-Session"]
     remote.register(sid)  # armed, so a push would otherwise be delivered
 
-    assert _run(mcp_server.run_sql(sid, "SELECT 1"))["message"] == "connection is locked"
+    assert _run(mcp_server.run_query(sid, "SELECT 1"))["message"] == "connection is locked"
     assert _run(mcp_server.run_script(sid, "SELECT 1"))["message"] == "connection is locked"
     assert _run(mcp_server.run_dashboard(sid, {"q": "SELECT 1"}))["message"] == "connection is locked"
     assert _run(mcp_server.push_script(sid, "SELECT 1"))["message"] == "connection is locked"
@@ -179,11 +179,11 @@ def test_lock_refusals_and_removal():
     assert r.json()["ok"], r.text
     # No token needed any more, by the tab or the agent.
     assert c.post("/api/db/query", json={"query": "SELECT 1"}).json()["ok"]
-    assert _run(mcp_server.run_sql(c.headers["X-QV-Session"], "SELECT 1"))["ok"] is True
+    assert _run(mcp_server.run_query(c.headers["X-QV-Session"], "SELECT 1"))["ok"] is True
     assert c.get("/api/session").json()["locked"] is False
     # Relocking, with a new passphrase, starts over.
     assert c.post("/api/db/lock", json={"name": "lock-rm-duck", "passphrase": "pw2"}).json()["ok"]
-    assert _run(mcp_server.run_sql(c.headers["X-QV-Session"], "SELECT 1"))["message"] == "connection is locked"
+    assert _run(mcp_server.run_query(c.headers["X-QV-Session"], "SELECT 1"))["message"] == "connection is locked"
     assert c.post("/api/db/unlock", json={"name": "lock-rm-duck", "passphrase": "pw"}).status_code == 403
     assert c.post("/api/db/unlock", json={"name": "lock-rm-duck", "passphrase": "pw2"}).json()["ok"]
 
@@ -209,7 +209,7 @@ def test_lock_reaches_sessions_already_on_the_connection():
     assert other.post("/api/db/open", json={"name": "lock-shared-duck"}).json()["ok"]
     assert c.post("/api/db/lock", json={"name": "lock-shared-duck", "passphrase": "pw"}).json()["ok"]
     assert other.post("/api/db/query", json={"query": "SELECT 1"}).status_code == 403
-    assert _run(mcp_server.run_sql(other.headers["X-QV-Session"], "SELECT 1"))["message"] == "connection is locked"
+    assert _run(mcp_server.run_query(other.headers["X-QV-Session"], "SELECT 1"))["message"] == "connection is locked"
 
 
 def test_resaving_a_locked_connection_keeps_it_locked():
@@ -223,7 +223,7 @@ def test_resaving_a_locked_connection_keeps_it_locked():
     r = c.post("/api/db/connect", json=body)
     assert r.json()["ok"], r.text
     c.headers.pop("x-qv-token")
-    assert _run(mcp_server.run_sql(c.headers["X-QV-Session"], "SELECT 1"))["message"] == "connection is locked"
+    assert _run(mcp_server.run_query(c.headers["X-QV-Session"], "SELECT 1"))["message"] == "connection is locked"
     assert c.get("/api/session").json()["locked"] is True
 
 
@@ -303,11 +303,11 @@ def test_delete_drops_a_session_connection_of_this_session():
 def test_list_databases_leaves_out_locked_connections_even_when_unlocked():
     c = _connected("lock-list-duck")
     sid = c.headers["X-QV-Session"]
-    assert {"name": "lock-list-duck", "type": "duckdb", "databases": []} in _run(mcp_server.list_databases(sid))[
+    assert {"name": "lock-list-duck", "type": "duckdb", "reachable": False} in _run(mcp_server.list_databases(sid))[
         "connections"
     ]
     assert _run(mcp_server.list_databases(sid, "lock-list-duck"))["connections"] == [
-        {"name": "lock-list-duck", "type": "duckdb", "databases": []}
+        {"name": "lock-list-duck", "type": "duckdb", "reachable": False}
     ]
     # The locking tab holds the unlock token, but the lock is the connection's.
     assert c.post("/api/db/lock", json={"name": "lock-list-duck", "passphrase": "pw"}).json()["ok"]
@@ -320,15 +320,18 @@ def test_list_databases_leaves_out_locked_connections_even_when_unlocked():
     assert _run(mcp_server.list_databases("no-such-session"))["ok"] is False
 
 
-def test_list_databases_reports_a_failing_connection_without_failing_the_rest(monkeypatch):
-    sid = _connected("list-fail-duck").headers["X-QV-Session"]
+def test_list_databases_reports_a_failing_connection_without_failing_the_rest(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path))  # reachable, so it is opened
+    sid = _connected("list-fail-duck", str(tmp_path / "fail.duckdb")).headers["X-QV-Session"]
 
     async def boom(config, limit=1000, current=None):
         raise RuntimeError("server gone")
 
     monkeypatch.setattr(connect.DRIVERS["duckdb"], "list_databases", boom)
     out = _run(mcp_server.list_databases(sid, "list-fail-duck"))
-    assert out["connections"] == [{"name": "list-fail-duck", "type": "duckdb", "error": "RuntimeError: server gone"}]
+    assert out["connections"] == [
+        {"name": "list-fail-duck", "type": "duckdb", "reachable": True, "error": "RuntimeError: server gone"}
+    ]
 
 
 # req: architecture/dashboards/named-connection
@@ -338,7 +341,7 @@ def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
     assert owner.post("/api/db/lock", json={"name": "warehouse", "passphrase": "pw"}).json()["ok"]
     try:
         other = _client()
-        body = {"queries": {"orders": {"connection": "warehouse", "sql": "SELECT 1 AS v"}}}
+        body = {"queries": {"orders": {"connection": "warehouse", "query": "SELECT 1 AS v"}}}
         r = other.post("/api/runqueries", json=body)
         assert r.status_code == 400 and r.json()["message"] == 'orders: connection "warehouse" is locked'
         assert r.json()["connections"][0]["status"] == "locked"
@@ -354,7 +357,7 @@ def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
 # req: architecture/mcp/locked-refuses-both
 def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     sid = _run(sessions.create_session()).id
-    _run(add_session_connection(sid, "lock-race-duck", DuckConfig(":memory:"), "duckdb", "agent"))
+    _run(add_session_connection(sid, "lock-race-duck", _agent_duck_config("lock-race-duck"), "duckdb", "agent"))
 
     def locked_lookup(_sid):
         async def lookup(name, database):
@@ -364,7 +367,7 @@ def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
 
     # Locked between the listing and the lookup.
     monkeypatch.setattr(mcp_server.dashboard_queries, "session_lookup", locked_lookup)
-    out = _run(mcp_server.run_dashboard(sid, {"orders": {"connection": "lock-race-duck", "sql": "SELECT 1"}}))
+    out = _run(mcp_server.run_dashboard(sid, {"orders": {"connection": "lock-race-duck", "query": "SELECT 1"}}))
     assert out["ok"] is False and out["message"] == 'orders: unknown connection "lock-race-duck"'
     assert [c["status"] for c in out["connections"]] == ["unknown"]
     assert "locked" not in str(out)
@@ -388,7 +391,29 @@ def test_a_re_save_reaches_the_tabs_already_on_the_connection(tmp_path):
     assert a.post("/api/db/connect", json=body).json()["ok"]
     assert b.post("/api/db/connect", json={**body, "read_only": True}).json()["ok"]
     # Tab A never reopened it, yet its next script is read-only too.
-    r = a.post("/api/db/execute", json={"sql": "CREATE TABLE t (id INTEGER)"}).json()
+    r = a.post("/api/db/execute", json={"script": "CREATE TABLE t (id INTEGER)"}).json()
     assert r["results"][0]["ok"] is False
     assert b.post("/api/db/connect", json=body).json()["ok"]
-    assert a.post("/api/db/execute", json={"sql": "CREATE TABLE t (id INTEGER)"}).json()["results"][0]["ok"]
+    assert a.post("/api/db/execute", json={"script": "CREATE TABLE t (id INTEGER)"}).json()["results"][0]["ok"]
+
+
+# req: architecture/api/save-session-connection
+def test_save_turns_a_session_connection_into_a_saved_one():
+    c = _client()
+    body = {"type": "duckdb", "name": "save-session-duck", "path": ":memory:", "session": True}
+    assert c.post("/api/db/connect", json=body).json()["ok"]
+    assert c.post("/api/db/connections/save", json={"name": "save-session-duck"}).json() == {"ok": True}
+    listed = [x for x in c.get("/api/db/connections").json()["connections"] if x["name"] == "save-session-duck"]
+    assert [(x["scope"], x["created_by"]) for x in listed] == [("saved", "user")]
+    assert c.get("/api/session").json()["connected"] is True
+    assert c.get("/api/db/connections/save-session-duck").json()["config"]["path"] == ":memory:"
+    # Only a session connection: a saved one or an unknown name is a 404.
+    assert c.post("/api/db/connections/save", json={"name": "save-session-duck"}).status_code == 404
+    assert c.post("/api/db/connections/save", json={"name": "nope"}).status_code == 404
+    # The agent's, no session's: any session saves it.
+    agent = add_session_connection(
+        connect.AGENT_CONNS, "save-agent-duck", _agent_duck_config("save-agent-duck"), "duckdb", "agent"
+    )
+    assert asyncio.run(agent)[0] is not None
+    assert c.post("/api/db/connections/save", json={"name": "save-agent-duck"}).json() == {"ok": True}
+    assert connect._session_conn(connect.AGENT_CONNS, "save-agent-duck") is None

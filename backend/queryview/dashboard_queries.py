@@ -1,7 +1,7 @@
 """Run a dashboard's named SQL with its params resolved and substituted here.
 Queries run on the session's connection and selected database (the caller's
 one `default` target) unless their entry names a connection: then the
-dashboard is federated, and each query and `options_sql` runs on the target
+dashboard is federated, and each query and `options_query` runs on the target
 the caller's `Lookup` gives for its connection, quoted in that target's
 dialect. Each `(connection, database)` is looked up once per run, before any
 query runs, and the reply carries `connections`. Dashboard persistence lives
@@ -10,13 +10,13 @@ in dashboards.py; the entry shape in dashboard_entries.py."""
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from . import workspaces
 from .connect import _gated_session, connection_target
-from .dashboard_entries import MIXED, Entry, entry_connection, entry_sql, is_federated
+from .dashboard_entries import MIXED, Entry, entry_connection, entry_query, has_line, is_federated
 from .dashboard_params import (
     MAX_TEXT_PARAM,
     WORKSPACE_PREFIX,
@@ -71,7 +71,7 @@ Pair = tuple[str, str | None]
 
 
 def dialect_of(driver: Driver) -> Dialect:
-    return Dialect(driver.ident_quote, driver.backslash_escapes, driver.doubles_quotes)
+    return Dialect(driver.ident_quote, driver.backslash_escapes, driver.doubles_quotes, driver.string_quote)
 
 
 def sendable(text: str) -> bool:
@@ -106,9 +106,10 @@ def clean_values(raw: object, params: object) -> dict[str, str]:
 
 
 def resolved_part(r: dict[str, Any]) -> dict[str, Any]:
-    """A run's resolved selectors as its reply carries them, on success or
-    failure: absent when the run failed before resolving."""
-    return {"params": r["params"]} if "params" in r else {}
+    """What a run's reply carries on success or failure: its resolved selectors
+    (absent when it failed before resolving) and, federated, `connections` and
+    `query_status`."""
+    return {k: r[k] for k in ("params", "connections", "query_status") if k in r}
 
 
 def _params_error(message: str) -> dict[str, Any]:
@@ -144,14 +145,21 @@ async def run_queries_on(
 
     A query given as `{value: sql}` runs every SQL and is the rows of all of
     them, stacked in that order and cut at `limit`; the runs must return the
-    same columns. See docs/user_guide/dashboard.md — "A query run once per value"."""
+    same columns. See docs/user_guide/dashboard_authoring.md — "A query run once per value"."""
     return (await _run_queries(targets, queries, limit, offset))[0]
 
 
 async def _run_queries(
-    targets: Mapping[str, Target], queries: Mapping[str, str | dict[str, str]], limit: int, offset: int
-) -> tuple[dict[str, Any], str | None]:
-    """run_queries_on's reply, and the name of the query that failed it."""
+    targets: Mapping[str, Target],
+    queries: Mapping[str, str | dict[str, str]],
+    limit: int,
+    offset: int,
+    report: Collection[str] = (),
+) -> tuple[dict[str, Any], str | None, dict[str, str]]:
+    """run_queries_on's reply, the name of the query that failed it, and the
+    failures of the `report` queries: those fail alone, out of the reply, and
+    leave the rest running."""
+    reported: dict[str, str] = {}
     slots = asyncio.Semaphore(DASHBOARD_CONCURRENCY)
 
     async def one(t: Target, sql: str) -> RowsResult | Err:
@@ -173,16 +181,26 @@ async def _run_queries(
                 if stacked is not None and len(stacked.data) >= limit:
                     task.cancel()  # full: the values left free their slots unread
                     continue
+                if qname in reported:
+                    task.cancel()  # failed already: its other values are not read
+                    continue
                 r = await task
                 if isinstance(r, Err):
                     label = qname if value is None else f"{qname}[{value}]"
-                    return {"ok": False, "reason": "query", "message": f"{label}: {r.message}"}, qname
-                if stacked is None:
-                    stacked = r.rows
-                elif [c.name for c in r.rows.meta] != [c.name for c in stacked.meta]:
-                    return {"ok": False, "reason": "query", "message": f"{qname}: columns differ between values"}, qname
+                    message = f"{label}: {r.message}"
+                elif stacked is not None and [c.name for c in r.rows.meta] != [c.name for c in stacked.meta]:
+                    message = f"{qname}: columns differ between values"
                 else:
-                    stacked.data.extend(r.rows.data[: limit - len(stacked.data)])
+                    if stacked is None:
+                        stacked = r.rows
+                    else:
+                        stacked.data.extend(r.rows.data[: limit - len(stacked.data)])
+                    continue
+                if qname not in report:
+                    return {"ok": False, "reason": "query", "message": message}, qname, reported
+                reported[qname] = message
+            if qname in reported:
+                continue
             stacked = stacked or QueryRows([], [])  # an `each` with no values
             results[qname] = rows_to_columns(stacked)
             meta[qname] = [c._asdict() for c in stacked.meta]
@@ -192,7 +210,7 @@ async def _run_queries(
         for task in tasks.values():
             task.cancel()
         await asyncio.gather(*tasks.values(), return_exceptions=True)
-    return {"ok": True, "results": results, "meta": meta}, None
+    return {"ok": True, "results": results, "meta": meta}, None, reported
 
 
 def _pair(connection: str | None, database: str | None) -> Pair:
@@ -217,10 +235,10 @@ async def _look_up(lookup: Lookup | None, pairs: list[Pair]) -> dict[Pair, Targe
 def _param_targets(
     default: Target | None, found: Mapping[Pair, Target | LookupError_], params: list[Param]
 ) -> dict[str, Target]:
-    """The target of each param with an options_sql. Raises ParamError on a failed lookup."""
+    """The target of each param with an options_query. Raises ParamError on a failed lookup."""
     out: dict[str, Target] = {}
     for p in params:
-        if p.options_sql:
+        if p.options_query:
             t = default if default is not None else found[_pair(p.connection, p.database)]
             if isinstance(t, LookupError_):
                 raise ParamError(f"{p.name}: {t.message}")
@@ -231,7 +249,7 @@ def _param_targets(
 async def _resolve_with(
     targets: Mapping[str, Target], params: list[Param], values: dict[str, str], failed: list[Param] | None = None
 ) -> list[dict[str, Any]]:
-    """resolve on `targets`; a param whose options_sql fails is appended to `failed`."""
+    """resolve on `targets`; a param whose options_query fails is appended to `failed`."""
 
     async def options(p: Param, sql: str) -> list[Any]:
         t = targets[p.name]
@@ -246,13 +264,13 @@ async def _resolve_with(
 
 
 def _params_pairs(params: list[Param]) -> list[Pair]:
-    return [_pair(p.connection, p.database) for p in params if p.options_sql]
+    return [_pair(p.connection, p.database) for p in params if p.options_query]
 
 
 async def resolve_on(
     default: Target | None, lookup: Lookup | None, params: list[Param], values: dict[str, str]
 ) -> list[dict[str, Any]]:
-    """Selectors resolved: each options_sql run on `default`, or with `default`
+    """Selectors resolved: each options_query run on `default`, or with `default`
     None on its param's connection from `lookup`; each value kept only while
     its options offer it. Raises ParamError, `f"{param}: {message}"` for a
     failed lookup."""
@@ -261,13 +279,17 @@ async def resolve_on(
 
 
 def _connections(
-    found: Mapping[Pair, Target | LookupError_], queries: Mapping[str, Entry]
+    pairs: list[Pair], found: Mapping[Pair, Target | LookupError_], queries: Mapping[str, Entry]
 ) -> dict[Pair, dict[str, Any]]:
-    """A federated reply's `connections`, by pair, with each lookup's status."""
+    """A federated reply's `connections`, by pair in `pairs` order: each lookup's
+    status, `skipped` for a pair never looked up (all its queries skipped)."""
     out: dict[Pair, dict[str, Any]] = {}
-    for pair, t in found.items():
+    for pair in dict.fromkeys(pairs):
         names = [n for n, e in queries.items() if _entry_pair(e) == pair]
-        if isinstance(t, Target):
+        t = found.get(pair)
+        if t is None:
+            out[pair] = {"name": pair[0], "database": pair[1], "status": "skipped", "queries": names}
+        elif isinstance(t, Target):
             out[pair] = {"name": pair[0], "database": t.database, "status": "ok", "queries": names}
         else:
             out[pair] = {
@@ -278,6 +300,21 @@ def _connections(
                 "message": t.message,
             }
     return out
+
+
+def _skipped(queries: Mapping[str, Entry], resolved: list[dict[str, Any]]) -> set[str]:
+    """The entries whose `when` does not hold for the resolved param values."""
+    values = {p["name"]: p["value"] for p in resolved}
+    out = set()
+    for name, e in queries.items():
+        when = e.get("when") if isinstance(e, dict) else None
+        if when and not has_line(str(values.get(when["param"]) or ""), when["has_line"]):
+            out.add(name)
+    return out
+
+
+def _reports(entry: Entry) -> bool:
+    return isinstance(entry, dict) and entry.get("on_error") == "report"
 
 
 async def run_dashboard_on(
@@ -295,44 +332,71 @@ async def run_dashboard_on(
     its selectors. A bad declaration or value fails with `reason`: params.
 
     Unfederated, `default` runs everything and `lookup` is unused. Federated
-    (`default` None), every connection is looked up first; a query's failed
-    lookup fails it (`reason`: query, the first in order), a param's is a
-    params error, and the reply carries `connections`:
-    [{name, database, status, queries, message?}] in first-use order, a
-    connection whose query or options_sql failed `failed` with its message."""
+    (`default` None), the params' connections are looked up and the params
+    resolved; then an entry whose `when` is false is skipped, never looked up;
+    then the rest are looked up. A failed lookup fails its query (`reason`:
+    query, the first in order), a param's is a params error. An `on_error:
+    report` entry fails alone (docs/architecture/dashboards.md, "isolated-failure").
+    The reply carries `connections`: [{name, database, status, queries,
+    message?}] in first-use order, a connection whose query or options_query
+    failed `failed` with its message, and `query_status`: {name: {status, message?}}."""
     declared = parse_params(params)
-    if default is not None:
-        found: dict[Pair, Target | LookupError_] = {}
-        connections = None
-    else:
-        found = await _look_up(lookup, [_entry_pair(e) for e in queries.values()] + _params_pairs(declared))
-        connections = _connections(found, queries)
+    federated = default is None
+    found: dict[Pair, Target | LookupError_] = await _look_up(lookup, _params_pairs(declared)) if federated else {}
+    pairs = [_entry_pair(e) for e in queries.values()] + _params_pairs(declared)
+    status: dict[str, dict[str, str]] = {}
 
     def reply(r: dict[str, Any]) -> dict[str, Any]:
-        return r if connections is None else {**r, "connections": list(connections.values())}
+        if not federated:
+            return r
+        return {**r, "connections": list(connections.values()), "query_status": status}
 
     failed_params: list[Param] = []
     try:
         resolved = await _resolve_with(_param_targets(default, found, declared), declared, values, failed_params)
     except ParamError as e:
-        if connections is not None and failed_params:
-            p = failed_params[0]
-            connections[_pair(p.connection, p.database)].update(status="failed", message=str(e))
+        if federated:  # no `when` can be judged: every entry's connection is reported
+            found.update(await _look_up(lookup, [p for p in pairs if p not in found]))
+            connections = _connections(pairs, found, queries)
+            if failed_params:
+                p = failed_params[0]
+                connections[_pair(p.connection, p.database)].update(status="failed", message=str(e))
         return reply(_params_error(str(e)))
+    skipped = _skipped(queries, resolved) if federated else set()
+    live = {n: e for n, e in queries.items() if n not in skipped}
+    if federated:
+        found.update(await _look_up(lookup, [p for p in (_entry_pair(e) for e in live.values()) if p not in found]))
+        connections = _connections(pairs, found, queries)
+        status.update({n: {"status": "skipped"} for n in skipped})
     targets: dict[str, Target] = {}
-    for name, entry in queries.items():
+    for name, entry in live.items():
         t = default if default is not None else found[_entry_pair(entry)]
         if isinstance(t, LookupError_):
-            return reply({"ok": False, "reason": "query", "message": f"{name}: {t.message}", "params": resolved})
+            message = f"{name}: {t.message}"
+            if not _reports(entry):
+                return reply({"ok": False, "reason": "query", "message": message, "params": resolved})
+            status[name] = {"status": "failed", "message": message}
+            continue
         targets[name] = t
     try:
-        sqls = {n: entry_sql(e) for n, e in queries.items()}
+        sqls = {n: entry_query(live[n]) for n in targets}
         runnable = apply_to_queries(sqls, declared, resolved, {n: dialect_of(t.driver) for n, t in targets.items()})
     except ParamError as e:
         return reply(_params_error(str(e)))
-    r, failed = await _run_queries(targets, runnable, limit, 0)
-    if connections is not None and failed is not None:
+    report = {n for n in runnable if _reports(queries[n])}
+    r, failed, reported = await _run_queries(targets, runnable, limit, 0, report)
+    if federated and failed is not None:
         connections[_entry_pair(queries[failed])].update(status="failed", message=r["message"])
+    for name, message in reported.items():
+        status[name] = {"status": "failed", "message": message}
+        conn = connections[_entry_pair(queries[name])]
+        if conn["status"] == "ok":
+            conn.update(status="failed", message=message)
+    if r["ok"]:
+        status.update({n: {"status": "ok"} for n in r["results"]})
+        failures = [status[n]["message"] for n in queries if status.get(n, {}).get("status") == "failed"]
+        if failures and not r["results"]:  # every query that ran failed: the run fails
+            r = {"ok": False, "reason": "query", "message": failures[0]}
     return reply({**r, "params": resolved})
 
 
@@ -376,7 +440,7 @@ async def run_dashboard_queries(
     if s is None:
         return err  # type: ignore[return-value]
     target = Target(DRIVERS[s.type], s.config, s.database)
-    return await run_queries_on(dict.fromkeys(queries, target), {n: entry_sql(e) for n, e in queries.items()}, limit)
+    return await run_queries_on(dict.fromkeys(queries, target), {n: entry_query(e) for n, e in queries.items()}, limit)
 
 
 async def _no_options(p: Param, sql: str) -> list[Any]:
@@ -426,7 +490,7 @@ async def run_dashboard(
     if federated:
         return await run_dashboard_on(None, lookup or session_lookup(sid), queries, params, values, limit)
     declared = parse_params(params)
-    if not queries and not any(p.options_sql for p in declared):
+    if not queries and not any(p.options_query for p in declared):
         # Nothing touches the database: no session, runner or dialect is used,
         # so a page of static selectors still renders disconnected.
         try:

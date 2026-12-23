@@ -1,7 +1,7 @@
 # Querying — results, paging & the grid
 
 How a query runs and how its rows render, wherever the app shows a results
-grid: the [`<qv-select-view>`](./dashboard.md#widgets) widget on
+grid: the [`<qv-select-view>`](./dashboard_authoring.md#widgets) widget on
 [dashboards](./dashboard.md) (ad-hoc SQL is a dashboard's **New query** draft),
 the [explorer](./explorer.md), and the [Scripts](./scripts.md) page.
 
@@ -58,6 +58,33 @@ On a Neo4j connection the query is Cypher, and it runs exactly as written:
 
 How the driver does it is in [neo4j.md](../architecture/neo4j.md).
 
+## GraphQL
+
+<!-- req: graphql-query -->
+On a GraphQL connection the query is a GraphQL query, sent as written:
+
+- The rows are the first list of objects in the answer, a column per field;
+  nested objects and lists show as JSON. An answer with no list is one row.
+- Only queries run here. A `mutation` or `subscription` is refused before it
+  is sent; a mutation runs from [Scripts](./scripts.md).
+- The API pages the query when it declares paging variables, which QueryView
+  fills from the page shown:
+
+  | The API pages by | Declare | Example |
+  | --- | --- | --- |
+  | offset | `$limit`, `$offset` | `query ($limit: Int, $offset: Int) { orders(limit: $limit, offset: $offset) { id } }` |
+  | page number | `$page`, `$perPage` | `query ($page: Int, $perPage: Int) { orders(page: $page, perPage: $perPage) { id } }` |
+  | cursor | `$first`, `$after` | `query ($first: Int, $after: String) { orders(first: $first, after: $after) { pageInfo { endCursor hasNextPage } nodes { id } } }` |
+
+- A cursor query shows only its first page here; the
+  [Explorer](./explorer.md) pages through it.
+- A query declaring none of them is fetched whole and paged afterwards, so
+  give a large list the API's own limit. An answer over 20 MB is refused.
+- **Order by** sorts the rows that arrived: one page when the query declares
+  a paging variable.
+
+How the driver does it is in [graphql.md](../architecture/graphql.md).
+
 ## Fields, selection & ordering
 
 <!-- req: fields -->
@@ -97,7 +124,7 @@ first 3 with a `… (+N more)` expander; expanding reveals the rest plus a
 
 Values arrive structured (see [Results & CSV](#results--csv)); the column type
 from the result's own metadata only decides map (`→`) versus tuple (`:`)
-labelling. A [`<template column>`](./dashboard.md#widgets) for a column **takes precedence**
+labelling. A [`<template column>`](./dashboard_authoring.md#widgets) for a column **takes precedence**
 over its default view (and is the way to opt out). Default views apply to the
 on-screen table only — **Download CSV** keeps the database's own serialized
 value.
@@ -165,10 +192,3 @@ memory).
 The lock and channels live in one process's memory (like the SSE relay), so this
 assumes a single backend process; multi-worker deployments would need a shared
 backplane.
-
-## Related docs
-
-- [dashboard.md](./dashboard.md) — dashboards, the SQL panel and the widgets.
-- [scripts.md](./scripts.md) — the Scripts page: a `;`-separated script run as written, writes included.
-- [explorer.md](./explorer.md) — browsing tables with the same grid.
-- [api.md](../architecture/api.md) — the full backend JSON API.

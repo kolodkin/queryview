@@ -3,7 +3,7 @@
 Back your dashboards up to a git repository (e.g. GitHub) and restore any past
 revision, from the dashboard page (`/dashboard`) and the workspace manage
 panel. Each [workspace](./workspace.md) has its own remote; to copy dashboards
-as a file instead, see [export-import.md](./export-import.md). Connections are
+as a file instead, see [export_import.md](./export_import.md). Connections are
 never written to the repo (their config holds credentials).
 
 ## Back up a workspace to git
@@ -45,21 +45,23 @@ for that case is in [docker.md](./docker.md#git-sync).
 
 ```
 dashboards/{name}/dashboard.html   # the HTML, verbatim
-dashboards/{name}/queries.yaml     # {query_name: SQL or {connection, sql, database?}}
+dashboards/{name}/queries.yaml     # {query_name: SQL or {connection, query, database?}}
 dashboards/{name}/meta.yaml        # params, only when declared
 ```
 
-The folder is the dashboard's name, percent-encoded where needed; a `name`
-key in `meta.yaml` is ignored. A dashboard needs `dashboard.html` and
+The folder is the dashboard's name, percent-encoded where needed. A file
+with a key QueryView does not use is
+[refused](../architecture/storage.md#strict-yaml). A dashboard needs
+`dashboard.html` and
 `queries.yaml` (either may be empty): a dir missing one is a hand edit, so
 **Restore** returns 404 naming the file and a sync skips it. A sync also
 skips a folder the encoding would not write, such as `a%41` for `aA`, with a
 warning in the server log.
 
 `queries.yaml` holds each entry as written: a SQL string, or a
-[federated](./dashboard.md#federated-dashboards) map, so an untouched
+[federated](./dashboard_authoring.md#federated-dashboards) map, so an untouched
 repo produces no diff. A folder mixing the two is refused with
-`malformed dashboard file: every query and options_sql names a connection, or none does`.
+`malformed dashboard file: every query and options_query names a connection, or none does`.
 
 <!-- req: hooks-in-git -->
 [Hooks](./hooks.md) sit beside dashboards, one folder each, named as the hook:
@@ -164,6 +166,11 @@ Rename and Delete of a dashboard the repo doesn't hold make no commit; a
 Rename onto a name the repo already holds is refused. Without a remote, the
 three only change the workspace.
 
+Dashboards saved before query text was renamed from `sql` to `query` still
+load; to rewrite them in the repo too, run
+`python -m queryview.migrations.upgrade_query_keys` once
+([storage.md](../architecture/storage.md#renamed-keys)).
+
 ## Back up and restore from the app
 
 <!-- req: restore-ui -->
@@ -178,13 +185,3 @@ With a remote, the dashboard picker marks a dashboard no commit holds
 (`commit_sha` is `NULL`) as `<name> · not in git`. A row whose content
 matches the repo but has no `commit_sha` recorded yet gets one on the next
 [merge-in](#merge-in), e.g. **Sync**.
-
-## Related docs
-
-- [workspace.md](./workspace.md) — workspaces: per-workspace remotes.
-- [export-import.md](./export-import.md) — one-shot YAML export/import of the same entities, no git needed.
-- [dashboard.md](./dashboard.md) — dashboards.
-- [hooks.md](./hooks.md) — hooks, kept beside dashboards.
-- [scripts.md](./scripts.md) — saved scripts, kept beside them.
-- [api.md](../architecture/api.md) — backend JSON API.
-- [future.md](../future.md) — planned follow-ups to git sync.

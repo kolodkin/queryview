@@ -16,8 +16,50 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       python-version: ${{ matrix.python-version }}
-    # test-e2e publishes the report (DEPLOY_KEY) and creates a check.
+    # e2e-report publishes the report (DEPLOY_KEY) and creates a check.
     secrets: inherit
     permissions:
       contents: write
       checks: write
+
+  # Opens a PR when the e2e shards have drifted apart, by the last nights' timings.
+  shard-weights:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write # read the runs' reports, start CI on the PR's branch
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ci/e2e-shard-weights
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refit the weights
+        shell: bash # with pipefail, so tee does not hide a failure
+        run: |
+          past=$(gh run list --workflow test-py-nightly.yml --branch main --status completed --limit 5 --json databaseId --jq '.[].databaseId')
+          for run in $GITHUB_RUN_ID $past; do
+            # An older run's reports may have expired.
+            gh run download "$run" --pattern 'blob-report-py*' --dir "$RUNNER_TEMP/reports/$run" || echo "no reports in run $run"
+          done
+          python3 scripts/shard_weights.py "$RUNNER_TEMP/reports" e2e/shard-weights.txt | tee "$RUNNER_TEMP/note.md" "$GITHUB_STEP_SUMMARY"
+
+      - name: Open a PR
+        if: github.ref == 'refs/heads/main'
+        run: |
+          if git diff --quiet; then exit 0; fi
+          if [ -n "$(gh pr list --head "$BRANCH" --json number --jq '.[].number')" ]; then
+            echo "A weights PR is already open."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "e2e: rebalance the shards"
+          git push --force origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" --title "e2e: rebalance the shards" --body-file "$RUNNER_TEMP/note.md"
+          # A PR opened with this token starts no CI by itself.
+          gh workflow run ci.yml --ref "$BRANCH"
