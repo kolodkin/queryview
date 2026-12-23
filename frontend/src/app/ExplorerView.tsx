@@ -3,9 +3,11 @@ import { useSearchParams } from 'react-router-dom'
 
 import {
   FieldPickers,
+  GraphIcon,
   GraphPanel,
   ResultsTable,
   extractGraph,
+  rowsGraph,
   type Around,
   columnNames,
   columnTypes,
@@ -49,6 +51,8 @@ type TableInfo = {
   query: string
   path?: string | null
   view?: boolean
+  // A table's primary key columns, when its rows can be graph nodes.
+  key?: string[]
 }
 
 // The "1.2K rows · 3.4MB" subline, or null when the engine knows neither.
@@ -65,7 +69,9 @@ function tableMeta(t: TableInfo): string | null {
 // select / order-by select as the query panel. Field selection is client-side
 // column visibility, order-by and pagination go to the server.
 // A Neo4j label page draws the neighbourhood of the nodes picked in it, fetched
-// here (docs/user_guide/graph.md, "A node's neighbourhood").
+// here (docs/user_guide/graph.md, "A node's neighbourhood"). So does a keyed
+// table page, whose rows are the nodes (docs/user_guide/explorer.md, "Rows as
+// a graph").
 const AROUND_LIMIT = 300
 const AROUND_QUERY =
   'MATCH (n) WHERE elementId(n) = {id:literal} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m'
@@ -77,7 +83,8 @@ type Fetched = { of: QueryRows; rows: QueryRows | null; capped: boolean; error: 
 const size = (g: ReturnType<typeof extractGraph> | null) =>
   g ? g.nodes.length + g.edges.length : 0
 
-function useAround(page: QueryRows | null): Around {
+// `sql`: the page is a SQL table's, so the server finds what a row is linked to.
+function useAround(page: QueryRows | null, sql: boolean): Around {
   const [fetched, setFetched] = useState<Fetched | null>(null)
   const current = fetched && fetched.of === page ? fetched : null
   const rows = current?.rows ?? null
@@ -105,13 +112,15 @@ function useAround(page: QueryRows | null): Around {
         land((p) => ({ ...p, error: message }))
       }
       try {
-        const res = await postJson('/api/db/query', {
-          query: AROUND_QUERY,
-          limit: AROUND_LIMIT,
-          offset: 0,
-          params: [{ name: 'id', kind: 'text' }],
-          values: { id },
-        })
+        const res = sql
+          ? await postJson('/api/db/around', { id, limit: AROUND_LIMIT })
+          : await postJson('/api/db/query', {
+              query: AROUND_QUERY,
+              limit: AROUND_LIMIT,
+              offset: 0,
+              params: [{ name: 'id', kind: 'text' }],
+              values: { id },
+            })
         const data = await res.json()
         if (!data.ok) return fail(data.message ?? 'query failed')
         const more: unknown[][] = data.data ?? []
@@ -131,7 +140,7 @@ function useAround(page: QueryRows | null): Around {
         fail(err instanceof Error ? err.message : 'request failed')
       }
     },
-    [page],
+    [page, sql],
   )
   const note = current?.error
     ? { text: current.error, error: true }
@@ -170,7 +179,6 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [cursor, setCursor] = useState<string | null>(null)
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [result, setResult] = useState<QueryRows | null>(null)
-  const around = useAround(result)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The limit the current output was fetched with, so a no-op blur of the
@@ -205,6 +213,32 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   // off this: nothing fires until the table is confirmed present, so a stale
   // selection (e.g. after a database switch) never issues doomed queries.
   const selected = tables.find((t) => t.name === table)
+  // A table the server gave a key (Postgres, MySQL, SQLite): its rows are nodes.
+  const pageGraph = useMemo(
+    () => (result && selected?.key ? rowsGraph(result, selected.name, selected.key) : undefined),
+    [result, selected],
+  )
+  const rowIds = useMemo(() => pageGraph?.nodes.map((n) => n.id) ?? [], [pageGraph])
+  const around = useAround(result, !!pageGraph)
+  // Which of the page's rows have linked rows, asked once per page; a failed
+  // ask marks none.
+  const [linked, setLinked] = useState<{ of: string[]; ids: Set<string> } | null>(null)
+  useEffect(() => {
+    if (!rowIds.length) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const data = await (await postJson('/api/db/linked', { ids: rowIds })).json()
+        if (!cancelled && data.ok) setLinked({ of: rowIds, ids: new Set(data.ids as string[]) })
+      } catch {
+        /* no marks */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [rowIds])
+  const marked = linked?.of === rowIds ? linked.ids : null
   // Tables first, then views (listed under their own heading).
   const shownTables = useMemo(() => {
     const shown = filterNames(tables, tableFilter, (t) => t.name)
@@ -427,6 +461,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     () => shownColumnIndices(columns, fields, visibleCols),
     [columns, fields, visibleCols],
   )
+  const tableProps = { columns, rows, types, shownIdx, testid: 'explorer-output', dimmed: busy }
 
   if (!ready) {
     return (
@@ -710,15 +745,30 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               <Loading label="Loading rows…" testid="explorer-rows-loading" />
             )}
             {result !== null && (
-              <GraphPanel rows={result} dimmed={busy} around={around}>
-                <ResultsTable
-                  columns={columns}
-                  rows={rows}
-                  types={types}
-                  shownIdx={shownIdx}
-                  testid="explorer-output"
-                  dimmed={busy}
-                />
+              <GraphPanel
+                rows={result}
+                dimmed={busy}
+                around={around}
+                graph={pageGraph}
+                opens={pageGraph ? 'table' : 'both'}
+                table={
+                  pageGraph
+                    ? ({ picked, onPick }) => (
+                        <ResultsTable
+                          {...tableProps}
+                          selectedRow={picked === null ? -1 : rowIds.indexOf(picked)}
+                          onRowClick={(i) => onPick(rowIds[i])}
+                          rowMark={(i) =>
+                            marked?.has(rowIds[i]) && (
+                              <GraphIcon label="Has linked rows" testid="qv-row-linked" />
+                            )
+                          }
+                        />
+                      )
+                    : undefined
+                }
+              >
+                <ResultsTable {...tableProps} />
               </GraphPanel>
             )}
             {error && (

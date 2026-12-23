@@ -133,16 +133,22 @@ export type Around = {
   note: { text: string; error: boolean } | null
 }
 
+// The page's own table, drawn in place of the node and relationship tables: it
+// shows `picked` and reports a pick by node id.
+export type TableSlot = (pick: { picked: string | null; onPick: (id: string) => void }) => ReactNode
+
 export function GraphResult({
   graph,
   view,
   dimmed,
   around,
+  table,
 }: {
   graph: Graph
   view: GraphMode
   dimmed: boolean
   around?: Around
+  table?: TableSlot
 }) {
   const [picked, setPicked] = useState<Picked | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
@@ -218,24 +224,26 @@ export function GraphResult({
       )}
     </div>
   )
-  const tablePane = tables && (
-    <>
-      <ElementRows
-        table={tables.nodes}
-        testid="qv-nodes"
-        picked={pickedId}
-        onPick={pickRow}
-        dimmed={dimmed}
-      />
-      <ElementRows
-        table={tables.edges}
-        testid="qv-edges"
-        picked={pickedId}
-        onPick={pickRow}
-        dimmed={dimmed}
-      />
-    </>
-  )
+  const tablePane = table
+    ? table({ picked: pickedId, onPick: pickRow })
+    : tables && (
+        <>
+          <ElementRows
+            table={tables.nodes}
+            testid="qv-nodes"
+            picked={pickedId}
+            onPick={pickRow}
+            dimmed={dimmed}
+          />
+          <ElementRows
+            table={tables.edges}
+            testid="qv-edges"
+            picked={pickedId}
+            onPick={pickRow}
+            dimmed={dimmed}
+          />
+        </>
+      )
   return (
     <>
       {!around && <Chips chips={all} chip={chip.key} onChange={choose} />}
@@ -265,21 +273,29 @@ export function GraphPanel({
   rows,
   dimmed,
   around,
+  graph: given,
+  opens = 'both',
+  table,
   children,
 }: {
   rows: QueryRows
   dimmed: boolean
   around?: Around
+  // The page's graph when its rows are not graph values (a SQL table's rows).
+  graph?: Graph | null
+  opens?: GraphMode
+  table?: TableSlot
   children: ReactNode
 }) {
   // Keyed to the rows alone, so a run starting does not redraw the graph.
-  const graph = useMemo(() => extractGraph(rows), [rows])
-  const [view, setView] = useState<GraphMode>('both')
+  const found = useMemo(() => extractGraph(rows), [rows])
+  const graph = given ?? found
+  const [view, setView] = useState<GraphMode>(opens)
   if (!graph) return children
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
       <ViewButtons views={PAGE_VIEWS} view={view} onChange={setView} />
-      <GraphResult graph={graph} view={view} dimmed={dimmed} around={around} />
+      <GraphResult graph={graph} view={view} dimmed={dimmed} around={around} table={table} />
     </div>
   )
 }

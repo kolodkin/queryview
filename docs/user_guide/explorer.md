@@ -107,6 +107,41 @@ A label page opens with its table on the left and an empty graph on the
 right; picking a node draws its neighbourhood
 ([graph.md](./graph.md#a-nodes-neighbourhood)).
 
+## Rows as a graph
+
+<!-- req: row-graph -->
+On a Postgres, MySQL or SQLite connection, a table with a primary key that a
+foreign key links to another such table, in either direction, shows its rows as
+nodes and its foreign keys as relationships, read from the database's catalog:
+
+- The page has the **Table**, **Graph** and **Side by side** views of a
+  [graph page](./graph.md#graph-results) and opens on **Table**, the usual
+  table with **Fields** and **Order by**.
+- **Picking a row** draws it, the rows it references and the rows that
+  reference it; **clicking a drawn node** adds that row's the same way, across
+  tables. The limits, the note and the errors are those of
+  [a node's neighbourhood](./graph.md#a-nodes-neighbourhood).
+- A node is labelled with its table and lists its columns. A relationship
+  points from the referencing row to the referenced one and is named after the
+  foreign key constraint.
+- A table no foreign key links, a table without a primary key, a view, and a
+  table whose key is not made of integer or text columns (or uuid on Postgres)
+  keep the table alone; such a table is not drawn as a neighbour either.
+- Only one schema is read, `public` on Postgres and the selected database on
+  MySQL: a foreign key to a table elsewhere draws nothing.
+- SQLite keeps no foreign key names: a relationship is named after its table
+  and columns, `books_author_id_fkey`.
+
+<!-- req: row-graph-mark -->
+A row that has linked rows, in either direction, carries a small graph icon
+before its first column; it appears a moment after the rows. A row without
+one draws alone, and a page whose check fails or times out shows none.
+
+Rows that reference the picked one are found by their foreign key column: on a
+large table without an index on it, the fetch runs until it ends or the
+[query timeout](./queryview.md#query-timeout) stops it. The shape of what is
+fetched is in [api.md](../architecture/api.md#rows-as-a-graph).
+
 ## GraphQL fields
 
 <!-- req: graphql-fields -->

@@ -20,6 +20,10 @@ version, anything else the patch version.
   [graphql.md](./docs/architecture/graphql.md).
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
+- Explorer: a Postgres, MySQL or SQLite table whose primary key a foreign key
+  links to another table shows its rows as a graph, with **Table**, **Graph**
+  and **Side by side** views, and marks the rows that have linked rows. See
+  [explorer.md](./docs/user_guide/explorer.md#rows-as-a-graph).
 - **Save** (💾) on a session connection's card, an agent's included, keeps it
   as a saved connection under the same name and config
   (`POST /api/db/connections/save`).
@@ -49,6 +53,8 @@ version, anything else the patch version.
 
 - A Neo4j graph with many labels lists them in the Explorer in one round trip
   per 500 labels, not one per label.
+- A SQLite file that fails to open no longer leaves aiosqlite's worker thread
+  to die with "Event loop is closed".
 
 ## [0.1.0] - 2026-12-21
 
