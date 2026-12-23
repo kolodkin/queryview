@@ -153,12 +153,11 @@ jobs:
       # The suite starts a backend per worker (built SPA, throwaway DATA_DIR);
       # see e2e/fixtures.ts.
       - name: Run Playwright e2e tests
-        env:
-          # Each shard's share of the tests, one number per shard, so they end
-          # together: tests differ in length. When one keeps ending last, move
-          # some of its share to the others.
-          PWTEST_SHARD_WEIGHTS: "59:64:81"
-        run: npx playwright test --workers 4 --shard ${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob
+        # The weights are each shard's share of the tests, one number per shard, so
+        # they end together; test-py-nightly.yml proposes new ones.
+        run: |
+          export PWTEST_SHARD_WEIGHTS="$(cat e2e/shard-weights.txt)"
+          npx playwright test --workers 4 --shard ${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob
 
       - name: Upload blob report
         if: ${{ !cancelled() }}
@@ -166,7 +165,8 @@ jobs:
         with:
           name: blob-report${{ env.RUN_SUFFIX }}-${{ matrix.shard }}
           path: blob-report/
-          retention-days: 1
+          # Nightly timings feed the shard weights (test-py-nightly.yml).
+          retention-days: ${{ inputs.python-version && 7 || 1 }}
 
       - name: Upload trace artifacts
         if: ${{ !cancelled() }}
