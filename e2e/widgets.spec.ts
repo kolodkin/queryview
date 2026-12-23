@@ -265,12 +265,10 @@ test("a cell template designs a column", async ({ duckPage: page, baseURL, shot 
 
 // req: user_guide/dashboard_authoring/qv-coverage, user_guide/dashboard_authoring/cell-template
 test("qv-coverage draws the same cell in a column and bound to a query", async ({
-  page,
-  seeds,
+  duckPage: page,
   baseURL,
   shot,
 }) => {
-  await connect(page, DUCK, await seeds.duckdb());
   const frame = await openDashboard(page, baseURL, {
     name: "coverage",
     html:
