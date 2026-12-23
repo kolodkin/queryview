@@ -158,14 +158,30 @@ const ITEMS_DDL = (t: string) => `CREATE TABLE ${t} (id INTEGER, name TEXT)`;
 const ITEMS_ROWS = (t: string) => `INSERT INTO ${t} VALUES (1,'alpha'),(2,'beta'),(3,'gamma')`;
 
 // Neo4j Community has one user database, shared by every run: the suite owns
-// only the nodes under these labels, and neo4j.spec.ts runs serially.
-const GRAPH_DROP = "MATCH (n) WHERE n:QvPerson OR n:QvCompany OR n:QvProduct OR n:QvTmp DETACH DELETE n";
+// only the nodes under these labels, and seeds them once per run.
+const GRAPH_DROP = "MATCH (n) WHERE n:QvPerson OR n:QvCompany OR n:QvProduct OR n:QvTmp OR n:QvScript DETACH DELETE n";
 const GRAPH = `CREATE
   (ada:QvPerson {name: 'Ada', age: 34}), (ben:QvPerson {name: 'Ben', age: 41}), (chloe:QvPerson {name: 'Chloe', age: 29}),
   (labs:QvCompany {name: 'Northwind Labs'}), (harbor:QvCompany {name: 'Blue Harbor'}), (atlas:QvProduct {name: 'Atlas'}),
   (ada)-[:KNOWS {since: 2016}]->(ben), (ben)-[:KNOWS {since: 2021}]->(chloe),
   (ada)-[:WORKS_AT {role: 'engineer'}]->(labs), (ben)-[:WORKS_AT {role: 'designer'}]->(labs),
   (chloe)-[:WORKS_AT {role: 'analyst'}]->(harbor), (labs)-[:MAKES]->(atlas)`;
+
+/** Seed the graph in the first worker that asks; the run's others wait for it.
+ * It stays afterwards, since no worker knows it is the last to use it, and the
+ * next run replaces it. */
+async function seedGraphOnce(): Promise<void> {
+  const lock = join(tmpdir(), `qv-e2e-graph-${process.env.E2E_RUN_ID}`);
+  const done = join(lock, "done");
+  try {
+    mkdirSync(lock);
+  } catch {
+    await expect.poll(() => existsSync(done), { message: "another worker seeds the graph", timeout: 30_000 }).toBe(true);
+    return;
+  }
+  await dbExec("neo4j", "neo4j", GRAPH_DROP, GRAPH);
+  writeFileSync(done, "");
+}
 
 // --- Navigation helpers ----------------------------------------------------
 
@@ -651,7 +667,7 @@ export const test = base.extend<
           return db;
         }),
         graph: once("graph", async () => {
-          await dbExec("neo4j", "neo4j", GRAPH_DROP, GRAPH);
+          await seedGraphOnce();
           return "neo4j";
         }),
         graphql: once("graphql", async () => {
@@ -691,7 +707,6 @@ export const test = base.extend<
       if (memo.has("testDb")) await chExec(`DROP DATABASE IF EXISTS ${db}`);
       if (memo.has("pgDb")) await dbExec("postgres", "postgres", `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
       if (memo.has("myDb")) await dbExec("mysql", "", `DROP DATABASE IF EXISTS ${db}`);
-      if (memo.has("graph")) await dbExec("neo4j", "neo4j", GRAPH_DROP);
       mock?.stop();
       rmSync(tmp, { recursive: true, force: true });
     },

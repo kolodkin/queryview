@@ -8,6 +8,9 @@ const executablePath =
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ||
   (process.env.CLAUDE_CODE_REMOTE === "true" && existsSync(webChromium) ? webChromium : undefined);
 
+// Names this run to its workers, which inherit it (seedGraphOnce in e2e/fixtures.ts).
+process.env.E2E_RUN_ID ??= crypto.randomUUID();
+
 export default defineConfig({
   testDir: "e2e",
   // Balance individual tests across workers, not whole files.
@@ -22,12 +25,6 @@ export default defineConfig({
   // fails the run.
   retries: process.env.CI ? 1 : 0,
   failOnFlakyTests: Boolean(process.env.CI),
-  // Neo4j's file runs serially on one worker. Started first, it runs beside the
-  // rest instead of alone at the end.
-  projects: [
-    { name: "neo4j", testMatch: "neo4j.spec.ts" },
-    { name: "main", testIgnore: "neo4j.spec.ts" },
-  ],
   use: {
     viewport: { width: 1280, height: 900 },
     trace: "on-first-retry",

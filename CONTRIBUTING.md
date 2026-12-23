@@ -122,6 +122,10 @@ runs on one worker. That server must run with `DATA_DIR` set to a scratch
 folder: the suite writes dashboards, connections and sessions, and refuses a
 backend on the default `~/.queryview`.
 
+CI splits the suite over shards by `e2e/shard-weights.txt`, a share of the tests per
+shard. `test-py-nightly.yml` opens a PR with new weights when the shards have drifted
+apart; changing the number of shards in `ci.yml` needs a weight for each.
+
 The suite needs a real ClickHouse (`:8123`), Postgres (`:5432`), MySQL (`:3306`) and Neo4j
 (Bolt on `:7687`, authentication off), the way CI
 has them. The scripts under `claudeai/` install and run them locally (standalone
