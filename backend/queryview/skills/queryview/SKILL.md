@@ -149,7 +149,8 @@ orders_northwind:
 
 A failed or skipped query is absent from `window.queries`; read why from
 `window.queryStatus[name]` (`{status: ok|failed|skipped, message?}`), never
-treat its absence as no rows.
+treat its absence as no rows. Draw the list's selector as
+`<qv-param name="workspace.tenants" multiline></qv-param>`, one tenant per line.
 
 Two tags save hand-drawing a table or a selector; place them anywhere in the HTML:
 

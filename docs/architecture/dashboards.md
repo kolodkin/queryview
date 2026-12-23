@@ -25,7 +25,8 @@ in first-use order: `{name, database, status, queries, message?}`, `status`
 being `ok`, `failed` (a query or `options_query` on it failed, or it has no
 database), `locked`, `unknown` or `skipped` (every query on it was skipped,
 and no param uses it). It also carries `query_status`, `{name: {status,
-message?}}` per query. A mixed body is a `400`:
+message?}}`; a failed run's names only the queries that failed or were skipped,
+and a query waiting on a choice is in neither. A mixed body is a `400`:
 `every query and options_query names a connection, or none does`.
 
 <!-- req: fail-fast -->
@@ -44,10 +45,16 @@ replies `ok`. Its fan-out values stop at the first failing one, and the
 other queries are not cancelled. When no query that ran succeeded, the run
 fails as above with the first failure.
 
+**Why per entry:** a must-have query stays fatal beside tenants that may fail,
+and a saved dashboard behaves the same whoever runs it. A dashboard-wide field
+would need carrying through the store, git sync, exports and every push.
+
 <!-- req: skip-when-order -->
 A run resolves the params first, looking up only their connections. It
 then drops each entry whose [`when`](../user_guide/dashboard_authoring.md#skipping-a-query-by-a-parameter)
 is false, and only then looks up the rest. A param error still fails the run.
+A widget's query follows the same order: a false `when` is a `400` before its
+connection is looked up.
 
 ## Which connection, which database
 

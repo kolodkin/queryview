@@ -59,26 +59,21 @@ out of `window.queries` with its message in `window.queryStatus`. When its
 connection is unknown, locked or has no database, so are the other entries on
 it. A run where every query that ran failed still fails as a whole.
 
-```yaml
-orders_northwind:
-  connection: northwind
-  on_error: report
-  query: SELECT day, count(*) AS orders FROM orders GROUP BY day
-```
-
 ### Skipping a query by a parameter
 
 <!-- req: skip-when -->
 `when: {param: <name>, has_line: <text>}` runs an entry only while a line of
-that param's value is `<text>`, compared after trimming spaces and ignoring
-case: `acme` does not match an `acmecorp` line, and an empty value matches nothing.
+that param's value is `<text>`, trimmed and ignoring case: `acme` does not match
+an `acmecorp` line, and an empty value matches nothing.
 A skipped entry opens no connection and cannot fail the run; it is left out of
-`window.queries` and reads `skipped` in `window.queryStatus`. The param must be
-declared, or the dashboard is refused.
+`window.queries` and reads `skipped` in `window.queryStatus`, and a
+[`<qv-select-view>`](#widgets) over it says so. The param must be declared, or
+the dashboard is refused.
 
 ```yaml
 orders_northwind:
   connection: northwind
+  on_error: report
   when: {param: workspace.tenants, has_line: northwind}
   query: SELECT day, count(*) AS orders FROM orders GROUP BY day
 ```
@@ -124,17 +119,19 @@ integers and decimals are strings (so nothing rounds), and arrays, maps, and
 tuples are JSON arrays and objects.
 
 <!-- req: query-status -->
-A federated dashboard also gets `window.queryStatus`, `{<query_name>: {status,
-message?}}` with `status` `ok`, `failed` or `skipped`, and
-`window.connections`, one `{name, database, status, queries, message?}` per
-connection, `status` `ok`, `failed`, `locked`, `unknown` or `skipped`. A failed
-or skipped query is never in `window.queries`, so check its status before
-reading it:
+A federated dashboard also gets two status globals. A failed or skipped query
+is never in `window.queries`, so check its status before reading it:
+
+- `window.queryStatus`: `{<query_name>: {status, message?}}`, `status` `ok`,
+  `failed` or `skipped`.
+- `window.connections`: one `{name, database, status, queries, message?}` per
+  connection, `status` `ok`, `failed`, `locked`, `unknown` or `skipped`.
 
 ```js
 for (const [name, s] of Object.entries(window.queryStatus))
   if (s.status === 'failed') show(`${name}: ${s.message}`)
 ```
+
 Load any chart library from a CDN inside the HTML. A minimal dashboard:
 
 ```html
@@ -201,8 +198,10 @@ frame with the rest of the page.
   <!-- req: qv-param -->
 - **`<qv-param name>`** — the selector for one
   [dashboard parameter](#dashboard-parameters): a dropdown, or a checkbox for a
-  `dimension`, a text box for a `text` (sent on Enter or on leaving it). A
-  change re-runs the dashboard.
+  `dimension`, a text box for a `text`, sent on Enter or on leaving it. A change
+  re-runs the dashboard. With `multiline`, or a value with line breaks, the box
+  takes several lines, sent on leaving it: `<qv-param name="workspace.tenants"
+  multiline>` suits a list a [`when`](#skipping-a-query-by-a-parameter) reads.
 
 <!-- req: widget-owns-query -->
 A query a `<qv-select-view>` names belongs to that widget: it runs per page, is **not** in `window.queries`, and a failure shows in
@@ -377,8 +376,9 @@ values with the dashboard's **own** queries; the backend substitutes them and
 runs the queries on the session's connection, and the host posts the results
 back; `window.onQueryResults(queries, params,
 message)` then fires with the new `window.queries` and `window.params`
-(`message` is set when the run failed and the previous results were kept). The
-iframe isn't reloaded, so the page keeps its state.
+(`message` is set when the run failed; the previous results are then kept, less
+the federated queries that failed or were skipped). The iframe isn't reloaded,
+so the page keeps its state.
 
 <!-- req: loading-mark -->
 While that re-run is in flight the page's `<html>` carries

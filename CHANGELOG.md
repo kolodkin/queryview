@@ -35,9 +35,13 @@ version, anything else the patch version.
   [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#one-tenant-failing).
   An older QueryView refuses a dashboard using them (`unknown key 'when'`):
   upgrade every QueryView sharing a git-sync repo first.
+- `<qv-param name multiline>` draws a `text` param as a multi-line box: Enter
+  adds a line, and leaving it sends.
 
 ### Changed
 
+- **Execute** on a federated dashboard re-runs every query, not only the edited
+  ones, so the page's statuses cover the whole run.
 - A new connection under a name already saved asks before replacing it.
 - **Breaking:** a connection the agent adds over MCP belongs to no session:
   every tab lists it, and `new_script`, `new_explorer` and `new_dashboard`
@@ -51,8 +55,12 @@ version, anything else the patch version.
 
 ### Fixed
 
+- A page picked in the nav just as the app finished opening is kept, not
+  replaced by the landing page.
 - A Neo4j graph with many labels lists them in the Explorer in one round trip
   per 500 labels, not one per label.
+- A `<qv-param>` on a text value with line breaks shows a multi-line box.
+  Leaving the one-line box joined the lines and stored the result.
 - A SQLite file that fails to open no longer leaves aiosqlite's worker thread
   to die with "Event loop is closed".
 

@@ -4,6 +4,7 @@ import {
   api,
   armRemote,
   closeQueries,
+  dashboardFrame,
   executeSql,
   expect,
   holdRoute,
@@ -75,6 +76,34 @@ test("a text param takes what is typed, as a literal", async ({ duckPage: page, 
   await input.fill("x' OR '1'='1"); // stays one string: no row is named that
   await input.press("Enter");
   await expect(frame.locator("#v")).toHaveText("—");
+});
+
+// req: user_guide/dashboard_authoring/qv-param
+test("a text param takes several lines, by its value or with multiline", async ({ duckPage: page, baseURL }) => {
+  const frame = await openDashboard(page, baseURL, {
+    name: `lines ${uid()}`,
+    html:
+      '<qv-param name="list"></qv-param><qv-param name="word" multiline></qv-param>' +
+      '<b id="v" data-qv-query="q" data-qv-column="n"></b>',
+    queries: { q: "SELECT length({list}) || '-' || length({word}) AS n" },
+    params: [
+      { name: "list", kind: "text", default: "a\nb" },
+      { name: "word", kind: "text", default: "a" },
+    ],
+  });
+  await expect(frame.locator("#v")).toHaveText("3-1");
+  const list = frame.getByTestId("qv-param").first();
+  await list.fill("a\nb\nc");
+  await list.blur();
+  await expect(frame.locator("#v")).toHaveText("5-1");
+  await expect(list).toHaveValue("a\nb\nc");
+  const word = frame.getByTestId("qv-param").last();
+  await word.press("End");
+  await word.press("Enter"); // a line, not a send
+  await word.pressSequentially("b");
+  await word.blur();
+  await expect(frame.locator("#v")).toHaveText("5-3");
+  await expect(word).toHaveValue("a\nb");
 });
 
 // req: user_guide/dashboard_authoring/workspace-param, user_guide/dashboard_authoring/workspace-param-behind
@@ -326,6 +355,27 @@ test("Execute keeps the page state", async ({ duckPage: page, baseURL, shot }) =
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("gamma");
   await expect(frame.locator("#keep")).toHaveValue("x");
+});
+
+// req: user_guide/dashboard/new-query-draft
+test("an edited agent draft keeps its params over a reload", async ({ duckPage: page, baseURL }) => {
+  const sid = await armRemote(page);
+  const out = await mcpCall(baseURL!, "push_dashboard", {
+    session_id: sid,
+    html: '<b id="v" data-qv-query="q" data-qv-column="v"></b>',
+    queries: { q: "SELECT {pick} AS v" },
+    params: [{ name: "pick", kind: "text", default: "alpha" }],
+  });
+  expect(out).toMatchObject({ pushed: true });
+  const v = dashboardFrame(page).locator("#v");
+  await expect(v).toHaveText("alpha");
+  await page.getByTestId("dashboard-edit-queries").click();
+  await page.getByTestId("dash-sql").fill("SELECT upper({pick}) AS v");
+  await page.getByTestId("dash-sql-execute").click();
+  await closeQueries(page);
+  await expect(v).toHaveText("ALPHA");
+  await page.reload();
+  await expect(v).toHaveText("ALPHA");
 });
 
 // req: user_guide/query/edit-lock

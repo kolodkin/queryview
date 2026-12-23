@@ -417,3 +417,26 @@ def test_save_turns_a_session_connection_into_a_saved_one():
     assert asyncio.run(agent)[0] is not None
     assert c.post("/api/db/connections/save", json={"name": "save-agent-duck"}).json() == {"ok": True}
     assert connect._session_conn(connect.AGENT_CONNS, "save-agent-duck") is None
+
+
+# req: architecture/api/save-session-connection
+def test_a_failed_save_keeps_the_session_connection_and_two_at_once_save_it_once(monkeypatch):
+    c = _client()
+    name = "save-twice-duck"
+    body = {"type": "duckdb", "name": name, "path": ":memory:", "session": True}
+    assert c.post("/api/db/connect", json=body).json()["ok"]
+    sid = c.headers["X-QV-Session"]
+
+    async def full(*args):
+        raise OSError("disk full")
+
+    async def twice():
+        return await asyncio.gather(*(connect.save_session_connection(sid, name) for _ in range(2)))
+
+    with monkeypatch.context() as m:
+        m.setattr(connect, "_save_active_connection", full)
+        with pytest.raises(OSError):
+            asyncio.run(connect.save_session_connection(sid, name))
+    first, second = asyncio.run(twice())
+    assert first == {"ok": True} and second["not_found"]
+    assert c.get(f"/api/db/connections/{name}").json()["ok"]

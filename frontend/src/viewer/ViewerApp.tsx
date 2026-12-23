@@ -18,6 +18,7 @@ import {
   widgetPage,
   widgetQueryNames,
   withKeptText,
+  withoutFailed,
   type DashboardResults,
   type FederatedConnection,
   type FrameStatus,
@@ -208,21 +209,25 @@ function ViewerApp() {
         // Gone from the repo since it was opened: the page says so. A failing
         // query stays the frame's to show, as in the app.
         setError(run.status === 404 ? String(run.message ?? 'Dashboard not found.') : null)
-        if (!run.ok)
+        const status = frameStatus(run)
+        if (!run.ok) {
+          shownResultsRef.current = withoutFailed(shownResultsRef.current, status.queryStatus)
           return {
             type: 'params-results',
             ok: false,
+            results: shownResultsRef.current,
             message: String(run.message ?? 'Failed to run queries.'),
             params: params ?? [],
-            ...frameStatus(run),
+            ...status,
           }
+        }
         shownResultsRef.current = (run.results ?? {}) as DashboardResults
         return {
           type: 'params-results',
           ok: true,
           results: shownResultsRef.current,
           params,
-          ...frameStatus(run),
+          ...status,
         }
       },
     })

@@ -891,14 +891,18 @@ async def save_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Make this session's session connection, or the agent's, a saved one, same
     name and config; the tabs on it keep working, as the name now resolves to the row."""
     owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
-    sc = _session_conns.get(owner, {}).get(name)
+    # Taken out before the write: a second save or a removal at once finds none.
+    sc = _session_conns.get(owner, {}).pop(name, None)
     if sc is None:
         return {"ok": False, "not_found": True, "message": f'no session connection named "{name}"'}
-    await _save_active_connection(name, sc.config, sc.type)
+    try:
+        await _save_active_connection(name, sc.config, sc.type)
+    except BaseException:
+        _session_conns.setdefault(owner, {})[name] = sc
+        raise
     s = _sessions.get(sid)
     if s is not None and s.name == name and s.database:
         await _save_selected_database(name, s.database)
-    del _session_conns[owner][name]
     remote.notify_all({"type": "connections"})
     return {"ok": True}
 

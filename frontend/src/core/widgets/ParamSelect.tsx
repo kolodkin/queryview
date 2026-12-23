@@ -1,8 +1,8 @@
-// `<qv-param name>`: the selector for one dashboard param, so a dashboard
+// `<qv-param name multiline?>`: the selector for one dashboard param, so a dashboard
 // needn't draw its own. Reads `window.params` and asks for a re-run through
 // `window.setParams`, the page's existing channel (see ../dashboard/srcDoc.ts).
 
-import { useEffect, useState } from 'react'
+import { type FocusEvent, useEffect, useState } from 'react'
 
 import { MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
 import { timeAgo } from '../timeAgo'
@@ -15,7 +15,7 @@ type FrameWindow = Window & {
 
 const frame = () => window as FrameWindow
 
-export function ParamSelect({ name }: { name: string }) {
+export function ParamSelect({ name, multiline }: { name: string; multiline: boolean }) {
   const [params, setParams] = useState<ResolvedParam[]>(() => frame().params ?? [])
 
   // The prologue's listener was added first, so window.params is already
@@ -38,24 +38,34 @@ export function ParamSelect({ name }: { name: string }) {
     frame().setParams?.(values)
   }
 
+  // Uncontrolled, keyed on the value: typing stays local until the box is left.
+  const textBox = {
+    'data-testid': 'qv-param',
+    defaultValue: param.value,
+    readOnly: param.readonly,
+    maxLength: MAX_TEXT_PARAM,
+    onBlur: (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      // A textarea's value has every line break as \n.
+      if (e.target.value !== param.value.replace(/\r\n?/g, '\n')) choose(e.target.value)
+    },
+    className: 'glass-input px-2 py-1 text-sm',
+  }
+
   return (
     <label className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 px-2 py-1 text-sm text-slate-200">
       <span className="text-slate-400">{name}</span>
-      {param.kind === 'text' ? (
-        // Uncontrolled, keyed on the value: typing stays local until Enter or blur.
+      {param.kind === 'text' && (multiline || /[\r\n]/.test(param.value)) ? (
+        // Also for any value with line breaks, which a one-line box would drop.
+        <textarea key={param.value} rows={3} {...textBox} />
+      ) : param.kind === 'text' ? (
         <input
           type="text"
-          data-testid="qv-param"
           key={param.value}
-          defaultValue={param.value}
-          readOnly={param.readonly}
-          maxLength={MAX_TEXT_PARAM}
+          {...textBox}
           onKeyDown={(e) => {
             // Not the Enter that accepts an IME candidate.
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
           }}
-          onBlur={(e) => e.target.value !== param.value && choose(e.target.value)}
-          className="glass-input px-2 py-1 text-sm"
         />
       ) : param.kind === 'dimension' ? (
         <input

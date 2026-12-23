@@ -673,15 +673,16 @@ async def run_dashboard(
                 )
     except TimeoutError:
         return {"ok": False, "message": f"dashboard run timed out after {RUN_DASHBOARD_TIMEOUT_SECONDS}s"}
-    federated = {k: r[k] for k in ("connections", "query_status") if k in r}
+    resolved = dashboard_queries.resolved_part(r)
     if not r["ok"]:
-        return {"ok": False, "message": r["message"], **dashboard_queries.resolved_part(r), **federated}
+        return {"ok": False, "message": r["message"], **resolved}
     return {
         "ok": True,
         # A federated run is on no one database, and names not a locked session's.
-        "database": on.database if on else None if federated else await sessions.database_of(session_id),
-        **{k: r[k] for k in ("results", "meta", "params")},
-        **federated,
+        "database": on.database if on else None if "connections" in r else await sessions.database_of(session_id),
+        "results": r["results"],
+        "meta": r["meta"],
+        **resolved,
     }
 
 
