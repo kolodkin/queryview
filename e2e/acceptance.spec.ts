@@ -472,7 +472,7 @@ test("one dashboard shows ClickHouse and Postgres side by side", async ({ page, 
   }
 });
 
-// req: user_guide/hooks/write-hook, user_guide/hooks/hook-value
+// req: hooks/write/run-now, hooks/write/save, hooks/schedule, hooks/value
 test("a hook written on the page reaches a dashboard", async ({ page, seeds, baseURL }) => {
   const name = `e2e_${uid(6)}`;
   await page.goto("/hooks");

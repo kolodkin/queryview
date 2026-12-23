@@ -373,7 +373,7 @@ def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     assert "locked" not in str(out)
 
 
-# req: architecture/hooks/host-query
+# req: hooks/query/locked
 def test_a_saved_target_of_a_locked_connection_is_refused_whoever_unlocked_it():
     c = _connected("lock-hook-duck")
     assert c.post("/api/db/lock", json={"name": "lock-hook-duck", "passphrase": "pw"}).json()["ok"]

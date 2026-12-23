@@ -6,79 +6,99 @@ return value. The code is `backend/queryview/hook_run.py`.
 
 ## The schedule
 
-<!-- req: schedule -->
-One task, started in the app's `lifespan`, wakes every 5 seconds. Each tick it
-reads the saved hooks of every workspace and runs those that are due. Nothing
-hooks into save, sync or delete: the next tick sees the change.
+One task, started in the app's `lifespan`, drives the schedule. Nothing hooks
+into save, sync or delete: the next tick sees the change.
 
-- A hook is due when it has never run in this process, when it was saved since
-  its last run, or when `every` seconds have passed.
-- Due hooks run one after another, so a hook never overlaps itself.
-- A good run stores its value as the workspace parameter of the hook's name. A
-  failed run stores nothing, keeps the last value and records its one-line
-  error until the next good run. One hook's failure, whatever it is, does not
+- **hooks, schedule, tick:** the task wakes every 5 seconds, reads the saved
+  hooks of every workspace and runs those that are due.
+- **hooks, schedule, due, first:** a hook is due when it has never run in this
+  process, so a restart runs everything once.
+- **hooks, schedule, due, saved:** a hook is due when it was saved since its
+  last run.
+- **hooks, schedule, due, interval:** a hook is due when `every` seconds have
+  passed since its last run.
+- **hooks, schedule, order:** due hooks run one after another, so a hook never
+  overlaps itself.
+- **hooks, schedule, status:** what ran last, when, and how it ended is kept in
+  memory, and dropped for a hook that is deleted or renamed.
+- **hooks, value, store:** a good run stores its value as the workspace
+  parameter of the hook's name.
+- **hooks, failure, record:** a failed run stores nothing, keeps the last value
+  and records its one-line error.
+- **hooks, failure, clear:** the next good run clears the error.
+- **hooks, failure, isolation:** one hook's failure, whatever it is, does not
   stop the others or the loop.
-- What ran last, when, and how it ended is kept in memory, and dropped for a
-  hook that is deleted or renamed. A restart runs everything once.
 
 **Why in memory:** a restart runs every hook again anyway, so a stored status
 would only repeat what the next tick says.
 
 ## The sandbox
 
-<!-- req: sandbox-walls -->
-The script runs in a Monty worker process of its own, started for the run and
-ended with it. Monty is a Python interpreter with no I/O of its own: the
-script can read no file of the server, open no socket and start no process,
-and `socket`, `subprocess` and `ctypes` do not exist. The run is given no
-mount and no inputs, and its only `os` handler is its environment (below), so
-`open` finds no file. It reaches the outside only through the host functions
-the server passes in. `print` output is dropped.
+Monty is a Python interpreter with no I/O of its own. The run is given no mount
+and no inputs, and its only `os` handler is its environment (below). It reaches
+the outside only through the host functions the server passes in.
 
-<!-- req: limits -->
-| Limit | Value | Enforced by |
-|---|---|---|
-| Script CPU time | 10 s | Monty `max_feed_duration_secs` |
-| Memory | 64 MB | Monty `max_memory` |
-| Host calls | 100 | Monty `max_suspensions` |
-| Whole run, waits included | 60 s | `asyncio.wait_for` around the run |
+- **hooks, sandbox, process:** the script runs in a worker process of its own,
+  started for the run and ended with it.
+- **hooks, sandbox, no io:** the script can read no file of the server, open no
+  socket and start no process.
+- **hooks, sandbox, modules:** `socket`, `subprocess` and `ctypes` do not exist.
+- **hooks, sandbox, print:** `print` output is dropped.
 
 A run that hits a limit fails with Monty's error, one line.
+
+- **hooks, limits, cpu:** 10 s of script CPU time (Monty
+  `max_feed_duration_secs`).
+- **hooks, limits, memory:** 64 MB of memory (Monty `max_memory`).
+- **hooks, limits, calls:** 100 host calls (Monty `max_suspensions`).
+- **hooks, limits, time:** 60 s for the whole run, waits included
+  (`asyncio.wait_for` around the run).
 
 ## What a script can call
 
 Both are plain coroutines in `hook_run.py`; the script never holds a
-connection config or an HTTP client. A refusal raises in the script, which
-fails the run unless the script catches it.
+connection config or an HTTP client.
 
-<!-- req: host-query -->
-`await query(connection, query, database=None)` returns the rows as lists. It
-runs one statement through the driver's read-only `run_query`, at most 1,000
-rows, on the saved connection of that name. A locked connection is refused
-(`connection "warehouse" is locked`): a scheduled run has no tab to unlock it
+- **hooks, host calls, refusal:** a refusal raises in the script, which fails
+  the run unless the script catches it.
+
+`await query(connection, query, database=None)` goes through the driver's
+`run_query`:
+
+- **hooks, query, rows:** it returns the rows as lists.
+- **hooks, query, cap:** it returns at most 1,000 rows.
+- **hooks, query, read only:** it runs one read-only statement.
+- **hooks, query, locked:** a locked connection is refused
+  (`connection "warehouse" is locked`).
+
+**Why refuse a locked connection:** a scheduled run has no tab to unlock it
 from, and **Run now** follows the same rule so that it predicts the schedule.
 
-<!-- req: host-fetch -->
-`await fetch(url, params=None, headers=None)` sends a GET and returns the
-parsed body when it is JSON, else its text. The URL's host must be listed in
-`HOOK_FETCH_HOSTS` (comma-separated host names); unset, every `fetch` is
-refused. Redirects are not followed, the body is capped at 1 MB and the
-request at 10 s.
+`await fetch(url, params=None, headers=None)` sends a GET:
+
+- **hooks, fetch, body:** it returns the parsed body when it is JSON, else its
+  text.
+- **hooks, fetch, hosts:** the URL's host must be listed in `HOOK_FETCH_HOSTS`
+  (comma-separated host names); unset, every `fetch` is refused.
+- **hooks, fetch, redirect:** a redirect is not followed.
+- **hooks, fetch, size:** the body is capped at 1 MB.
+- **hooks, fetch, time:** the request is capped at 10 s.
 
 ## Environment variables
 
-<!-- req: env-lists -->
-A script reads a variable of the server only when two lists both name it:
-`HOOK_ENV_VARS`, set by the operator (comma-separated names), and the hook's
-`env`. Each run gets an environment of its own holding the variables its
-`env` names, read when the run starts.
+`HOOK_ENV_VARS` is set by the operator (comma-separated names); `env` belongs to
+the hook. Each run gets an environment of its own, read when the run starts.
 
-- Without `env` the environment is empty: `os.getenv` returns `None` and
-  `os.environ` is `{}`.
-- A name in `env` that `HOOK_ENV_VARS` lacks fails the run before the script
-  starts: `<NAME> is not in HOOK_ENV_VARS`. The check runs at each run, not on
-  save: the setting differs per server.
-- A name both lists hold but the server does not set reads as unset.
+- **hooks, environment, both lists:** a script reads a variable of the server
+  only when `HOOK_ENV_VARS` and the hook's `env` both name it.
+- **hooks, environment, empty:** without `env` the environment is empty:
+  `os.getenv` returns `None` and `os.environ` is `{}`.
+- **hooks, environment, not listed:** a name in `env` that `HOOK_ENV_VARS` lacks
+  fails the run before the script starts: `<NAME> is not in HOOK_ENV_VARS`.
+- **hooks, environment, unset:** a name both lists hold but the server does not
+  set reads as unset.
+
+The lists are checked at each run, not on save: the setting differs per server.
 
 **Why two lists:** only the operator knows what the server's environment
 holds, so the operator sets the ceiling; `env` keeps each script to the
@@ -86,10 +106,10 @@ variables it needs.
 
 ## The value
 
-<!-- req: value -->
-`hook()` must return a string that the workspace value route would take: at
-most `MAX_TEXT_PARAM` characters and sendable. A run that returns anything
-else, raises, or has no `async def hook()` fails with one line for the user.
+- **hooks, value, text:** `hook()` must return a string that the workspace value
+  route would take: at most `MAX_TEXT_PARAM` characters and sendable.
+- **hooks, value, invalid:** a run that returns anything else, raises, or has no
+  `async def hook()` fails with one line for the user.
 
 ## Why Monty
 

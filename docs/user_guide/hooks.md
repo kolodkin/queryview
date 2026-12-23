@@ -27,56 +27,65 @@ page needs no open connection.
 +--------------------------------------------------------------+
 ```
 
-<!-- req: hook-url -->
-The hook shown is in the URL, `/hooks?name=<name>`, so a reload or a shared
-link opens it.
-
-<!-- req: copy-name -->
-A saved hook shows a copy icon beside the drop-down that copies its name.
+- **hooks, page, url:** the hook shown is in the URL, `/hooks?name=<name>`, so
+  a reload or a shared link opens it.
+- **hooks, page, copy name:** a copy icon beside the drop-down copies a saved
+  hook's name.
 
 ## Write a hook
 
-<!-- req: write-hook -->
-Pick **New hook** in the drop-down, write `async def hook()` returning a
-string, and press **▶ Run now** to see what it returns, line breaks included,
-or why it failed; Run now stores nothing. **Save** asks for a name (letters,
-digits and `_`) and is disabled while **Every** is not a whole number of
-seconds of at least 60, or nothing changed since the last save (**Saved**).
+Pick **New hook** in the drop-down and write `async def hook()` returning a
+string.
 
-<!-- req: hook-value -->
-Once saved, the hook runs within 5 seconds and then every **Every** seconds,
-and its return value becomes `workspace.<name>`. A dashboard shows it through
-the parameter it declares, with no reference to the hook:
+- **hooks, write, run now:** **▶ Run now** shows what the script returns, line
+  breaks included, or why it failed, and stores nothing.
+- **hooks, write, save:** **Save** asks for a name (letters, digits and `_`),
+  and is disabled while **Every** is not a whole number of seconds of at least
+  60, or nothing changed since the last save (**Saved**).
+- **hooks, schedule:** a saved hook runs within 5 seconds and then every
+  **Every** seconds.
+- **hooks, value:** the hook's return value becomes `workspace.<name>`, which a
+  dashboard shows through the parameter it declares, with no reference to the
+  hook.
 
 ```yaml
 params:
   - { name: workspace.watchlist, kind: text, readonly: true }
 ```
 
-<!-- req: hook-failure -->
-A run that fails keeps the last value. Its one-line error shows as the page's
-**Last run**. On every dashboard that declares the parameter, a line under its
-box says the value is stale, `⚠ Last updated 12 min ago; its hook is failing`,
-until the next good run. Hover it for the error; fix the hook on the Hooks
-page of the same workspace. A server restarted since the last good run can't say when that was:
-the line reads `⚠ Not updated; its hook is failing`.
+- **hooks, failure:** a run that fails keeps the last value, and its one-line
+  error shows as the page's **Last run**.
+- **hooks, failure, stale:** until the next good run, every dashboard that
+  declares the parameter says under its box that the value is stale, with the
+  error on hover.
 
-<!-- req: rename-delete -->
-**Rename** and **Delete** act on the hook shown. A renamed hook sets the
-parameter of its new name; the old parameter keeps its last value. In a
-workspace with a git remote, Save, Rename and Delete each commit, as
+The stale line reads `⚠ Last updated 12 min ago; its hook is failing`. A server
+restarted since the last good run can't say when that was, so it reads
+`⚠ Not updated; its hook is failing`. Fix the hook on the Hooks page of the
+same workspace.
+
+- **hooks, rename:** a renamed hook sets the parameter of its new name; the old
+  parameter keeps its last value.
+- **hooks, delete:** **Delete** removes the hook shown.
+
+In a workspace with a git remote, Save, Rename and Delete each commit, as
 [gitsync.md](./gitsync.md#repository-layout) describes. **Export** and
 **Import** move a hook as YAML ([export_import.md](./export_import.md)).
 
 ## Agent pushes
 
-<!-- req: agent-push -->
-An agent drafts hooks over MCP: `run_hook` runs a script for it as **Run
-now** does, and `push_hook` opens `/hooks` on its draft, unsaved. A push
-without a name is a new hook you name on **Save**; a push naming a saved hook
-shows it with the agent's changes, and **Save** keeps them. Focus in the page
-holds the [edit lock](./query.md#co-edit--edit-lock), so a push is refused
-with `blocked, user editing` while you type. See [mcp.md](./mcp.md#naming-and-saving).
+An agent drafts hooks over MCP, with `run_hook` and `push_hook`.
+
+- **hooks, agent, run:** an agent runs a draft script as **Run now** does.
+- **hooks, agent, new:** a push without a name opens `/hooks` on an unsaved new
+  hook, which you name on **Save**.
+- **hooks, agent, change:** a push naming a saved hook shows it with the
+  agent's changes, and **Save** keeps them.
+- **hooks, agent, blocked:** a push is refused with `blocked, user editing`
+  while you type.
+
+Focus in the page holds the [edit lock](./query.md#co-edit--edit-lock). See
+[mcp.md](./mcp.md#naming-and-saving).
 
 ## The script
 
@@ -90,14 +99,15 @@ async def hook():  # env: [WATCH_API_TOKEN]
     return ",".join(sorted({r[0] for r in rows} | set(feed["names"])))
 ```
 
-- `await query(connection, query, database=None)`: rows as lists from one
-  read-only statement on a saved connection, at most 1,000; a locked
-  connection is refused.
-- `await fetch(url, params=None, headers=None)`: an HTTP GET to a host the
-  operator lists in [`HOOK_FETCH_HOSTS`](./docker.md#hooks), returning parsed JSON or text.
-- A script reads an environment variable only when the operator lists it in
-  `HOOK_ENV_VARS` and the hook names it in **Env**.
-- It opens no file, socket or process, and stops after 10 s of CPU, 64 MB of
-  memory, 100 calls or 60 s in all.
+- **hooks, query:** `await query(connection, query, database=None)` returns rows
+  as lists from one read-only statement on a saved connection.
+- **hooks, fetch:** `await fetch(url, params=None, headers=None)` sends an HTTP
+  GET to a host the operator lists in [`HOOK_FETCH_HOSTS`](./docker.md#hooks),
+  and returns parsed JSON or text.
+- **hooks, environment:** a script reads an environment variable only when the
+  operator lists it in `HOOK_ENV_VARS` and the hook names it in **Env**.
+- **hooks, sandbox:** a script opens no file, socket or process.
+- **hooks, limits:** a script stops after 10 s of CPU, 64 MB of memory, 100
+  calls or 60 s in all.
 
 The rules and limits in full are in [hooks.md](../architecture/hooks.md).
