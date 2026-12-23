@@ -28,6 +28,23 @@ test("refresh keeps the page you were on", async ({ duckPage: page }) => {
   await expect(page).toHaveURL(/\/explorer/);
 });
 
+// req: user_guide/queryview/landing
+test("a page picked just as the session is restored wins over the landing page", async ({ page }) => {
+  // Click in the instant the attach reply is read, before the app renders on it.
+  await page.addInitScript(() => {
+    const json = Response.prototype.json;
+    Response.prototype.json = async function () {
+      const body = await json.call(this);
+      if (this.url.endsWith("/api/sessions/attach") && location.pathname === "/")
+        document.querySelector<HTMLElement>('[data-testid="nav-dashboard"]')!.click();
+      return body;
+    };
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("dashboard-select")).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard/);
+});
+
 // req: user_guide/session/refresh-new-tab
 test("a second tab gets its own session", async ({ duckPage: page, context }) => {
   // The first tab holds its session, so a new tab starts a fresh one rather

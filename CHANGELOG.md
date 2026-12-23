@@ -51,6 +51,8 @@ version, anything else the patch version.
 
 ### Fixed
 
+- A page picked in the nav just as the app finished opening is kept, not
+  replaced by the landing page.
 - A Neo4j graph with many labels lists them in the Explorer in one round trip
   per 500 labels, not one per label.
 - A `<qv-param>` on a text value with line breaks shows a multi-line box.
