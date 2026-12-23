@@ -1,17 +1,27 @@
 // A dashboard query entry is a SQL string, or a map `{connection, query,
-// database?}` naming the connection it runs on. A dashboard is **federated**
+// database?, on_error?, when?}` naming the connection it runs on. A dashboard is **federated**
 // when its queries are maps or its `options_query` params carry `connection`,
 // **unfederated** when neither does; the backend
 // refuses a mix (backend/queryview/dashboard_entries.py). These accessors let
 // the page read and edit either kind, and switch a whole dashboard between them.
 
-export type QueryEntry = string | { connection: string; query: string; database?: string }
+export type QueryEntry =
+  | string
+  | {
+      connection: string
+      query: string
+      database?: string
+      // Fail alone instead of failing the run (docs/user_guide/dashboard_authoring.md).
+      on_error?: 'report'
+      // Run only while a line of the param's value is `has_line`.
+      when?: { param: string; has_line: string }
+    }
 
 // One connection of a federated run's reply, in first-use order.
 export type FederatedConnection = {
   name: string
   database: string | null
-  status: 'ok' | 'failed' | 'locked' | 'unknown'
+  status: 'ok' | 'failed' | 'locked' | 'unknown' | 'skipped'
   queries: string[]
   message?: string
 }
@@ -37,7 +47,10 @@ export const withQuery = (e: QueryEntry, query: string): QueryEntry =>
 // The database belongs to the connection: kept only when the name is unchanged.
 export function withConnection(e: QueryEntry, connection: string): QueryEntry {
   if (typeof e !== 'string' && e.connection === connection) return e
-  return { connection, query: entryQuery(e) }
+  if (typeof e === 'string') return { connection, query: e }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { database, ...rest } = e
+  return { ...rest, connection }
 }
 
 const mapValues = (queries: Queries, f: (e: QueryEntry) => QueryEntry): Queries =>

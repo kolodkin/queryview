@@ -54,6 +54,7 @@ class Dialect:
     quote: str
     backslash_escapes: bool
     doubles_quotes: bool = True
+    string_quote: str = "'"
 
 
 @dataclass(frozen=True)
@@ -188,9 +189,10 @@ def placeholders_in(sql: str) -> list[str]:
 
 def _quote_literal(value: str, dialect: Dialect) -> str:
     """A quoted string literal: backslashes doubled where the dialect reads them
-    as escapes, single quotes doubled or (Cypher) backslash-escaped."""
+    as escapes, its string quote doubled or (Cypher, GraphQL) backslash-escaped."""
+    q = dialect.string_quote
     v = value.replace("\\", "\\\\") if dialect.backslash_escapes else value
-    return "'" + v.replace("'", "''" if dialect.doubles_quotes else "\\'") + "'"
+    return q + v.replace(q, q + q if dialect.doubles_quotes else "\\" + q) + q
 
 
 def _quote_identifier(name: str, param: str, dialect: Dialect) -> str:
@@ -262,12 +264,12 @@ def resolve_order(params: list[Param]) -> list[Param]:
     return ordered
 
 
-def needed(sql: str, params: list[Param]) -> list[Param]:
-    """The params a query references, and those their options_query reference in
-    turn: all that resolving its values takes."""
+def needed(sql: str, params: list[Param], when: str | None = None) -> list[Param]:
+    """The params a query references, the one its `when` names, and those their
+    options_query reference in turn: all that resolving its values takes."""
     by_name = {p.name: p for p in params}
-    names: set[str] = set()
-    todo = [sql]
+    names = {when} if when in by_name else set()
+    todo = [sql, *(by_name[n].options_query or "" for n in names)]
     while todo:
         for name in placeholders_in(todo.pop()):
             if name in by_name and name not in names:

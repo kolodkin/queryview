@@ -395,3 +395,48 @@ def test_a_re_save_reaches_the_tabs_already_on_the_connection(tmp_path):
     assert r["results"][0]["ok"] is False
     assert b.post("/api/db/connect", json=body).json()["ok"]
     assert a.post("/api/db/execute", json={"script": "CREATE TABLE t (id INTEGER)"}).json()["results"][0]["ok"]
+
+
+# req: architecture/api/save-session-connection
+def test_save_turns_a_session_connection_into_a_saved_one():
+    c = _client()
+    body = {"type": "duckdb", "name": "save-session-duck", "path": ":memory:", "session": True}
+    assert c.post("/api/db/connect", json=body).json()["ok"]
+    assert c.post("/api/db/connections/save", json={"name": "save-session-duck"}).json() == {"ok": True}
+    listed = [x for x in c.get("/api/db/connections").json()["connections"] if x["name"] == "save-session-duck"]
+    assert [(x["scope"], x["created_by"]) for x in listed] == [("saved", "user")]
+    assert c.get("/api/session").json()["connected"] is True
+    assert c.get("/api/db/connections/save-session-duck").json()["config"]["path"] == ":memory:"
+    # Only a session connection: a saved one or an unknown name is a 404.
+    assert c.post("/api/db/connections/save", json={"name": "save-session-duck"}).status_code == 404
+    assert c.post("/api/db/connections/save", json={"name": "nope"}).status_code == 404
+    # The agent's, no session's: any session saves it.
+    agent = add_session_connection(
+        connect.AGENT_CONNS, "save-agent-duck", _agent_duck_config("save-agent-duck"), "duckdb", "agent"
+    )
+    assert asyncio.run(agent)[0] is not None
+    assert c.post("/api/db/connections/save", json={"name": "save-agent-duck"}).json() == {"ok": True}
+    assert connect._session_conn(connect.AGENT_CONNS, "save-agent-duck") is None
+
+
+# req: architecture/api/save-session-connection
+def test_a_failed_save_keeps_the_session_connection_and_two_at_once_save_it_once(monkeypatch):
+    c = _client()
+    name = "save-twice-duck"
+    body = {"type": "duckdb", "name": name, "path": ":memory:", "session": True}
+    assert c.post("/api/db/connect", json=body).json()["ok"]
+    sid = c.headers["X-QV-Session"]
+
+    async def full(*args):
+        raise OSError("disk full")
+
+    async def twice():
+        return await asyncio.gather(*(connect.save_session_connection(sid, name) for _ in range(2)))
+
+    with monkeypatch.context() as m:
+        m.setattr(connect, "_save_active_connection", full)
+        with pytest.raises(OSError):
+            asyncio.run(connect.save_session_connection(sid, name))
+    first, second = asyncio.run(twice())
+    assert first == {"ok": True} and second["not_found"]
+    assert c.get(f"/api/db/connections/{name}").json()["ok"]

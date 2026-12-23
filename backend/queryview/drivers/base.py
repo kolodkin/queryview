@@ -48,6 +48,10 @@ class Err(Result):
 @dataclass(frozen=True)
 class RowsResult(Result):
     rows: QueryRows
+    # A cursor-paged page (docs/architecture/graphql.md#cursor): the cursor that
+    # fetches the next one, None on the last. False and None for every other driver.
+    cursor_paged: bool = False
+    next_cursor: str | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,7 @@ class TablesResult(Result):
     # Each table is {"name": str, "rows": int|None, "bytes": int|None}; rows and
     # bytes are cheap engine estimates, None when the engine doesn't track them.
     # Optional "view": True for a view (materialized ones included); absent = a table.
+    # Optional "key": the primary key's column names, when rows can be graph nodes (Postgres, MySQL, SQLite).
     tables: list[dict[str, Any]]
     truncated: bool = False  # more files than the list limit (DuckDB folder mode)
 
@@ -101,6 +106,9 @@ RUN_SQL_TIMEOUT_SECONDS = 60
 DEFAULT_QUERY_TIMEOUT_SECONDS = 30
 MAX_QUERY_TIMEOUT_SECONDS = SCRIPT_TIMEOUT_SECONDS
 query_timeout: ContextVar[int] = ContextVar("query_timeout", default=DEFAULT_QUERY_TIMEOUT_SECONDS)
+# The cursor a cursor-paged query's page is fetched after, set per request by
+# the query route; None asks for the first page. Only the GraphQL driver reads it.
+page_cursor: ContextVar[str | None] = ContextVar("page_cursor", default=None)
 
 
 def error_message(e: BaseException) -> str:
@@ -150,6 +158,8 @@ class Driver(Protocol):
     # Whether a quote inside a string literal is written doubled (`''`), as SQL
     # does; False (Cypher) backslash-escapes it.
     doubles_quotes: bool
+    # The quote around a string literal: `'` in SQL and Cypher, `"` in GraphQL.
+    string_quote: str
 
     def parse_config(self, body: Any) -> tuple[DriverConfig | None, str | None]: ...
     def config_to_dict(self, config: DriverConfig) -> dict[str, Any]: ...
@@ -342,9 +352,12 @@ def mask_sql(sql: str, dialect: str = "") -> str:
     version are blanked, so `/*!50000INTO` leaves `INTO`), `$` is part of a
     name and `"…"` takes backslash escapes. `"neo4j"` reads Cypher: `//` starts
     a comment, `--` (a relationship) and `$` (a parameter) are code, and `"…"`
-    takes backslash escapes. An unterminated quote blanks the rest. Mirrored
+    takes backslash escapes. `"graphql"` reads GraphQL: strings, block strings and
+    `#` comments. An unterminated quote blanks the rest. Mirrored
     by maskSql in the frontend (docs/architecture/scripts.md, "One split,
     twice"); split_cases.json checks both."""
+    if dialect == "graphql":
+        return _GRAPHQL_NOT_CODE.sub(lambda m: " " * len(m.group()), sql)
     mysql, cypher = dialect == "mysql", dialect == "neo4j"
     parts: list[str] = []
     last = i = 0
@@ -378,6 +391,9 @@ def mask_sql(sql: str, dialect: str = "") -> str:
         last = i = end
     parts.append(sql[last:])
     return "".join(parts)
+
+
+_GRAPHQL_NOT_CODE = re.compile(r'"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*')
 
 
 def split_statements(sql: str, dialect: str = "") -> list[str]:

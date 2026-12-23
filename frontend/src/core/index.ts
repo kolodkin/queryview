@@ -16,7 +16,8 @@ export {
 } from './results/rows'
 export { ResultsTable } from './results/ResultsTable'
 export { GraphPanel, type Around } from './graph/GraphResult'
-export { extractGraph } from './graph/graphData'
+export { GraphIcon } from './graph/GraphIcon'
+export { extractGraph, rowsGraph } from './graph/graphData'
 export { renderDefaultCell } from './cells/defaultCell'
 export { escapeHtml } from './cells/cellView'
 export {
@@ -59,7 +60,15 @@ export {
   type WidgetPost,
 } from './dashboard/frameHost'
 export { answerSnapshot, requestSnapshot, type PendingSnapshot } from './dashboard/snapshot'
-export { buildSrcDoc, type DashboardResults, type QvTheme, type QvToken } from './dashboard/srcDoc'
+export {
+  buildSrcDoc,
+  frameStatus,
+  withoutFailed,
+  type DashboardResults,
+  type FrameStatus,
+  type QvTheme,
+  type QvToken,
+} from './dashboard/srcDoc'
 export {
   parseParamsRequest,
   queriesToRun,
@@ -78,3 +87,4 @@ export {
   type WidgetReply,
   type WidgetRequest,
 } from './dashboard/widgetChannel'
+export { cursorLabel } from './results/cursorLabel'

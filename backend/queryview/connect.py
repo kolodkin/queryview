@@ -239,7 +239,7 @@ async def list_connection_names() -> list[str]:
 async def unknown_connection_message(name: str, sid: str = "") -> str:
     """The error for an unresolvable connection name, listing the valid ones (the
     session's own first) so a caller (typically an agent) can retry without guessing."""
-    names = [*_session_conns.get(sid, {}), *await list_connection_names()]
+    names = [*_conns_of(sid), *await list_connection_names()]
     return f'no connection named "{name}"; available: {", ".join(names) if names else "(none)"}'
 
 
@@ -414,12 +414,20 @@ class _SessionConn:
 
 # Session connections: sid -> name -> connection. Memory only — never written to
 # the connections table, invisible to other sessions, gone on restart or when
-# the session is deleted. See docs/user_guide/connect.md#session-connections.
+# the session is deleted. The agent's sit under AGENT_CONNS, no session's id:
+# every session resolves them, and only a remove or a restart drops them.
+# See docs/user_guide/connect.md#session-connections.
 _session_conns: dict[str, dict[str, _SessionConn]] = {}
+AGENT_CONNS = ""
+
+
+def _conns_of(sid: str) -> dict[str, _SessionConn]:
+    """The session's own connections, then the agent's."""
+    return {**_session_conns.get(sid, {}), **_session_conns.get(AGENT_CONNS, {})}
 
 
 def _session_conn(sid: str, name: str) -> _SessionConn | None:
-    return _session_conns.get(sid, {}).get(name)
+    return _conns_of(sid).get(name)
 
 
 async def _resolve(sid: str, name: str) -> tuple[str, DriverConfig] | None:
@@ -655,14 +663,18 @@ async def get_session(sid: str) -> dict[str, Any]:
 
 
 async def connect_new(
-    sid: str, name: str, config: DriverConfig, conn_type: str, session_only: bool = False
+    sid: str, name: str, config: DriverConfig, conn_type: str, session_only: bool = False, new: bool = False
 ) -> dict[str, Any]:
     """Create: open a config, save + activate it for this session. With
-    `session_only` it becomes a session connection instead of being saved."""
+    `session_only` it becomes a session connection instead of being saved.
+    `new` (the new-connection form) refuses a saved name with `exists`, where
+    an edit re-saves it: replacing one is the user's to confirm."""
     if session_only:
         state, message = await add_session_connection(sid, name, config, conn_type, "user")
     elif _session_name_taken(name):
         state, message = None, f'a connection named "{name}" already exists'
+    elif new and name in await list_connection_names():
+        return {"ok": False, "exists": name, "message": f'a connection named "{name}" already exists'}
     else:
         config = await _with_stored_password(name, config, conn_type)
         state, message = await _build_session(name, config, None, conn_type, await session_settings(sid))
@@ -809,8 +821,8 @@ async def delete_connection(sid: str, name: str, passphrase: str) -> dict[str, A
 
 
 async def list_connections_for(sid: str) -> list[dict[str, Any]]:
-    """This session's connections, then the saved ones, each tagged with its
-    scope and creator."""
+    """This session's connections and the agent's, then the saved ones, each
+    tagged with its scope and creator."""
     own = [
         {
             "name": n,
@@ -821,7 +833,7 @@ async def list_connections_for(sid: str) -> list[dict[str, Any]]:
             "created_by": c.created_by,
             "locked": False,
         }
-        for n, c in _session_conns.get(sid, {}).items()
+        for n, c in _conns_of(sid).items()
     ]
     return own + [{**c, "scope": "saved", "created_by": "user"} for c in await list_connections()]
 
@@ -863,27 +875,47 @@ async def add_session_connection(
 ) -> tuple[_SessionState | None, str | None]:
     """Add a session connection after checking it connects; its built state, or
     the error. A name already used by a saved or session connection is refused,
-    so a name means one thing."""
-    if not sid:
+    so a name means one thing. The agent's has AGENT_CONNS for `sid`."""
+    if not sid and created_by != "agent":
         return None, "no session"
     if (taken := await _name_taken(name)) is not None:
         return None, taken
     state, message = await _build_session(name, config, None, conn_type, await session_settings(sid))
     if state is not None:
         _session_conns.setdefault(sid, {})[name] = _SessionConn(conn_type, config, created_by, _now_ms())
-        remote.notify(sid, {"type": "connections"})
+        remote.notify_all({"type": "connections"})
     return state, message
 
 
+async def save_session_connection(sid: str, name: str) -> dict[str, Any]:
+    """Make this session's session connection, or the agent's, a saved one, same
+    name and config; the tabs on it keep working, as the name now resolves to the row."""
+    owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
+    # Taken out before the write: a second save or a removal at once finds none.
+    sc = _session_conns.get(owner, {}).pop(name, None)
+    if sc is None:
+        return {"ok": False, "not_found": True, "message": f'no session connection named "{name}"'}
+    try:
+        await _save_active_connection(name, sc.config, sc.type)
+    except BaseException:
+        _session_conns.setdefault(owner, {})[name] = sc
+        raise
+    s = _sessions.get(sid)
+    if s is not None and s.name == name and s.database:
+        await _save_selected_database(name, s.database)
+    remote.notify_all({"type": "connections"})
+    return {"ok": True}
+
+
 async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
-    """Drop a session connection, disconnecting the session if it is active."""
-    if _session_conns.get(sid, {}).pop(name, None) is None:
+    """Drop the session's connection `name`, or the agent's, disconnecting
+    every session on it."""
+    owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
+    if _session_conns.get(owner, {}).pop(name, None) is None:
         return {"ok": False, "message": f'no session connection named "{name}"'}
-    remote.notify(sid, {"type": "connections"})
-    # The row, not the LRU cache: an evicted session must not keep pointing here.
-    rec = await sessions.get_session_rec(sid)
-    if rec is not None and rec.connection_name == name:
-        await disconnect(sid)
+    remote.notify_all({"type": "connections"})
+    _drop_cached(name)
+    await sessions.clear_connection(name)  # the rows: an evicted session must not keep pointing here
     return {"ok": True}
 
 
@@ -1032,7 +1064,32 @@ async def run_query(
     if s is None:
         return err  # type: ignore[return-value]
     r = await DRIVERS[s.type].run_query(s.config, sql, s.database, limit, offset, order_by)
-    return _rows_reply(s.database, r)
+    return rows_reply(s.database, r)
+
+
+async def around(sid: str, node_id: str, limit: int) -> dict[str, Any]:
+    """The row `node_id` names and the rows one foreign key away, on this
+    session's selected database (docs/architecture/api.md, "Rows as a graph").
+    Only a driver with an `around` method has one."""
+    s, err = await _gated_session(sid)
+    if s is None:
+        return err  # type: ignore[return-value]
+    fetch = getattr(DRIVERS[s.type], "around", None)
+    if fetch is None:
+        return {"ok": False, "message": "this connection has no row graph"}
+    return rows_reply(s.database, await fetch(s.config, s.database, node_id, limit))
+
+
+async def linked(sid: str, node_ids: list[str]) -> dict[str, Any]:
+    """Those of a page's rows that have a row one foreign key away: `{ok, ids}`."""
+    s, err = await _gated_session(sid)
+    if s is None:
+        return err  # type: ignore[return-value]
+    ask = getattr(DRIVERS[s.type], "linked", None)
+    if ask is None:
+        return {"ok": False, "message": "this connection has no row graph"}
+    r = await ask(s.config, s.database, node_ids)
+    return {"ok": False, "message": r.message} if isinstance(r, Err) else {"ok": True, "ids": r}
 
 
 async def run_sql_at(
@@ -1040,13 +1097,15 @@ async def run_sql_at(
 ) -> dict[str, Any]:
     """Run one read-only statement as written (the agent's MCP run_query):
     `{ok, database, meta, data}`, at most `max_rows` rows."""
-    return _rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
+    return rows_reply(database, await driver.run_sql(config, sql.rstrip().rstrip(";"), database, max_rows))
 
 
-def _rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
+def rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
     if isinstance(r, Err):
         return {"ok": False, "message": r.message}
-    return {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
+    reply = {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
+    # A cursor-paged page (docs/architecture/api.md, "Cursor paging") adds where the next one starts.
+    return reply | {"cursor_paged": True, "next_cursor": r.next_cursor} if r.cursor_paged else reply
 
 
 async def execute_script(sid: str, sql: str) -> dict[str, Any]:

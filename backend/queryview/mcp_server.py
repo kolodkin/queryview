@@ -14,6 +14,7 @@ from mcp.server.mcpserver import Context, MCPServer
 
 from . import dashboard_entries, dashboard_queries, gitsync, hook_run, hooks, remote, sessions
 from .connect import (
+    AGENT_CONNS,
     LOCKED,
     _data_dir,
     _gated_session,
@@ -61,7 +62,7 @@ async def run_query(
     returning the rows to the agent (a push only fills the browser).
     Use it to explore schema and data before a push. Runs as written
     (SELECT, DESCRIBE, SHOW, EXPLAIN...): page with your own LIMIT/OFFSET.
-    Stops after a minute. On a Neo4j connection the statement is Cypher
+    Stops after a minute. On a GraphQL connection the statement is a GraphQL query (mutations are refused). On a Neo4j connection the statement is Cypher
     (page with SKIP/LIMIT); nodes and relationships come back as objects.
 
     Returns {"ok": True, "database", "columns", "types", "rows": [[...]],
@@ -205,7 +206,7 @@ async def session_info(session_id: str) -> dict[str, Any]:
 @mcp.tool()
 async def list_connections(session_id: str) -> dict[str, Any]:
     """List the connections a session can use: its session connections (memory
-    only, this session only) and the saved ones, each tagged with "scope"
+    only; the user's are this session's only, yours every session's) and the saved ones, each tagged with "scope"
     ("session" | "saved"), "created_by" ("agent" | "user") and "active".
     Locked saved connections are left out, even while a tab has one unlocked.
 
@@ -271,32 +272,31 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
 
 
 # Always reachable; DuckDB and SQLite read local files, so only via _agent_file.
-_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j")
+_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j", "graphql")
 _FILE_DRIVERS = ("duckdb", "sqlite")
 _FILE_KINDS = f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB and SQLite files inside AGENT_FILE_PATHS"
 _FILE_REFUSED = f"the agent may switch only to {_FILE_KINDS}"
 
 
 @mcp.tool()
-async def add_connection(session_id: str, name: str, type: str, config: dict[str, Any]) -> dict[str, Any]:
-    """Add a session connection of your own: kept in this session's memory
-    only, never saved, gone when the session is deleted or QueryView restarts.
-    Checks it connects; a push with `connection` switches your own tab to it,
-    and new_connection adds one to a new tab in one call.
+async def add_connection(name: str, type: str, config: dict[str, Any]) -> dict[str, Any]:
+    """Add a connection of your own: kept in memory only, never saved, gone
+    when you remove it or QueryView restarts. Checks it connects. It belongs to
+    no session: name it as `connection` in a new_* tool to open a tab on it, or
+    in a run on any session.
 
     Args:
-        session_id: The session id shown in the QueryView popover.
         name: A name no saved or session connection uses yet.
-        type: "clickhouse", "postgres", "mysql" or "neo4j"; "duckdb" or "sqlite" only for a
+        type: "clickhouse", "postgres", "mysql", "neo4j" or "graphql"; "duckdb" or "sqlite" only for a
             file that would be reachable (see list_connections).
         config: {path} for DuckDB and SQLite, else {host, port, username, password}, plus an optional `database` to
             list and open only that one, and an optional `read_only: true` so
-            that run_script cannot write on it.
+            that run_script cannot write on it. For "graphql": {url}, plus `header` and `password`
+            (that header's value), or `token_url`, `client_id` and `password` (the client secret)
+            with optional `scope` and `audience`.
 
     Returns {"ok": True, "name", "type", "databases"} or {"ok": False, "message"}.
     """
-    if await sessions.get_session_rec(session_id) is None:
-        return {"ok": False, "message": "unknown session"}
     if not name.strip():
         return {"ok": False, "message": "name required"}
     _, parsed, error = parse_driver_config({**(config if isinstance(config, dict) else {}), "type": type})
@@ -304,24 +304,25 @@ async def add_connection(session_id: str, name: str, type: str, config: dict[str
         return {"ok": False, "message": error or "invalid config"}
     if type in _FILE_DRIVERS and not _agent_file(parsed.path):
         return {"ok": False, "message": f"the agent may add only {_FILE_KINDS}"}
-    state, message = await add_session_connection(session_id, name.strip(), parsed, type, "agent")
+    state, message = await add_session_connection(AGENT_CONNS, name.strip(), parsed, type, "agent")
     if state is None:
         return {"ok": False, "message": message}
     return {"ok": True, "name": state.name, "type": type, "databases": state.databases}
 
 
 @mcp.tool()
-async def remove_connection(session_id: str, name: str) -> dict[str, Any]:
-    """Remove a session connection you added (disconnecting the session if it
-    was active). Saved and user-added connections are refused.
+async def remove_connection(name: str) -> dict[str, Any]:
+    """Remove a connection you added (disconnecting every session on it).
+    Saved and user-added connections are refused.
 
     Returns {"ok": True} or {"ok": False, "message"}.
     """
-    sc = _session_conn(session_id, name)
-    if sc is None or sc.created_by != "agent":
-        whose = "a session connection the user added" if sc is not None else "not one of your session connections"
-        return {"ok": False, "message": f'"{name}" is {whose}; ask the user to remove it in QueryView'}
-    return await remove_session_connection(session_id, name)
+    if _session_conn(AGENT_CONNS, name) is None:
+        return {
+            "ok": False,
+            "message": f'"{name}" is not a connection you added; ask the user to remove it in QueryView',
+        }
+    return await remove_session_connection(AGENT_CONNS, name)
 
 
 async def _open_on(sid: str, connection: str, database: str | None) -> str | None:
@@ -529,7 +530,7 @@ async def push_dashboard(
     Args:
         session_id: The session id shown in the QueryView popover.
         html: The dashboard HTML document (renders in a sandboxed iframe).
-        queries: Map of query name to SQL or {connection, query, database?}.
+        queries: Map of query name to SQL or {connection, query, database?, on_error?, when?}.
         params: Optional selector specs (see above).
         name: Optional name of an existing saved dashboard to edit; any other
             name is refused.
@@ -555,7 +556,7 @@ async def push_dashboard(
         params = d["params"] if params is None else params
     if html is None or queries is None:
         return _push_failed("pass `html` and `queries`, or `dir`")
-    perr = dashboard_entries.queries_error(queries) or dashboard_params_error(params)
+    perr = dashboard_entries.queries_error(queries, params) or dashboard_params_error(params)
     if perr is not None:
         return _push_failed(perr)
     try:
@@ -611,11 +612,14 @@ async def run_dashboard(
     with no choice is absent from `results`. The run stops at the first failing
     query, whose name opens the message, and after a minute. A federated run
     needs no session connection, only a known session; its reply, failed or not, adds "connections":
-    [{name, database, status, queries, message?}], and "database" is null.
+    [{name, database, status, queries, message?}] and "query_status": {query:
+    {status, message?}}, and "database" is null. A federated entry may carry
+    `on_error: "report"` (it fails alone, absent from `results`) and `when:
+    {param, has_line}` (skipped unless a line of that param's value is the text).
 
     Args:
         session_id: The session id shown in the QueryView popover.
-        queries: Map of query name to SQL or {connection, query, database?}.
+        queries: Map of query name to SQL or {connection, query, database?, on_error?, when?}.
         params: Optional selector specs, as push_dashboard takes them.
         values: Map of param name to chosen value; a param left out, or given a
             value its options do not offer, takes its default (a
@@ -637,10 +641,10 @@ async def run_dashboard(
             return {"ok": False, "message": str(e)}
         queries = d["queries"]
         params = d["params"] if params is None else params
-    qerr = None if queries is None else dashboard_entries.queries_error(queries)
+    qerr = None if queries is None else dashboard_entries.queries_error(queries, params)
     if qerr is not None:
         return {"ok": False, "message": qerr}
-    queries = dashboard_entries.clean_queries(queries)  # a blank one is skipped, as on the page
+    queries = dashboard_entries.clean_queries(queries, params)  # a blank one is skipped, as on the page
     if not queries:
         return {"ok": False, "message": "no runnable query in `dir`" if dir else "pass `queries`, or `dir`"}
     perr = dashboard_params_error(params)
@@ -671,15 +675,16 @@ async def run_dashboard(
                 )
     except TimeoutError:
         return {"ok": False, "message": f"dashboard run timed out after {RUN_DASHBOARD_TIMEOUT_SECONDS}s"}
-    federated = {"connections": r["connections"]} if "connections" in r else {}
+    resolved = dashboard_queries.resolved_part(r)
     if not r["ok"]:
-        return {"ok": False, "message": r["message"], **dashboard_queries.resolved_part(r), **federated}
+        return {"ok": False, "message": r["message"], **resolved}
     return {
         "ok": True,
         # A federated run is on no one database, and names not a locked session's.
-        "database": on.database if on else None if federated else await sessions.database_of(session_id),
-        **{k: r[k] for k in ("results", "meta", "params")},
-        **federated,
+        "database": on.database if on else None if "connections" in r else await sessions.database_of(session_id),
+        "results": r["results"],
+        "meta": r["meta"],
+        **resolved,
     }
 
 
@@ -964,26 +969,6 @@ async def new_explorer(
     Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """
     return await _in_new_tab(session_name, connection, database, ctx, _failed, lambda sid: open_explorer(sid, table))
-
-
-@mcp.tool()
-async def new_connection(
-    session_name: str, name: str, type: str, config: dict[str, Any], ctx: Context | None = None
-) -> dict[str, Any]:
-    """add_connection to a new tab of your own and open it there, in one call.
-    Arguments as add_connection's (`read_only` in `config` included); reply too, plus "session_id" and "url". A
-    refusal creates no tab.
-    Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
-    """
-
-    async def fill(sid: str) -> dict[str, Any]:
-        added = await add_connection(sid, name, type, config)
-        # The agent's own, of an agent driver: open_saved needs none of _open_on's checks.
-        if added["ok"] and not (opened := await open_saved(sid, name.strip()))["ok"]:
-            return {"ok": False, "message": opened["message"]}
-        return _with_url(sid, added)
-
-    return await _in_new_tab(session_name, None, None, ctx, lambda m: {"ok": False, "message": m}, fill)
 
 
 # The link of each tab this process opened, so every reply about it can carry

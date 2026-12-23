@@ -33,6 +33,7 @@ class _RowsDriver:
     ident_quote = '"'
     backslash_escapes = False
     doubles_quotes = True
+    string_quote = "'"
 
     def parse_config(self, body):
         return {"v": 1}, None
@@ -286,6 +287,7 @@ class _BacktickDriver(_SeenDriver):
     ident_quote = "`"
     backslash_escapes = True
     doubles_quotes = True
+    string_quote = "'"
 
 
 def _target(driver, config, database):
@@ -604,3 +606,100 @@ def test_a_query_reads_the_stored_workspace_value(monkeypatch):
     _ws_value(sid, "inq", "eu", store=True)
     out = asyncio.run(run_dashboard(sid, {"q": "SELECT {workspace.inq}"}, _ws_param("inq"), {}))
     assert out["ok"] and driver.seen[-1] == "SELECT 'eu'"
+
+
+# --- on_error: report and when (docs/architecture/dashboards.md, isolated-failure, skip-when-order) ---
+
+
+class _DownDriver(_SeenDriver):
+    async def run_query(self, c, sql, database, limit, offset, order_by):
+        self.seen.append(sql)
+        return Err("connection refused")
+
+
+def _isolating():
+    """analytics works; down refuses connections; locked and nope fail their lookup."""
+    here, down = _SeenDriver(), _DownDriver()
+    looked: list[str] = []
+
+    async def lookup(name, database):
+        looked.append(name)
+        if name == "analytics":
+            return _target(here, {"v": 1}, "main")
+        if name == "down":
+            return _target(down, {"v": 3}, "main")
+        if name == "locked":
+            return LookupError_("locked", f'connection "{name}" is locked')
+        return LookupError_("unknown", f'unknown connection "{name}"')
+
+    return here, looked, lookup
+
+
+def _two(bad: str, report: bool) -> dict:
+    extra = {"on_error": "report"} if report else {}
+    return {
+        "sales": {"connection": "analytics", "query": "SELECT 1", **extra},
+        "orders": {"connection": bad, "query": "SELECT 2", **extra},
+    }
+
+
+# req: architecture/dashboards/isolated-failure, architecture/dashboards/fail-fast
+@pytest.mark.parametrize("bad, status", [("nope", "unknown"), ("locked", "locked"), ("down", "failed")])
+def test_one_bad_connection_fails_the_run_unless_its_query_reports(bad, status):
+    *_, lookup = _isolating()
+    out = asyncio.run(run_dashboard_on(None, lookup, _two(bad, True), [], {}))
+    assert out["ok"] and set(out["results"]) == {"sales"} and "orders" not in out["meta"]
+    assert out["query_status"]["sales"] == {"status": "ok"}
+    assert out["query_status"]["orders"]["status"] == "failed"
+    assert {c["name"]: c["status"] for c in out["connections"]}[bad] == status
+    out = asyncio.run(run_dashboard_on(None, lookup, _two(bad, False), [], {}))
+    assert (out["ok"], out["reason"]) == (False, "query") and out["message"].startswith("orders: ")
+    assert out["query_status"] == {"orders": {"status": "failed", "message": out["message"]}}
+
+
+# req: architecture/dashboards/isolated-failure
+def test_a_failing_query_leaves_its_sibling_on_the_same_connection():
+    here, _, lookup = _isolating()
+    q = {
+        "good": {"connection": "analytics", "query": "SELECT 1", "on_error": "report"},
+        "bad": {"connection": "analytics", "query": "fail", "on_error": "report"},
+    }
+    out = asyncio.run(run_dashboard_on(None, lookup, q, [], {}))
+    assert out["ok"] and set(out["results"]) == {"good"}
+    assert out["query_status"]["bad"] == {"status": "failed", "message": "bad: bad sql"}
+    assert [(c["status"], c["message"]) for c in out["connections"]] == [("failed", "bad: bad sql")]
+
+
+# req: architecture/dashboards/isolated-failure
+def test_when_every_query_fails_the_run_fails():
+    *_, lookup = _isolating()
+    q = {
+        "a": {"connection": "nope", "query": "SELECT 1", "on_error": "report"},
+        "b": {"connection": "down", "query": "SELECT 2", "on_error": "report"},
+    }
+    out = asyncio.run(run_dashboard_on(None, lookup, q, [], {}))
+    assert (out["ok"], out["reason"], out["message"]) == (False, "query", 'a: unknown connection "nope"')
+    assert set(out["query_status"]) == {"a", "b"}
+
+
+TENANTS = [{"name": "tenants", "kind": "text", "default": "analytics"}]
+
+
+def _when(name: str) -> dict:
+    return {"param": "tenants", "has_line": name}
+
+
+# req: architecture/dashboards/skip-when-order
+def test_a_skipped_query_is_never_looked_up():
+    here, looked, lookup = _isolating()
+    q = {
+        "sales": {"connection": "analytics", "query": "SELECT 1", "when": _when("analytics")},
+        "orders": {"connection": "nope", "query": "SELECT 2", "when": _when("nope")},
+    }
+    out = asyncio.run(run_dashboard_on(None, lookup, q, TENANTS, {}))
+    assert out["ok"] and set(out["results"]) == {"sales"}
+    assert looked == ["analytics"] and here.seen == ["SELECT 1"]
+    assert out["query_status"]["orders"] == {"status": "skipped"}
+    assert [(c["name"], c["status"]) for c in out["connections"]] == [("analytics", "ok"), ("nope", "skipped")]
+    out = asyncio.run(run_dashboard_on(None, lookup, q, TENANTS, {"tenants": ""}))
+    assert out["ok"] and out["results"] == {} and looked == ["analytics"]

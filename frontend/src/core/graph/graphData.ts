@@ -1,6 +1,7 @@
 // A result page read as a graph. The Neo4j driver returns a node, relationship
 // or path as a plain object (docs/architecture/neo4j.md); these find them in
-// the rows, so the select view can draw them and table them.
+// the rows, so the select view can draw them and table them. rowsGraph reads a
+// SQL table's page as nodes instead.
 import { cellText, type Cell, type QueryRows } from '../results/rows'
 
 type Props = { [key: string]: Cell }
@@ -49,6 +50,24 @@ export function extractGraph(rows: QueryRows): Graph | null {
     nodes: all,
     edges: [...edges.values()],
     labels: [...new Set(all.flatMap((n) => n.labels))].sort(),
+  }
+}
+
+// A SQL table's page as nodes, one per row in row order: the table is the label,
+// the columns the properties. The id is the one the server gives the same row
+// (docs/architecture/api.md, "Rows as a graph"). null without a key,
+// or when the page lacks a key column.
+export function rowsGraph(rows: QueryRows, table: string, key: string[]): Graph | null {
+  const at = key.map((k) => rows.meta.findIndex((c) => c.name === k))
+  if (!key.length || at.includes(-1)) return null
+  return {
+    nodes: rows.data.map((row) => ({
+      id: JSON.stringify([table, ...at.map((i) => String(row[i]))]),
+      labels: [table],
+      properties: Object.fromEntries(rows.meta.map((c, i) => [c.name, row[i]])),
+    })),
+    edges: [],
+    labels: [table],
   }
 }
 

@@ -1,0 +1,44 @@
+# The databases the e2e suite runs against, on the ports it defaults to.
+services:
+  neo4j:
+    image: neo4j:community
+    environment:
+      NEO4J_AUTH: none
+    ports: ["7687:7687"]
+    healthcheck:
+      test: cypher-shell 'RETURN 1'
+      interval: 2s
+      timeout: 10s
+      retries: 60
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      MYSQL_ROOT_HOST: "%"
+    ports: ["3306:3306"]
+    healthcheck:
+      test: mysqladmin ping -h 127.0.0.1
+      interval: 2s
+      timeout: 5s
+      retries: 60
+  clickhouse:
+    image: clickhouse/clickhouse-server:24
+    ports: ["8123:8123"]
+    # The HTTP interface: what the backend uses.
+    healthcheck:
+      test: wget --spider -q localhost:8123/ping
+      interval: 2s
+      timeout: 5s
+      retries: 60
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports: ["5432:5432"]
+    # Over TCP: the temporary server that initializes the cluster answers on the socket only.
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 2s
+      timeout: 5s
+      retries: 60

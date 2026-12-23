@@ -104,7 +104,8 @@ to browse (see [explorer.md](./explorer.md)).
 - **Opening the app** (`/`) waits for the session to attach, then goes where
   that session left off. A session with no remembered URL lands on `/explorer`
   for a ready connection and `/connect` otherwise. Only `/` chooses: a deep link
-  to a page is honored as typed, and becomes the session's URL.
+  to a page is honored as typed, and becomes the session's URL; so is a page you
+  pick while the app is still opening.
 - **Connecting** — picking a database (or connecting a picker-less driver)
   navigates from the connect handler itself. Nothing watches the connection, so
   the nav gets back to Scripts, a pill database switch stays put, and an

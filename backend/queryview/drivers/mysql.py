@@ -1,5 +1,10 @@
 """MySQL driver (aiomysql). Short-lived connections per request; the
-picker lists the server's databases and the selected one is where queries run."""
+picker lists the server's databases and the selected one is where queries run.
+
+Rows as a graph (docs/architecture/api.md, "Rows as a graph"): keys come from
+`information_schema`; `around` runs one SELECT for the picked row and one per
+foreign key end, each `o.*` so the columns keep their order; key values go in
+as hex literals, so no server setting changes how they are read."""
 
 from __future__ import annotations
 
@@ -41,6 +46,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
+from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 
 @dataclass(frozen=True)
@@ -233,12 +239,75 @@ async def _fetch_wrapped(conn: Any, sql: str, order_clause: str, limit: int, off
     return description, rows[offset:]
 
 
+# shortcut: keys of integer, char or varchar columns only, whose text the browser
+# can rebuild; widen with a type whose page text matches CAST(... AS CHAR).
+_KEY_TYPES = {"tinyint", "smallint", "mediumint", "int", "bigint", "char", "varchar"}
+_PK_SQL = (
+    "SELECT k.TABLE_NAME, k.COLUMN_NAME, c.DATA_TYPE, c.COLUMN_TYPE FROM information_schema.KEY_COLUMN_USAGE k "
+    "JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = k.TABLE_SCHEMA AND c.TABLE_NAME = k.TABLE_NAME "
+    "AND c.COLUMN_NAME = k.COLUMN_NAME "
+    "WHERE k.TABLE_SCHEMA = DATABASE() AND k.CONSTRAINT_NAME = 'PRIMARY' ORDER BY k.TABLE_NAME, k.ORDINAL_POSITION"
+)
+_FK_SQL = (
+    "SELECT CONSTRAINT_NAME, TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME "
+    "FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() "
+    "AND REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL "
+    "ORDER BY CONSTRAINT_NAME, ORDINAL_POSITION"
+)
+
+
+def _q(name: str) -> str:
+    return "`" + name.replace("`", "``") + "`"
+
+
+def _value(text: str, kind: str) -> str:
+    """A key value as SQL: hex, so neither quotes nor backslash settings matter.
+    The `_utf8mb4` introducer makes it a literal, which takes the column's own
+    collation; CONVERT(... USING) would clash with a non-default one."""
+    lit = f"_utf8mb4 X'{text.encode().hex()}'"
+    return f"CAST({lit} AS {kind})" if kind else lit
+
+
+def _same(cols: list[tuple[str, str]], values: list[str]) -> str:
+    return " AND ".join(f"t.{_q(c)} = {_value(v, k)}" for (c, k), v in zip(cols, values, strict=True))
+
+
+async def _read_catalog(conn: Any) -> Catalog:
+    """Usable primary keys as {table: [(column, cast kind)]}, and foreign keys."""
+    _, pk_rows, _ = await _fetch(conn, _PK_SQL, None, query_timeout.get())
+    keys: Keys = {}
+    unusable = set()
+    for table, column, data_type, column_type in pk_rows:
+        kind = "" if data_type in ("char", "varchar") else "UNSIGNED" if "unsigned" in column_type else "SIGNED"
+        keys.setdefault(table, []).append((column, kind))
+        if data_type not in _KEY_TYPES:
+            unusable.add(table)
+    _, fk_rows, _ = await _fetch(conn, _FK_SQL, None, query_timeout.get())
+    grouped: dict[str, Fk] = {}
+    for name, child, col, parent, pcol in fk_rows:
+        f = grouped.setdefault(name, Fk(name, child, [], parent, []))
+        f.child_cols.append(col)
+        f.parent_cols.append(pcol)
+    return {t: k for t, k in keys.items() if t not in unusable}, list(grouped.values())
+
+
+async def _catalog(conn: Any, c: MySqlConfig, database: str | None, fresh: bool = False) -> Catalog:
+    return await cached(("mysql", c.host, c.port, c.username, database), lambda: _read_catalog(conn), fresh)
+
+
+def _rows(description: Any, records: Any) -> list[dict[str, Any]]:
+    """Rows as {column: value}, converted as a page row's are."""
+    rows = _to_rows(description, records)
+    return [dict(zip((c.name for c in rows.meta), r, strict=True)) for r in rows.data]
+
+
 class MySqlDriver:
     type: str = "mysql"
     requires_database: bool = True
     ident_quote: str = "`"
     backslash_escapes: bool = True  # MySQL reads `\` as an escape in string literals by default
     doubles_quotes: bool = True
+    string_quote: str = "'"
 
     def parse_config(self, body: Any) -> tuple[MySqlConfig | None, str | None]:
         return parse_mysql_config(body)
@@ -285,7 +354,84 @@ class MySqlDriver:
                     None,
                     query_timeout.get(),
                 )
-                return TablesResult([{"name": n, "rows": r, "bytes": b, "view": bool(v)} for n, r, b, v in rows])
+                tables = [{"name": n, "rows": r, "bytes": b, "view": bool(v)} for n, r, b, v in rows]
+                return TablesResult(with_keys(tables, await _catalog(conn, config, database, True)))
+        except Exception as e:  # noqa: BLE001
+            return Err(error_message(e))
+
+    async def around(self, config: MySqlConfig, database: str | None, node_id: str, limit: int) -> RowsResult | Err:
+        """The row `node_id` names and the rows one foreign key away, as the
+        `n, r, m` rows the Explorer's Cypher returns."""
+        parsed = parse_id(node_id)
+        if parsed is None:
+            return Err("invalid node id")
+        table, values = parsed[0], parsed[1:]
+        try:
+            async with _connect(config, database) as conn:
+                keys, fks = await _catalog(conn, config, database)
+                key = key_of(keys, [parsed])
+                if isinstance(key, Err):
+                    return key
+                await _fetch(conn, _READ_ONLY, None, query_timeout.get())
+                picked = _same(key, values)
+                description, found, _ = await _fetch(
+                    conn, f"SELECT t.* FROM {_q(table)} t WHERE {picked}", None, query_timeout.get()
+                )
+                if not found:
+                    return Err("row not found")
+                links = []
+                for f, other, is_child in ends(table, keys, fks):
+                    if len(links) >= limit:
+                        break
+                    width = len(keys[other])
+                    texts = ", ".join(f"CAST(o.{_q(c)} AS CHAR) AS _qv_k{n}" for n, (c, _) in enumerate(keys[other]))
+                    desc, rows, _ = await _fetch(
+                        conn,
+                        f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {on(f, is_child, _q)} "
+                        f"WHERE {picked} LIMIT {int(limit - len(links))}",
+                        None,
+                        query_timeout.get(),
+                    )
+                    props = _rows(desc[width:], [r[width:] for r in rows])
+                    links += [
+                        (f, other, is_child, [str(v) for v in r[:width]], p) for r, p in zip(rows, props, strict=True)
+                    ]
+                return graph_rows(table, values, _rows(description, found[:1])[0], links)
+        except Exception as e:  # noqa: BLE001
+            return Err(error_message(e))
+
+    async def linked(self, config: MySqlConfig, database: str | None, node_ids: list[str]) -> list[str] | Err:
+        """Those of `node_ids`, rows of one table, that have a row one foreign key away."""
+        parsed = page_ids(node_ids)
+        if isinstance(parsed, Err):
+            return parsed
+        if not parsed:
+            return []
+        table = parsed[0][0]
+        try:
+            async with _connect(config, database) as conn:
+                keys, fks = await _catalog(conn, config, database)
+                key = key_of(keys, parsed)
+                if isinstance(key, Err):
+                    return key
+                cols = ", ".join(f"t.{_q(c)}" for c, _ in key)
+                tuples = ", ".join(
+                    "ROW(" + ", ".join(_value(v, k) for (_, k), v in zip(key, p[1:], strict=True)) + ")" for p in parsed
+                )
+                texts = ", ".join(f"CAST(t.{_q(c)} AS CHAR)" for c, _ in key)
+                # One branch per end: an OR of EXISTS would probe each row's ends one by one.
+                branches = [
+                    f"SELECT {texts} FROM {_q(table)} t WHERE ({cols}) IN (SELECT * FROM _qv_page) "
+                    f"AND EXISTS (SELECT 1 FROM {_q(other)} o WHERE {on(f, is_child, _q)})"
+                    for f, other, is_child in ends(table, keys, fks)
+                ]
+                if not branches:
+                    return []
+                await _fetch(conn, _READ_ONLY, None, query_timeout.get())
+                # The page is written once, not once per end.
+                sql = f"WITH _qv_page AS (SELECT * FROM (VALUES {tuples}) v) " + " UNION ".join(branches)
+                _, rows, _ = await _fetch(conn, sql, None, query_timeout.get())
+                return [node_id(table, [str(v) for v in r]) for r in rows]
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 

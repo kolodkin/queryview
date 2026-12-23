@@ -94,7 +94,9 @@ def test_run_query_builds_aliased_backtick_sql_and_decodes_json(monkeypatch):
 
 
 def test_list_tables_reads_information_schema(monkeypatch):
-    log = _fake(monkeypatch, lambda sql: (ID, [("items", 3, 16384, 0), ("v", None, None, 1)]))
+    monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
+    tables = [("items", 3, 16384, 0), ("v", None, None, 1)]
+    log = _fake(monkeypatch, lambda sql: (ID, tables if "TABLES" in sql else []))
     r = asyncio.run(MySqlDriver().list_tables(CFG, "shop"))
     assert isinstance(r, TablesResult)
     assert r.tables == [
@@ -271,3 +273,103 @@ def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
 def test_a_saved_config_with_a_dropped_key_still_loads():
     data = {"host": "h", "port": 3306, "username": "u", "password": "", "show_all_databases": True}
     assert MySqlDriver().config_from_dict(data) == MySqlConfig("h", 3306, "u", "")
+
+
+_PKS = [
+    ("authors", "id", "int", "int"),
+    ("books", "id", "bigint", "bigint unsigned"),
+    ("events", "at", "datetime", "datetime"),
+    ("tags", "id", "int", "int"),  # no foreign key touches it
+]
+_FKS = [
+    ("books_author", "books", "author_id", "authors", "id"),
+    ("events_book", "events", "book_id", "books", "id"),
+]
+_AUTHOR = (("id", FIELD_TYPE.LONG), ("name", FIELD_TYPE.VAR_STRING))
+_BOOK = (("_qv_k0", FIELD_TYPE.VAR_STRING), ("id", FIELD_TYPE.LONGLONG), ("author_id", FIELD_TYPE.LONG))
+
+
+def _graph(monkeypatch, row=((1, "Ada"),), books=(("18446744073709551615", 18446744073709551615, 1),)):
+    """A fake over the catalog above; `row` is what the picked row's SELECT returns."""
+    monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
+
+    def results(sql):
+        if "CONSTRAINT_NAME = 'PRIMARY'" in sql:
+            return (("t",), ("c",), ("d",), ("ct",)), _PKS
+        if "REFERENCED_TABLE_NAME" in sql:
+            return (("n",), ("t",), ("c",), ("rt",), ("rc",)), _FKS
+        if "information_schema.TABLES" in sql:
+            return (("n",), ("r",), ("b",), ("v",)), [(t, 1, 1, 0) for t in ("authors", "books", "events", "tags")]
+        if sql.startswith("SELECT t.*"):
+            return _AUTHOR, list(row)
+        if "JOIN `books`" in sql:
+            return _BOOK, list(books)
+        if "EXISTS" in sql:
+            return (("k",),), [("1",)]
+        return None
+
+    return _fake(monkeypatch, results)
+
+
+# req: architecture/api/around
+def test_mysql_list_tables_reports_keys_a_foreign_key_links(monkeypatch):
+    _graph(monkeypatch)
+    r = asyncio.run(MySqlDriver().list_tables(CFG, "shop"))
+    assert isinstance(r, TablesResult)
+    tables = {t["name"]: t for t in r.tables}
+    assert tables["authors"]["key"] == ["id"] and tables["books"]["key"] == ["id"]
+    assert "key" not in tables["events"] and "key" not in tables["tags"]  # a datetime key; no link
+
+
+# req: architecture/api/around
+def test_mysql_around_returns_the_row_and_its_linked_rows_in_column_order(monkeypatch):
+    log = _graph(monkeypatch)
+    r = asyncio.run(MySqlDriver().around(CFG, "shop", '["authors","1"]', 300))
+    assert isinstance(r, RowsResult)
+    n, rel, m = r.rows.data[0]
+    assert n == {"id": '["authors","1"]', "labels": ["authors"], "properties": {"id": 1, "name": "Ada"}}
+    assert (rel["type"], rel["start"], rel["end"]) == ("books_author", '["books","18446744073709551615"]', n["id"])
+    assert m["properties"] == {"id": "18446744073709551615", "author_id": 1}  # beyond 2^53: text
+    assert list(m["properties"]) == ["id", "author_id"]
+    assert "SET SESSION TRANSACTION READ ONLY" in log["sql"]
+    # Values go in as hex literals, never as written.
+    assert all("'1'" not in s and "Ada" not in s for s in log["sql"])
+    assert any("CAST(_utf8mb4 X'31' AS SIGNED)" in s for s in log["sql"])
+    assert any(s.endswith("LIMIT 300") for s in log["sql"] if "JOIN `books`" in s)
+
+
+# req: architecture/api/around
+def test_mysql_around_quotes_identifiers_and_finds_no_missing_row(monkeypatch):
+    log = _graph(monkeypatch, row=())
+    r = asyncio.run(MySqlDriver().around(CFG, "shop", '["authors","9"]', 300))
+    assert isinstance(r, Err) and r.message == "row not found"
+    assert any("FROM `authors` t WHERE t.`id` =" in s for s in log["sql"])
+
+
+# req: architecture/api/around
+def test_mysql_around_rejects_an_unusable_id_before_fetching(monkeypatch):
+    for bad, message in (("nope", "invalid node id"), ('["events","x"]', "no such table or key")):
+        log = _graph(monkeypatch)
+        r = asyncio.run(MySqlDriver().around(CFG, "shop", bad, 300))
+        assert isinstance(r, Err) and r.message == message
+        assert not any(s.startswith("SELECT t.*") for s in log["sql"])
+
+
+# req: architecture/api/linked
+def test_mysql_linked_asks_once_for_the_page(monkeypatch):
+    log = _graph(monkeypatch)
+    r = asyncio.run(MySqlDriver().linked(CFG, "shop", ['["authors","1"]', '["authors","2"]']))
+    assert r == ['["authors","1"]']
+    (sql,) = [s for s in log["sql"] if "EXISTS" in s]
+    assert "VALUES ROW(CAST(_utf8mb4 X'31' AS SIGNED)), ROW(CAST(_utf8mb4 X'32' AS SIGNED))" in sql
+
+
+# req: architecture/api/catalog-cache
+def test_mysql_reads_the_catalog_once_until_the_table_list_reloads(monkeypatch):
+    log = _graph(monkeypatch)
+    d = MySqlDriver()
+    asyncio.run(d.around(CFG, "shop", '["authors","1"]', 300))
+    asyncio.run(d.linked(CFG, "shop", ['["authors","1"]']))
+    assert sum("CONSTRAINT_NAME = 'PRIMARY'" in s for s in log["sql"]) == 1
+    asyncio.run(d.list_tables(CFG, "shop"))
+    assert sum("CONSTRAINT_NAME = 'PRIMARY'" in s for s in log["sql"]) == 2

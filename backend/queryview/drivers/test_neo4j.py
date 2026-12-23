@@ -184,8 +184,9 @@ def test_list_tables_lists_labels_with_counts(monkeypatch):
         monkeypatch,
         {
             "CALL db.labels()": (["label"], [["Person"], ["Company"]]),
-            "MATCH (n:`Person`) RETURN count(n)": (["count(n)"], [[2]]),
-            "MATCH (n:`Company`) RETURN count(n)": (["count(n)"], [[1]]),
+            # Every label's count in one round trip, read from the count store.
+            "MATCH (n:`Company`) WITH count(n) AS c RETURN 0 AS i, c"
+            " UNION ALL MATCH (n:`Person`) WITH count(n) AS c RETURN 1 AS i, c": (["i", "c"], [[1, 2], [0, 1]]),
         },
     )
     r = asyncio.run(DRIVER.list_tables(CFG, "neo4j"))
@@ -196,6 +197,7 @@ def test_list_tables_lists_labels_with_counts(monkeypatch):
         ]
     )
     assert {(mode, database) for _, mode, database, _ in log.runs} == {(neo4j.READ_ACCESS, "neo4j")}
+    assert len(log.runs) == 2  # the labels, then all their counts
     assert log.closed == 1  # one connection for the labels and their counts
 
 

@@ -22,6 +22,7 @@ from fastapi.responses import (
 from . import gitsync, hook_run, hook_schedule, hooks, remote, saved_scripts, sessions, workspaces, yamlio
 from .connect import (
     _ensure_schema,
+    around,
     connect_new,
     delete_connection,
     describe_query,
@@ -29,6 +30,7 @@ from .connect import (
     execute_script,
     export_csv,
     get_session,
+    linked,
     list_connections_for,
     list_tables,
     lock_connection,
@@ -37,15 +39,18 @@ from .connect import (
     refresh_databases,
     remove_lock,
     request_token,
+    rows_reply,
     run_query,
+    save_session_connection,
     saved_config,
     select_database,
     session_settings,
     unlock_connection,
 )
-from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade
+from .dashboard_entries import MIXED, When, clean_queries, is_federated, upgrade, when_error, when_holds
 from .dashboard_params import WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
+    SKIPPED,
     LookupError_,
     Target,
     clean_values,
@@ -61,11 +66,12 @@ from .dashboard_queries import (
 )
 from .dashboards import get_dashboard, list_dashboards
 from .drivers import DRIVERS
-from .drivers.base import Err
+from .drivers.base import Err, page_cursor
 from .drivers.clickhouse import close_client
 from .mcp_server import mcp
 from .serving import serve_static
-from .validation import dashboard_params_dropped, dashboard_params_error, page_bounds
+from .strict import refusal
+from .validation import PAGE_MAX, dashboard_params_dropped, dashboard_params_error, page_bounds
 
 
 async def _read_json(request: Request) -> Any:
@@ -305,8 +311,10 @@ async def db_connect(request: Request):
     b = body if isinstance(body, dict) else {}
     raw_name = b.get("name")
     name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else driver.type
-    r = await connect_new(request.state.sid, name, config, driver.type, session_only=b.get("session") is True)
-    return r if r["ok"] else _gate_error(r, ())
+    r = await connect_new(
+        request.state.sid, name, config, driver.type, session_only=b.get("session") is True, new=b.get("new") is True
+    )
+    return r if r["ok"] or "exists" in r else _gate_error(r, ())
 
 
 # Open a saved connection by name for this session (a Connect page card).
@@ -356,6 +364,14 @@ async def db_unlock(request: Request):
     name, passphrase = _lock_body(await _read_json(request))
     r = await unlock_connection(request.state.sid, name, passphrase)
     return r if r["ok"] else _gate_error(r, (), default=400)
+
+
+# Save this session's session connection, or the agent's, as a saved one.
+@router.post("/api/db/connections/save")
+async def db_connection_save(request: Request):
+    body = await _read_json(request)
+    r = await save_session_connection(request.state.sid, str(body.get("name", "")) if isinstance(body, dict) else "")
+    return r if r["ok"] else _gate_error(r, (), default=404)
 
 
 # A saved connection's config for the edit form, password blanked.
@@ -426,14 +442,22 @@ async def _with_params(
 async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple[Target, str] | JSONResponse:
     """A federated widget's query: the target its `connection` and `database`
     name (docs/architecture/dashboards.md — "Which connection, which database")
-    and the SQL with any `values` substituted, or the failed response."""
+    and the SQL with any `values` substituted, or the failed response. A false
+    `when` fails it before the connection is looked up."""
+    values = await _widget_values(request, b) if "params" in b else {}
+    if (when := b.get("when")) is not None:
+        why = refusal(When, when) if isinstance(when, dict) else "must be a map"
+        if why is not None:
+            return JSONResponse({"ok": False, "message": f"when: {why}"}, status_code=400)
+        if not when_holds(when, values):
+            return JSONResponse({"ok": False, "message": SKIPPED, "reason": "params"}, status_code=400)
     database = b.get("database")
     t = await session_lookup(request.state.sid)(b["connection"], database if isinstance(database, str) else None)
     if isinstance(t, LookupError_):
         return JSONResponse({"ok": False, "reason": "query", "message": t.message}, status_code=400)
     if "params" not in b:
         return t, sql
-    ready, why = ready_sql(sql, b["params"], await _widget_values(request, b), dialect_of(t.driver))
+    ready, why = ready_sql(sql, b["params"], values, dialect_of(t.driver))
     if ready is None:
         return JSONResponse({"ok": False, "message": why, "reason": "params"}, status_code=400)
     return t, ready
@@ -451,6 +475,8 @@ async def db_query(request: Request):
     limit, offset = page_bounds(b.get("limit"), b.get("offset"))
     raw_order = b.get("order_by")
     order_by = raw_order if isinstance(raw_order, list) else None
+    # Where a cursor-paged query's page starts; read by the driver, for this request only.
+    page_cursor.set(b["cursor"] if isinstance(b.get("cursor"), str) and b["cursor"] else None)
     if isinstance(b.get("connection"), str):
         on = await _on_connection(request, b, sql)
         if isinstance(on, JSONResponse):
@@ -462,7 +488,7 @@ async def db_query(request: Request):
         rows = await t.driver.run_query(t.config, sql, t.database, limit, offset, order_by)
         if isinstance(rows, Err):
             return {"ok": False, "message": rows.message}
-        return {"ok": True, "meta": [c._asdict() for c in rows.rows.meta], "data": rows.rows.data}
+        return _page_reply(rows_reply(t.database, rows))
     sql, failed = await _with_params(request, b, sql, ("no-session",))
     if failed is not None:
         return failed
@@ -474,7 +500,45 @@ async def db_query(request: Request):
     r = await run_query(request.state.sid, sql, limit, offset, order_by)
     if not r["ok"]:
         return _gate_error(r, ("no-session",))
+    return _page_reply(r)
+
+
+def _page_reply(r: dict[str, Any]) -> dict[str, Any]:
+    """A page of rows as `/api/db/query` answers it: no `database`, the cursor fields only when cursor-paged."""
+    return {k: r[k] for k in ("ok", "meta", "data", "cursor_paged", "next_cursor") if k in r}
+
+
+# The most relationships one /api/db/around call returns (docs/user_guide/graph.md).
+AROUND_LIMIT = 300
+
+
+# A row and the rows one foreign key away (the Explorer's graph).
+@router.post("/api/db/around")
+async def db_around(request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    node_id = b.get("id")
+    if not isinstance(node_id, str) or not node_id:
+        return JSONResponse({"ok": False, "message": "id required"}, status_code=400)
+    raw = b.get("limit")
+    limit = max(1, min(raw, AROUND_LIMIT)) if isinstance(raw, int) and not isinstance(raw, bool) else AROUND_LIMIT
+    r = await around(request.state.sid, node_id, limit)
+    if not r["ok"]:
+        return _gate_error(r, ("no-session", "no-database"))
     return {"ok": True, "meta": r["meta"], "data": r["data"]}
+
+
+# Which of a page's rows have linked rows (the Explorer's graph mark).
+@router.post("/api/db/linked")
+async def db_linked(request: Request):
+    body = await _read_json(request)
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        return JSONResponse({"ok": False, "message": "ids required"}, status_code=400)
+    r = await linked(request.state.sid, ids[:PAGE_MAX])
+    if not r["ok"]:
+        return _gate_error(r, ("no-session", "no-database"))
+    return r
 
 
 # Run a script as written, one result per statement (the Scripts page).
@@ -618,7 +682,7 @@ async def run_queries(request: Request):
     b = body if isinstance(body, dict) else {}
     # A page's draft from before the `query` rename may still carry `sql`.
     raw_queries, params = upgrade(b.get("queries"), b.get("params"))
-    queries = clean_queries(raw_queries)
+    queries = clean_queries(raw_queries, params)
     # With `params` the queries are templates, substituted here; a dashboard of
     # widgets alone sends none and still gets its selectors resolved.
     with_params = "params" in b
@@ -630,8 +694,6 @@ async def run_queries(request: Request):
         r = await run_dashboard_queries(request.state.sid, queries)
     resolved = resolved_part(r)
     await _mark_hook_errors(request.state.sid, resolved.get("params") or [])
-    if "connections" in r:
-        resolved["connections"] = r["connections"]
     # Reading drops a malformed param rather than refuse the dashboard; say which, as saving would.
     dropped = dashboard_params_dropped(params) if with_params else []
     if dropped:
@@ -669,10 +731,10 @@ async def dashboards_upsert(request: Request):
     raw_html = b.get("html")
     html = raw_html if isinstance(raw_html, str) else ""
     raw_queries, params = upgrade(b.get("queries"), b.get("params"))  # as /api/runqueries
-    queries = clean_queries(raw_queries)
+    queries = clean_queries(raw_queries, params)
     if not name or not html.strip():
         return JSONResponse({"ok": False, "message": "name and html are required"}, status_code=400)
-    perr = dashboard_params_error(params)
+    perr = dashboard_params_error(params) or when_error(raw_queries, params)
     if perr is not None:
         return JSONResponse({"ok": False, "message": perr}, status_code=400)
     try:

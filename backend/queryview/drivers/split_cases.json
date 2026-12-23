@@ -104,5 +104,15 @@
       "RETURN 1 # 2",
       "RETURN 3"
     ]
+  },
+  {
+    "name": "GraphQL: strings, block strings and # comments hide a ;",
+    "dialect": "graphql",
+    "script": "mutation { addItem(name: \"a; \\\"b\") { id } };\n# c; d\n{ items(note: \"\"\"e; \\\"\"\" f\"\"\") { id } } ; ;\n{ shop { name } }\n",
+    "statements": [
+      "mutation { addItem(name: \"a; \\\"b\") { id } }",
+      "# c; d\n{ items(note: \"\"\"e; \\\"\"\" f\"\"\") { id } }",
+      "{ shop { name } }"
+    ]
   }
 ]

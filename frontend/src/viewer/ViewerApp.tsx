@@ -11,14 +11,17 @@ import {
   FederatedPill,
   answerSnapshot,
   answerWidget,
+  frameStatus,
   listenToFrame,
   requestSnapshot,
   valuesOf,
   widgetPage,
   widgetQueryNames,
   withKeptText,
+  withoutFailed,
   type DashboardResults,
   type FederatedConnection,
+  type FrameStatus,
   type PendingSnapshot,
   type ResolvedParam,
 } from '../core'
@@ -34,7 +37,12 @@ import {
 // `connections` only on a federated dashboard.
 type Dashboard = { name: string; html: string; queries: string[]; connections?: string[] }
 // What the frame is built from: one load of one dashboard on one connection.
-type Shown = { dashboard: Dashboard; results: DashboardResults; params: ResolvedParam[] }
+type Shown = {
+  dashboard: Dashboard
+  results: DashboardResults
+  params: ResolvedParam[]
+  status: FrameStatus
+}
 
 // The pill's rows: every name the dashboard lists, each as a run's `connections`
 // reports it (one row per database), else the name alone. A run leaves widget
@@ -159,7 +167,7 @@ function ViewerApp() {
       const params = (run.params ?? []) as ResolvedParam[]
       resolvedRef.current = params
       shownResultsRef.current = results
-      setShown({ dashboard: dash, results, params })
+      setShown({ dashboard: dash, results, params, status: frameStatus(run) })
       setLoadSeq((n) => n + 1)
     })()
     return () => {
@@ -201,15 +209,26 @@ function ViewerApp() {
         // Gone from the repo since it was opened: the page says so. A failing
         // query stays the frame's to show, as in the app.
         setError(run.status === 404 ? String(run.message ?? 'Dashboard not found.') : null)
-        if (!run.ok)
+        const status = frameStatus(run)
+        if (!run.ok) {
+          shownResultsRef.current = withoutFailed(shownResultsRef.current, status.queryStatus)
           return {
             type: 'params-results',
             ok: false,
+            results: shownResultsRef.current,
             message: String(run.message ?? 'Failed to run queries.'),
             params: params ?? [],
+            ...status,
           }
+        }
         shownResultsRef.current = (run.results ?? {}) as DashboardResults
-        return { type: 'params-results', ok: true, results: shownResultsRef.current, params }
+        return {
+          type: 'params-results',
+          ok: true,
+          results: shownResultsRef.current,
+          params,
+          ...status,
+        }
       },
     })
   }, [shown, connection])
@@ -291,6 +310,7 @@ function ViewerApp() {
           html={shown.dashboard.html}
           results={shown.results}
           params={shown.params}
+          status={shown.status}
         />
       )}
     </main>

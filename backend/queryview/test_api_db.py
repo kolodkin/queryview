@@ -13,6 +13,9 @@ from fastapi.testclient import TestClient
 from queryview import connect, sessions
 from queryview.conftest import app
 from queryview.dashboard_entries import MIXED
+from queryview.dashboard_queries import SKIPPED
+from queryview.drivers import DRIVERS
+from queryview.drivers.base import Column, QueryRows, RowsResult
 from queryview.drivers.clickhouse import ChConfig
 
 
@@ -47,6 +50,8 @@ def test_old_clickhouse_path_is_gone():
         ("GET", "/api/db/tables", None),
         ("GET", "/api/db/databases", None),
         ("POST", "/api/db/execute", {"script": "SELECT 1"}),
+        ("POST", "/api/db/around", {"id": "x"}),
+        ("POST", "/api/db/linked", {"ids": ["x"]}),
     ],
 )
 def test_gated_routes_without_session_are_409(method, path, body):
@@ -87,6 +92,21 @@ def test_execute_runs_a_script_per_statement(tmp_path):
     assert results[2]["data"] == [[1], [2]] and results[2]["truncated"] is False
     assert "nope" in results[3]["message"]
     assert all(isinstance(x["elapsed_ms"], int) for x in results)
+
+
+# req: architecture/api/session-scoped-api
+def test_connect_marked_new_refuses_a_saved_name_until_sent_without():
+    c = TestClient(app, headers={"X-QV-Session": "new-flag-test"})
+    body = {"type": "duckdb", "name": "", "path": ":memory:", "new": True}  # blank: saved as "duckdb"
+    first = c.post("/api/db/connect", json=body).json()
+    assert first["ok"] or first["exists"] == "duckdb"  # another test may have saved the default name
+    assert c.post("/api/db/connect", json=body).json() == {
+        "ok": False,
+        "exists": "duckdb",
+        "message": 'a connection named "duckdb" already exists',
+    }
+    assert c.post("/api/db/connect", json={**body, "new": False}).json()["ok"]  # an edit, or after asking
+    assert c.post("/api/db/connect", json={**body, "name": "nf-session", "session": True}).json()["ok"]
 
 
 # req: architecture/api/session-scoped-api
@@ -444,6 +464,25 @@ def test_db_query_and_describe_run_on_a_named_connection(tmp_path):
         assert r.status_code == 400 and r.json() == unknown, (path, r.text)
 
 
+# req: architecture/dashboards/skip-when-order
+def test_a_widgets_query_its_when_skips_is_never_looked_up():
+    c = TestClient(app)
+    body = {
+        "query": "SELECT 1",
+        "connection": "nope",
+        "params": [{"name": "tenants", "kind": "text"}],
+        "values": {"tenants": "eastgate"},
+        "when": {"param": "tenants", "has_line": "northwind"},
+    }
+    for path in ("/api/db/query", "/api/db/describe"):
+        r = c.post(path, json=body)
+        assert r.status_code == 400 and r.json()["message"] == SKIPPED, (path, r.text)
+        r = c.post(path, json={**body, "values": {"tenants": "northwind"}})
+        assert r.json()["message"] == 'unknown connection "nope"', (path, r.text)
+        r = c.post(path, json={**body, "when": "northwind"})
+        assert r.status_code == 400 and r.json()["message"].startswith("when: "), (path, r.text)
+
+
 # req: architecture/dashboards/workspace-param-run
 def test_runqueries_stores_a_workspace_value_it_carries():
     params = [{"name": "workspace.viaapi", "kind": "text"}]
@@ -464,3 +503,101 @@ def test_a_server_connection_picks_its_database_only_with_show_all():
 
     assert opened("")["picks_database"] is True
     assert opened("sales_reporting")["picks_database"] is False
+
+
+def _duck_session(tmp_path, name):
+    sid = asyncio.run(sessions.create_session()).id
+    c = TestClient(app, headers={"X-QV-Session": sid})
+    body = {"type": "duckdb", "name": name, "path": str(tmp_path / "t.duckdb"), "session": True}
+    assert c.post("/api/db/connect", json=body).json()["ok"] is True
+    return c
+
+
+# req: architecture/api/around
+def test_around_passes_the_id_and_a_clamped_limit(monkeypatch, tmp_path):
+    seen = []
+
+    async def around(config, database, node_id, limit):
+        seen.append((node_id, limit))
+        meta = [Column("n", "Node"), Column("r", "Relationship"), Column("m", "Node")]
+        return RowsResult(QueryRows(meta=meta, data=[[{"id": "x"}, None, None]]))
+
+    monkeypatch.setattr(DRIVERS["duckdb"], "around", around, raising=False)
+    c = _duck_session(tmp_path, "around-duck")
+    r = c.post("/api/db/around", json={"id": '["orders","42"]', "limit": 5000}).json()
+    assert r["ok"] is True and [m["type"] for m in r["meta"]] == ["Node", "Relationship", "Node"]
+    assert r["data"] == [[{"id": "x"}, None, None]]
+    assert seen == [('["orders","42"]', 300)]
+    c.post("/api/db/around", json={"id": '["orders","42"]'})
+    c.post("/api/db/around", json={"id": '["orders","42"]', "limit": 0})
+    c.post("/api/db/around", json={"id": '["orders","42"]', "limit": 20})
+    assert [limit for _, limit in seen[1:]] == [300, 1, 20]
+
+
+# req: architecture/api/around
+def test_around_needs_an_id_and_a_driver_that_has_it(tmp_path):
+    c = _duck_session(tmp_path, "no-around-duck")
+    for body in ({}, {"id": 7}, {"id": ""}):
+        r = c.post("/api/db/around", json=body)
+        assert r.status_code == 400 and r.json() == {"ok": False, "message": "id required"}
+    r = c.post("/api/db/around", json={"id": '["t","1"]'}).json()
+    assert r == {"ok": False, "message": "this connection has no row graph"}
+
+
+# req: architecture/api/linked
+def test_linked_passes_the_ids_and_returns_those_with_a_link(monkeypatch, tmp_path):
+    seen = []
+
+    async def linked(config, database, node_ids):
+        seen.append(node_ids)
+        return node_ids[:1]
+
+    monkeypatch.setattr(DRIVERS["duckdb"], "linked", linked, raising=False)
+    c = _duck_session(tmp_path, "linked-duck")
+    r = c.post("/api/db/linked", json={"ids": ['["orders","42"]', '["orders","43"]']}).json()
+    assert r == {"ok": True, "ids": ['["orders","42"]']}
+    assert seen == [['["orders","42"]', '["orders","43"]']]
+    c.post("/api/db/linked", json={"ids": ["x"] * 5000})
+    assert len(seen[-1]) == 1000  # a page is at most PAGE_MAX rows
+
+
+# req: architecture/api/linked
+def test_linked_needs_ids_and_a_driver_that_has_it(tmp_path):
+    c = _duck_session(tmp_path, "no-linked-duck")
+    for body in ({}, {"ids": "x"}, {"ids": [1]}):
+        r = c.post("/api/db/linked", json=body)
+        assert r.status_code == 400 and r.json() == {"ok": False, "message": "ids required"}
+    r = c.post("/api/db/linked", json={"ids": ['["t","1"]']}).json()
+    assert r == {"ok": False, "message": "this connection has no row graph"}
+
+
+CONNECTION_QUERY = """query($first: Int, $after: String) {
+  itemsConnection(first: $first, after: $after) { pageInfo { endCursor hasNextPage } edges { node { id } } }
+}"""
+
+
+# req: architecture/api/query-cursor
+def test_a_cursor_paged_query_hands_back_the_next_cursor_and_takes_it(gql):
+    c = TestClient(app, headers={"X-QV-Session": "gql-cursor"})
+    assert c.post("/api/db/connect", json={"type": "graphql", "name": "gql-cursor", "url": gql + "/graphql"}).json()[
+        "ok"
+    ]
+    first = c.post("/api/db/query", json={"query": CONNECTION_QUERY, "limit": 100}).json()
+    assert first["cursor_paged"] is True and first["data"][0] == ["1"] and first["next_cursor"]
+    second = c.post("/api/db/query", json={"query": CONNECTION_QUERY, "limit": 100, "cursor": first["next_cursor"]})
+    assert second.json()["data"][0] == ["101"]
+    csv = c.post(
+        "/api/db/query",
+        json={"query": CONNECTION_QUERY, "limit": 2, "cursor": first["next_cursor"], "format": "csv"},
+    )
+    assert csv.json()["output"].splitlines() == ["id", "101", "102"]
+    named = c.post(
+        "/api/db/query",
+        json={"query": CONNECTION_QUERY, "limit": 100, "cursor": first["next_cursor"], "connection": "gql-cursor"},
+    ).json()
+    assert named["data"][0] == ["101"] and named["cursor_paged"] is True
+    # The last page says so, and any other query carries neither field.
+    last = c.post("/api/db/query", json={"query": CONNECTION_QUERY, "limit": 100, "cursor": named["next_cursor"]})
+    assert last.json()["cursor_paged"] is True and last.json()["next_cursor"] is None
+    plain = c.post("/api/db/query", json={"query": "{ items { id } }"}).json()
+    assert plain["ok"] and "cursor_paged" not in plain and "next_cursor" not in plain

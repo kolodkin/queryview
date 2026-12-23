@@ -20,10 +20,13 @@ import {
   widgetPage,
   widgetQueryNames,
   queriesToRun,
+  frameStatus,
   withKeptText,
+  withoutFailed,
   withoutUnchangedWorkspace,
   type DashboardResults,
   type FederatedConnection,
+  type FrameStatus,
   type PendingSnapshot,
   type QueryEntry,
   type ResolvedParam,
@@ -60,7 +63,10 @@ function runError(data: { reason?: string; message?: string }): string {
 }
 
 // `connections` comes with a federated run, failed or not: the pill's rows.
-type RunReply = { connections?: FederatedConnection[] } &
+type RunReply = {
+  connections?: FederatedConnection[]
+  query_status?: FrameStatus['queryStatus']
+} &
   // `warning` names the params the backend left out as malformed; the rest still ran.
   (
     | { ok: true; results: DashboardResults; params: ResolvedParam[]; warning?: string }
@@ -87,11 +93,20 @@ async function runDashboard(
     const resolved = data.params as ResolvedParam[] | undefined
     const warning = typeof data.warning === 'string' ? data.warning : undefined
     const connections = data.connections as FederatedConnection[] | undefined
+    const query_status = data.query_status as RunReply['query_status']
     if (!res.ok || !data.ok)
-      return { ok: false, message: runError(data), params: resolved, warning, connections }
+      return {
+        ok: false,
+        message: runError(data),
+        params: resolved,
+        warning,
+        connections,
+        query_status,
+      }
     return {
       ok: true,
       connections,
+      query_status,
       results: (data.results ?? {}) as DashboardResults,
       params: resolved ?? [],
       warning,
@@ -110,10 +125,11 @@ const VIEW = 'dashboard'
 // The draft the session remembers, when the page opens without a dashboard.
 function restoredDraft(params: URLSearchParams): DashboardPush | null {
   if (params.has('name') || params.has('new')) return null
-  const d = viewState(VIEW).draft as { html?: unknown; queries?: unknown } | null | undefined
+  const d = viewState(VIEW).draft as
+    { html?: unknown; queries?: unknown; params?: unknown } | null | undefined
   if (!d || typeof d.html !== 'string' || !d.queries || typeof d.queries !== 'object') return null
   const queries = upgradeQueries(d.queries as Record<string, QueryEntry>)
-  return { name: '', html: d.html, queries, params: [] }
+  return { name: '', html: d.html, queries, params: Array.isArray(d.params) ? d.params : [] }
 }
 
 // A query a <qv-select-view> names is the widget's alone: it runs per widget,
@@ -189,6 +205,8 @@ function DashboardView({
   const [connectionList, setConnectionList] = useState<string[]>([])
   // The page-query results the frame holds as `window.queries`.
   const shownRef = useRef<DashboardResults>({})
+  // The frame's window.queryStatus and window.connections, kept as results are.
+  const statusRef = useRef<FrameStatus>(frameStatus({}))
   // The open dashboard with unsaved SQL-panel edits, or null.
   const editedRef = useRef<DashboardPush | null>(null)
   // The object last known to equal the store's copy: Save has nothing to
@@ -400,6 +418,7 @@ function DashboardView({
           resolvedRef.current = r.params
           setResults(r.results)
           shownRef.current = r.results
+          statusRef.current = frameStatus(r)
           setLoadSeq((n) => n + 1)
         } else setError(r.message)
         setWarning(r.warning ?? null)
@@ -448,29 +467,42 @@ function DashboardView({
   ): Promise<Record<string, unknown> | null> {
     // Fresh selections, with any text the page left out; else the current ones.
     const resolved = resolvedRef.current
-    const only = queriesToRun(limitTo, resolved)
     const sent = withoutUnchangedWorkspace(
       values ? withKeptText(values, resolved) : valuesOf(resolved),
       resolved,
     )
     const executed = executedRef.current
+    const only = queriesToRun(limitTo, resolved, isFederated(executed, dash.params))
     const queries = only ? Object.fromEntries(only.map((n) => [n, executed[n]])) : executed
     const r = await runDashboard(withoutWidgetQueries(queries, dash.html), dash.params, sent)
     // The page was left or the dashboard switched meanwhile (its iframe is gone).
     if (frameRef.current !== frame) return null
-    // A partial run's reply covers only its queries: the pill keeps the last full one.
-    if (!only) report(executed, dash, r)
+    report(executed, dash, r)
     if (r.params) resolvedRef.current = r.params
-    if (!r.ok)
-      return { type: 'params-results', ok: false, message: r.message, params: r.params ?? [] }
-    // window.queries is replaced whole: keep what this run left alone.
-    shownRef.current = only ? { ...shownRef.current, ...r.results } : r.results
+    statusRef.current = frameStatus(r)
+    if (!r.ok) {
+      shownRef.current = withoutFailed(shownRef.current, statusRef.current.queryStatus)
+      return {
+        type: 'params-results',
+        ok: false,
+        message: r.message,
+        results: shownRef.current,
+        params: r.params ?? [],
+        ...statusRef.current,
+      }
+    }
+    // Replaced whole in the frame: keep what this run left alone.
+    const kept = only
+      ? Object.fromEntries(Object.entries(shownRef.current).filter(([n]) => !only.includes(n)))
+      : {}
+    shownRef.current = { ...kept, ...r.results }
     return {
       type: 'params-results',
       ok: true,
       results: shownRef.current,
       params: r.params,
       queries: only,
+      ...statusRef.current,
     }
   }
 
@@ -488,7 +520,10 @@ function DashboardView({
     editedRef.current = next
     setActive(next)
     // Queued; written when the query popup is left (its edit lock flushes).
-    if (!next.name) patchView(VIEW, { draft: { html: next.html, queries: next.queries } })
+    if (!next.name) {
+      const { html, queries, params } = next
+      patchView(VIEW, { draft: { html, queries, params } })
+    }
   }
 
   // The query popup's connection drop-down.
@@ -614,7 +649,9 @@ function DashboardView({
       if (!query.trim()) return { ok: false, message: 'Enter a query.' }
       // A federated query pages on its own connection.
       const on =
-        typeof entry === 'string' ? {} : { connection: entry.connection, database: entry.database }
+        typeof entry === 'string'
+          ? {}
+          : { connection: entry.connection, database: entry.database, when: entry.when }
       const body = {
         query,
         ...on,
@@ -798,6 +835,7 @@ function DashboardView({
           html={active.html}
           results={results}
           params={params}
+          status={statusRef.current}
         />
       )}
     </div>

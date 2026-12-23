@@ -64,6 +64,7 @@ when the engine doesn't track them:
 | Postgres   | `pg_class` for the `public` schema, tables and views — what an unqualified name resolves to under the default `search_path`; `view: true` for `relkind` `v`/`m`; other schemas need explicit SQL on the query page | planner's `reltuples` (null until first ANALYZE/VACUUM) / `pg_total_relation_size` |
 | MySQL      | `information_schema.TABLES` for the selected database; `view: true` for `TABLE_TYPE` `VIEW` / `SYSTEM VIEW` | `TABLE_ROWS` (estimate, null for views) / `DATA_LENGTH + INDEX_LENGTH` |
 | Neo4j      | the selected database's node labels (`CALL db.labels()`) | node count from the count store, no scan; no size |
+| GraphQL    | the API's root query fields that need no argument (no database picker) | none (both null) |
 | DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) |
 | DuckDB folder | the selected folder's data files and `*.<ext>` globs ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)) | rows null (never scanned); bytes = file size, summed for a glob |
 | SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) |
@@ -104,6 +105,7 @@ refuses, a read-only script statement is refused too:
 - Postgres: `COPY` and `DO`.
 - MySQL: `INTO OUTFILE` and `INTO DUMPFILE`.
 - Neo4j: `TERMINATE TRANSACTIONS`.
+- GraphQL: a `mutation` or `subscription`.
 - DuckDB: anything but one query-shaped statement.
 - ClickHouse: a `SET`, a statement naming its own `FORMAT`, and one longer
   than the server's URI limit, since it travels in the URL.

@@ -5,6 +5,25 @@ import type { ResolvedParam } from './params'
 // Column-oriented results map: {query_name: {column_name: values[]}}.
 export type DashboardResults = Record<string, Record<string, unknown[]>>
 
+// A federated run's per-query and per-connection status, the page's
+// `window.queryStatus` and `window.connections`; empty when unfederated.
+export type QueryStatus = Record<string, { status: 'ok' | 'failed' | 'skipped'; message?: string }>
+export type FrameStatus = { queryStatus: QueryStatus; connections: unknown[] }
+export const frameStatus = (r: {
+  query_status?: QueryStatus
+  connections?: unknown[]
+}): FrameStatus => ({
+  queryStatus: r.query_status ?? {},
+  connections: r.connections ?? [],
+})
+
+// `results` without the queries `status` calls failed or skipped: a page never
+// finds one in `window.queries`, whatever an earlier run left there.
+export const withoutFailed = (results: DashboardResults, status: QueryStatus): DashboardResults =>
+  Object.fromEntries(
+    Object.entries(results).filter(([n]) => !['failed', 'skipped'].includes(status[n]?.status)),
+  )
+
 // The kernel's theme tokens (core/kernel.css), each a --qv-<token> variable.
 // Keep in step with the @property list in kernel.css.
 const QV_TOKENS = ['accent', 'accent-strong', 'accent-soft', 'accent-text', 'accent-ink'] as const
@@ -181,7 +200,9 @@ window.addEventListener('message', function (e) {
   // The host says when a re-run starts and when the last one has answered.
   if (d && d.type === 'qv-loading') { document.documentElement.toggleAttribute('data-qv-loading', !!d.on); return; }
   if (!d || d.type !== 'params-results') return;
-  // A failed run keeps the previous results on screen and reports the message.
+  // A failed run keeps the previous results on screen, less its failed and skipped queries.
+  if (d.queryStatus) window.queryStatus = d.queryStatus;
+  if (d.connections) window.connections = d.connections;
   if (d.results) { window.queries = d.results; bind(); }
   if (d.params && d.params.length) window.params = d.params;
   if (typeof window.onQueryResults === 'function') {
@@ -199,11 +220,13 @@ export function buildSrcDoc(
   results: DashboardResults,
   params: ResolvedParam[] = [],
   theme: QvTheme = {},
+  status: FrameStatus = frameStatus({}),
 ): string {
   const safe = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c')
   return (
     themeStyle(theme) +
     `<script>window.queries = ${safe(results)};\nwindow.params = ${safe(params)};` +
+    `\nwindow.queryStatus = ${safe(status.queryStatus)};\nwindow.connections = ${safe(status.connections)};` +
     `${SET_PARAMS_HELPER}\n</script>\n` +
     LOADING_STYLE +
     // The <qv-*> tags: loaded only by dashboards that use one, deferred so the

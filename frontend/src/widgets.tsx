@@ -10,7 +10,12 @@ import { defineWidget } from './core/widgets/mount'
 
 defineWidget(
   'qv-param',
-  (host) => <ParamSelect name={host.getAttribute('name') ?? ''} />,
+  (host) => (
+    <ParamSelect
+      name={host.getAttribute('name') ?? ''}
+      multiline={host.hasAttribute('multiline')}
+    />
+  ),
   'inline-block',
 )
 

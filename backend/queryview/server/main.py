@@ -18,9 +18,10 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from ..dashboard_entries import entry_connection, entry_query, is_federated
+from ..dashboard_entries import entry_connection, entry_query, is_federated, when_holds
 from ..dashboard_params import ParamError, needed, parse_params
 from ..dashboard_queries import (
+    SKIPPED,
     WAITING,
     LookupError_,
     Target,
@@ -122,6 +123,17 @@ def create_app(config: ServerConfig) -> FastAPI:
         entry = dash["queries"].get(qname) if isinstance(qname, str) else None
         if entry is None:
             return _fail("unknown query", 404)
+        when = entry.get("when") if isinstance(entry, dict) else None
+        template = entry_query(entry)
+        # Only the selectors this query needs: each options_query is a query.
+        declared = needed(template, parse_params(dash["params"]), when and when["param"])
+        try:
+            resolved = await resolve_on(default, lookup, declared, clean_values(body.get("values"), dash["params"]))
+        except ParamError as e:
+            return _fail(str(e))
+        values = {p["name"]: p["value"] for p in resolved}
+        if not when_holds(when, values):
+            return _fail(SKIPPED)
         target = default
         if target is None:
             named = entry_connection(entry)
@@ -130,14 +142,6 @@ def create_app(config: ServerConfig) -> FastAPI:
             if isinstance(found, LookupError_):
                 return _fail(f"{qname}: {found.message}")
             target = found
-        template = entry_query(entry)
-        # Only the selectors this query needs: each options_query is a query.
-        declared = needed(template, parse_params(dash["params"]))
-        try:
-            resolved = await resolve_on(default, lookup, declared, clean_values(body.get("values"), dash["params"]))
-        except ParamError as e:
-            return _fail(str(e))
-        values = {p["name"]: p["value"] for p in resolved}
         sql, why = ready_sql(template, dash["params"], values, dialect_of(target.driver))
         return (sql, target) if sql is not None else _fail(why or WAITING)
 
@@ -189,7 +193,7 @@ def create_app(config: ServerConfig) -> FastAPI:
             dash["params"],
             clean_values(body.get("values"), dash["params"]),
         )
-        resolved = {**resolved_part(r), **({"connections": r["connections"]} if "connections" in r else {})}
+        resolved = resolved_part(r)
         if not r["ok"]:
             return _fail(r["message"], **resolved)
         return {"ok": True, "results": r["results"], **resolved}

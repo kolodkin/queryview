@@ -21,8 +21,7 @@ const DASHBOARD_HTML =
   "</script>";
 
 // req: user_guide/dashboard/reopen-by-name
-test("dashboard push and reopen", async ({ page, seeds, baseURL, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("dashboard push and reopen", async ({ duckPage: page, baseURL, shot }) => {
   await shot("connected");
 
   const sessionId = await armRemote(page);
@@ -59,8 +58,7 @@ test("dashboard push and reopen", async ({ page, seeds, baseURL, shot }) => {
 });
 
 // req: user_guide/dashboard_authoring/malformed-param
-test("a malformed param is named above the dashboard, which still renders", async ({ page, seeds, baseURL, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a malformed param is named above the dashboard, which still renders", async ({ duckPage: page, baseURL, shot }) => {
   const name = `odd ${uid(6)}`;
   await api(`${baseURL}/api/dashboards`, { json: { name, html: DASHBOARD_HTML, queries: { items: "SELECT name FROM items ORDER BY id" } } });
   // Saving refuses a malformed param, so one is put into the stored copy as it is read.
@@ -80,10 +78,9 @@ test("a malformed param is named above the dashboard, which still renders", asyn
 });
 
 // req: architecture/dashboards/fail-fast
-test("dashboard runqueries error shows banner", async ({ page, seeds, baseURL, shot }) => {
+test("dashboard runqueries error shows banner", async ({ duckPage: page, baseURL, shot }) => {
   // A dashboard whose query is invalid opens on a fail-fast error banner
   // instead of rendering the iframe.
-  await connect(page, DUCK, await seeds.duckdb());
   await api(`${baseURL}/api/dashboards`, {
     json: { name: "broken", html: DASHBOARD_HTML, queries: { items: "SELECT name FROM no_such_table" } },
   });
@@ -96,10 +93,9 @@ test("dashboard runqueries error shows banner", async ({ page, seeds, baseURL, s
 });
 
 // req: user_guide/dashboard_authoring/viewing-connection
-test("a dashboard runs on the viewing sessions connection", async ({ page, seeds, baseURL }) => {
+test("a dashboard runs on the viewing sessions connection", async ({ duckPage: page, baseURL }) => {
   // A saved dashboard names no connection: a disconnected session is told to
   // connect rather than failing on some connection the dashboard remembers.
-  await connect(page, DUCK, await seeds.duckdb());
   await api(`${baseURL}/api/dashboards`, {
     json: { name: "portable", html: DASHBOARD_HTML, queries: { items: "SELECT name FROM items ORDER BY id" } },
   });
@@ -130,8 +126,7 @@ const PARAMS_HTML =
   "</script>";
 
 // req: user_guide/dashboard_authoring/set-params
-test("dashboard params resolve and rerun through setParams", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("dashboard params resolve and rerun through setParams", async ({ duckPage: page, baseURL }) => {
   await api(`${baseURL}/api/dashboards`, {
     json: {
       name: "picker",
@@ -153,8 +148,7 @@ test("dashboard params resolve and rerun through setParams", async ({ page, seed
 });
 
 // req: user_guide/dashboard_authoring/each-param
-test("a query naming an each param is the rows of every value", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("a query naming an each param is the rows of every value", async ({ duckPage: page, baseURL }) => {
   await openDashboard(page, baseURL, {
     name: "per value",
     html: PARAMS_HTML,
@@ -165,8 +159,7 @@ test("a query naming an each param is the rows of every value", async ({ page, s
 });
 
 // req: user_guide/dashboard/rename-delete
-test("rename and delete a saved dashboard", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("rename and delete a saved dashboard", async ({ duckPage: page, baseURL }) => {
   const tag = uid(6);
   const [name, renamed] = [`ren ${tag}`, `ren ${tag} 2026`];
   await openDashboard(page, baseURL, { name, html: DASHBOARD_HTML, queries: { items: "SELECT name FROM items ORDER BY id" } });
@@ -198,8 +191,7 @@ test("rename and delete a saved dashboard", async ({ page, seeds, baseURL }) => 
 });
 
 // req: user_guide/dashboard/snapshot
-test("Snapshot downloads the dashboard as a static file", async ({ page, seeds, baseURL, browser }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Snapshot downloads the dashboard as a static file", async ({ duckPage: page, baseURL, browser }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "snap",
     html:
@@ -250,8 +242,7 @@ test("Snapshot downloads the dashboard as a static file", async ({ page, seeds, 
 });
 
 // req: user_guide/dashboard/snapshot
-test("Snapshot wraps a long value between words, not inside them", async ({ page, seeds, baseURL, browser }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Snapshot wraps a long value between words, not inside them", async ({ duckPage: page, baseURL, browser }) => {
   // Half a dashboard's width, as in a two-column layout.
   const frame = await openDashboard(page, baseURL, {
     name: "wrap",
@@ -279,8 +270,7 @@ test("Snapshot wraps a long value between words, not inside them", async ({ page
 });
 
 // req: user_guide/dashboard/snapshot
-test("Snapshot is refused while a widget is loading", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Snapshot is refused while a widget is loading", async ({ duckPage: page, baseURL }) => {
   const release = await holdRoute(page, "**/api/db/query");
   const frame = await openDashboard(page, baseURL, {
     name: "loading",
@@ -299,8 +289,7 @@ test("Snapshot is refused while a widget is loading", async ({ page, seeds, base
 });
 
 // req: user_guide/dashboard/snapshot
-test("Snapshot is not held up by a qv- tag the bundle does not know", async ({ page, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("Snapshot is not held up by a qv- tag the bundle does not know", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "unknown-tag",
     html: '<qv-nope></qv-nope><b id="v" data-qv-query="q"></b>',
@@ -312,8 +301,7 @@ test("Snapshot is not held up by a qv- tag the bundle does not know", async ({ p
 });
 
 // req: user_guide/dashboard/picker
-test("the dashboard's name can be copied", async ({ page, context, seeds, baseURL }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("the dashboard's name can be copied", async ({ duckPage: page, context, baseURL }) => {
   await expect(page.getByTestId("dashboard-copy")).toHaveCount(0); // nothing open: nothing to copy
   await openDashboard(page, baseURL, { name: "copy me", html: "<p>hi</p>", queries: {} });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -351,6 +339,56 @@ test("the SQL panel makes a dashboard federated and back", async ({ page, seeds,
   } finally {
     await pg.drop();
   }
+});
+
+// req: user_guide/dashboard_authoring/skip-when, user_guide/dashboard_authoring/on-error-report, user_guide/dashboard_authoring/query-status, user_guide/dashboard/execute
+test("a param picks the tenants that run, and one that fails leaves the others", async ({ duckPage: page, baseURL }) => {
+  const tenants = (text: string) => ({ param: "tenants", has_line: text });
+  const frame = await openDashboard(page, baseURL, {
+    name: `tenants ${uid()}`,
+    html: `<b id="v" data-qv-query="duck" data-qv-column="name"></b><pre id="s"></pre>
+<button id="both" onclick="setParams({tenants: 'duck\\ngone'})">both</button>
+<button id="gone" onclick="setParams({tenants: 'gone'})">gone</button>
+<button id="none" onclick="setParams({tenants: ''})">none</button>
+<qv-select-view query="rows"></qv-select-view>
+<script>
+  window.onQueryResults = function (queries, params, error) {
+    var st = Object.entries(window.queryStatus).map(function (e) { return e[0] + '=' + e[1].status; }).sort();
+    document.getElementById('s').textContent = (error ? 'failed: ' : '') + st.join(' ') + ' | ' + Object.keys(window.queries).join(',')
+      + ' | ' + window.connections.map(function (c) { return c.status; }).join(',');
+  };
+  window.onQueryResults();
+</script>`,
+    queries: {
+      duck: { connection: DUCK.id, query: "SELECT name FROM items ORDER BY name", when: tenants("duck") },
+      gone: { connection: `missing-${uid()}`, query: "SELECT 1", on_error: "report", when: tenants("gone") },
+      rows: { connection: DUCK.id, query: "SELECT name FROM items", when: tenants("duck") },
+    },
+    params: [{ name: "tenants", kind: "text", default: "duck" }],
+  });
+  const status = frame.locator("#s");
+  await expect(status).toHaveText("duck=ok gone=skipped | duck | ok,skipped");
+  await expect(frame.getByTestId("qv-results")).toContainText("alpha");
+  await frame.locator("#both").click();
+  await expect(status).toHaveText("duck=ok gone=failed | duck | ok,unknown");
+  await expect(page.getByTestId("dashboard-error")).toHaveCount(0);
+
+  // Executing one edited query runs them all, so the failed one still shows.
+  await page.getByTestId("dashboard-edit-queries").click();
+  await page.getByTestId("dash-sql-query").selectOption("duck");
+  await page.getByTestId("dash-sql").fill("SELECT upper(name) AS name FROM items ORDER BY name");
+  await page.getByTestId("dash-sql-execute").click();
+  await closeQueries(page);
+  await expect(frame.locator("#v")).toHaveText("ALPHA");
+  await expect(status).toHaveText("duck=ok gone=failed | duck | ok,unknown");
+
+  // Nothing ran without failing: the skipped tenant's rows go too.
+  await frame.locator("#gone").click();
+  await expect(status).toHaveText("failed: duck=skipped gone=failed |  | skipped,unknown");
+  await expect(frame.locator("#v")).toHaveText("—");
+  await expect(frame.locator("qv-select-view")).toContainText("Skipped");
+  await frame.locator("#none").click();
+  await expect(status).toHaveText("duck=skipped gone=skipped |  | skipped,skipped");
 });
 
 // req: user_guide/queryview/federated-pill

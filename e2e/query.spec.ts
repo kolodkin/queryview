@@ -4,7 +4,7 @@
 // service; ClickHouse's own types (Array/Map/Tuple) run on ClickHouse.
 import { readFileSync } from "node:fs";
 import type { FrameLocator, Page } from "@playwright/test";
-import { CH, DUCK, chDb, connect, executeSql, expect, openNewQuery, test } from "./fixtures";
+import { CH, chDb, connect, executeSql, expect, openNewQuery, test } from "./fixtures";
 
 /** Connect to ClickHouse, select the seeded db, open a New query draft. */
 async function openChDraft(page: Page): Promise<FrameLocator> {
@@ -53,8 +53,7 @@ test("default views for array map tuple", async ({ page, seeds, shot }) => {
 });
 
 // req: user_guide/query/fields
-test("field pickers visibility and order by", async ({ page, seeds, shot }) => {
-  await connect(page, DUCK, await seeds.duckdb());
+test("field pickers visibility and order by", async ({ duckPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items");
   const output = frame.getByTestId("qv-results");
@@ -118,11 +117,10 @@ test("field pickers visibility and order by", async ({ page, seeds, shot }) => {
 });
 
 // req: user_guide/query/long-values
-test("long cells scroll and open in the cell popup", async ({ page, seeds, shot }) => {
+test("long cells scroll and open in the cell popup", async ({ duckPage: page, shot }) => {
   // Columns fit their widest value up to a cap; a longer value scrolls in its
   // cell and gains a button that opens the full value, glyphed `{ }` for
   // JSON/YAML (opening on a parsed tree with a Raw toggle) or `⤢` otherwise.
-  await connect(page, DUCK, await seeds.duckdb());
   const frame = await openNewQuery(page);
   await executeSql(
     page,

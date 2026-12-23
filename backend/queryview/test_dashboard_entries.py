@@ -8,6 +8,7 @@ from queryview.dashboard_entries import (
     clean_queries,
     entry_connection,
     entry_query,
+    has_line,
     is_federated,
     queries_error,
     upgrade,
@@ -72,3 +73,36 @@ def test_upgrade_renames_only_the_old_keys():
         [{"name": "p", "options_query": "SELECT r"}, {"name": "q", "options": [1]}, "junk"],
     )
     assert upgrade(None, None) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "value, text, hit",
+    [
+        ("eastgate\nnorthwind\n", "northwind", True),
+        ("  Northwind  \neastgate", "northwind", True),  # spaces and case
+        ("eastgate\n\n\nnorthwind", "NORTHWIND", True),  # empty lines
+        ("", "northwind", False),
+        ("\n  \n", "", False),  # a blank line is no tenant
+        ("acmecorp", "acme", False),  # part of another name
+        ("acme\nacmecorp", "acme", True),
+    ],
+)
+def test_has_line(value, text, hit):
+    assert has_line(value, text) is hit
+
+
+def test_on_error_and_when_are_entry_keys():
+    when = {"param": "workspace.tenants", "has_line": "northwind"}
+    params = [{"name": "workspace.tenants", "kind": "text"}]
+    assert queries_error({"orders": {**ORDERS, "on_error": "report", "when": when}}, params) is None
+    for extra, why in (
+        ({"on_error": "ignore"}, "on_error must be 'report'"),
+        ({"when": "northwind"}, "when must be a map"),
+        ({"when": {"param": "p"}}, "when.has_line must be a non-empty string"),
+        ({"when": {**when, "x": 1}}, "unknown key 'x'"),
+    ):
+        assert queries_error({"orders": {**ORDERS, **extra}}, params) == f"query 'orders': {why}"
+    q = {"orders": {**ORDERS, "when": when}}
+    assert queries_error(q, []) == "query 'orders': when names undeclared param 'workspace.tenants'"
+    assert clean_queries(q, []) == {}  # lenient: dropped, never run unguarded
+    assert clean_queries(q, [{"name": ["workspace.tenants"]}]) == {}  # a malformed name is no match

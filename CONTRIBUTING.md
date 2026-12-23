@@ -34,6 +34,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [scripts.md](docs/architecture/scripts.md) — how the Scripts page and the server split a script alike.
 - [hooks.md](docs/architecture/hooks.md) — how a hook's script runs in a sandbox.
 - [neo4j.md](docs/architecture/neo4j.md) — how the Neo4j driver turns a graph into rows.
+- [graphql.md](docs/architecture/graphql.md) — how the GraphQL driver turns a response into rows and pages it.
 
 ## Prerequisites
 
@@ -101,7 +102,7 @@ Backend tests live beside the code they test inside `backend/queryview`, and
 ship in the wheel; the `vmodel_check` script's tests in `scripts/` do not:
 
 ```bash
-uv run --group test pytest backend/queryview scripts
+uv run --group test pytest -n auto backend/queryview scripts
 ```
 
 The e2e suite is [Playwright Test](https://playwright.dev/docs/intro) in
@@ -120,6 +121,10 @@ point at it with `BASE_URL=http://localhost:5173 npx playwright test`; it then
 runs on one worker. That server must run with `DATA_DIR` set to a scratch
 folder: the suite writes dashboards, connections and sessions, and refuses a
 backend on the default `~/.queryview`.
+
+CI splits the suite over shards by `e2e/shard-weights.txt`, a share of the tests per
+shard. `test-py-nightly.yml` opens a PR with new weights when the shards have drifted
+apart; changing the number of shards in `ci.yml` needs a weight for each.
 
 The suite needs a real ClickHouse (`:8123`), Postgres (`:5432`), MySQL (`:3306`) and Neo4j
 (Bolt on `:7687`, authentication off), the way CI

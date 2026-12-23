@@ -86,10 +86,12 @@ dashboard discards it.
 
 <!-- req: execute -->
 **Execute** re-runs the queries you edited (everything, when nothing was
-edited): in the popup's table, on the page and in the widgets over them. A
-page of rows the popup and a widget both show runs once. The frame is not
-reloaded, so the page keeps its state; a failing page query shows its error
-above the frame. Until **Execute**, everything runs the SQL as last executed.
+edited or the dashboard is
+[federated](./dashboard_authoring.md#federated-dashboards)): in the popup's
+table, on the page and in the widgets over them. A page of rows the popup and a
+widget both show runs once. The frame is not reloaded, so the page keeps its
+state; a failing page query shows its error above the frame. Until **Execute**,
+everything runs the SQL as last executed.
 
 <!-- req: sql-panel-connection -->
 A **Federated** checkbox sets the dashboard's kind. Ticking it gives every

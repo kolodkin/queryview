@@ -3,12 +3,15 @@ import { useSearchParams } from 'react-router-dom'
 
 import {
   FieldPickers,
+  GraphIcon,
   GraphPanel,
   ResultsTable,
   extractGraph,
+  rowsGraph,
   type Around,
   columnNames,
   columnTypes,
+  cursorLabel,
   filterNames,
   shownColumnIndices,
   type Field,
@@ -48,6 +51,8 @@ type TableInfo = {
   query: string
   path?: string | null
   view?: boolean
+  // A table's primary key columns, when its rows can be graph nodes.
+  key?: string[]
 }
 
 // The "1.2K rows · 3.4MB" subline, or null when the engine knows neither.
@@ -64,7 +69,9 @@ function tableMeta(t: TableInfo): string | null {
 // select / order-by select as the query panel. Field selection is client-side
 // column visibility, order-by and pagination go to the server.
 // A Neo4j label page draws the neighbourhood of the nodes picked in it, fetched
-// here (docs/user_guide/graph.md, "A node's neighbourhood").
+// here (docs/user_guide/graph.md, "A node's neighbourhood"). So does a keyed
+// table page, whose rows are the nodes (docs/user_guide/explorer.md, "Rows as
+// a graph").
 const AROUND_LIMIT = 300
 const AROUND_QUERY =
   'MATCH (n) WHERE elementId(n) = {id:literal} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m'
@@ -76,7 +83,8 @@ type Fetched = { of: QueryRows; rows: QueryRows | null; capped: boolean; error: 
 const size = (g: ReturnType<typeof extractGraph> | null) =>
   g ? g.nodes.length + g.edges.length : 0
 
-function useAround(page: QueryRows | null): Around {
+// `sql`: the page is a SQL table's, so the server finds what a row is linked to.
+function useAround(page: QueryRows | null, sql: boolean): Around {
   const [fetched, setFetched] = useState<Fetched | null>(null)
   const current = fetched && fetched.of === page ? fetched : null
   const rows = current?.rows ?? null
@@ -104,13 +112,15 @@ function useAround(page: QueryRows | null): Around {
         land((p) => ({ ...p, error: message }))
       }
       try {
-        const res = await postJson('/api/db/query', {
-          query: AROUND_QUERY,
-          limit: AROUND_LIMIT,
-          offset: 0,
-          params: [{ name: 'id', kind: 'text' }],
-          values: { id },
-        })
+        const res = sql
+          ? await postJson('/api/db/around', { id, limit: AROUND_LIMIT })
+          : await postJson('/api/db/query', {
+              query: AROUND_QUERY,
+              limit: AROUND_LIMIT,
+              offset: 0,
+              params: [{ name: 'id', kind: 'text' }],
+              values: { id },
+            })
         const data = await res.json()
         if (!data.ok) return fail(data.message ?? 'query failed')
         const more: unknown[][] = data.data ?? []
@@ -130,7 +140,7 @@ function useAround(page: QueryRows | null): Around {
         fail(err instanceof Error ? err.message : 'request failed')
       }
     },
-    [page],
+    [page, sql],
   )
   const note = current?.error
     ? { text: current.error, error: true }
@@ -163,8 +173,12 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [orderBy, setOrderBy] = useState<OrderCol[]>([])
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
+  // A cursor-paged result (docs/user_guide/explorer.md, "Cursor paging"): the
+  // cursor this page was fetched after, and the one that fetches the next.
+  const [cursorPaged, setCursorPaged] = useState(false)
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [result, setResult] = useState<QueryRows | null>(null)
-  const around = useAround(result)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The limit the current output was fetched with, so a no-op blur of the
@@ -199,6 +213,32 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   // off this: nothing fires until the table is confirmed present, so a stale
   // selection (e.g. after a database switch) never issues doomed queries.
   const selected = tables.find((t) => t.name === table)
+  // A table the server gave a key (Postgres, MySQL, SQLite): its rows are nodes.
+  const pageGraph = useMemo(
+    () => (result && selected?.key ? rowsGraph(result, selected.name, selected.key) : undefined),
+    [result, selected],
+  )
+  const rowIds = useMemo(() => pageGraph?.nodes.map((n) => n.id) ?? [], [pageGraph])
+  const around = useAround(result, !!pageGraph)
+  // Which of the page's rows have linked rows, asked once per page; a failed
+  // ask marks none.
+  const [linked, setLinked] = useState<{ of: string[]; ids: Set<string> } | null>(null)
+  useEffect(() => {
+    if (!rowIds.length) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const data = await (await postJson('/api/db/linked', { ids: rowIds })).json()
+        if (!cancelled && data.ok) setLinked({ of: rowIds, ids: new Set(data.ids as string[]) })
+      } catch {
+        /* no marks */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [rowIds])
+  const marked = linked?.of === rowIds ? linked.ids : null
   // Tables first, then views (listed under their own heading).
   const shownTables = useMemo(() => {
     const shown = filterNames(tables, tableFilter, (t) => t.name)
@@ -248,33 +288,40 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, scope, union, maxEntries])
 
-  const runQuery = useCallback(async (sql: string, lim: number, off: number, ord: OrderCol[]) => {
-    const ticket = ++runSeq.current
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await postJson('/api/db/query', {
-        query: sql,
-        limit: lim,
-        offset: off,
-        order_by: ord,
-      })
-      const data = await res.json()
-      if (ticket !== runSeq.current) return
-      if (data.ok) {
-        setResult({ meta: data.meta ?? [], data: data.data ?? [] })
-        setOffset(off)
-        appliedLimit.current = lim
-      } else {
-        setError((data.message as string) ?? 'query failed')
+  const runQuery = useCallback(
+    async (sql: string, lim: number, off: number, ord: OrderCol[], cur: string | null = null) => {
+      const ticket = ++runSeq.current
+      setBusy(true)
+      setError(null)
+      try {
+        const res = await postJson('/api/db/query', {
+          query: sql,
+          limit: lim,
+          offset: off,
+          order_by: ord,
+          cursor: cur ?? undefined,
+        })
+        const data = await res.json()
+        if (ticket !== runSeq.current) return
+        if (data.ok) {
+          setResult({ meta: data.meta ?? [], data: data.data ?? [] })
+          setOffset(off)
+          setCursorPaged(data.cursor_paged === true)
+          setCursor(cur)
+          setNextCursor((data.next_cursor as string | null | undefined) ?? null)
+          appliedLimit.current = lim
+        } else {
+          setError((data.message as string) ?? 'query failed')
+        }
+      } catch (err) {
+        if (ticket !== runSeq.current) return
+        setError(err instanceof Error ? err.message : 'request failed')
+      } finally {
+        if (ticket === runSeq.current) setBusy(false)
       }
-    } catch (err) {
-      if (ticket !== runSeq.current) return
-      setError(err instanceof Error ? err.message : 'request failed')
-    } finally {
-      if (ticket === runSeq.current) setBusy(false)
-    }
-  }, [])
+    },
+    [],
+  )
 
   // A confirmed selection (also after a database switch reloads the list):
   // reset the presentation, then describe and load the first page — the two
@@ -295,6 +342,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     const linkOrder = decodeOrder(link.getAll('order'))
     setOrderBy(linkOrder)
     setOffset(0)
+    setCursorPaged(false)
     /* eslint-enable react-hooks/set-state-in-effect */
     void (async () => {
       try {
@@ -349,8 +397,8 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     setLinkParams('field', cols.length === fields.length ? [] : cols.length ? cols : [''])
   }
 
-  function page(nextOffset: number) {
-    if (selected) void runQuery(selected.query, limit, Math.max(0, nextOffset), orderBy)
+  function page(nextOffset: number, cur: string | null = null) {
+    if (selected) void runQuery(selected.query, limit, Math.max(0, nextOffset), orderBy, cur)
   }
 
   // Edge drag. Each move paints the width straight onto the panel rather than
@@ -413,6 +461,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     () => shownColumnIndices(columns, fields, visibleCols),
     [columns, fields, visibleCols],
   )
+  const tableProps = { columns, rows, types, shownIdx, testid: 'explorer-output', dimmed: busy }
 
   if (!ready) {
     return (
@@ -665,15 +714,19 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               </button>
               <button
                 type="button"
-                onClick={() => page(offset + limit)}
-                disabled={busy}
+                onClick={() => (cursorPaged ? page(0, nextCursor) : page(offset + limit))}
+                disabled={busy || (cursorPaged && !nextCursor)}
                 data-testid="explorer-next"
                 className="glass-btn px-3 py-2 text-sm"
               >
                 Next →
               </button>
-              <span data-testid="explorer-offset" className="text-xs text-slate-400">
-                offset {offset}
+              <span
+                data-testid="explorer-offset"
+                title={cursorPaged ? (cursor ?? '') : undefined}
+                className="text-xs text-slate-400"
+              >
+                {cursorPaged ? cursorLabel(cursor) : `offset ${offset}`}
               </span>
             </div>
 
@@ -692,15 +745,30 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               <Loading label="Loading rows…" testid="explorer-rows-loading" />
             )}
             {result !== null && (
-              <GraphPanel rows={result} dimmed={busy} around={around}>
-                <ResultsTable
-                  columns={columns}
-                  rows={rows}
-                  types={types}
-                  shownIdx={shownIdx}
-                  testid="explorer-output"
-                  dimmed={busy}
-                />
+              <GraphPanel
+                rows={result}
+                dimmed={busy}
+                around={around}
+                graph={pageGraph}
+                opens={pageGraph ? 'table' : 'both'}
+                table={
+                  pageGraph
+                    ? ({ picked, onPick }) => (
+                        <ResultsTable
+                          {...tableProps}
+                          selectedRow={picked === null ? -1 : rowIds.indexOf(picked)}
+                          onRowClick={(i) => onPick(rowIds[i])}
+                          rowMark={(i) =>
+                            marked?.has(rowIds[i]) && (
+                              <GraphIcon label="Has linked rows" testid="qv-row-linked" />
+                            )
+                          }
+                        />
+                      )
+                    : undefined
+                }
+              >
+                <ResultsTable {...tableProps} />
               </GraphPanel>
             )}
             {error && (

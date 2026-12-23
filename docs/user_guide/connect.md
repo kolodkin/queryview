@@ -12,12 +12,15 @@ whichever one it was last on. How credentials are kept is in
 
 <!-- req: add-connection -->
 You can save a connection to a ClickHouse, Postgres, MySQL, Neo4j, DuckDB or
-SQLite database.
+SQLite database, or to a GraphQL API.
 
-- Each of the six drivers offers a new-connection form: host, port and
-  credentials, or a file path for DuckDB and SQLite.
+- Each of the seven drivers offers a new-connection form: host, port and
+  credentials, a URL for GraphQL, or a file path for DuckDB and SQLite.
 - Connecting saves the connection under the name given; it is listed among the
   saved connections when you come back.
+  <!-- req: replace-asks -->
+- A new connection under a name already saved asks before it replaces that
+  one.
 
 A **New connection** card shows its driver's form in place of the cards
 (ClickHouse below); **← Connections** goes back without saving.
@@ -38,6 +41,22 @@ Two actions:
 - **Test connection** — shows a pass/fail message
   inline. No side effects.
 - **Connect** — on success the picker opens.
+
+## A link that fills the form
+
+<!-- req: link-fills-form -->
+`/connect?new=<type>` opens that driver's new-connection form, filled from the
+link's other parameters, each named after a field: `name`, `port`, `username`,
+`database`, or `path` for a file. **Host** and **Password** are never read from
+a link and start blank, so a link cannot choose the host the password you type
+is sent to; neither are a GraphQL connection's **URL**, **Token URL** and
+**Secret**. Opening the link spends it: its parameters leave the address, so a
+reload shows the cards. An [agent](./mcp.md) opens this link for you when you would rather type
+the password yourself.
+
+```
+/connect?new=postgres&name=sales_reporting&port=5432&username=reporting
+```
 
 ## Open a database
 
@@ -87,6 +106,19 @@ lists the server's databases but `system`. Its queries are Cypher
 QueryView supports the Neo4j versions that still get hotfixes, as listed on
 [Neo4j Supported Versions](https://support.neo4j.com/s/article/115013134648-Neo4j-Supported-Versions):
 today 5.26 LTS (until June 2028) and the latest calendar release (2026.11).
+
+<!-- req: graphql-connect -->
+GraphQL takes the API's **URL** and has **no picker**: connecting goes straight
+to the explorer. Its queries are GraphQL ([query.md](./query.md#graphql)). It
+signs in one of two ways:
+
+- **Header** and **Secret**: the secret is sent as that header's value, e.g.
+  `Authorization` and `Bearer …`, or `X-Api-Key` and the key. A blank
+  **Secret** sends no header.
+- **Token URL**, **Client ID** and **Secret** (OAuth client credentials):
+  QueryView exchanges the client ID and the secret for an access token and
+  sends that. **Scope** and **Audience** are added to the exchange when
+  filled. **Header** is not used.
 
 DuckDB takes a **path** (or `:memory:`) and has no network. A `.duckdb` file
 has **no picker** — connecting goes straight to the explorer; schema-qualify
@@ -184,6 +216,13 @@ restarts (the session then reads as disconnected).
   active one marked). Your own get none.
 - When one is added or removed, an armed tab's lists refresh.
 - You add one with **Session only — don't save** on the new-connection form.
+  <!-- req: agent-connections -->
+- One the agent adds belongs to no session: every tab lists it and the agent
+  opens its own tabs on it, until it is removed or the backend restarts.
+<!-- req: save-session-connection -->
+- **Save** (💾) on its card makes it a saved connection of yours, under the
+  same name and config, password included: it survives a restart, loses its
+  `agent` badge, and the agent can no longer remove it.
 - Names are unique across saved connections and all sessions' ones.
 - The agent may open its own tabs on, and query, any unlocked connection it
   can [reach](#agent-file-paths).

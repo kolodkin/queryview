@@ -16,29 +16,61 @@ new names only."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
 from .strict import Strict, Text, refusal
 
-Entry = str | dict[str, str]
+Entry = str | dict[str, Any]
 
 MIXED = "every query and options_query names a connection, or none does"
 
 
+class When(Strict):
+    """`when: {param, has_line}`: the entry runs only while `has_line` holds."""
+
+    param: Text
+    has_line: Text
+
+
 class QueryEntry(Strict):
-    """A map entry. A stored `sql` is renamed before it gets here (upgrade)."""
+    """A map entry. A stored `sql` is renamed before it gets here (upgrade).
+    `on_error: report` fails the entry alone; `when` skips it by a param."""
 
     renamed = {"sql": "query"}
 
     query: Text
     connection: Text
     database: Text = Field(default=None)  # type: ignore[assignment]  # optional, but not null
+    on_error: Literal["report"] = Field(default=None)  # type: ignore[assignment]
+    when: When = Field(default=None)  # type: ignore[assignment]
 
 
-def queries_error(raw: object) -> str | None:
-    """Strict: why `raw` is not a {name: entry} map, or None. Strings pass whatever they hold."""
+def has_line(value: str, text: str) -> bool:
+    """Whether a line of `value` is `text`, trimmed and ignoring case; a blank line is none."""
+    want = text.strip().casefold()
+    return bool(want) and any(line.strip().casefold() == want for line in value.splitlines())
+
+
+def when_holds(when: Mapping[str, str] | None, values: Mapping[str, Any]) -> bool:
+    """Whether an entry with this `when` runs for the param `values`; always without one."""
+    return not when or has_line(str(values.get(when["param"]) or ""), when["has_line"])
+
+
+def _undeclared(entry: dict[str, Any], params: object) -> str | None:
+    """The param a map entry's `when` names that `params` does not declare."""
+    when = entry.get("when")
+    if not isinstance(when, dict):
+        return None
+    # A list: `params` is not validated yet, so a name may be unhashable.
+    names = [p.get("name") for p in params if isinstance(p, dict)] if isinstance(params, list) else []
+    return None if when.get("param") in names else str(when.get("param"))
+
+
+def queries_error(raw: object, params: object = None) -> str | None:
+    """Strict: why `raw` is not a {name: entry} map, or None. Strings pass whatever
+    they hold. A `when` must name a param of `params`."""
     if not isinstance(raw, dict):
         return "queries must be a {name: SQL} map"
     for name, entry in raw.items():
@@ -46,20 +78,30 @@ def queries_error(raw: object) -> str | None:
             return "queries must be a {name: SQL} map"
         if isinstance(entry, dict) and (why := refusal(QueryEntry, entry)):
             return f"query {name!r}: {why}"
+    return when_error(raw, params)
+
+
+def when_error(raw: object, params: object) -> str | None:
+    """The first map entry of `raw` whose `when` names a param `params` does not
+    declare, worded; None. Save checks it alone: its other checks are lenient."""
+    for name, entry in raw.items() if isinstance(raw, dict) else ():
+        if isinstance(entry, dict) and (missing := _undeclared(entry, params)):
+            return f"query {name!r}: when names undeclared param {missing!r}"
     return None
 
 
-def _runnable(entry: object) -> bool:
+def _runnable(entry: object, params: object) -> bool:
     if isinstance(entry, str):
         return bool(entry.strip())
-    return isinstance(entry, dict) and refusal(QueryEntry, entry) is None
+    return isinstance(entry, dict) and refusal(QueryEntry, entry) is None and _undeclared(entry, params) is None
 
 
-def clean_queries(raw: object) -> dict[str, Entry]:
-    """Lenient: the entries of `raw` with a non-empty name that can run."""
+def clean_queries(raw: object, params: object = None) -> dict[str, Entry]:
+    """Lenient: the entries of `raw` with a non-empty name that can run; one whose
+    `when` names an undeclared param is dropped, never run unguarded."""
     if not isinstance(raw, dict):
         return {}
-    return {k: v for k, v in raw.items() if isinstance(k, str) and k and _runnable(v)}
+    return {k: v for k, v in raw.items() if isinstance(k, str) and k and _runnable(v, params)}
 
 
 def entry_query(entry: Entry) -> str:
