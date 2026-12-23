@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from pathlib import Path
 
-from vmodel_check import check, main, parse_ids
+from vmodel_check import check, main, parse_ids, statement_id
 
 PAGE = "<!-- req: rerun -->\nA param change re-runs.\n"
 SPEC = "// req: user_guide/dash/rerun\ntest('x', () => {})\n"
@@ -105,9 +105,9 @@ def test_layer_proof_locations(tmp_path):
     assert check(repo(tmp_path / "ts", files)).errors == []
 
 
-def test_a_retired_designs_id_is_malformed(tmp_path):
+def test_a_retired_designs_id_is_unknown(tmp_path):
     files = {"backend/queryview/test_x.py": "# req: designs/db/pool\n"}
-    assert any("malformed ID 'designs/db/pool'" in e for e in check(repo(tmp_path, files)).errors)
+    assert any("no doc defines designs/db/pool" in e for e in check(repo(tmp_path, files)).errors)
 
 
 def test_deployment_pages_need_no_id(tmp_path):
@@ -174,4 +174,45 @@ def test_test_main_pairs_with_dunder_main(tmp_path):
 
 def test_a_decisions_page_is_an_untagged_page(tmp_path):
     gaps = check(repo(tmp_path, {"docs/architecture/decisions.md": "Why.\n"})).gaps
-    assert gaps == ["docs/architecture/decisions.md: no req: marker"]
+    assert gaps == ["docs/architecture/decisions.md: no tagged statement or req: marker"]
+
+
+def test_statement_id():
+    assert statement_id("- **run, next tick:** runs again.") == "run/next-tick"
+    assert statement_id("- **run:** one tag is a plain bullet.") is None
+    assert statement_id("- **Run, Save:** labels.") is None
+
+
+def test_a_tagged_statement_is_proved_by_its_layers_test(tmp_path):
+    guide = {"docs/user_guide/run.md": "- **run, save:** it is kept.\n"}
+    spec, unit = "// req: run/save\n", "# req: run/save\n"
+    r = check(repo(tmp_path / "e2e", {**guide, "e2e/run.spec.ts": spec}))
+    assert r.errors == r.gaps == [] and r.matrix["user_guide"] == {"run/save": ["e2e/run.spec.ts"]}
+    r = check(repo(tmp_path / "py", {**guide, "backend/queryview/test_api_run.py": unit}))
+    assert any("run/save has no test in e2e/" in e for e in r.errors)
+    arch = {"docs/architecture/run.md": "- **run, save:** it is kept.\n"}
+    r = check(repo(tmp_path / "arch", {**arch, "backend/queryview/test_api_run.py": unit}))
+    assert r.errors == r.gaps == []
+
+
+def test_a_statement_with_others_below_it_needs_no_test_of_its_own(tmp_path):
+    files = {
+        "docs/user_guide/run.md": "- **run, save:** it is kept.\n- **run, saved:** not above it.\n",
+        "docs/architecture/run.md": "- **run, save, row:** one row.\n- **run, save, time:** in UTC.\n",
+        "backend/queryview/test_api_run.py": "# req: run/save/row\n",
+    }
+    errors = check(repo(tmp_path, files)).errors
+    assert len(errors) == 2 and "run/saved has" in errors[0] and "run/save/time has" in errors[1]
+
+
+def test_a_statement_stated_on_two_pages_is_defined_twice(tmp_path):
+    files = {
+        "docs/user_guide/run.md": "- **run, next tick:** a.\n",
+        "docs/architecture/run.md": "- **run, next-tick:** b.\n",
+    }
+    assert any("run/next-tick defined twice" in e for e in check(repo(tmp_path, files)).errors)
+
+
+def test_a_fenced_statement_defines_nothing(tmp_path):
+    r = check(repo(tmp_path, {"docs/user_guide/run.md": "```\n- **run, save:** a.\n```\n"}))
+    assert r.matrix["user_guide"] == {}

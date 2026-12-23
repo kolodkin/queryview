@@ -7,9 +7,9 @@
     do; published from `README.md`.
   - `docs/architecture/`: topology, data model, wire contracts, security model,
     and how components work together inside the system.
-- A page holds one layer's content; an architecture page may also hold design. A statement a test proves carries a
-  `<!-- req: <slug> -->` comment on the line above it (the page's path gives
-  the ID's prefix); the project `vmodel` skill says how.
+- A page holds one layer's content; an architecture page may also hold design. A statement a test proves is one
+  tagged bullet, `- **tag 1, tag 2:** text`; pages not converted yet carry a
+  `<!-- req: <slug> -->` comment above it. The project `vmodel` skill says how.
 - The viewer server (`queryview-server`) follows the same layers. Its docs
   never go in an app page; an app page only links in.
 - A new guide page joins the `README.md` docs list; any other new page joins

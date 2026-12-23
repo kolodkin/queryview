@@ -5,21 +5,27 @@ description: Use when a change alters behavior in this repo, before writing its 
 
 # V-model
 
-Extends the `devpowers:vmodel` skill: load it first for the method (markers,
-the steps down and up the V, where a decision goes). This skill holds only
-what is particular to QueryView. When a `docs/superpowers/` plan splits the
-work into tasks, each task follows both.
+Extends the `devpowers:vmodel` skill: load it first for the method (tagged
+statements, which of them get a test, the steps down and up the V, where a
+decision goes). This skill holds only what is particular to QueryView. When a
+`docs/superpowers/` plan splits the work into tasks, each task follows both.
 
 | Doc layer | Doc of record | Test layer | Proved in |
 |---|---|---|---|
 | User | `docs/user_guide/` | Acceptance | any `e2e/*.spec.ts`, by convention `e2e/<feature>.spec.ts` |
-| Architecture and design | `docs/architecture/` | System and integration | `backend/queryview/**/test_*.py`, `frontend/src/**/*.test.ts(x)` naming an `architecture/` ID |
+| Architecture and design | `docs/architecture/` | System and integration | `backend/queryview/**/test_*.py`, `frontend/src/**/*.test.ts(x)` naming an architecture statement |
 | Implementation | the module's docstring (Python) or leading comment (TypeScript) | Unit | the test file beside the module, named after it, no ID |
 
-The docs root is `docs/`: `user_guide/query/run-sql` is defined in
-`docs/user_guide/query.md` as `<!-- req: run-sql -->`, and named by a test as
-`// req: user_guide/query/run-sql` (`#` in Python). `e2e/acceptance.spec.ts`
+The docs root is `docs/`. `docs/user_guide/hooks.md` states
+`- **hooks, schedule:** …`, `docs/architecture/hooks.md` states
+`- **hooks, schedule, tick:** …` below it, and a test names the second as
+`# req: hooks/schedule/tick` (`//` in TypeScript). `e2e/acceptance.spec.ts`
 holds one journey per user goal a guide page opens with.
+
+**Most pages still use the older markers**: `user_guide/query/run-sql` is
+`<!-- req: run-sql -->` in `docs/user_guide/query.md`. The checker reads both
+forms; `hooks.md` in both folders shows the new one. Every older ID needs a test
+of its own. A change to a page's statements converts the page.
 
 ## Docs layout
 
@@ -32,14 +38,16 @@ QueryView keeps a folder per layer, and merges architecture with design:
   scope.
 - No module keeps docs beside its source: the backend is one package.
 
-A browser test proves no `architecture/` statement.
+A browser test proves no architecture statement, and a backend or frontend test
+proves no guide statement. A guide statement with others below it is proved by
+theirs; one with none below it needs a browser test.
 
 ## Steps
 
 - **Entry layer.** A contract between components here is an API route, an MCP
   tool, a store or a driver. Example: raising the maximum query timeout enters
   at user (`docs/user_guide/queryview.md`, "Query timeout"); the bound check
-  inside the module that applies it is unit. On a guide page, give IDs to
+  inside the module that applies it is unit. On a guide page, state
   what a user can see.
 - **Go up.** The suites are independent, so run them side by side:
   - the touched unit and integration test files first, as a quick check;
@@ -48,14 +56,16 @@ A browser test proves no `architecture/` statement.
   - the touched `e2e/<feature>.spec.ts` and `e2e/acceptance.spec.ts`, also
     when untouched;
   - `uv run python scripts/vmodel_check.py --strict` (also the pre-commit
-    hook). It must exit 0: an untagged page or test file fails like an error.
+    hook). It must exit 0: a page with no statement or a test file naming none fails
+    like an error.
 - **A failure that starts lower** than the browser test showing it (a driver,
-  a client-side race) is stated on its `architecture/` page, or
+  a client-side race) is stated on its architecture page, or
   in the module's docstring or leading comment at implementation.
 
 ## Every file is tagged
 
-Every layer page defines at least one ID and every test file names one. The
+Every layer page states at least one thing a test proves, and every test file
+names a statement. The
 exceptions: the two deployment pages (`user_guide/docker.md`,
 `user_guide/viewer_server_docker.md`), which no test here can prove, and a unit
 test file, which pairs with its module by name (`test_main.py` also with
