@@ -27,12 +27,14 @@ beforeEach(() => vi.resetModules())
 afterEach(() => vi.unstubAllGlobals())
 
 describe('tabStorage', () => {
+  // req: session/tab-storage
   it('round-trips a value', () => {
     stubTabStorage()
     tabWrite(TAB_KEY, 'tab-1')
     expect(tabRead(TAB_KEY)).toBe('tab-1')
   })
 
+  // req: session/tab-storage
   it('falls back to memory when sessionStorage throws', () => {
     const boom = () => {
       throw new Error('denied')
@@ -62,6 +64,7 @@ describe('attachSession', () => {
     expect(body.tab).toBe(store.get(TAB_KEY))
   })
 
+  // req: session/claim/attach/own
   it('sends the id it already has, so a refresh re-attaches', async () => {
     stubTabStorage({ [TAB_KEY]: 'tab-1', [SESSION_KEY]: 's-existing' })
     const fetchMock = vi.fn().mockResolvedValue({
@@ -79,6 +82,7 @@ describe('attachSession', () => {
 })
 
 describe('apiFetch', () => {
+  // req: session/api/header
   it('sends the session id as a header', async () => {
     stubTabStorage({ [SESSION_KEY]: 's-header' })
     const fetchMock = vi.fn().mockResolvedValue({ ok: true })
@@ -93,6 +97,7 @@ describe('apiFetch', () => {
 })
 
 describe('patchView', () => {
+  // req: session/store/coalesced
   it('coalesces queued changes into one backstop write', async () => {
     vi.useFakeTimers()
     stubTabStorage({ [TAB_KEY]: 'tab-1', [SESSION_KEY]: 's1' })
@@ -135,6 +140,7 @@ describe('patchView', () => {
     vi.useRealTimers()
   })
 
+  // req: session/store/lost-write
   it('never rejects when the patch request fails', async () => {
     vi.useFakeTimers()
     stubTabStorage({ [TAB_KEY]: 'tab-1', [SESSION_KEY]: 's1' })
@@ -180,6 +186,7 @@ describe('activeWorkspace', () => {
 })
 
 describe('patchSession', () => {
+  // req: session/store/late-reply
   it('ignores a late reply to an earlier patch that would undo a workspace switch', async () => {
     stubTabStorage()
     const fetchMock = vi.fn().mockResolvedValue({
@@ -216,6 +223,7 @@ describe('patchSession', () => {
     expect(activeWorkspace()).toBe('sales_reporting')
   })
 
+  // req: session/store/late-reply
   it('ignores a late patch reply for the session it switched away from', async () => {
     stubTabStorage()
     const fetchMock = vi.fn().mockResolvedValue({
@@ -248,6 +256,7 @@ describe('patchSession', () => {
 })
 
 describe('releaseSession', () => {
+  // req: session/store/release
   it('beacons whatever the debounce has not flushed yet', async () => {
     // A reload fires pagehide inside the 400ms window, so an unflushed setting
     // (a dragged sidebar width) must still reach the server.
@@ -319,6 +328,7 @@ describe('startHeartbeat', () => {
     expect(viewState('query').sql).toBe('SELECT 1')
   })
 
+  // req: session/claim/taken
   it('reports a taken session and stops writing to it', async () => {
     const { attachSession, startHeartbeat, patchView, flushPatches, isTaken } =
       await import('./session')
@@ -340,6 +350,7 @@ describe('startHeartbeat', () => {
     stop()
   })
 
+  // req: session/claim/heartbeat
   it('makes a session switch wait out a beat already in flight', async () => {
     const { attachSession, startHeartbeat, selectSession } = await import('./session')
     await attachSession()
@@ -370,6 +381,7 @@ describe('startHeartbeat', () => {
     stop()
   })
 
+  // req: session/claim/heartbeat
   it('makes a database switch wait out a beat in flight and holds the next one', async () => {
     const { attachSession, startHeartbeat, onSessionRow } = await import('./session')
     const { selectDatabase } = await import('./connection')
@@ -426,6 +438,7 @@ describe('startHeartbeat', () => {
     stop()
   })
 
+  // req: session/store/late-reply
   it('drops a patch reply that straddles a database switch', async () => {
     const { attachSession, patchSession, onSessionRow } = await import('./session')
     const { selectDatabase } = await import('./connection')
@@ -456,6 +469,7 @@ describe('startHeartbeat', () => {
     expect(onRow).not.toHaveBeenCalledWith(expect.objectContaining({ database: 'old' }))
   })
 
+  // req: session/claim/heartbeat
   it('ignores a beat that straddles a workspace switch', async () => {
     const { attachSession, startHeartbeat, patchSession, activeWorkspace } =
       await import('./session')
@@ -529,6 +543,7 @@ describe('startHeartbeat', () => {
     stop()
   })
 
+  // req: session/switch/row
   it('hands every adopted row to onSessionRow, whatever brought it', async () => {
     const { attachSession, startHeartbeat, onSessionRow, patchView, flushPatches } =
       await import('./session')

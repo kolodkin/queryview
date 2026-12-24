@@ -130,7 +130,7 @@ test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   await expect(page.getByTestId("db-select-truncated")).toHaveCount(0);
 });
 
-// req: user_guide/session/last-visited
+// req: session/remember/last-visited
 test("reopening a connection goes back to its last folder and file", async ({ page, seeds, shot }) => {
   await connectFolder(page, await seeds.folder(), "lv-folder");
   const status = page.getByTestId("connection-status");

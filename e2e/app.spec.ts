@@ -125,7 +125,7 @@ test("database names copy from the picker and the pill", async ({ page, context,
   await expect(page.getByTestId("db-select")).toHaveCount(0);
 });
 
-// req: user_guide/session/switch-elsewhere
+// req: session/switch/elsewhere
 test("a database switched elsewhere reaches the tab on its heartbeat", async ({ page, seeds, baseURL }) => {
   // A switch this tab did not make (an API caller here; another tab is the
   // same path) reaches its pill and views on the next heartbeat.

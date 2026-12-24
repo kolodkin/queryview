@@ -55,7 +55,7 @@ for (const c of CASES) {
 }
 
 // req: connect/open/pick, connect/open/ready, connect/open/again, connect/open/active, connect/open/switch
-// req: connect/open/back, connect/open/parameter, connect/add/back
+// req: connect/open/back, connect/open/parameter, connect/add/back, session/remember/connection
 test("connect, pick a database, find it reconnected after a reload", async ({ page }) => {
   // loads the app and shows the heading
   await openConnect(page);

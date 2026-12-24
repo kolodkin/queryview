@@ -94,7 +94,7 @@ def test_execute_runs_a_script_per_statement(tmp_path):
     assert all(isinstance(x["elapsed_ms"], int) for x in results)
 
 
-# req: architecture/api/session-scoped-api
+# req: connect/add/replace/new
 def test_connect_marked_new_refuses_a_saved_name_until_sent_without():
     c = TestClient(app, headers={"X-QV-Session": "new-flag-test"})
     body = {"type": "duckdb", "name": "", "path": ":memory:", "new": True}  # blank: saved as "duckdb"
@@ -109,7 +109,7 @@ def test_connect_marked_new_refuses_a_saved_name_until_sent_without():
     assert c.post("/api/db/connect", json={**body, "name": "nf-session", "session": True}).json()["ok"]
 
 
-# req: architecture/api/session-scoped-api
+# req: session/api/header
 def test_session_only_connect_lists_for_its_session_only():
     c = TestClient(app, headers={"X-QV-Session": "session-only-test"})
     other = TestClient(app, headers={"X-QV-Session": "session-only-other"})
@@ -122,7 +122,7 @@ def test_session_only_connect_lists_for_its_session_only():
     assert "so-duck" not in {x["name"] for x in other.get("/api/db/connections").json()["connections"]}
 
 
-# req: architecture/api/session-scoped-api, explorer/folder/gone/nearest
+# req: explorer/folder/gone/nearest
 def test_folder_connection_lands_on_root_with_tables_and_union(tmp_path):
     for name in ("a.csv", "b.csv"):
         (tmp_path / name).write_text("id\n1\n")
@@ -195,8 +195,7 @@ def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(t
     assert not root.exists()
 
 
-# req: architecture/api/session-scoped-api, explorer/folder/reach/checked, explorer/folder/gone/nearest
-# req: explorer/folder/max-entries/level
+# req: explorer/folder/reach/checked, explorer/folder/gone/nearest, explorer/folder/max-entries/level
 def test_folders_past_the_limit_stay_reachable_by_path(tmp_path):
     root = tmp_path / "root"
     for i in range(1, 13):
@@ -276,7 +275,7 @@ def test_reopening_a_picker_less_connection_goes_back_to_its_last_table(tmp_path
     assert c.get("/api/session").json()["table"] == "refunds"
 
 
-# req: architecture/api/session-scoped-api, query/timeout/applies/session
+# req: query/timeout/applies/session
 def test_requests_run_within_the_session_query_timeout(monkeypatch, tmp_path):
     """The **Timeout** chip's value in the session's `ui` blob reaches the
     driver on the connect probe and on each query; a value the chip could not
@@ -481,7 +480,7 @@ def test_runqueries_stores_a_workspace_value_it_carries():
     assert two.post("/api/runqueries", json={"queries": {}, "params": params}).json()["params"][0]["value"] == "typed"
 
 
-# req: architecture/api/session-scoped-api, connect/add/named-database/reply
+# req: connect/add/named-database/reply
 def test_a_server_connection_picks_its_database_only_with_show_all():
     def opened(database: str) -> dict:
         state = connect._SessionState(

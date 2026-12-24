@@ -38,10 +38,27 @@ in, which is what lets two tabs sit on two different databases. The one
 exception is the remote-control SSE stream, which takes `?session=` because
 `EventSource` cannot send headers.
 
-<!-- req: row-is-durable -->
 Only the live driver state — the decrypted config and the database list — is
-held in memory, as a cache. A backend restart costs one reconnect, not the
-session.
+held in memory, as a cache.
+
+- **session, store, durable:** connecting and disconnecting write the session's row, and
+  its state is rebuilt from there after a restart.
+- **session, store, own connection:** each session resolves its own row, so two can be
+  on two connections.
+- **session, store, unlisted database:** a rebuild keeps the row's database even when it
+  is no longer listed.
+- **session, store, last visited:** `last_visited` keeps the database and table per
+  connection; another database forgets the table.
+- **session, store, last visited, reopen:** opening a connection selects its last
+  database if still listed, and offers its table back.
+- **session, store, last visited, forgotten:** deleting a connection removes its entry
+  from every session.
+- **session, store, last visited, malformed:** an unreadable entry reads as nothing
+  remembered.
+- **session, store, ui:** a write to `ui` merges into its view's keys and keeps the
+  others.
+- **session, store, defaults:** a new session has the next `seq`, no connection, the
+  fallback workspace, and opens on `/connect`.
 
 **Nothing is written while you are still typing.** Leaving the query panel is
 what "done editing" means, so that is when its state is written — the same
@@ -58,7 +75,13 @@ alone.
 Writes are fire-and-forget — the page never waits on one, and a lost patch costs
 a remembered preference, never your work in the live tab.
 
-<!-- req: release-then-attach -->
+- **session, store, coalesced:** view changes queued together go out as one write.
+- **session, store, lost write:** a failed write never surfaces as an error.
+- **session, store, late reply:** a reply to an older write, or to one for a session the
+  tab has left, is dropped, so it cannot undo a newer switch.
+- **session, store, release:** `pagehide` sends what is still pending with the release,
+  and the server saves it before freeing the claim.
+
 **A reload keeps what you typed just before it.** A reload sends the server two
 requests for the same session, milliseconds apart: the old page's `pagehide`
 beacon with its unsaved edits, then the new page's `attach`, which reads the
@@ -97,23 +120,52 @@ Tabs re-attach every 10 seconds, which doubles as the heartbeat, and beacon a
 release when they close. The 90-second hold is well past a minute because
 browsers throttle a hidden tab's timers to about one run a minute.
 
-<!-- req: attach -->
 `POST /api/sessions/attach` decides in one server-side pass, so two tabs opening
-at once cannot race: the id the tab already has if it is free or already this
-tab's, else the most recently active named session if no tab holds it, else a
-new one — a held last session is not passed over for an older one. The first
-case falls through when a *different* live tab holds that id — duplicating a tab
-copies its `sessionStorage`, and the copy must not hijack the original.
+at once cannot race:
+
+- **session, claim, attach, own:** a tab gets back the session id it already has, when
+  that is free or already its own.
+- **session, claim, attach, copied:** an id a different live tab holds is not taken
+  over: duplicating a tab copies its `sessionStorage`, and the copy must not hijack
+  the original.
+- **session, claim, attach, named:** a tab without one resumes the most recently active
+  named session, if no tab holds it.
+- **session, claim, attach, new:** otherwise it gets a new session: a held last one is
+  not passed over for an older one.
+- **session, claim, attach, tab token:** a missing `tab` is a `400`.
+- **session, claim, stale:** a claim not heard from for 90 seconds is free to take.
+- **session, claim, released:** releasing, or switching to another session, frees the
+  claim at once.
+- **session, claim, swept:** an unnamed session is never resumed, and is deleted, its
+  in-memory connections too, once released and idle for 90 seconds.
+- **session, claim, not swept:** a lapsed claim that was never released keeps its
+  session.
 
 The 90 seconds before an unnamed session is swept are the reload grace: a
 reload's release beacon can land after its re-attach, and the next heartbeat
 re-claims the session well within it.
 
-<!-- req: lapsed-claim-409 -->
-A tab whose claim lapsed learns it on its next heartbeat (sent with `keep`, see
-[api.md](./api.md)), which gets a `409`.
+- **session, claim, taken:** a tab whose claim lapsed learns it on its next heartbeat
+  (sent with `keep`, see [api.md](./api.md)), which gets a `409` and stops the tab's
+  writes.
+- **session, claim, forced:** `select` with `force` takes a held session over; without
+  it a held one is refused.
+- **session, claim, heartbeat:** a switch the tab makes itself waits out a beat in
+  flight and holds the next, and a beat that straddles one is ignored.
+- **session, switch, new, fresh:** `select` without an `id` makes a new session, never a
+  released one.
+- **session, switch, delete, refused:** deleting a held session is refused; deleting
+  another removes its row and in-memory state.
+- **session, switch, listed, api:** `GET /api/sessions` gives each session's shown label,
+  and whether it is pinned and held.
+- **session, name, label:** the shown label is the pinned one, else `Session <n>`,
+  whatever the connection; an empty label unpins.
+- **session, name, reserved, own:** a session's own `Session <n>` changes nothing, and
+  any other, in any letter case, is a `400` that writes nothing.
+- **session, tab storage:** with `sessionStorage` blocked, the tab's identity is kept in
+  memory.
 
-The row is also the truth for the connection and its database. Every row the tab
-adopts is checked against the connection it shows. A switch the tab makes itself
-holds the heartbeat off, so no beat that read the row before it lands after it
-with the old database.
+The row is also the truth for the connection and its database:
+
+- **session, switch, row:** every row the tab adopts is checked against the connection
+  it shows.

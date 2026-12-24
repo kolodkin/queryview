@@ -22,6 +22,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
+# req: session/store/defaults
 def test_create_assigns_increasing_seq():
     a = _run(sessions.create_session())
     b = _run(sessions.create_session())
@@ -29,6 +30,7 @@ def test_create_assigns_increasing_seq():
     assert a.id != b.id
 
 
+# req: session/store/defaults
 def test_new_session_defaults():
     rec = _run(sessions.create_session())
     assert rec.connection_name is None
@@ -39,6 +41,7 @@ def test_new_session_defaults():
     assert rec.held is False
 
 
+# req: session/api/patch
 def test_patch_round_trips_url_and_workspace():
     rec = _run(sessions.create_session())
     assert _run(sessions.patch_session(rec.id, url="/explorer?table=events", workspace="reporting")) is not None
@@ -48,6 +51,7 @@ def test_patch_round_trips_url_and_workspace():
     assert again.workspace == "reporting"
 
 
+# req: session/store/ui
 def test_patch_ui_merges_per_view_and_keeps_unknown_keys():
     rec = _run(sessions.create_session())
     _run(sessions.patch_session(rec.id, ui={"query": {"sql": "SELECT 1", "limit": 100}}))
@@ -59,10 +63,12 @@ def test_patch_ui_merges_per_view_and_keeps_unknown_keys():
     assert again.ui["explorer"] == {"sidebarWidth": 412}
 
 
+# req: session/api/patch
 def test_patch_unknown_session_returns_none():
     assert _run(sessions.patch_session("nope", url="/scripts")) is None
 
 
+# req: session/api/patch, session/name/label
 def test_patch_returns_the_updated_record():
     """Callers read server-derived values off the result — an empty label unpins,
     and the derived label is what the switcher then shows."""
@@ -79,6 +85,7 @@ def test_patch_returns_the_updated_record():
     assert sessions.display_label(unpinned) == f"Session {rec.seq}"
 
 
+# req: session/name/reserved/own
 def test_ordinal_label_is_rejected():
     """A pinned "Session 7" would pass for another session's derived label."""
     rec = _run(sessions.create_session())
@@ -90,6 +97,7 @@ def test_ordinal_label_is_rejected():
     assert kept is not None and kept.label == "nightly audit" and kept.url != "/elsewhere"
 
 
+# req: session/name/reserved/own
 def test_own_ordinal_on_an_unnamed_session_is_a_no_op():
     """Re-sending the label it already shows, in any case, does not pin it."""
     rec = _run(sessions.create_session())
@@ -97,6 +105,7 @@ def test_own_ordinal_on_an_unnamed_session_is_a_no_op():
     assert same is not None and same.label is None
 
 
+# req: session/name/reserved/own
 def test_own_ordinal_on_an_agent_tab_is_refused():
     """A tab shows "Agent › <name>", so its ordinal would pin a label it never showed."""
     tab = _run(sessions.create_tab("sales_reporting"))
@@ -104,6 +113,7 @@ def test_own_ordinal_on_an_agent_tab_is_refused():
         _run(sessions.patch_session(tab.id, label=f"Session {tab.seq}"))
 
 
+# req: session/switch/delete/refused
 def test_delete_removes_the_row_and_its_in_memory_state():
     from queryview import connect
 
@@ -115,18 +125,21 @@ def test_delete_removes_the_row_and_its_in_memory_state():
     assert rec.id not in connect._session_conns
 
 
+# req: session/name/label
 def test_label_is_the_ordinal_whatever_the_connection():
     rec = _run(sessions.create_session())
     rec.connection_name, rec.database = "reporting", "events"
     assert sessions.display_label(rec) == f"Session {rec.seq}"
 
 
+# req: session/name/label
 def test_explicit_label_wins():
     rec = _run(sessions.create_session())
     rec.label, rec.connection_name, rec.database = "nightly audit", "reporting", "events"
     assert sessions.display_label(rec) == "nightly audit"
 
 
+# req: session/switch/listed/api
 def test_list_returns_display_label_and_held_flag():
     rec = _run(sessions.create_session())
     rows = _run(sessions.list_sessions())
@@ -157,6 +170,7 @@ def _free_everything():
     _run(go())
 
 
+# req: session/claim/attach/new
 def test_attach_without_an_id_creates_when_there_is_nothing():
     _free_everything()
     rec, created = _run(sessions.attach("tab-a", None))
@@ -164,6 +178,7 @@ def test_attach_without_an_id_creates_when_there_is_nothing():
     assert rec.held is True
 
 
+# req: session/claim/attach/own
 def test_attach_with_own_id_reclaims_the_same_session():
     _free_everything()
     first, _ = _run(sessions.attach("tab-a", None))
@@ -176,6 +191,7 @@ def _stale():
     return _now_ms_for_test() - sessions.SESSION_CLAIM_TTL_MS - 1
 
 
+# req: session/claim/attach/named
 def test_a_released_named_session_is_resumed_by_the_next_tab():
     """Close the tab, open a new one: a named session comes back."""
     _free_everything()
@@ -187,6 +203,7 @@ def test_a_released_named_session_is_resumed_by_the_next_tab():
     assert resumed.id == first.id
 
 
+# req: session/claim/swept
 def test_a_released_unnamed_session_is_scratch():
     """Unnamed sessions live only in the tab showing them: never resumed, and
     swept — in-memory connections too — a claim TTL after release."""
@@ -208,6 +225,7 @@ def test_a_released_unnamed_session_is_scratch():
     assert scratch.id not in connect._session_conns
 
 
+# req: session/claim/not-swept
 def test_a_lapsed_unnamed_claim_is_not_swept():
     """A crashed or sleeping tab never released; its session waits for it."""
     _free_everything()
@@ -217,6 +235,7 @@ def test_a_lapsed_unnamed_claim_is_not_swept():
     assert _run(sessions.get_session_rec(asleep.id)) is not None
 
 
+# req: session/claim/attach/named
 def test_attach_resumes_the_most_recent_named_session():
     _free_everything()
     older = _run(sessions.create_session())
@@ -235,6 +254,7 @@ def test_attach_resumes_the_most_recent_named_session():
     assert resumed.id != older.id
 
 
+# req: session/claim/attach/new
 def test_attach_creates_a_new_session_when_the_last_one_is_held():
     _free_everything()
     held, _ = _run(sessions.attach("tab-a", None))
@@ -243,6 +263,7 @@ def test_attach_creates_a_new_session_when_the_last_one_is_held():
     assert fresh.id != held.id
 
 
+# req: session/claim/attach/copied
 def test_attach_with_an_id_held_by_another_tab_does_not_hijack():
     """A duplicated tab copies sessionStorage, so it arrives with someone
     else's id; it must get its own session instead of stealing one."""
@@ -253,6 +274,7 @@ def test_attach_with_an_id_held_by_another_tab_does_not_hijack():
     assert dup.id != held.id
 
 
+# req: session/claim/stale
 def test_a_stale_claim_is_reclaimable():
     _free_everything()
     stale, _ = _run(sessions.attach("tab-a", None))
@@ -263,6 +285,7 @@ def test_a_stale_claim_is_reclaimable():
     assert taken.id == stale.id
 
 
+# req: session/claim/released
 def test_release_frees_the_tab_claim():
     _free_everything()
     rec, _ = _run(sessions.attach("tab-a", None))
@@ -272,6 +295,7 @@ def test_release_frees_the_tab_claim():
     assert after.held is False
 
 
+# req: session/claim/released
 def test_select_switches_and_frees_the_previous_one():
     _free_everything()
     first, _ = _run(sessions.attach("tab-a", None))
@@ -284,6 +308,7 @@ def test_select_switches_and_frees_the_previous_one():
     assert previous.held is False
 
 
+# req: session/switch/new/fresh
 def test_select_none_creates_a_new_session():
     _free_everything()
     first, _ = _run(sessions.attach("tab-a", None))
@@ -293,6 +318,7 @@ def test_select_none_creates_a_new_session():
     assert got.held is True
 
 
+# req: session/switch/new/fresh
 def test_select_none_does_not_resume_a_released_session():
     """Unlike attach, which hands a new tab the last released session with its
     saved state. The e2e fixture relies on this for per-test isolation."""
@@ -306,6 +332,7 @@ def test_select_none_does_not_resume_a_released_session():
     assert got.ui == {}
 
 
+# req: session/claim/forced
 def test_select_refuses_a_session_held_by_another_tab():
     _free_everything()
     held, _ = _run(sessions.attach("tab-a", None))
@@ -315,6 +342,7 @@ def test_select_refuses_a_session_held_by_another_tab():
     assert reason == "held"
 
 
+# req: session/switch/delete/refused
 def test_delete_refuses_while_held():
     _free_everything()
     held, _ = _run(sessions.attach("tab-a", None))
@@ -323,6 +351,7 @@ def test_delete_refuses_while_held():
     assert reason == "held"
 
 
+# req: session/claim/taken
 def test_a_heartbeat_whose_session_was_taken_raises_instead_of_moving():
     """A backgrounded tab's claim can go stale and another tab take its session;
     its next heartbeat must learn that, not be handed some other session."""
@@ -335,6 +364,7 @@ def test_a_heartbeat_whose_session_was_taken_raises_instead_of_moving():
         _run(sessions.attach("tab-a", mine.id, keep=True))
 
 
+# req: session/claim/forced
 def test_select_with_force_takes_a_held_session_over():
     _free_everything()
     held, _ = _run(sessions.attach("tab-a", None))
@@ -346,6 +376,7 @@ def test_select_with_force_takes_a_held_session_over():
         _run(sessions.attach("tab-a", held.id, keep=True))
 
 
+# req: session/store/last-visited
 def test_last_visited_keeps_database_and_table_per_connection():
     sid = _run(sessions.create_session()).id
     _run(sessions.set_connection(sid, "warehouse"))
@@ -368,6 +399,7 @@ def test_last_visited_keeps_database_and_table_per_connection():
     assert _row(sid).last_visited["warehouse"] == {"database": "finance", "table": None}
 
 
+# req: session/store/last-visited/malformed
 def test_last_visited_survives_a_malformed_entry():
     # A hand-edited blob reads as nothing remembered rather than failing writes.
     sid = _run(sessions.create_session()).id
@@ -387,6 +419,7 @@ def test_last_visited_survives_a_malformed_entry():
     assert _row(sid).last_visited["warehouse"] == {"database": "finance"}
 
 
+# req: session/store/last-visited/forgotten
 def test_deleting_a_connection_forgets_where_sessions_last_were_on_it():
     sid = _run(sessions.create_session()).id
     _run(sessions.set_connection(sid, "warehouse"))
