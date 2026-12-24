@@ -311,12 +311,24 @@ export function GraphPanel({
         {around && (
           <button
             type="button"
-            aria-pressed={aggregate}
+            role="switch"
+            aria-checked={aggregate}
             data-testid="qv-aggregate"
             title="Keep what is drawn: each picked row adds its relationships"
             onClick={() => setAggregate(!aggregate)}
-            className={`px-3 py-1 text-sm font-medium ${aggregate ? 'glass-btn-primary' : 'glass-btn'}`}
+            className="flex items-center gap-2 text-sm font-medium text-slate-200"
           >
+            <span
+              className={`relative h-5 w-9 rounded-full border border-white/15 shadow-inner transition-colors ${
+                aggregate ? 'bg-[var(--qv-accent)]' : 'bg-white/10'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                  aggregate ? 'translate-x-4' : ''
+                }`}
+              />
+            </span>
             Aggregate
           </button>
         )}

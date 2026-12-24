@@ -128,9 +128,9 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
 
   // With Aggregate on, picking another row adds that node's: Chloe brings Blue Harbor.
   const aggregate = page.getByTestId("qv-aggregate");
-  await expect(aggregate).toHaveAttribute("aria-pressed", "false");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
   await aggregate.click();
-  await expect(aggregate).toHaveAttribute("aria-pressed", "true");
+  await expect(aggregate).toHaveAttribute("aria-checked", "true");
   await nodes.locator("tbody tr", { hasText: "Chloe" }).click();
   await expect(graph).toHaveAttribute("data-nodes", "5");
   await shot("neo4j explorer: walked out from Ada");
