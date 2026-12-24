@@ -41,6 +41,27 @@ A result is the same `meta` and row-major `data` every driver returns.
 | Integer beyond 2^53 | text, as for the other drivers |
 | List, map | JSON array, object; their members converted the same way |
 
+## The graph
+
+The graph and its table ([graph.md](../user_guide/graph.md)) are built in the
+browser from the page of rows.
+
+- **graph, view, once, columns:** nodes and relationships are read only from columns
+  typed as a node, relationship, path, list or map, so a JSON column holding a
+  node-shaped object draws nothing.
+- **graph, view, caption, order:** a node's caption skips a null `name` or `title`, and
+  a node with no property shows its label.
+- **graph, chips, listed, order:** labels come before relationship types, each in the
+  order the page first holds them; a node with two labels counts under both.
+- **graph, chips, graph, most linked:** the neighbours linked to the most picked nodes
+  are drawn first, up to 300 nodes, with every relationship between drawn nodes.
+- **graph, chips, graph, type:** a relationship type draws its relationships and their
+  two ends.
+- **graph, chips, opening, type:** a large page that holds no label opens on its first
+  relationship type.
+- **graph, travel, cap, no neighbours:** a chip with more than 300 nodes draws its first
+  300 and no neighbours.
+
 ## Labels as tables
 
 The Explorer's table list is the database's node labels, sorted.

@@ -19,6 +19,7 @@ const whole = () =>
   )!
 
 describe('extractGraph', () => {
+  // req: graph/view/once/columns
   test('finds nodes and edges in cells, lists and paths, each once', () => {
     const path = { nodes: [ada, ben], relationships: [knows] }
     const g = extractGraph(
@@ -40,6 +41,7 @@ describe('extractGraph', () => {
     expect(extractGraph(rows({ a: 'Node' }, [ada], [later]))!.nodes).toEqual([ada])
   })
 
+  // req: graph/view/once/columns
   test('ignores a node-shaped value in a column of another type', () => {
     expect(extractGraph(rows({ doc: 'jsonb' }, [ada]))).toBeNull()
   })
@@ -155,6 +157,7 @@ describe('edgeTable', () => {
 })
 
 describe('caption', () => {
+  // req: graph/view/caption/order
   test('captions by name, title, first property, then label', () => {
     expect(caption(ada)).toBe('Ada')
     expect(
@@ -165,6 +168,7 @@ describe('caption', () => {
     expect(caption({ id: 'x', labels: [], properties: {}, stub: true })).toBe('')
   })
 
+  // req: graph/view/caption/order
   test('skips a null name', () => {
     expect(caption({ id: 'x', labels: ['P'], properties: { name: null, title: 'T' } })).toBe('T')
   })
