@@ -76,12 +76,14 @@ tokens until each remote is entered again.
 
 ## Workspace values
 
-<!-- req: workspace-values -->
-A [workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters)'s
-value is one row of `workspace_values`: `workspace_id`, `name` (without the
-`workspace.` prefix) and `value`, one row per workspace and name. The rows
-follow a renamed workspace, are deleted with it, and are not among the
-entities that keep it from being deleted.
+- **dashboard, workspace value, stored:** a
+  [workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters)'s
+  value is one row of `workspace_values`: `workspace_id`, `name` (without the
+  `workspace.` prefix) and `value`, one row per workspace and name.
+- **dashboard, workspace value, stored, at once:** two first writes of one value at once
+  both succeed.
+- **dashboard, workspace value, stored, deleted:** the rows follow a renamed workspace,
+  are deleted with it, and do not keep it from being deleted.
 
 <!-- req: hooks -->
 A hook is one row of `hooks`: `workspace_id`, `name`, `script`, `every`

@@ -8,31 +8,42 @@ any workspace can use any connection. A workspace also keeps the values of its
 dashboards. To copy a workspace as a file instead, see
 [export_import.md](./export_import.md).
 
-A `default` workspace exists from the start, with no remote and on branch
-`main`; you can rename it like any other. The **fallback** workspace, used for
-new sessions and when a request names none, is the oldest one, whatever its
-name. Renaming a workspace keeps its sessions on it; deleting one moves them to
-the fallback, and the last workspace can't be deleted.
+- **workspace, default, exists:** a `default` workspace exists from the start, with no
+  remote and on branch `main`.
+- **workspace, default, fallback:** new sessions, and a request that names none, use the
+  oldest workspace, whatever its name.
 
 ## Switch and manage workspaces
 
-<!-- req: switcher -->
-The header shows a workspace switcher (dropdown + manage panel for
-create/rename/remote/branch/delete). The active workspace is session state
-(see [session.md](./session.md)); switching reloads the query and dashboard
-lists.
+The header shows a workspace switcher: a dropdown, whose *Manage workspaces…* opens
+the manage panel. The active workspace is session state (see
+[session.md](./session.md)).
+
+- **workspace, switch, own dashboards:** a workspace lists its own dashboards only, and
+  two can each hold one of the same name.
+- **workspace, switch, reload:** switching reloads the lists for the workspace picked.
+- **workspace, manage, create:** **Create as new** adds a workspace under the typed name
+  and switches to it.
+- **workspace, manage, rename:** **Save** renames the active workspace, `default`
+  included; its sessions stay on it.
+- **workspace, manage, taken:** a name already taken is refused with the reason.
+- **workspace, delete, empty:** **Delete** asks, removes the active workspace, and moves
+  its sessions to the fallback.
+- **workspace, delete, not empty:** a workspace that still holds a dashboard, a hook or
+  a script is not deleted.
+- **workspace, delete, last:** the last workspace can't be deleted.
 
 ## Set a git remote
 
 You set a workspace's remote and branch in the manage panel; they are kept in
-the app's database, not in environment variables. A token in the remote URL is
-stored encrypted and never shown again: the panel shows the URL with the
-credential stripped (`https://host/org/repo.git`, or an SSH URL as is). A
-workspace without a remote is a plain namespace, and its git controls are
-disabled.
+the app's database, not in environment variables.
 
-You can delete a workspace only once it is empty; the git remote keeps its
-history either way.
+- **workspace, manage, token:** a token in the remote URL is never shown again: the
+  panel shows the URL with the credential stripped (`https://host/org/repo.git`).
+
+A workspace without a remote is a plain namespace, and its git controls are
+[disabled](./gitsync.md#back-up-and-restore-from-the-app). Deleting a workspace leaves
+its git remote's history as it is.
 
 ## Workspaces and your agent
 

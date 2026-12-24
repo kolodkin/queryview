@@ -180,12 +180,35 @@ Connections are stored in SQLite via SQLModel. See
 
 ## Workspaces
 
-<!-- req: workspaces -->
 Dashboards belong to a workspace; each workspace syncs
-to its own git remote. The remote URL may embed a token — it is encrypted at
-rest and never returned by the API. See [workspace.md](../user_guide/workspace.md).
+to its own git remote. See [workspace.md](../user_guide/workspace.md).
 Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 `workspace` name, defaulting to the fallback workspace.
+
+- **workspace, manage, routes:** `/api/workspaces` lists, creates, renames, reconfigures
+  and deletes workspaces; an unknown one is a `404`.
+- **workspace, manage, taken, conflict:** a taken name is a `409`; an empty one, or one
+  with a `/`, a `400`.
+- **workspace, manage, token, stripped:** the remote is encrypted at rest and listed
+  without its credential.
+- **workspace, manage, remote kept:** an absent `remote` leaves it unchanged, and a null
+  one clears it.
+- **workspace, manage, unreachable:** the settings are saved even when the remote can't
+  be reached, with the reason in `sync_error`.
+- **workspace, manage, rename, sessions:** a rename carries the sessions on it along.
+- **workspace, default, fallback, renamed:** the fallback is found by age, so renaming
+  `default` keeps it.
+- **workspace, delete, empty, sessions:** a delete moves its sessions to the fallback
+  workspace, which the reply names.
+- **workspace, delete, not empty, refused:** a workspace that still owns an entity is a
+  `409`, also when the entity is saved during the delete.
+- **workspace, delete, last, refused:** deleting the only workspace is a `409`.
+- **dashboard, workspace value, push, api:** `PUT
+  /api/workspaces/{name}/values/{param}` stores the value runs then read, a read-only
+  one's included.
+- **dashboard, workspace value, push, refused:** a `param` not of letters, digits and
+  `_`, or a `value` that is no string, cannot be stored as text or is over 10,000
+  characters, is a `400`.
 
 | Method | Path                      | Body                          | Description |
 | ------ | ------------------------- | ----------------------------- | ----------- |

@@ -2,7 +2,7 @@
 // and git round trips are in acceptance.spec.ts.
 import { api, expect, gitConfigured, sessionId, switchWorkspace, test, uid } from "./fixtures";
 
-// req: user_guide/workspace/switcher
+// req: workspace/switch/own-dashboards
 test("switcher isolates dashboards", async ({ page, baseURL }) => {
   // Uses a uniquely-named workspace and cleans it up so reruns are idempotent.
   const ws = `e2e-${uid(6)}`;
@@ -30,6 +30,83 @@ test("switcher isolates dashboards", async ({ page, baseURL }) => {
     const sid = await sessionId(page);
     if (sid) await api(`${baseURL}/api/sessions/${sid}`, { method: "PATCH", json: { workspace: "default" } });
     await api(`${baseURL}/api/workspaces/${ws}`, { method: "DELETE", ok: false });
+  }
+});
+
+// req: workspace/switch/own-dashboards, workspace/switch/reload, workspace/default/exists
+test("switching lists that workspace's dashboards only", async ({ page, baseURL }) => {
+  const ws = `e2e-${uid(6)}`;
+  const save = (name: string, workspace: string) =>
+    api(`${baseURL}/api/dashboards`, { json: { name, html: "<p/>", queries: {}, workspace } });
+  const [shared, mine] = [`shared ${ws}`, `mine ${ws}`];
+  await api(`${baseURL}/api/workspaces`, { json: { name: ws } });
+  await save(shared, "default");
+  await save(shared, ws);
+  await save(mine, ws);
+  try {
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("workspace-switcher")).toContainText("default");
+    const option = (name: string) => page.getByTestId("dashboard-select").locator("option", { hasText: name });
+    await expect(option(shared)).toHaveCount(1);
+    await expect(option(mine)).toHaveCount(0);
+    await switchWorkspace(page, ws);
+    await expect(option(mine)).toHaveCount(1);
+    await expect(option(shared)).toHaveCount(1);
+    await switchWorkspace(page, "default");
+    await expect(option(mine)).toHaveCount(0);
+  } finally {
+    for (const [name, w] of [[shared, "default"], [shared, ws], [mine, ws]])
+      await api(`${baseURL}/api/dashboards/${encodeURIComponent(name)}?workspace=${w}`, { method: "DELETE", ok: false });
+    await api(`${baseURL}/api/workspaces/${ws}`, { method: "DELETE", ok: false });
+  }
+});
+
+// req: workspace/manage/create, workspace/manage/rename, workspace/manage/taken, workspace/manage/token
+// req: workspace/delete/empty, workspace/delete/not-empty
+test("the manage panel creates, renames and deletes a workspace", async ({ page, baseURL }) => {
+  const [first, renamed] = [`e2e-${uid(6)}`, `e2e-${uid(6)}`];
+  const switcher = page.getByTestId("workspace-switcher");
+  const name = page.getByTestId("workspace-name-input");
+  const manage = async () => {
+    await switcher.click();
+    await page.getByTestId("workspace-manage").click();
+  };
+  page.on("dialog", (d) => d.accept());
+  await page.goto("/dashboard");
+  try {
+    await manage();
+    await name.fill("default");
+    await page.getByTestId("workspace-create").click();
+    await expect(page.getByTestId("workspace-error")).toContainText("already exists");
+    await name.fill(first);
+    await page.getByTestId("workspace-create").click();
+    await expect(switcher).toContainText(first);
+
+    await manage();
+    await name.fill(renamed);
+    await page.getByTestId("workspace-save").click();
+    await expect(switcher).toContainText(renamed);
+
+    // Nothing listens there: the settings are saved, the sync is not.
+    await manage();
+    const remote = page.getByTestId("workspace-remote-input");
+    await remote.fill("http://user:s3cret@127.0.0.1:9/repo.git");
+    await page.getByTestId("workspace-save").click();
+    await expect(page.getByTestId("workspace-error")).toContainText("Saved, but syncing with the repo failed");
+    await page.reload();
+    await manage();
+    await expect(remote).toHaveAttribute("placeholder", "http://127.0.0.1:9/repo.git");
+    await api(`${baseURL}/api/workspaces/${renamed}`, { method: "PATCH", json: { remote: null } });
+
+    const held = { name: "held", html: "<p/>", queries: {}, workspace: renamed };
+    await api(`${baseURL}/api/dashboards`, { json: held });
+    await page.getByTestId("workspace-delete").click();
+    await expect(page.getByTestId("workspace-error")).toContainText("still contains 1 entities");
+    await api(`${baseURL}/api/dashboards/held?workspace=${renamed}`, { method: "DELETE" });
+    await page.getByTestId("workspace-delete").click();
+    await expect(switcher).toContainText("default");
+  } finally {
+    for (const w of [first, renamed]) await api(`${baseURL}/api/workspaces/${w}`, { method: "DELETE", ok: false });
   }
 });
 
