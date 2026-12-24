@@ -26,61 +26,60 @@ claude mcp add --scope user --transport http queryview http://localhost:8312/mcp
 
 ## Let an agent drive the tab
 
-<!-- req: agent-drives -->
-You can have an agent run a query in your open tab over MCP.
-
-- Once you allow remote control, a script the agent sends appears in the
-  tab and runs there.
-- While you are typing, the agent's script is refused and your text
-  kept.
-- Once you withdraw remote control, the agent can no longer reach the
-  tab.
+[Arm](#arming-a-session) your session and hand the agent its id: what the agent
+pushes then shows in your tab. A [script](./scripts.md) it sends can run there, a
+[dashboard](./dashboard_authoring.md) or a [hook](./hooks.md) shows as a draft, and
+the [Explorer](./explorer.md) opens on a table. While you type, its pushes are
+[refused](./query.md#co-edit--edit-lock).
 
 ## Let the agent open its own tabs
 
-<!-- req: tabs -->
 An agent works in browser tabs of its own, one per task, and leaves your
-sessions alone unless you hand it an id. One call opens a tab and fills it:
-`new_script`, `new_dashboard`, `new_hook` and `new_explorer` create a
-[tab session](./session.md#tabs) named `session_name`, on their `connection`
-and `database` when given, and push into it as `push_script`,
-`push_dashboard`, `push_hook` and `open_explorer` would, a
-[connection the agent added](./connect.md#session-connections) included. Every reply about the tab, this
-one included, carries its `session_id` and `url`, `<origin>/?session=<id>`. The agent opens the link in
-your browser (`open` on macOS, `xdg-open` on Linux) or gives it to you; the tab
-lists as **Agent › orders**, arms itself on load, and is gone once closed.
-Later pushes go to its `session_id`; a push made before the link is opened
-waits for it, a minute at most.
+sessions alone unless you hand it an id. `new_script`, `new_dashboard`, `new_hook`
+and `new_explorer` each open one:
 
-<!-- req: no-switch -->
-The agent never switches the connection or database of a session, yours or
-its own: a tab keeps the one its `new_*` tool opened, and for another the
-agent opens another tab. To read another connection it names it in
-`run_query`, `run_script` or `run_dashboard`, which leave every session as it
-is.
+- **mcp, tab, opens:** one call creates a [session](./session.md#tabs) of the agent's
+  own on the `connection` and `database` it names, and fills it as the matching push
+  tool would.
+- **mcp, tab, link:** the reply carries the tab's `session_id` and its link,
+  `<origin>/?session=<id>`; opening it shows the tab, armed, with the work in it.
+- **mcp, tab, named:** the tab lists as **Agent › orders**, after its `session_name`.
+- **mcp, tab, later push:** a later push to its `session_id` lands in the open tab, and
+  your own tab is untouched.
+- **mcp, session, never switched:** the agent never switches the connection or database
+  of a session, yours or its own: a run that names another connection reads there and
+  leaves the session as it is.
+
+The agent opens the link in your browser (`open` on macOS, `xdg-open` on Linux) or
+gives it to you. A push made before that waits for it, a minute at most, and the tab
+is gone once closed. For another connection the agent opens another tab. A
+[connection the agent added](./connect.md#session-connections) works here too.
 
 ## Arming a session
 
-<!-- req: arming -->
 Remote control is **opt-in**, per browser session, and off by default. Once a
 database is selected, an **agent icon** sits next to the connection status pill.
-Click it: the session arms, the icon lights up, and a toast confirms **Agent
-access enabled (prompt copied to clipboard)**. The prompt names this session's
-**id**, e.g.:
+
+- **mcp, arm, prompt:** clicking the icon arms the session and copies a prompt naming
+  the session's **id**, with the toast **Agent access enabled (prompt copied to
+  clipboard)**.
+- **mcp, arm, blocked clipboard:** where the browser blocks the clipboard (plain `http`
+  on another host), the toast shows the prompt instead, to copy by hand.
+- **mcp, arm, failed:** when the server cannot be reached the toast says **Agent access
+  failed** and the session stays unarmed.
+- **mcp, arm, disarm:** clicking the icon again, or closing the tab, disarms the session
+  with the toast **Agent access disabled**, and pushes to its id are then reported as
+  not delivered.
+
+The prompt reads:
 
 > Use the queryview mcp to connect to session "a1b2c3" (Session 1)
 
-Where the browser blocks the clipboard (plain `http` on another host), the
-toast shows the prompt instead, to copy by hand. If the server cannot be
-reached, the toast says **Agent access failed** and the session stays unarmed.
+A toast sits in the bottom-right corner:
 
-Clicking the icon again (or closing the tab) disarms the session immediately,
-with the toast **Agent access disabled** — pushes to its id are then reported
-as not delivered.
-
-<!-- req: toast -->
-A toast sits in the bottom-right corner and is gone after 3 seconds; its **✕**
-closes it sooner, and the pointer over it holds it open.
+- **mcp, toast, gone:** it goes after 3 seconds.
+- **mcp, toast, held:** the pointer over it holds it open.
+- **mcp, toast, close:** its **✕** closes it sooner.
 
 Without a copied id the agent works in a [tab](#let-the-agent-open-its-own-tabs)
 of its own. How a push travels to the tab is in

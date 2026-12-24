@@ -37,7 +37,7 @@ def _agent_duck(name: str) -> None:
     assert _agent_add(name)["ok"]
 
 
-# req: architecture/mcp/tab-queue, architecture/mcp/agent-tabs
+# req: mcp/tab/opens/connection, mcp/tab/opens/refused
 def test_new_script_opens_a_connected_tab_whose_pushes_wait_for_it():
     ctx = _ctx("http://localhost:5555/mcp/")
     _agent_duck("tabs-duck")
@@ -55,6 +55,7 @@ def test_new_script_opens_a_connected_tab_whose_pushes_wait_for_it():
     assert len(_run(sessions.list_sessions())) == before
 
 
+# req: mcp/tab/link/queued, mcp/tab/named/label, mcp/tab/opens/refused
 def test_new_hook_queues_into_a_tab_that_arms_later():
     r = _run(new_hook("watch", "async def hook():\n    return 'x'\n", ctx=_ctx("http://localhost:5555/mcp/")))
     sid = r["session_id"]
@@ -93,6 +94,7 @@ def test_runs_naming_a_connection_leave_the_session_alone():
     assert _run(run_query(sid, "SELECT 1", connection="tabs-own"))["ok"] is False
 
 
+# req: mcp/tab/opens/refused
 def test_a_fill_that_raises_leaves_no_tab(monkeypatch):
     async def boom(*_a: Any) -> dict[str, Any]:
         raise RuntimeError("boom")

@@ -7,14 +7,15 @@ The MCP tools and the channel they push through. Connecting an agent and arming 
 Every tool acts on a browser session: a [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs) of the agent's own, or one
 you [armed](../user_guide/mcp.md#arming-a-session).
 
-<!-- req: session-info -->
 - `session_info(session_id)` — what the session is on: `{ok, connected,
-  connection, type, read_only, database, databases, workspace, tables: [{name, …}]}`.
-  `tables` lists the selected database's. `read_only` is the connection's
-  [read-only](../user_guide/connect.md#read-only-connections) setting. It is
-  the starting point for schema discovery. On a
-  [locked](../user_guide/connect.md#locked-connections) connection it returns
-  only `{ok, connected, locked: true, workspace, tables: []}`.
+  connection, type, read_only, database, databases, workspace, tables: [{name, …}]}`,
+  the starting point for schema discovery.
+  - **mcp, session, info:** `session_info` names the session's connection, database and
+    workspace, and lists the selected database's tables.
+  - **mcp, session, info, read only:** it carries the connection's
+    [read-only](../user_guide/connect.md#read-only-connections) setting.
+  - **mcp, session, info, disconnected:** a disconnected session answers with no tables,
+    and an unknown one is an error.
 - Connections ([access rule](../user_guide/connect.md#session-connections)):
   `list_connections(session_id)`, `list_databases(session_id, connection?)`,
   `add_connection(name, type, config)` and `remove_connection(name)`.
@@ -38,14 +39,15 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - **connect, agent, refresh, message:** an add or remove tells every armed tab to
     refresh its connection lists.
   - **connect, open, unknown:** an unknown name's error lists the available ones.
-  <!-- req: agent-tabs -->
 - Agent tabs: `new_script`, `new_dashboard`, `new_hook` and `new_explorer`
-  take `session_name` and otherwise their push tool's arguments. Each creates
-  the [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs), opens its
-  `connection` and `database` when given, and pushes; a refused connection or
-  push deletes the tab again and returns the refusal. The agent's connection
-  rules apply. No tool switches a session's connection or database: a tab
-  keeps the one its `new_*` tool opened.
+  take `session_name` and otherwise their push tool's arguments. The agent's connection
+  rules apply.
+  - **mcp, tab, opens, connection:** each creates the
+    [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs), opens its `connection`
+    and `database` when given, pushes, and returns the link at the origin the agent
+    reached the server on.
+  - **mcp, tab, opens, refused:** a blank `session_name`, a refused connection or a
+    refused push leaves no tab and returns the refusal; so does a push that crashes.
 - `run_query(session_id, query, limit?=1000, connection?, database?)` returns
   `{ok, database, columns, types, rows, truncated}` to the agent, values typed as
   the driver returns them. Page with your own `LIMIT`/`OFFSET`. `connection` and
@@ -194,9 +196,10 @@ obeys the agent's [connection rules](#tools).
 
 A DuckDB or SQLite connection is **reachable** by the agent only when its file
 lies inside an entry of
-[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths). Every tool that
-opens, queries or pushes to a connection refuses an unreachable one with `the
-agent may switch only to …`.
+[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths). A tool
+that names an unreachable connection is refused with `the agent may switch only to
+…`. A tool that names none works on the connection the armed session is on, which is
+not checked.
 
 - **connect, files, paths, resolved:** a file counts as inside an entry, a folder or the
   file itself, with its symlinks resolved; an unset variable has no entries.
@@ -239,9 +242,10 @@ into `/api/db/query` gets the agent nowhere.
 `list_dashboards`, `git_history` and `git_restore` work on the workspace,
 never on a connection, so the lock does not reach them.
 
-<!-- req: remote-channel -->
-**Arming is the gate, not the id.** Disarming closes the channel, and any later
-push fails with `unknown or inactive session`.
+**Arming is the gate, not the id.**
+
+- **mcp, arm, disarm, refused:** disarming closes the channel, and any later push fails
+  with `unknown or inactive session`, as one to an unknown id does.
 
 The id is stable across refreshes
 and re-arms, so the command you copy stops changing under you; equally, an id
@@ -255,19 +259,32 @@ channel **keyed by that session's id** (see [session.md](../user_guide/session.m
 The push tools enqueue onto that channel; the SSE stream delivers the payload
 and the page renders it.
 
-Because the channel is named after a session, the agent's session-scoped tools
-read that session's database and workspace straight from its row — the browser
-reports nothing (see [workspace.md](../user_guide/workspace.md)).
-
-<!-- req: tab-queue -->
-A push to a [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs) nobody has opened yet lands in a channel its `new_*` tool
-opened in advance, which answers `queued for the tab`; arming takes that
-channel over with its pushes queued. One whose tab never comes is dropped
-after a minute.
+- **mcp, push, delivered:** a push to an armed session's id reaches the page as it was
+  sent.
+- **mcp, push, database:** the tools read the session's database and workspace from its
+  row: the browser reports nothing.
+- **mcp, tab, link, queued:** a push to a
+  [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs) nobody has opened yet
+  answers `queued for the tab`, and arming delivers what is queued, in order.
+- **mcp, tab, link, dropped:** the queue of a tab that never comes is dropped after a
+  minute.
+- **query, edit lock, taken:** any push is refused while the human holds the session's
+  [edit lock](../user_guide/query.md#co-edit--edit-lock), and only the holder releases
+  it.
+- **query, edit lock, lapsed:** a lock not refreshed for 30 s no longer blocks, so a
+  frozen tab can't hold it forever; an editor refreshes it about every 10 s.
+- **query, edit lock, lost post:** a lock request that fails never disturbs the editor,
+  and none is sent without a session.
 
 State is in-memory and per-process (like the active-connection session map): a
-backend restart drops channels; the browser reconnects while armed and gets a
-new id.
+backend restart drops channels, and the browser reconnects while armed, on the same
+id.
+
+## The skill
+
+- **mcp, connect, skill:** the server lists one skill over the MCP Skills extension,
+  `skill://queryview/SKILL.md`, serves its text, and names it in its instructions; the
+  listed digest matches the text.
 
 ## Why a param value is matched as the page's text
 

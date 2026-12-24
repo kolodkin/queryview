@@ -202,7 +202,7 @@ test("a workspace exports and imports as YAML, a malformed file changing nothing
   }
 });
 
-// req: user_guide/queryview/popovers
+// req: app/popovers/close, app/popovers/unsaved
 test("popovers close on outside click and escape", async ({ page }) => {
   // The header dropdowns close when the click (or Escape) lands outside them,
   // not only on their own trigger.

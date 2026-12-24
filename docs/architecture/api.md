@@ -61,10 +61,11 @@ Saved connections are shared (SQLite). See [session.md](../user_guide/session.md
 - **connect, add, named database, reply:** `picks_database` is false when the config
   names a **Database**.
 
-<!-- req: health-version -->
-`/api/health` reports the installed package's `version`. A release's is its
-tag and the latest [`CHANGELOG.md`](../../CHANGELOG.md) section; a build
-between releases carries a `.dev` suffix.
+- **app, health, version:** `/api/health` reports the installed package's `version`.
+- **app, health, unknown route:** an unknown `/api/*` path is a JSON `404`.
+
+A release's version is its tag and the latest [`CHANGELOG.md`](../../CHANGELOG.md)
+section; a build between releases carries a `.dev` suffix.
 
 | Method | Path                        | Body                                   | Description |
 | ------ | --------------------------- | -------------------------------------- | ----------- |
@@ -169,9 +170,8 @@ and `git_history` / `git_restore`. They delegate to the in-process
 hubs the matching REST endpoints call. See [mcp.md](../user_guide/mcp.md) and
 [dashboard_authoring.md](../user_guide/dashboard_authoring.md).
 
-<!-- req: mcp-mount -->
-A slashless `/mcp` redirects to `/mcp/` for every MCP method (`POST`, `GET`,
-`DELETE`), and `/mcp/` itself is not redirected.
+- **mcp, connect, redirect:** a slashless `/mcp` redirects to `/mcp/` for every MCP
+  method (`POST`, `GET`, `DELETE`), and `/mcp/` itself is not redirected.
 
 ## Persistence
 

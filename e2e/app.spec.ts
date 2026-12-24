@@ -6,7 +6,8 @@ import {
   CH_PASSWORD,
   CH_PORT,
   CH_USER,
-    api,
+  DUCK,
+  api,
   chDb,
   chExec,
   connCard,
@@ -43,7 +44,7 @@ async function switchDatabaseFromPill(page: Page, database: string): Promise<voi
 }
 
 for (const c of PICKER) {
-  // req: user_guide/queryview/connection-status
+  // req: app/pill/database, app/pill/re-run
   test(`a database switch reruns the query on screen [${c.id}]`, async ({ page, seeds }) => {
     await connect(page, c, await seeds[c.seed]());
     const other = OTHER_DB[c.id];
@@ -65,7 +66,7 @@ for (const c of PICKER) {
     await expect(page.getByTestId("dash-sql")).toHaveValue("SELECT 'edited'");
   });
 
-  // req: user_guide/queryview/connection-status
+  // req: app/pill/re-run
   test(`a database switch refreshes dashboard param options [${c.id}]`, async ({ page, seeds, baseURL }) => {
     // `options_query` choices are resolved on the viewing session, so they follow
     // its database, and the re-run the switch triggers substitutes the new ones.
@@ -88,7 +89,7 @@ for (const c of PICKER) {
   });
 }
 
-// req: user_guide/queryview/connection-status, connect/open/relist
+// req: connect/open/relist, app/pill/database
 test("the pill menu relists databases on open", async ({ page, seeds }) => {
   // A database created after connecting shows up the next time the pill menu
   // opens, without reconnecting.
@@ -106,7 +107,7 @@ test("the pill menu relists databases on open", async ({ page, seeds }) => {
   }
 });
 
-// req: user_guide/queryview/connection-status, connect/open/copy
+// req: connect/open/copy, app/pill/copy
 test("database names copy from the picker and the pill", async ({ page, context, seeds }) => {
   // A database name copies from its picker row (without selecting it) and,
   // once selected, from the status pill.
@@ -145,7 +146,7 @@ test("a database switched elsewhere reaches the tab on its heartbeat", async ({ 
   await expect(tableRow(page, "databases")).toBeVisible();
 });
 
-// req: user_guide/queryview/connection-status
+// req: app/pill/hidden, app/pill/disconnect
 test("connect page and disconnect", async ({ duckPage: page }) => {
   // Connect keeps the cards up for a ready connection, and the pill's menu
   // (even a picker-less driver's) ends with Disconnect.
@@ -165,7 +166,43 @@ test("connect page and disconnect", async ({ duckPage: page }) => {
   await expect(page.getByTestId("connection-status")).toHaveCount(0);
 });
 
-// req: user_guide/queryview/landing
+// req: app/pill/connections
+test("the pill switches connections", async ({ page, seeds, baseURL }) => {
+  const seed = await seeds.duckdb();
+  await connect(page, DUCK, seed);
+  const headers = { "X-QV-Session": await sessionId(page) };
+  const other = { type: "duckdb", path: seed, name: "pill-own", session: true };
+  await api(`${baseURL}/api/db/connect`, { json: other, headers });
+  const status = page.getByTestId("connection-status");
+  await expect(status).toContainText("pill-own"); // on the next heartbeat
+  await status.click();
+  const rows = page.getByTestId("pill-conn");
+  await expect(rows.first()).toHaveAttribute("data-conn", "pill-own"); // the session's own first
+  await expect(rows.first()).toHaveAttribute("data-active", "true");
+  await page.locator('[data-testid="pill-conn"][data-conn="duckdb"]').click();
+  await expect(status).toContainText("duckdb");
+  await expect(status).not.toContainText("pill-own");
+});
+
+// req: app/narrow/menu, app/narrow/cards
+test("a narrow window folds the links into one menu and stacks the cards", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await page.goto("/connect", { waitUntil: "networkidle" });
+  const menu = page.getByTestId("nav-menu");
+  await expect(menu).toContainText("☰");
+  for (const id of ["session-switcher", "workspace-switcher", "nav-dashboard"])
+    await expect(page.getByTestId(id)).toBeHidden();
+  const [a, b] = [page.getByTestId("new-conn-clickhouse"), page.getByTestId("new-conn-duckdb")];
+  expect((await a.boundingBox())!.x).toBe((await b.boundingBox())!.x);
+
+  await menu.click();
+  for (const id of ["session-switcher", "workspace-switcher"]) await expect(page.getByTestId(id)).toBeVisible();
+  await page.getByTestId("nav-dashboard").click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(page.getByTestId("nav-dashboard")).toBeHidden(); // a pick closes it
+});
+
+// req: app/landing/disconnected
 test("disconnected lands on connect", async ({ page }) => {
   // A disconnected session opens on /connect, and Scripts sends it there too:
   // a script needs a database.

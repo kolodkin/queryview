@@ -169,3 +169,17 @@ The row is also the truth for the connection and its database:
 
 - **session, switch, row:** every row the tab adopts is checked against the connection
   it shows.
+
+## An agent's tab
+
+A [tab](../user_guide/session.md#tabs) an agent opens is a session with `tab` set.
+
+- **mcp, tab, named, label:** it is unnamed and labelled `Agent › <tab>`; a pinned name
+  wins.
+- **mcp, tab, link, swept:** it is never resumed by a new tab, and is swept like any
+  unnamed session once its browser tab has gone.
+- **mcp, tab, link, claimed:** `/?session=<id>` attaches the page to that session and
+  drops the parameter from the URL.
+- **mcp, tab, link, own token:** a page opened on another session's link takes a new tab
+  token, since a window opened by a tab starts with a copy of its storage; one
+  re-opened on its own session keeps it.

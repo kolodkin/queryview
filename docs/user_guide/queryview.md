@@ -54,15 +54,22 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
   pill in the **top-left** corner. Next to it, an **agent icon** arms remote
   control and copies the agent prompt; see [mcp.md](./mcp.md). Then the
   [**Timeout** chip](#query-timeout). The pill has two forms:
-  <!-- req: connection-status -->
-  - **Session** — hidden until a database is selected, then 🟢
-    `<connection> · <database>`, with a copy icon for the database name.
-    Clicking it opens a searchable database switcher; each row's **copy** icon
-    copies the name without switching. Below it, the connections (this
-    session's own, the agent's badged `agent`, then saved; the active one
-    marked) switch on click, and **Disconnect** at the bottom drops the
-    connection and goes to `/connect` (a picker-less driver's menu has just
-    these two).
+  - **Session** — 🟢 `<connection> · <database>`, with a copy icon for the database
+    name:
+    - **app, pill, hidden:** it is hidden until a database is selected, and again after a
+      disconnect.
+    - **app, pill, database:** clicking it opens a searchable list of databases, and
+      picking one switches the session to it.
+    - **app, pill, re-run:** a switch re-runs what is on screen, as last executed: a
+      dashboard's queries, and the options of its parameters.
+    - **app, pill, copy:** each row's **copy** icon, and the pill's own, copy the name
+      without switching.
+    - **app, pill, connections:** below the databases it lists the connections, this
+      session's own first and the active one marked, and a click switches.
+    - **app, pill, disconnect:** **Disconnect** drops the connection and goes to
+      `/connect`, and a reload stays disconnected.
+
+    A driver without databases to pick has just the last two.
   - **Federated** — while `/dashboard` shows a
     [federated dashboard](./dashboard_authoring.md#federated-dashboards), in any session
     state:
@@ -84,14 +91,15 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
 
     Statuses: 🟢 ok; 🔴 failed, with the message under the row; 🔒 locked; ⚪
     unknown. Before the first reply rows show names only.
-- **Narrow windows** — below `md` the cards stack in one column, the session,
-  workspace and page links collapse into one **☰ &lt;page&gt;** menu, and
-  full-height pages keep a 48rem minimum width, scrolling sideways rather than
-  squeezing.
-  <!-- req: popovers -->
-- **Popovers** — dropdowns and their panels close on a click outside or on
-  Escape. Panels holding unsaved input are the exception: the workspace manage
-  form once edited, closes through its own buttons.
+- **Narrow windows** — below `md` full-height pages keep a 48rem minimum width,
+  scrolling sideways rather than squeezing:
+  - **app, narrow, menu:** the session, workspace and page links collapse into one
+    **☰ &lt;page&gt;** menu.
+  - **app, narrow, cards:** the cards stack in one column.
+- **Popovers** — dropdowns and their panels:
+  - **app, popovers, close:** they close on a click outside or on Escape.
+  - **app, popovers, unsaved:** the workspace manage form, once edited, closes only
+    through its own buttons.
 
 ## Sessions
 
@@ -103,14 +111,17 @@ nav switches between them. See [session.md](./session.md).
 
 ## Landing page
 
-A live connection lands on the **explorer**, not the Connect page — there are tables
-to browse (see [explorer.md](./explorer.md)).
+Opening the app (`/`) goes where the tab's session left off. One with no remembered
+URL:
 
-<!-- req: landing -->
-- **Opening the app** (`/`) waits for the session to attach, then goes where
-  that session left off. A session with no remembered URL lands on `/explorer`
-  for a ready connection and `/connect` otherwise. Only `/` chooses: a deep link
-  to a page is honored as typed, and becomes the session's URL.
+- **app, landing, connected:** a ready connection lands on the
+  [explorer](./explorer.md), since there are tables to browse.
+- **app, landing, disconnected:** without a connection it lands on `/connect`, where
+  **Scripts** leads too.
+
+Only `/` chooses: a deep link to a page is honored as typed, and becomes the session's
+URL.
+
 - **Connecting** — picking a database (or connecting a picker-less driver)
   navigates from the connect handler itself. Nothing watches the connection, so
   the nav gets back to Scripts, a pill database switch stays put, and an

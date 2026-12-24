@@ -329,7 +329,7 @@ test("Execute keeps the page state", async ({ duckPage: page, baseURL, shot }) =
   await expect(frame.locator("#keep")).toHaveValue("x");
 });
 
-// req: user_guide/query/edit-lock
+// req: query/edit-lock
 test("an agent push is blocked while the SQL panel has focus", async ({ duckPage: page, baseURL }) => {
   const sid = await armRemote(page);
   await openDashboard(page, baseURL, { name: "locked", html: VIEW, queries: ITEMS });

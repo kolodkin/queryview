@@ -56,6 +56,7 @@ for (const c of CASES) {
 
 // req: connect/open/pick, connect/open/ready, connect/open/again, connect/open/active, connect/open/switch
 // req: connect/open/back, connect/open/parameter, connect/add/back, session/remember/connection
+// req: app/landing/connected
 test("connect, pick a database, find it reconnected after a reload", async ({ page }) => {
   // loads the app and shows the heading
   await openConnect(page);
@@ -377,8 +378,8 @@ test("dashboard export import round trip", async ({ page, baseURL, shot }, testI
   expect(body.queries).toEqual({ q: "SELECT 1" });
 });
 
-// req: user_guide/mcp/agent-drives, user_guide/mcp/arming, user_guide/mcp/toast, user_guide/query/edit-lock
-// req: scripts/agent/push, scripts/agent/typing
+// req: scripts/agent/push, scripts/agent/typing, mcp/arm/prompt, mcp/arm/disarm, mcp/toast/gone, mcp/toast/held
+// req: mcp/toast/close
 test("mcp push_script fills and runs the scripts editor", async ({ page, context, seeds, baseURL, shot }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await connect(page, DUCK, await seeds.duckdb());

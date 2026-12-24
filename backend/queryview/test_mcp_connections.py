@@ -352,7 +352,7 @@ def test_localhost_hint_only_inside_container(monkeypatch):
     assert connect._with_localhost_hint("refused", other) == "refused"
 
 
-# req: architecture/mcp/session-info
+# req: mcp/session/info
 def test_session_info_describes_the_session(tmp_path):
     import duckdb
 
@@ -372,7 +372,7 @@ def test_session_info_describes_the_session(tmp_path):
     assert all("query" not in t for t in out["tables"])
 
 
-# req: architecture/mcp/session-info, connect/agent/use/listed
+# req: connect/agent/use/listed, mcp/session/info/read-only
 def test_list_connections_and_session_info_report_read_only():
     from queryview.mcp_server import session_info
 
@@ -385,7 +385,7 @@ def test_list_connections_and_session_info_report_read_only():
     assert _run(session_info(sid))["read_only"] is True
 
 
-# req: architecture/mcp/session-info
+# req: mcp/session/info/disconnected
 def test_session_info_on_a_disconnected_or_unknown_session():
     from queryview.mcp_server import session_info
 

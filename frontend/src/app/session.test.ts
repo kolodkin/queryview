@@ -47,6 +47,7 @@ describe('tabStorage', () => {
 })
 
 describe('attachSession', () => {
+  // req: session/claim/attach/own
   it('posts the tab token and remembers the returned id', async () => {
     const store = stubTabStorage()
     const fetchMock = vi.fn().mockResolvedValue({
@@ -168,6 +169,7 @@ describe('activeWorkspace', () => {
     expect(activeWorkspace()).toBe('')
   })
 
+  // req: session/api/header
   it("reports the attached session's workspace", async () => {
     stubTabStorage()
     vi.stubGlobal(
@@ -587,6 +589,7 @@ describe('claimFromUrl', () => {
     return replaceState
   }
 
+  // req: mcp/tab/link/claimed
   it('is null without a session in the link', async () => {
     stubTabStorage({ [TAB_KEY]: 't1' })
     stubLocation('')
@@ -595,6 +598,7 @@ describe('claimFromUrl', () => {
     expect(tabRead(TAB_KEY)).toBe('t1')
   })
 
+  // req: mcp/tab/link/claimed, mcp/tab/link/own-token
   it('takes the named session with a tab token of its own, dropping the parameter', async () => {
     // A window opened by another tab starts with a copy of its storage; keeping
     // that token would make the new tab take over the opener's session.
@@ -607,6 +611,7 @@ describe('claimFromUrl', () => {
     expect(replaceState).toHaveBeenCalledWith(null, '', '/?x=1')
   })
 
+  // req: mcp/tab/link/own-token
   it('keeps the token of a tab re-opened onto its own session', async () => {
     stubTabStorage({ [TAB_KEY]: 't1', [SESSION_KEY]: 'child' })
     stubLocation('?session=child')

@@ -17,7 +17,7 @@ import {
   uid,
 } from "./fixtures";
 
-// req: user_guide/mcp/no-switch
+// req: mcp/session/never-switched
 test("the agent never switches the user's session", async ({ page, seeds, baseURL }) => {
   await seeds.testDb();
   await connect(page, CH, chDb());
@@ -53,7 +53,7 @@ test("mcp open_explorer browses the table", async ({ page, seeds, baseURL }) => 
   expect(missing).toEqual({ ok: false, message: `no table "nope" in ${chDb()}`, database: chDb() });
 });
 
-// req: user_guide/mcp/tabs
+// req: mcp/tab/opens, mcp/tab/link, mcp/tab/named, mcp/tab/later-push
 test("mcp new_script opens a session of the agent's own at its link", async ({ page, context, seeds, baseURL }) => {
   await seeds.testDb();
   await connect(page, CH, chDb()); // the user's own tab, untouched below
@@ -93,7 +93,7 @@ test("mcp new_script opens a session of the agent's own at its link", async ({ p
   await saved.drop();
 });
 
-// req: user_guide/mcp/arming
+// req: mcp/arm/blocked-clipboard
 test("a blocked clipboard shows the prompt in the toast", async ({ page, seeds }) => {
   await seeds.testDb();
   await connect(page, CH, chDb());
@@ -104,7 +104,7 @@ test("a blocked clipboard shows the prompt in the toast", async ({ page, seeds }
   await expect(page.getByTestId("agent-toast")).toContainText(`Agent access enabled: Use the queryview mcp to connect to session "${sid}"`);
 });
 
-// req: user_guide/mcp/arming
+// req: mcp/arm/failed
 test("a channel that cannot open leaves the session unarmed", async ({ page, seeds }) => {
   await seeds.testDb();
   await connect(page, CH, chDb());

@@ -429,6 +429,7 @@ def test_deleting_a_connection_forgets_where_sessions_last_were_on_it():
     assert "warehouse" not in _row(sid).last_visited
 
 
+# req: mcp/tab/named/label
 def test_a_tab_is_an_unnamed_session_named_for_its_work():
     tab = _run(sessions.create_tab("orders"))
     assert (tab.tab, tab.label) == ("orders", None)
@@ -440,6 +441,7 @@ def test_a_tab_is_an_unnamed_session_named_for_its_work():
     assert renamed is not None and sessions.display_label(renamed) == "Orders tab"
 
 
+# req: mcp/tab/link/swept
 def test_a_tab_is_never_resumed_and_is_swept_once_its_tab_has_gone():
     _free_everything()
     tab = _run(sessions.create_tab("orders"))

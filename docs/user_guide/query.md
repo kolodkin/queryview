@@ -188,22 +188,17 @@ JSON arrays and objects (named tuples as objects).
 
 ## Co-edit & edit lock
 
-<!-- req: edit-lock -->
-An agent (via the `push_dashboard` / `push_script` MCP tools) and a human can
-share a live session without clobbering each other, arbitrated by a
-**server-side edit lock** on the session (owner: none / human / agent, held in
-memory).
+An agent (via the [push tools](./mcp.md#let-an-agent-drive-the-tab)) and a human can
+share a live session without clobbering each other, arbitrated by an **edit lock** on
+the session.
 
-- **Human** acquires the lock on **focus** inside the dashboard's
-  [SQL panel](./dashboard.md#the-sql-panel) or the [Scripts](./scripts.md)
-  editor and releases it on **blur** (a ~10s heartbeat refreshes a 30s TTL, so
-  a frozen tab can't hold it forever; a closed tab drops it immediately).
-- **Agent** pushes are atomic: a push checks the lock and, if a human holds it,
-  is rejected with `blocked, user editing` (the agent backs off and retries).
-- When an agent push lands, the browser shows a brief toast so the human
-  notices the page changed.
-- Pushes never persist — only the human's **Save** writes to the store. An
-  agent can't name a new dashboard: it pushes unnamed and the human names it.
+- **query, edit lock:** while the focus is in a dashboard's
+  [SQL panel](./dashboard.md#the-sql-panel), an agent's push is refused with
+  `blocked, user editing`, and your text is kept.
+The [Scripts](./scripts.md) editor and the [Hooks](./hooks.md) page take the lock the
+same way, on focus, and release it on blur; a closed tab drops it. When a push lands, a
+[toast](./mcp.md#arming-a-session) says so. No push persists: only your **Save**
+writes to the store.
 
 The lock and channels live in one process's memory (like the SSE relay), so this
 assumes a single backend process; multi-worker deployments would need a shared

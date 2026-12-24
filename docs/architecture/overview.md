@@ -44,9 +44,15 @@ Stated on the page that owns them:
   trip, tables, fields, rows, text, databases, script) and answers with the same
   typed results, or an error.
 
-<!-- req: static-spa -->
-The backend serves the built SPA's files, falls back to `index.html` for client-side routes, and answers `404` for a missing file.
-
+- **app, serving, files:** the backend serves the built SPA's files, answers client-side
+  routes with `index.html`, and a missing file with a `404`.
+- **app, serving, cached:** only a file whose URL carries its content hash is cached for
+  good; `index.html` never is.
+- **app, serving, no build:** without a build on disk every page is a `404`.
+- **app, serving, viewer page:** the viewer server's page has no client-side routes, so
+  any other path is a `404`.
+- **app, serving, api only:** the API-only app has the same routes without the frontend,
+  and importing the module builds neither.
 - **connect, add, named database, only:** a config naming a **Database** makes the driver
   test and list that one alone.
 
