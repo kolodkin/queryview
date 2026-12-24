@@ -1,6 +1,7 @@
-// The app's only browser-storage touchpoint, and it holds identity, and the
-// one thing trusted by tab (WHERE_KEY) — the server holds state. `sessionStorage` survives a refresh but never crosses to a
-// new tab, which is exactly the distinction the session claim needs.
+// The app's only browser-storage touchpoint, for what belongs to one tab: its
+// identity and the condition it ran. The server holds state. `sessionStorage`
+// survives a refresh but never crosses to a new tab, which is exactly the
+// distinction the session claim needs.
 //
 // Access can throw (private windows, blocked site data), so reads and writes
 // fall back to a module-level map: the tab works for its lifetime, it just

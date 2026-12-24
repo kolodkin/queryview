@@ -58,8 +58,8 @@ You can browse tables and page through their rows without typing SQL.
   overflows truncates, with the full name as a tooltip. The width persists
   with the session.
 - **Rows panel** — the selected table's rows. The selection lives in the URL
-  (`/explorer?table=<name>`), with the shown columns, sort and condition, so reloads and
-  links land on the same view (see
+  (`/explorer?table=<name>`), with the shown columns, sort and condition, so
+  reloads and links land on the same view (see
   [session.md](./session.md#links-carry-the-connection)).
 - **Viewport height** — the page fills the window (min 30rem, then the page
   scrolls); the table list and rows grid scroll
@@ -89,8 +89,9 @@ with the same semantics:
   the node. Enter filters the whole table, not just the loaded rows, from the
   first page; paging, **Order by** and **Refresh** keep the condition, and
   emptying the box or picking another table drops it. A condition the database
-  refuses shows its error, and the earlier rows stay. A comment in the
-  condition is refused.
+  refuses shows its error, and the earlier rows stay; one with a line comment
+  (`--`, `//`) is refused too. A condition from a link
+  [waits for Enter](./session.md#links-carry-the-connection).
   <!-- req: refresh -->
 - **Refresh** — the ↻ after the table name re-runs the browse query at the
   current offset; the row loader shows meanwhile.

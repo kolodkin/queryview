@@ -72,7 +72,7 @@ and a file connection has none to pick: no `db`. The Explorer adds the table, th
 [**Where**](./explorer.md#browsing-behavior) condition as `where=<condition>`:
 
 ```
-/explorer?table=orders&field=id&field=total&order=total:desc&connection=sales&db=reporting
+/explorer?table=orders&field=id&field=total&order=total:desc&where=total+%3E+100&connection=sales&db=reporting
 ```
 
 <!-- req: url-open -->

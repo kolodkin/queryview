@@ -21,6 +21,7 @@ import {
 import { withWhere } from './browseWhere'
 import { connectionKey, isReady, type Connection } from './connection'
 import { formatBytes, formatCompact } from './compactNumber'
+import { WhereBox } from './WhereBox'
 import { Loading, Spinner } from './controls/Spinner'
 import { CopyName } from './controls/CopyName'
 import {
@@ -175,11 +176,9 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [fields, setFields] = useState<Field[]>([])
   const [visibleCols, setVisibleCols] = useState<string[]>([])
   const [orderBy, setOrderBy] = useState<OrderCol[]>([])
-  // The Where box: the condition the rows run with, and the text being typed.
+  // The condition the rows run with, and a link's that waits for Enter.
   const [where, setWhere] = useState('')
-  const [whereDraft, setWhereDraft] = useState('')
-  // A link filled the box, and Enter has not run it yet.
-  const [whereWaits, setWhereWaits] = useState(false)
+  const [linkedWhere, setLinkedWhere] = useState('')
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
   // A cursor-paged result (docs/user_guide/explorer.md, "Cursor paging"): the
@@ -355,8 +354,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     const trusted = linkWhere === tabRead(WHERE_KEY)
     const runWhere = trusted ? linkWhere : ''
     setWhere(runWhere)
-    setWhereDraft(linkWhere)
-    setWhereWaits(!trusted && linkWhere !== '')
+    setLinkedWhere(trusted ? '' : linkWhere)
     setOffset(0)
     setCursorPaged(false)
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -385,27 +383,33 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, selected, runQuery])
 
+  // Every re-run of the open table goes through here, so none loses the condition.
+  function browse(cond: string, off: number, ord: OrderCol[], cur: string | null = null) {
+    if (selected) void runQuery(withWhere(selected.query, cond, cypher), limit, off, ord, cur)
+  }
+
   // Order-by changes re-run immediately — browsing wants instant feedback, and
   // the query is the cheap paginated SELECT the server already ran.
   function changeOrder(next: OrderCol[]) {
     setOrderBy(next)
     setLinkParams('order', encodeOrder(next))
-    if (selected) void runQuery(withWhere(selected.query, where, cypher), limit, offset, next)
+    browse(where, offset, next)
   }
 
   // Back to the first page: the old offset may be past the filtered rows' end.
   function changeWhere(next: string) {
+    if (!next && !where && !linkedWhere) return
     tabWrite(WHERE_KEY, next)
     setWhere(next)
-    setWhereWaits(false)
+    setLinkedWhere('')
     setOffset(0)
     setLinkParams('where', next ? [next] : [])
-    if (selected) void runQuery(withWhere(selected.query, next, cypher), limit, 0, orderBy)
+    browse(next, 0, orderBy)
   }
 
   // Columns, sort and condition live in the URL too (docs/user_guide/session.md,
-  // "Links carry the connection"); all columns shown is no `field` at all, none is one
-  // empty `field`.
+  // "Links carry the connection"); all columns shown is no `field` at all, none is
+  // one empty `field`.
   function setLinkParams(key: 'field' | 'order' | 'where', values: string[]) {
     setSearchParams(
       (prev) => {
@@ -429,9 +433,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   }
 
   function page(nextOffset: number, cur: string | null = null) {
-    if (!selected) return
-    const sql = withWhere(selected.query, where, cypher)
-    void runQuery(sql, limit, Math.max(0, nextOffset), orderBy, cur)
+    browse(where, Math.max(0, nextOffset), orderBy, cur)
   }
 
   // Edge drag. Each move paints the width straight onto the panel rather than
@@ -764,7 +766,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
             </div>
 
             {/* Without fields (a failed describe) a condition still shows. */}
-            {(fields.length > 0 || whereDraft || where) && (
+            {(fields.length > 0 || linkedWhere || where) && (
               <FieldPickers
                 fields={fields}
                 visibleCols={visibleCols}
@@ -774,41 +776,15 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                 trailing={
                   <>
                     {hasWhere && (
-                      <form
-                        className="min-w-72 flex-1"
-                        onSubmit={(e) => {
-                          e.preventDefault()
-                          changeWhere(whereDraft.trim())
-                        }}
-                      >
-                        <label className="flex items-center gap-2 text-xs font-medium text-slate-200">
-                          Where
-                          <input
-                            type="search"
-                            value={whereDraft}
-                            onChange={(e) => {
-                              setWhereDraft(e.target.value)
-                              // Emptying the box (its × too) clears the filter without Enter.
-                              if (!e.target.value && (where || whereWaits)) changeWhere('')
-                            }}
-                            placeholder={cypher ? "n.name = 'x'" : 'total > 100'}
-                            data-testid="explorer-where"
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="glass-input min-w-0 flex-1 px-2 py-1 font-mono"
-                          />
-                        </label>
-                      </form>
+                      <WhereBox
+                        key={table}
+                        initial={where || linkedWhere}
+                        waits={linkedWhere !== ''}
+                        placeholder={cypher ? "n.name = 'x'" : 'total > 100'}
+                        onApply={changeWhere}
+                      />
                     )}
-                    {whereWaits ? (
-                      <span
-                        role="status"
-                        data-testid="explorer-where-waits"
-                        className="text-xs text-amber-300"
-                      >
-                        From the link, not applied: press Enter to filter
-                      </span>
-                    ) : (
+                    {!linkedWhere && (
                       <span className="text-xs text-slate-400">(re-runs the query)</span>
                     )}
                   </>
