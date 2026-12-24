@@ -59,14 +59,14 @@ def client(tmp_path, dash_repo):
         yield c
 
 
-# req: architecture/viewer_server_api/health-version
+# req: viewer/api/health
 def test_health(client):
     r = client.get("/api/health")
     assert r.status_code == 200 and r.json()["status"] == "ok"
     assert r.json()["version"] == version("queryview")
 
 
-# req: architecture/viewer_server_api/names-not-sql
+# req: viewer/api/lists
 def test_connections_list_names_and_types_only(client):
     assert client.get("/api/connections").json() == [
         {"name": "local", "type": "sqlite"},
@@ -74,17 +74,19 @@ def test_connections_list_names_and_types_only(client):
     ]
 
 
+# req: viewer/api/lists
 def test_dashboards_list_names(client):
     assert client.get("/api/dashboards").json() == [{"name": "sales"}]
 
 
-# req: architecture/viewer_server_api/names-not-sql
+# req: viewer/display-only/no-sql/replies
 def test_a_dashboard_carries_no_sql(client):
     r = client.get("/api/dashboards/sales")
     assert r.json() == {"name": "sales", "html": SALES["html"], "queries": ["total", "rows"]}
     assert "SELECT" not in r.text and "options_query" not in r.text
 
 
+# req: viewer/api/run, viewer/display-only/no-sql/replies
 def test_run_resolves_and_runs(client):
     r = client.post("/api/run", json={**ON_SALES, "values": {}})
     assert r.status_code == 200, r.text
@@ -97,11 +99,13 @@ def test_run_resolves_and_runs(client):
     assert "SELECT" not in r.text
 
 
+# req: viewer/api/run
 def test_run_takes_a_chosen_value(client):
     r = client.post("/api/run", json={**ON_SALES, "values": {"region": "us"}})
     assert r.json()["results"]["total"] == {"t": [20]}
 
 
+# req: viewer/api/run
 def test_run_only_the_named_queries(client):
     r = client.post("/api/run", json={**ON_SALES, "queries": ["total"]})
     assert set(r.json()["results"]) == {"total"}
@@ -109,7 +113,7 @@ def test_run_only_the_named_queries(client):
     assert r.json()["results"] == {} and len(r.json()["params"]) == 2
 
 
-# req: architecture/viewer_server_api/values-checked
+# req: viewer/values/options
 def test_a_value_outside_the_options_never_reaches_the_sql(client):
     hostile = {"col": 'amount" FROM orders; --', "region": "' OR 1=1 --"}
     r = client.post("/api/query", json={**ON_SALES, "query": "rows", "values": hostile})
@@ -119,6 +123,7 @@ def test_a_value_outside_the_options_never_reaches_the_sql(client):
     assert r.json()["results"]["total"] == {"t": [10]}  # the default region, eu
 
 
+# req: viewer/api/page-of-rows
 def test_query_pages_and_sorts(client):
     body = {**ON_SALES, "query": "rows", "limit": 1, "order_by": [{"name": "amount", "dir": "DESC"}]}
     r = client.post("/api/query", json=body)
@@ -127,23 +132,26 @@ def test_query_pages_and_sorts(client):
     assert client.post("/api/query", json={**body, "offset": 1}).json()["data"] == [["eu", 10]]
 
 
+# req: viewer/api/page-of-rows/sort
 def test_a_hostile_order_by_name_is_refused(client):
     body = {**ON_SALES, "query": "rows", "order_by": [{"name": 'amount" DESC, (SELECT 1) -- ', "dir": "ASC"}]}
     r = client.post("/api/query", json=body)
     assert r.status_code == 400 and "cannot sort by" in r.json()["message"]
 
 
+# req: viewer/api/page-of-rows
 def test_query_csv(client):
     r = client.post("/api/query", json={**ON_SALES, "query": "rows", "format": "csv"})
     assert r.json()["output"].splitlines() == ["region,amount", "eu,10", "us,20"]
 
 
+# req: viewer/api/page-of-rows
 def test_describe(client):
     r = client.post("/api/describe", json={**ON_SALES, "query": "rows"})
     assert r.status_code == 200 and [f["name"] for f in r.json()["fields"]] == ["region", "amount"]
 
 
-# req: architecture/viewer_server_api/names-not-sql
+# req: viewer/api/not-found
 @pytest.mark.parametrize(
     "path, body",
     [
@@ -161,10 +169,12 @@ def test_unknown_names_are_404(client, path, body):
     assert r.status_code == 404 and r.json()["ok"] is False
 
 
+# req: viewer/api/not-found
 def test_an_unknown_dashboard_is_404(client):
     assert client.get("/api/dashboards/nope").status_code == 404
 
 
+# req: viewer/values/malformed
 @pytest.mark.parametrize("values", [None, [1], "x", {"region": 5}, {"region": None}, {"region": ["eu"]}, {5: "x"}])
 @pytest.mark.parametrize("path", ["/api/run", "/api/query", "/api/describe"])
 def test_hostile_values_are_not_a_500(client, path, values):
@@ -172,6 +182,7 @@ def test_hostile_values_are_not_a_500(client, path, values):
     assert r.status_code == 200, r.text  # dropped: the defaults run
 
 
+# req: viewer/api/bad-body
 @pytest.mark.parametrize(
     "body",
     [
@@ -188,18 +199,21 @@ def test_a_malformed_body_is_a_4xx(client, body):
     assert client.post("/api/run", json=body).status_code in (400, 404)
 
 
+# req: viewer/api/bad-body
 @pytest.mark.parametrize("path", ["/api/run", "/api/query", "/api/describe"])
 def test_a_non_json_body_is_a_400(client, path):
     r = client.post(path, content=b"not json", headers={"content-type": "application/json"})
     assert r.status_code == 400 and r.json()["ok"] is False
 
 
+# req: viewer/api/page-of-rows
 @pytest.mark.parametrize("limit, offset", [("x", "y"), (-1, -1), (10**9, 0), (None, None), ([1], {})])
 def test_odd_paging_is_clamped(client, limit, offset):
     r = client.post("/api/query", json={**ON_SALES, "query": "rows", "limit": limit, "offset": offset})
     assert r.status_code == 200 and len(r.json()["data"]) >= 1
 
 
+# req: viewer/api/run/failed
 def test_a_failing_query_is_a_400_with_the_drivers_message(client, dash_repo):
     dash_repo.commit([{**SALES, "queries": {"total": "SELECT nope FROM orders", "rows": "SELECT nope"}}])
     asyncio.run(client.app.state.repo.refresh())
@@ -210,6 +224,7 @@ def test_a_failing_query_is_a_400_with_the_drivers_message(client, dash_repo):
     assert r.status_code == 400 and "nope" in r.json()["message"]
 
 
+# req: viewer/api/waiting
 def test_a_query_waiting_on_a_choice(client, dash_repo):
     params = [{"name": "region", "options": ["eu", "us"], "default": "none"}, SALES["params"][1]]
     dash_repo.commit([{**SALES, "params": params}])
@@ -224,6 +239,7 @@ def test_a_query_waiting_on_a_choice(client, dash_repo):
     assert r.json()["data"] == [[20]]
 
 
+# req: viewer/sync/head
 def test_a_dashboard_removed_from_the_repo_is_a_404(client, dash_repo):
     dash_repo.commit(remove=["sales"])
     asyncio.run(client.app.state.repo.refresh())
@@ -231,6 +247,7 @@ def test_a_dashboard_removed_from_the_repo_is_a_404(client, dash_repo):
     assert client.get("/api/dashboards").json() == []
 
 
+# req: viewer/api/run/failed
 def test_a_failing_database_does_not_stop_the_server(client, tmp_path):
     (tmp_path / "gone.sqlite").unlink()
     r = client.post("/api/run", json={**ON_SALES, "connection": "gone"})
@@ -238,7 +255,7 @@ def test_a_failing_database_does_not_stop_the_server(client, tmp_path):
     assert client.post("/api/run", json=ON_SALES).status_code == 200
 
 
-# req: architecture/viewer_server_api/names-not-sql
+# req: viewer/display-only/api/routes
 @pytest.mark.parametrize(
     "method, path",
     [
@@ -260,6 +277,7 @@ def test_no_app_routes_exist(client, method, path):
     assert r.status_code in (404, 405)
 
 
+# req: viewer/api/page
 def test_serves_the_viewer_page_at_the_root(client, tmp_path, monkeypatch):
     (tmp_path / "viewer.html").write_text("<!doctype html><title>viewer</title>")
     (tmp_path / "index.html").write_text("<!doctype html><title>app</title>")
@@ -274,6 +292,7 @@ def test_serves_the_viewer_page_at_the_root(client, tmp_path, monkeypatch):
         serving.static_root.cache_clear()
 
 
+# req: viewer/sync/first-clone
 def test_startup_fails_when_the_clone_fails(tmp_path, dash_repo):
     config = _config(tmp_path, dash_repo)
     broken = ServerConfig(str(tmp_path / "missing.git"), "main", 60, config.connections)
@@ -282,6 +301,7 @@ def test_startup_fails_when_the_clone_fails(tmp_path, dash_repo):
             pass
 
 
+# req: viewer/sync/head
 def test_a_new_commit_shows_within_the_sync_interval(tmp_path, dash_repo):
     dash_repo.commit([SALES])
     config = _config(tmp_path, dash_repo)
@@ -295,6 +315,7 @@ def test_a_new_commit_shows_within_the_sync_interval(tmp_path, dash_repo):
         assert c.get("/api/dashboards").json() == [{"name": "ops"}, {"name": "sales"}]
 
 
+# req: viewer/sync/failed-fetch
 def test_a_failed_fetch_keeps_serving(tmp_path, dash_repo):
     dash_repo.commit([SALES])
     config = _config(tmp_path, dash_repo)
@@ -322,6 +343,7 @@ def _show(client, dash_repo, *dashboards):
     asyncio.run(client.app.state.repo.refresh())
 
 
+# req: viewer/values/text
 def test_text_and_dimension_params_run(client, dash_repo):
     _show(client, dash_repo, NOTES)
     r = client.post("/api/run", json=ON_NOTES)
@@ -344,6 +366,7 @@ def test_a_readonly_workspace_param_keeps_its_default_on_the_viewer(client, dash
     assert client.post("/api/query", json={**on, "query": "echo"}).json()["data"] == [["hi"], ["hi"]]
 
 
+# req: viewer/values/malformed
 @pytest.mark.parametrize("path", ["/api/run", "/api/query", "/api/describe"])
 @pytest.mark.parametrize("values", [{"note": "\ud800"}, {"region": "\udfff"}, {"note": "a\ud800b", "region": "on"}])
 def test_text_that_cannot_be_encoded_is_not_a_500(client, dash_repo, path, values):
@@ -354,7 +377,7 @@ def test_text_that_cannot_be_encoded_is_not_a_500(client, dash_repo, path, value
     assert r.status_code == 200, r.text  # dropped: the default runs
 
 
-# req: architecture/viewer_server_api/values-checked
+# req: viewer/values/options
 def test_a_param_declared_twice_cannot_slip_a_value_past_its_options(client, dash_repo):
     twice = [{"name": "col", "kind": "text"}, {"name": "col", "kind": "identifier", "options": ["amount"]}]
     dup = {"name": "dup", "html": "<p>dup</p>", "queries": {"q": "SELECT {col} AS v FROM orders"}, "params": twice}
@@ -367,12 +390,14 @@ def test_a_param_declared_twice_cannot_slip_a_value_past_its_options(client, das
     assert "eu" not in r.text
 
 
+# req: viewer/api/not-found
 def test_an_unknown_dashboard_names_it(client):
     r = client.post("/api/run", json={**ON_SALES, "dashboard": "gone"})
     assert r.status_code == 404 and r.json()["message"] == "Dashboard “gone” not found."
     assert client.get("/api/dashboards/gone").json()["message"] == "Dashboard “gone” not found."
 
 
+# req: viewer/sync/failed-fetch
 def test_an_unexpected_sync_error_does_not_stop_polling(tmp_path, dash_repo, monkeypatch):
     dash_repo.commit([SALES])
     config = _config(tmp_path, dash_repo)
@@ -394,6 +419,7 @@ def test_an_unexpected_sync_error_does_not_stop_polling(tmp_path, dash_repo, mon
         assert calls["n"] > 2 and len(c.get("/api/dashboards").json()) == 2
 
 
+# req: viewer/api/page-of-rows/options
 def test_a_widget_page_runs_only_the_options_its_query_needs(client, dash_repo, monkeypatch):
     by = {"name": "by", "options_query": "SELECT DISTINCT region FROM orders ORDER BY 1"}
     unused = {"name": "unused", "options_query": "SELECT DISTINCT amount FROM orders ORDER BY 1"}
@@ -446,7 +472,7 @@ def fed_client(tmp_path, dash_repo):
 ON_FED = {"dashboard": "fed"}
 
 
-# req: architecture/viewer_server_api/named-connection
+# req: viewer/federated/run
 def test_a_query_runs_on_the_connection_it_names(fed_client):
     r = fed_client.post("/api/run", json={**ON_FED, "connection": "ignored"})
     assert r.status_code == 200, r.text
@@ -459,7 +485,7 @@ def test_a_query_runs_on_the_connection_it_names(fed_client):
     ]
 
 
-# req: architecture/viewer_server_api/named-connection
+# req: viewer/federated/unknown
 def test_a_query_naming_an_unconfigured_connection_fails_by_name(fed_client, dash_repo):
     dash_repo.commit([{**FED, "queries": {**FED["queries"], "orders": {"connection": "nope", "query": "SELECT 1"}}}])
     asyncio.run(fed_client.app.state.repo.refresh())
@@ -473,7 +499,7 @@ def test_a_query_naming_an_unconfigured_connection_fails_by_name(fed_client, das
     assert r.status_code == 400 and r.json()["message"] == 'orders: unknown connection "nope"'
 
 
-# req: architecture/viewer_server_api/named-connection
+# req: viewer/federated/run
 def test_a_widget_pages_on_its_querys_connection(fed_client):
     r = fed_client.post("/api/query", json={**ON_FED, "query": "orders", "limit": 1})
     assert r.json()["data"] == [["a", 1]]
@@ -481,7 +507,7 @@ def test_a_widget_pages_on_its_querys_connection(fed_client):
     assert [f["name"] for f in r.json()["fields"]] == ["sku", "qty"]
 
 
-# req: architecture/viewer_server_api/named-connection, architecture/viewer_server_api/names-not-sql
+# req: viewer/federated/listed, viewer/display-only/no-sql/replies
 def test_the_dashboard_listing_never_carries_an_entry(fed_client):
     r = fed_client.get("/api/dashboards/fed")
     assert r.json()["queries"] == ["total", "orders"]
@@ -489,7 +515,7 @@ def test_the_dashboard_listing_never_carries_an_entry(fed_client):
     assert "sql" not in r.text and "SELECT" not in r.text
 
 
-# req: architecture/viewer_server_api/named-connection
+# req: viewer/federated/listed
 def test_the_dashboard_listing_names_its_params_connections_too(fed_client, dash_repo):
     params = [
         {"name": "s", "options_query": "SELECT sku FROM stock", "connection": "warehouse"},
@@ -500,7 +526,7 @@ def test_the_dashboard_listing_names_its_params_connections_too(fed_client, dash
     assert fed_client.get("/api/dashboards/picked").json()["connections"] == ["local", "warehouse", "archive"]
 
 
-# req: architecture/viewer_server_api/named-connection
+# req: viewer/federated/mixed
 def test_a_mixed_dashboard_is_not_served(fed_client, dash_repo):
     dash_repo.commit([{**FED, "name": "mixed", "queries": {**FED["queries"], "plain": "SELECT 1"}}])
     assert (dash_repo.author / dashboard_reldir("mixed")).is_dir()  # in the repo...

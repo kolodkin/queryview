@@ -18,22 +18,35 @@ endpoints. For how dashboards reach the repo see [gitsync.md](gitsync.md).
 +--------------------------------------------------------+
 ```
 
-<!-- req: same-rendering -->
-- **Same rendering:** [parameters](dashboard_authoring.md#dashboard-parameters),
-  [widgets](dashboard_authoring.md#widgets) (paging, sorting, CSV) and
-  [**Snapshot**](dashboard.md#snapshot) work as in the app, except a
-  [workspace parameter](dashboard_authoring.md#workspace-parameters): the server keeps
-  no workspace values, so its box opens on `default` and an edit lasts the visit
-  (a read-only one takes none).
-  <!-- req: shareable -->
-- **Shareable:** `?connection=<name>&name=<dashboard>` opens a dashboard on a
-  connection. Without it the page reopens the browser's last pick (kept in its
-  local storage), else the first connection.
-  <!-- req: federated -->
-- **Federated:** a [federated dashboard](./dashboard_authoring.md#federated-dashboards) names
-  its connections from the config file's `connections`, so the connection
-  picker is hidden and the page lists them (without **Unlock**; there are no
-  locks). An unknown name fails that query.
+Dashboards render as in the app:
+
+- **viewer, render, params:** picking a [parameter](dashboard_authoring.md#dashboard-parameters)
+  re-runs its queries.
+- **viewer, render, widgets:** a [widget](dashboard_authoring.md#widgets) loads its rows a
+  page at a time from the server, which [sorts them and exports CSV](../architecture/viewer_server_api.md#running)
+  too.
+- **viewer, render, snapshot:** [**Snapshot**](dashboard.md#snapshot) downloads the
+  dashboard as a static file.
+- **viewer, render, not found:** a dashboard that is not in the repo, or that leaves it
+  while open, says **Dashboard “…” not found.**
+- **viewer, render, loading:** leaving a dashboard while it loads clears its loading line.
+
+A [workspace parameter](dashboard_authoring.md#workspace-parameters) is the exception: the
+server keeps no workspace values, so its box opens on `default` and an edit lasts the
+visit (a read-only one takes none).
+
+What the page shows is in its link:
+
+- **viewer, link, open:** `?connection=<name>&name=<dashboard>` opens a dashboard on a
+  connection.
+- **viewer, link, last pick:** without it the page reopens the browser's last pick, else
+  the first connection.
+
+Which database a dashboard runs on:
+
+- **viewer, federated:** a [federated dashboard](./dashboard_authoring.md#federated-dashboards)
+  names its connections from the config file's `connections`, so the connection picker is
+  hidden and the page lists them (without **Unlock**; there are no locks).
 - **An unfederated dashboard runs on the picked connection.** It names none, as
   in the app, so one written for another database fails with that database's
   error.
@@ -64,21 +77,19 @@ connections:
   [connection fields](connect.md#drivers). `database` is the one database it runs
   on, required for ClickHouse, Postgres, MySQL and Neo4j: there is no picker.
 - A key the file does not list here is
-  [refused](../architecture/storage.md#strict-yaml) at startup.
-- A DuckDB connection whose `path` is a folder is refused: its SQL could read
-  any file on the server, this config included.
+  [refused](../architecture/storage.md#strict-yaml) at startup, and so is a DuckDB
+  connection on a [folder](../architecture/viewer_server_api.md#the-config-file): its SQL
+  could read any file on the server, this config included.
 
 ## Sync
 
-<!-- req: sync -->
-The server shows the repo's latest commit: what a QueryView app saves to the
-repo appears within `sync_interval`, with nothing to click.
+The server shows the repo's latest commit and never merges, commits or pushes. It shows
+dashboards only: the repo's [hooks](./hooks.md) never run here.
 
-- It fetches the branch on a timer and reads the dashboards at its head. It
-  never merges, commits or pushes.
-- A failed fetch is logged and the last good copy keeps serving.
-- A dashboard whose files don't parse is skipped; the others still show.
-- It shows dashboards only: the repo's [hooks](./hooks.md) never run here.
+- **viewer, sync:** what a QueryView app saves to the repo appears within
+  `sync_interval`, with nothing to click.
+- A failed fetch or a broken dashboard
+  [does not stop the others](../architecture/viewer_server_api.md#sync).
 - A folder is one dashboard, [named by the folder](gitsync.md#repository-layout):
   a copied folder shows as its own dashboard, and one with a non-standard
   name is skipped and logged.
@@ -90,11 +101,12 @@ repo appears within `sync_interval`, with nothing to click.
 - **No login.** Anyone who can reach the server sees every dashboard's data on
   every configured connection. Put a reverse proxy or your platform's
   single sign-on in front, and keep the port private otherwise.
-  <!-- req: display-only -->
-- **Display only by construction.** The server is a separate app: the routes
-  that save, connect or run SQL, and the [MCP](mcp.md) endpoint, don't exist
-  on it. The browser sends dashboard, query and connection names plus
-  parameter values; the SQL never leaves the server.
+- **Display only by construction.** The server is a separate app:
+  - **viewer, display only, page:** the page has nothing to edit, connect or run SQL with.
+  - **viewer, display only, api:** the routes that save, connect or run SQL, and the
+    [MCP](mcp.md) endpoint, don't exist on it.
+  - **viewer, display only, no sql:** the browser sends dashboard, query and connection
+    names plus parameter values; the SQL never leaves the server.
 - **Values are checked.** A parameter value the dashboard's options don't
   offer falls back to the default and never reaches the SQL. A `text`
   parameter is free input by design: what a viewer types reaches the SQL only
