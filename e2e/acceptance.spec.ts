@@ -175,7 +175,7 @@ test("run SQL, pick columns, page and download CSV", async ({ duckPage: page }) 
   expect(csv).not.toContain("alpha");
 });
 
-// req: user_guide/scripts/run-script
+// req: scripts/run/as-written, scripts/errors/stop, scripts/errors/applied, scripts/errors/named
 test("a script runs its writes and stops at the first error", async ({ page, seeds }) => {
   const seed = await seeds.duckdb();
   const table = `qv_accept_${uid()}`;
@@ -374,7 +374,8 @@ test("dashboard export import round trip", async ({ page, baseURL, shot }, testI
   expect(body.queries).toEqual({ q: "SELECT 1" });
 });
 
-// req: user_guide/mcp/agent-drives, user_guide/mcp/arming, user_guide/mcp/toast, user_guide/scripts/agent-push, user_guide/query/edit-lock
+// req: user_guide/mcp/agent-drives, user_guide/mcp/arming, user_guide/mcp/toast, user_guide/query/edit-lock
+// req: scripts/agent/push, scripts/agent/typing
 test("mcp push_script fills and runs the scripts editor", async ({ page, context, seeds, baseURL, shot }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await connect(page, DUCK, await seeds.duckdb());

@@ -128,7 +128,7 @@ test("a GraphQL query runs as written, pages by its variables, and cannot mutate
   await expect(frame.getByTestId("qv-error")).toContainText("only a query runs here");
 });
 
-// req: user_guide/scripts/graphql-script
+// req: scripts/graphql/document, scripts/graphql/mutation
 test("a script runs a document per ;, and may mutate", async ({ page, seeds, shot }) => {
   await connectGraphql(page, await seeds.graphql());
   await page.getByTestId("nav-scripts").click();

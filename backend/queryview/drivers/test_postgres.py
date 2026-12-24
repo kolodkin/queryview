@@ -196,6 +196,7 @@ def _fake_pg(monkeypatch, captured):
     monkeypatch.setattr("queryview.drivers.postgres._raw_connect", fake_connect)
 
 
+# req: scripts/run/one-connection/drivers, scripts/run/time-limit/drivers, scripts/rows/cap/drivers
 def test_execute_script_runs_statements_on_one_connection(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -216,6 +217,7 @@ def test_execute_script_runs_statements_on_one_connection(monkeypatch):
     assert results[1].rows.meta == [Column("id", "int4")] and results[1].rows.data == [[1], [2]]
 
 
+# req: scripts/errors/stop/drivers
 def test_execute_script_stops_at_the_first_error(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -229,6 +231,7 @@ def test_execute_script_stops_at_the_first_error(monkeypatch):
     assert captured["closed"] == 1
 
 
+# req: scripts/errors/stop/drivers
 def test_execute_script_reports_a_failed_connect_against_the_script(monkeypatch):
     d = PostgresDriver()
 

@@ -20,7 +20,7 @@ const base: StatementResult = {
   statement: '',
 }
 
-// req: architecture/scripts/same-split
+// req: scripts/statements/same-split
 describe('statementSpans', () => {
   type Case = { name: string; dialect: string; script: string; statements: string[] }
   for (const c of JSON.parse(cases) as Case[]) {
@@ -42,12 +42,15 @@ describe('statementRangeAt', () => {
     expect(at(15)).toBe("SELECT 'a;b' -- c;")
     expect(at(text.length)).toBe('SELECT 3')
   })
+  // req: scripts/run/current/after-semicolon
   it('keeps the statement when the cursor sits right after its semicolon', () => {
     expect(at(9)).toBe('SELECT 1')
   })
+  // req: scripts/run/current/blank-line
   it('moves to the next statement from a blank line between two', () => {
     expect(at(10)).toBe("SELECT 'a;b' -- c;")
   })
+  // req: scripts/run/current/blank-line
   it('falls back to the last statement after trailing whitespace', () => {
     expect(statementRangeAt('SELECT 1;\n\n', 11)).toEqual({ start: 0, end: 8 })
     expect(statementRangeAt('   ', 1)).toBeNull()

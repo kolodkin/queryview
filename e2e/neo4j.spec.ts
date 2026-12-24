@@ -183,7 +183,7 @@ test("picks on one label page add up, keep the cap note, and show a failed fetch
   await expect(note).toContainText("there may be more");
 });
 
-// req: user_guide/scripts/neo4j-graph
+// req: scripts/neo4j/graph
 test("a script's nodes and relationships show as a graph beside their table", async ({ neo4jPage: page, shot }) => {
   await page.getByTestId("nav-scripts").click();
   await page.getByTestId("scripts-input").fill("MATCH (p:QvPerson)-[r:KNOWS]->(q) RETURN p, r, q");
@@ -198,7 +198,7 @@ test("a script's nodes and relationships show as a graph beside their table", as
   await expect(page.getByTestId("qv-graph")).toHaveCount(0);
 });
 
-// req: user_guide/scripts/neo4j-script
+// req: scripts/neo4j/status, scripts/neo4j/comments
 test("a script writes and reports what changed", async ({ neo4jPage: page, shot }) => {
   await page.getByTestId("nav-scripts").click();
   const input = page.getByTestId("scripts-input");

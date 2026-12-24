@@ -41,6 +41,7 @@ def test_old_clickhouse_path_is_gone():
     assert c.post("/api/clickhouse/connect", json={}).status_code == 404
 
 
+# req: scripts/run/all/refused
 @pytest.mark.parametrize(
     "method, path, body",
     [
@@ -59,6 +60,7 @@ def test_gated_routes_without_session_are_409(method, path, body):
     assert r.json()["ok"] is False
 
 
+# req: scripts/run/all/refused
 def test_execute_requires_sql():
     c = TestClient(app)
     r = c.post("/api/db/execute", json={"script": "   "})
@@ -66,6 +68,7 @@ def test_execute_requires_sql():
     assert r.json()["ok"] is False
 
 
+# req: scripts/run/all/route
 def test_execute_runs_a_script_per_statement(tmp_path):
     c = TestClient(app, headers={"X-QV-Session": "exec-script-test"})
     path = str(tmp_path / "exec.duckdb")

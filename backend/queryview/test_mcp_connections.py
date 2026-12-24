@@ -513,7 +513,7 @@ def test_a_locked_connection_named_by_a_query_reads_as_unknown():
     assert [c["status"] for c in ran["connections"]] == ["unknown"]
 
 
-# req: architecture/mcp/connections, architecture/mcp/run-script
+# req: architecture/mcp/connections
 def test_a_read_only_connection_the_agent_adds_runs_scripts_through_run_sql(monkeypatch):
     seen = []
 

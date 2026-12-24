@@ -391,7 +391,8 @@ def test_run_sql_caps_rows_and_time(monkeypatch):
     assert log.runs == [(NAMES, neo4j.READ_ACCESS, "neo4j", RUN_SQL_TIMEOUT_SECONDS)]
 
 
-# req: architecture/neo4j/script
+# req: scripts/neo4j/transactions, scripts/neo4j/status/counters, scripts/run/time-limit/drivers
+# req: scripts/run/one-connection/drivers
 def test_a_script_runs_each_statement_in_write_mode_and_reports_counters(monkeypatch):
     log = fake_bolt(
         monkeypatch,
@@ -411,7 +412,7 @@ def test_a_script_runs_each_statement_in_write_mode_and_reports_counters(monkeyp
     assert log.closed == 1  # one connection for the whole script
 
 
-# req: architecture/neo4j/script
+# req: scripts/neo4j/status/counters
 def test_status_text():
     counters = SimpleNamespace(nodes_created=2, relationships_created=1, properties_set=0)
     assert status_text(counters) == "2 nodes created, 1 relationship created"
@@ -419,7 +420,7 @@ def test_status_text():
     assert status_text(SimpleNamespace(nodes_created=0)) == "OK"
 
 
-# req: architecture/neo4j/script
+# req: scripts/neo4j/rows, scripts/errors/stop/drivers
 def test_a_script_stops_at_the_first_failure_and_caps_rows(monkeypatch):
     many = (["i"], [[i] for i in range(SCRIPT_ROW_CAP + 5)])
     log = fake_bolt(monkeypatch, {"UNWIND range(1, 105) AS i RETURN i": many, "RETURN x": syntax_error("no x")})

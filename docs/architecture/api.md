@@ -101,6 +101,13 @@ within the session's [query timeout](../user_guide/queryview.md#query-timeout).
 - **query, timeout, applies, drivers:** ClickHouse, Postgres, SQLite and Neo4j end
   a request at that limit.
 
+### Running a script
+
+- **scripts, run, all, route:** `/api/db/execute` answers one entry per statement
+  run, with its text, status or rows, and time.
+- **scripts, run, all, refused:** a blank script is a `400`; no session or no
+  selected database is a `409`.
+
 **MCP:** an MCP server is mounted at `/mcp/` (Streamable HTTP) exposing
 `push_script` (push a script to a session's Scripts editor), `push_dashboard`
 (push a dashboard draft to a session), `run_dashboard` (run a draft's queries for the agent), `session_info`,
@@ -156,9 +163,15 @@ or `{at, error}` (`at` in unix ms), absent before its first run.
 
 ## Saved scripts
 
-<!-- req: scripts-api -->
 A [saved script](../user_guide/scripts.md#save-a-script) is scoped like a
 hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
+
+- **scripts, save, api:** `/api/scripts` saves, lists, renames and deletes a
+  workspace's scripts by name.
+- **scripts, save, limits, api:** a script or name breaking its rule is refused with
+  the reason, `400`.
+- **scripts, save, rename, refused:** renaming to a taken name is a `409`, an
+  unknown script a `404`.
 
 | Method | Path                          | Body / params                 | Description |
 | ------ | ----------------------------- | ----------------------------- | ----------- |

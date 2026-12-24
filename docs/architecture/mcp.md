@@ -63,21 +63,27 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     ([MySQL: a `SELECT` only](../user_guide/queryview.md#query-timeout)).
   - **query, agent, query id:** a ClickHouse error names the `query_id` to look up
     in `system.query_log`.
-  <!-- req: run-script -->
-- `run_script(session_id, script, connection?, database?)` — run a script like
-  the [Scripts](../user_guide/scripts.md) page's Run all, on a target chosen as
-  `run_query`'s, **writes included** unless the connection is
-  [read-only](./overview.md#read-only-connections), returning `{ok, database, results: [{statement,
-  ok, status, message, columns, types, rows, truncated, elapsed_ms}]}` to the
-  agent. Stops at the first failure; `columns`/`types`/`rows` are null for a
-  statement without rows.
-  <!-- req: push-script -->
-- `push_script(session_id, script, run?=false)` — replace the Scripts editor's
-  text; the browser navigates there and, with `run`, runs it all (results stay
-  in the browser). Returns
-  `{ok, message, database}`; `ok:false` for an unknown id, a held lock
-  (`"blocked, user editing"`), or a session whose Scripts page can't open yet
-  (`"not connected"`, `"select a database first"`).
+- `run_script(session_id, script, connection?, database?)` returns `{ok,
+  database, results: [{statement, ok, status, message, columns, types, rows,
+  truncated, elapsed_ms}]}` to the agent, on a target chosen as `run_query`'s,
+  **writes included** unless the connection is
+  [read-only](./overview.md#read-only-connections).
+  - **scripts, agent, run, each statement:** `run_script` returns one result per
+    statement run; `columns`, `types` and `rows` are null for a statement without
+    rows.
+  - **scripts, agent, run, stops:** `run_script` stops at the first failure.
+  - **scripts, agent, run, refused:** `run_script` fails on a blank script, and with
+    `not connected` on a disconnected session.
+  - **scripts, agent, run, named connection:** `run_script` on a `connection` it
+    names leaves the session's own as it is.
+- `push_script(session_id, script, run?=false)` replaces the Scripts editor's
+  text and returns `{ok, message, database}`; the browser navigates there and,
+  with `run`, runs it all (results stay in the browser).
+  - **scripts, agent, push, delivered:** `push_script` puts the script on the armed
+    session's channel, `run` with it.
+  - **scripts, agent, push, refused:** a push fails for an unknown id, a held lock
+    (`blocked, user editing`), or a session whose Scripts page can't open yet
+    (`not connected`, `select a database first`).
   <!-- req: open-explorer -->
 - `open_explorer(session_id, table?)` —
   send the browser to the session's [Explorer](../user_guide/explorer.md), on

@@ -216,6 +216,7 @@ def test_ch_rows_from_text_decodes_and_rejects():
     assert ChCsv.clause == "CSVWithNames" and ChRows.clause == "JSONCompact" and ChText.clause is None
 
 
+# req: scripts/clickhouse/post, scripts/run/one-connection/drivers, scripts/run/time-limit/drivers
 def test_execute_script_posts_each_statement_as_written(monkeypatch):
     """The Scripts page: no pagination wrapper, a write (HTTP POST — a GET is
     read-only in ClickHouse), JSONCompact via default_format so a statement
@@ -253,6 +254,7 @@ def test_execute_script_posts_each_statement_as_written(monkeypatch):
     assert results[1].rows.data == [["1", ["a", "b"]]]
 
 
+# req: scripts/errors/stop/drivers
 def test_execute_script_stops_at_the_first_error(monkeypatch):
     d = ClickHouseDriver()
     calls = []
@@ -268,6 +270,7 @@ def test_execute_script_stops_at_the_first_error(monkeypatch):
     assert "no table" in results[1].message
 
 
+# req: scripts/clickhouse/post
 def test_execute_script_shows_non_json_output_as_status(monkeypatch):
     """A statement with its own FORMAT clause bypasses default_format; its text
     is shown rather than failing on the JSON parse."""

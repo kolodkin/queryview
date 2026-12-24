@@ -89,10 +89,11 @@ A hook is one row of `hooks`: `workspace_id`, `name`, `script`, `every`
 workspace and name. The rows follow a renamed workspace and, like dashboards,
 keep it from being deleted.
 
-<!-- req: scripts -->
-A saved script is one row of `scripts`: `workspace_id`, `name`, `sql` and
-`updated_at`, unique per workspace and name. The rows follow a renamed
-workspace and, like dashboards and hooks, keep it from being deleted.
+- **scripts, save, row:** a saved script is one row of `scripts`: `workspace_id`,
+  `name`, `sql` and `updated_at`, unique per workspace and name.
+- **scripts, save, row, renamed:** the rows follow a renamed workspace.
+- **scripts, save, row, kept:** a script, like a dashboard or a hook, keeps
+  its workspace from being deleted.
 
 ## Strict YAML
 

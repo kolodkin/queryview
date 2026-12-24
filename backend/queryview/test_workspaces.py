@@ -156,7 +156,7 @@ def test_the_fallback_survives_renaming_the_seeded_workspace():
         _run(update_workspace("t-renamed-default", new_name=DEFAULT_WORKSPACE))
 
 
-# req: architecture/storage/scripts
+# req: scripts/save/row/kept
 def test_a_script_keeps_its_workspace_from_deletion_and_counts_as_one_entity():
     _run(create_workspace("t2-script"))
     rec = _run(resolve("t2-script"))

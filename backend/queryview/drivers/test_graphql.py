@@ -324,7 +324,7 @@ def test_list_tables_copes_with_a_complexity_limit_and_a_cached_schema(gql, path
     assert [(t["name"], t["query"]) for t in r.tables] == list(BROWSE.items())
 
 
-# req: architecture/graphql/script
+# req: scripts/graphql/document/sent, scripts/errors/stop/drivers
 def test_a_script_runs_a_document_per_semicolon_and_stops_at_the_first_error(gql):
     script = 'mutation { addItem(name: "a; b") { name } }; { failing }; mutation { addItem(name: "c") { name } }'
     first, second = _run(D.execute_script(_cfg(gql), script, None))
@@ -333,7 +333,7 @@ def test_a_script_runs_a_document_per_semicolon_and_stops_at_the_first_error(gql
     assert len(graphql_mock.ITEMS) == 251  # the document after the failure was not sent
 
 
-# req: architecture/graphql/script
+# req: scripts/graphql/mutation/result
 def test_a_script_document_may_mutate_and_its_rows_are_capped(gql):
     script = 'mutation { addItem(name: "new; one") { id name } }'
     (r,) = _run(D.execute_script(_cfg(gql), script, None))
@@ -345,7 +345,7 @@ def test_a_script_document_may_mutate_and_its_rows_are_capped(gql):
     assert len(r.rows.data) == 100 and r.truncated  # the script row cap
 
 
-# req: architecture/graphql/script
+# req: scripts/errors/stop/drivers
 def test_a_failed_script_reports_the_error(gql):
     (r,) = _run(D.execute_script(_cfg(gql), "{ failing }", None))
     assert not r.ok and r.message == "GraphQLError: boom"
@@ -432,7 +432,7 @@ def test_a_variable_is_declared_where_a_colon_follows_it():
     assert graphql.declared_variables(q) == {"limit", "where"}
 
 
-# req: architecture/graphql/script
+# req: scripts/graphql/read-only
 def test_a_read_only_connection_refuses_a_mutation_in_a_script(gql):
     script = '{ shop { name } }; mutation { addItem(name: "x") { id } }'
     first, second = _run(D.execute_script(_cfg(gql, read_only=True), script, None))

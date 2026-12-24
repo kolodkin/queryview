@@ -59,6 +59,7 @@ def test_list_tables_names_seeded_table_with_estimates(duck_path):
     assert isinstance(t["bytes"], int) and t["bytes"] > 0
 
 
+# req: scripts/rows/status/duckdb
 def test_execute_script_reports_status_statements_without_rows(duck_path):
     # DuckDB 2 returns a bare Count/Success column for DML and SET; RETURNING
     # and a query that names its column Count still carry rows.
@@ -75,6 +76,7 @@ def test_execute_script_reports_status_statements_without_rows(duck_path):
     assert duckdb.connect(duck_path).execute("SELECT sum(id) FROM items").fetchall() == [(40,)]
 
 
+# req: scripts/errors/stop/lazy
 def test_execute_script_reports_a_runtime_error_as_a_failed_statement(duck_path):
     # A relation binds lazily: the cast only fails when the rows are fetched.
     d = DuckDBDriver()
@@ -83,6 +85,7 @@ def test_execute_script_reports_a_runtime_error_as_a_failed_statement(duck_path)
     assert "abc" in results[1].message
 
 
+# req: scripts/files/duckdb/busy
 def test_a_script_waits_for_a_query_on_the_same_file_instead_of_failing(duck_path):
     # DuckDB refuses a read-write open while a read-only one is open on the
     # same file; the Explorer listing tables while a script starts did just that.
@@ -327,3 +330,16 @@ def test_a_query_cannot_leave_its_wrapper_to_run_more_statements(folder, tmp_pat
     r = _run(DuckDBDriver().run_query(DuckConfig(folder), escape, ".", 10, 0, None))
     assert isinstance(r, Err) and "one read-only query" in r.message
     assert not leak.exists()
+
+
+# req: scripts/files/duckdb/busy
+def test_a_query_fails_when_a_script_keeps_the_file_past_the_wait(duck_path, monkeypatch):
+    monkeypatch.setattr(duckdb_mod, "_GATE_WAIT_SECONDS", 0.1)
+    query = "SELECT id FROM items"
+    script = duckdb_mod._open(duck_path, None, read_only=False)
+    try:
+        r = _run(DuckDBDriver().run_query(DuckConfig(duck_path), query, None, 10, 0, None))
+        assert isinstance(r, Err) and "database file busy" in r.message
+    finally:
+        duckdb_mod._close(script)
+    _ok(DuckDBDriver().run_query(DuckConfig(duck_path), query, None, 10, 0, None))

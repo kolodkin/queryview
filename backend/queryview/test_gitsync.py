@@ -1169,7 +1169,7 @@ def _local_sql(name: str) -> str | None:
     return s["script"] if s else None
 
 
-# req: architecture/api/scripts-api
+# req: scripts/save/api
 def test_script_save_rename_delete_commit(git_env, default_ws_id):
     ws = _default_ws()
     assert _run(gitsync.save_script(ws, {"name": "load", "script": "SELECT 1"}))["committed"] is True
@@ -1186,7 +1186,7 @@ def test_script_save_rename_delete_commit(git_env, default_ws_id):
     assert _local_sql("load2") is None
 
 
-# req: architecture/api/scripts-api
+# req: scripts/save/api
 def test_sync_imports_missing_script_only(git_env, default_ws_id, tmp_path):
     _run(gitsync.save_script(_default_ws(), {"name": "kept", "script": "SELECT 'local'"}))
 
@@ -1208,7 +1208,7 @@ def test_sync_imports_missing_script_only(git_env, default_ws_id, tmp_path):
     assert _local_sql("a b") is None and _local_sql("blank") is None
 
 
-# req: architecture/api/scripts-api
+# req: scripts/save/api
 def test_save_refused_by_remote_stores_nothing(git_env, default_ws_id):
     _run(gitsync.save_script(_default_ws(), {"name": "load", "script": "SELECT 1"}))
     _refuse_pushes(git_env)

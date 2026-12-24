@@ -18,7 +18,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-# req: architecture/storage/scripts
+# req: scripts/save/row
 def test_upsert_get_list(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(upsert_script("b_load", "SELECT 2", workspace_id=default_ws_id))
@@ -31,7 +31,7 @@ def test_upsert_get_list(default_ws_id, wipe_workspace_entities):
     assert "sql" not in _run(list_scripts(default_ws_id))[0]
 
 
-# req: architecture/storage/scripts
+# req: scripts/save/row
 def test_all_scripts_names_each_workspace(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(create_workspace("scripts-all"))
@@ -46,7 +46,7 @@ def test_all_scripts_names_each_workspace(default_ws_id, wipe_workspace_entities
         _run(delete_workspace("scripts-all"))
 
 
-# req: architecture/storage/scripts
+# req: scripts/save/api
 def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(upsert_script("a_clean", "SELECT 1", workspace_id=default_ws_id))
@@ -63,7 +63,7 @@ def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
         _run(delete_script("c_clean", workspace_id=default_ws_id))
 
 
-# req: architecture/storage/scripts
+# req: scripts/save/row/renamed, scripts/save/row/kept
 def test_scripts_follow_a_renamed_workspace_and_keep_it_from_deletion(wipe_workspace_entities):
     _run(create_workspace("scripts-own"))
     ws = _run(resolve("scripts-own"))
@@ -78,6 +78,7 @@ def test_scripts_follow_a_renamed_workspace_and_keep_it_from_deletion(wipe_works
     _run(delete_workspace("scripts-owned"))
 
 
+# req: scripts/save/limits/api
 def test_fields_error():
     assert script_fields_error("a b", "SELECT 1") == "script name is letters, digits and _"
     assert script_fields_error("a" * 101, "SELECT 1") == "script name is longer than 100 characters"

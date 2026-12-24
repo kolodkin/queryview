@@ -114,14 +114,14 @@ def test_execute_script_runs_statements_in_order_and_persists(db):
     assert db.count("extra") == 1  # the write landed in the file
 
 
-# req: architecture/overview/driver-contract
+# req: architecture/overview/driver-contract, scripts/errors/stop/drivers
 def test_execute_script_stops_at_the_first_failing_statement(db):
     results = _run(db.driver.execute_script(db.config, "SELECT 1; SELECT * FROM no_such; SELECT 2", None))
     assert [r.ok for r in results] == [True, False]
     assert "no_such" in results[1].message and results[1].sql == "SELECT * FROM no_such"
 
 
-# req: architecture/overview/driver-contract
+# req: architecture/overview/driver-contract, scripts/rows/cap/drivers
 def test_execute_script_caps_rows_and_flags_truncation(db):
     many = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 150) SELECT x FROM n"
     results = _run(db.driver.execute_script(db.config, many, None))

@@ -100,12 +100,15 @@ call (`db.clearQueryCaches`, the `dbms.list…` family).
 
 ## Scripts
 
-<!-- req: script -->
-A script is split as Cypher ([scripts.md](./scripts.md)) and runs in one
-write-mode session, each statement its own auto-commit transaction, so
-`CALL { … } IN TRANSACTIONS` works. A statement that returns columns shows its
-rows; any other shows what it changed, from the server's counters
-(`2 nodes created, 1 relationship created`), or `OK`.
+A script is split as Cypher ([scripts.md](./scripts.md)).
+
+- **scripts, neo4j, transactions:** a script runs in one write-mode session, each
+  statement its own auto-commit transaction, so `CALL { … } IN TRANSACTIONS`
+  works.
+- **scripts, neo4j, status, counters:** the status names each non-zero server
+  counter, in words.
+- **scripts, neo4j, rows:** a statement that returns columns shows its rows, cut at
+  the cap.
 
 On a [read-only connection](./overview.md#read-only-connections) it runs in
 read mode instead.
