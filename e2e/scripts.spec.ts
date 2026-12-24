@@ -487,7 +487,7 @@ test("an agent push lands on the scratchpad", async ({ duckPage: page, baseURL, 
   }
 });
 
-// req: user_guide/gitsync/scripts-in-git
+// req: gitsync/scripts/commit
 test("a synced workspace commits its scripts", async ({ page, seeds, baseURL }) => {
   test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
   const name = scriptName();

@@ -162,7 +162,7 @@ test("an agent's push lands on the page as a draft", async ({ duckPage: page, ba
   }
 });
 
-// req: user_guide/gitsync/hooks-in-git
+// req: gitsync/hooks/commit
 test("a synced workspace commits its hooks", async ({ page, baseURL }) => {
   test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
   const name = `e2e_${uid(6)}`;

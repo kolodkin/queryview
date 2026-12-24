@@ -277,11 +277,10 @@ documents and imported back — one at a time or a whole workspace at once. See
 
 ## Git sync
 
-<!-- req: git-sync -->
 Dashboards can be backed up to (and restored from) each
-workspace's git repository, per entity. Connections are never written to the
-repo. See [gitsync.md](../user_guide/gitsync.md) for configuration, repository layout, and
-the UI.
+workspace's git repository, per entity. See
+[gitsync.md](../user_guide/gitsync.md) for the UI and
+[architecture/gitsync.md](./gitsync.md) for what each call does.
 
 | Method | Path              | Body                                            | Description |
 | ------ | ----------------- | ------------------------------------------------ | ----------- |

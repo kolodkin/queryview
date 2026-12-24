@@ -114,12 +114,54 @@ test("the manage panel creates, renames and deletes a workspace", async ({ page,
 // remote the backend fixture points the default workspace at, so the
 // save/restore round trip (acceptance.spec.ts) runs; on an unconfigured stack
 // that test skips and Restore renders disabled.
-// req: user_guide/gitsync/restore-ui
+// req: gitsync/remote/none
 test("git controls disabled when unconfigured", async ({ page, baseURL }) => {
   test.skip(await gitConfigured(baseURL!), "git sync is configured; disabled-state not applicable");
   await page.goto("/dashboard");
   await expect(page.getByTestId("git-restore-toggle")).toBeDisabled();
   await expect(page.getByTestId("git-commit")).toHaveCount(0); // Save commits
+});
+
+// req: gitsync/sync/imported, gitsync/conflict/kept, gitsync/conflict/settled
+test("Sync from repo imports what is new and marks what differs", async ({ page, baseURL }) => {
+  test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
+  // Another workspace on the same remote and branch stands in for another QueryView.
+  const [ws, fresh, clash] = [`e2e-${uid(6)}`, `sync new ${uid(6)}`, `sync clash ${uid(6)}`];
+  const { workspaces } = (await api(`${baseURL}/api/workspaces`)).body;
+  const branch = workspaces.find((w: { name: string }) => w.name === "default").branch;
+  await api(`${baseURL}/api/workspaces`, { json: { name: ws, remote: process.env.E2E_GIT_REMOTE, branch } });
+  const save = (name: string, html: string, workspace: string) =>
+    api(`${baseURL}/api/dashboards`, { json: { name, html, queries: {}, workspace } });
+  const importHere = (name: string, html: string) =>
+    fetch(`${baseURL}/api/import`, { method: "POST", body: `kind: dashboard\nname: ${name}\nhtml: ${html}\nqueries: {}\n` });
+  const conflict = page.getByTestId("workspace-conflicts");
+  try {
+    expect((await importHere(clash, "<p>mine</p>")).ok).toBe(true); // Import never commits
+    await save(clash, "<p>theirs</p>", ws);
+    await save(fresh, "<p>new</p>", ws);
+
+    await page.goto("/dashboard", { waitUntil: "networkidle" });
+    await page.getByTestId("workspace-switcher").click();
+    await page.getByTestId("workspace-manage").click();
+    await page.getByTestId("workspace-sync").click();
+    await expect(page.getByTestId("workspace-sync-note")).toContainText("Synced");
+    expect((await api(`${baseURL}/api/dashboards/${encodeURIComponent(fresh)}`)).body.html).toBe("<p>new</p>");
+    expect((await api(`${baseURL}/api/dashboards/${encodeURIComponent(clash)}`)).body.html).toBe("<p>mine</p>");
+    await conflict.click();
+    await expect(page.getByTestId("workspace-conflicts-panel")).toContainText(clash);
+
+    // Saving the local copy settles it.
+    await save(clash, "<p>mine</p>", "default");
+    await page.reload();
+    await expect(page.getByTestId("workspace-switcher")).toBeVisible();
+    await expect(conflict).toHaveCount(0);
+  } finally {
+    for (const n of [fresh, clash]) {
+      await api(`${baseURL}/api/dashboards/${encodeURIComponent(n)}`, { method: "DELETE", ok: false });
+      await api(`${baseURL}/api/dashboards/${encodeURIComponent(n)}?workspace=${ws}`, { method: "DELETE", ok: false });
+    }
+    await api(`${baseURL}/api/workspaces/${ws}`, { method: "PATCH", json: { remote: null }, ok: false });
+  }
 });
 
 // req: user_guide/queryview/popovers

@@ -299,7 +299,8 @@ test("a saved dashboard shows its data as it is now", async ({ page, seeds, base
   }
 });
 
-// req: user_guide/gitsync/workspace-git, user_guide/gitsync/restore-ui, user_guide/gitsync/not-in-git
+// req: gitsync/commit/dashboard, gitsync/restore/list, gitsync/restore/pick, gitsync/restore/current
+// req: gitsync/status/not-in-git
 test("git save and restore dashboard round trip", async ({ page, baseURL, seeds, shot }) => {
   test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
   // Unique per attempt: a CI retry shares the remote, which keeps the first

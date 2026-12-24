@@ -32,6 +32,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
+# req: gitsync/layout/folder-name/encoded
 def test_slug_passthrough_and_encoding():
     assert slug("top_errors") == "top_errors"
     assert slug("top errors 2.0") == "top errors 2.0"
@@ -40,6 +41,7 @@ def test_slug_passthrough_and_encoding():
     assert slug("héllo") == "h%C3%A9llo"
 
 
+# req: gitsync/layout/folder-name/encoded
 def test_unslug_inverts_slug_and_refuses_other_spellings():
     for name in ["Sales 2026", ".hidden", "100% done", "a/b\\c", "销售", "x%41", ".."]:
         assert unslug(slug(name)) == name
@@ -48,6 +50,7 @@ def test_unslug_inverts_slug_and_refuses_other_spellings():
     assert unslug(" ") is None  # a blank name can't be saved or opened by name
 
 
+# req: gitsync/layout/case-twin/checked, gitsync/layout/too-long/checked
 def test_name_error():
     assert name_error("x" * 255, []) is None
     too_long = name_error("x" * 256, [])

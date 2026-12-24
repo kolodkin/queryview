@@ -157,9 +157,13 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   Nothing is stored and nothing reaches the browser.
 - `list_dashboards()` — list saved dashboards: `{dashboards: [{name, updated_at}]}`.
 - `list_hooks()` — list saved hooks: `{hooks: [{name, every, updated_at}]}`.
-  <!-- req: git-tools -->
 - `git_history` / `git_restore` — list and restore a saved dashboard's
   versions in [workspace git](../user_guide/gitsync.md); only the user's Save commits.
+  - **gitsync, agent, tools:** these two are the only git tools: none commits.
+  - **gitsync, agent, workspace:** they work in the session's workspace, or the fallback
+    one without a session.
+  - **gitsync, agent, refused:** they serve dashboards only, and fail with the reason in a
+    workspace without a remote.
 
 A pushed dashboard's queries run through the browser's own `/api/runqueries`
 and `/api/db/query` calls; the push layer never talks to a database.
