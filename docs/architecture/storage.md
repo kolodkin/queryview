@@ -4,17 +4,26 @@ Where connections live and how they are kept: the SQLite data directory, migrati
 
 ## Storage & migrations
 
-<!-- req: data-dir -->
-State lives in one data directory (`DATA_DIR`, defaulting to `~/.queryview`),
-whose SQLite file is `db.sqlite`.
+- **storage, data dir, default:** state lives in one data directory, `DATA_DIR`,
+  `~/.queryview` when unset, which is created if missing.
+- **storage, data dir, files:** it holds the SQLite file `db.sqlite`, the key file
+  `encryption.key` and the git clones under `gitsync`.
 
-<!-- req: alembic-schema -->
 The backend is **single-process** — SQLite is single-writer, so one process owns
 the file, and no cross-process migration lock is needed. The schema is owned by
 **Alembic**: on startup the FastAPI lifespan runs `alembic upgrade head` (via
 `connect._ensure_schema()`) before serving any request, so an Alembic-managed DB
 is migrated forward in place rather than rebuilt. Migrations ship inside the
-package (`backend/queryview/migrations/`). To author a new revision after
+package (`backend/queryview/migrations/`).
+
+- **storage, schema, head:** a fresh DB is built by the migrations up to the latest
+  revision, not from the models.
+- **storage, schema, data kept:** a migration that changes a column carries the rows'
+  data over to the new shape.
+- **storage, schema, dropped:** a table or column no longer used is dropped, and a
+  downgrade restores a dropped table.
+
+To author a new revision after
 changing a model, from `backend/`:
 
 ```
@@ -55,20 +64,18 @@ driver needs no schema change.
 
 ## Config encryption
 
-<!-- req: config-encrypted -->
-The whole `config` blob is **encrypted at rest** with AES-256-GCM; the stored
-value is `base64(iv ‖ ciphertext)` (AES-GCM appends its 16-byte tag to the
-ciphertext), never plaintext. Storing the entire config (not just a password
-field) keeps the storage layer secret-agnostic. The key is resolved once and
-memoized on first use:
+Storing the entire config (not just a password field) keeps the storage layer
+secret-agnostic. The key is resolved once and memoized on first use.
 
-- `DB_ENCRYPTION_KEY` — base64 of 32 bytes, if set (use this in CI/shared envs);
-- otherwise a key is generated and written to `encryption.key` in the data dir
-  (gitignored, mode `600`).
-
-If the key changes (or a row predates encryption) the value can't be decrypted;
-a session on that connection reads as disconnected and the user reconnects,
-which re-encrypts it with the current key.
+- **storage, encryption, config:** the whole `config` blob is encrypted at rest with
+  AES-256-GCM, as `base64(iv ‖ ciphertext)`, never plaintext, and reads back as saved.
+- **storage, encryption, key, env:** `DB_ENCRYPTION_KEY`, base64 of 32 bytes, is the key
+  when set (use this in CI/shared envs).
+- **storage, encryption, key, file:** otherwise a key is generated and written to
+  `encryption.key` in the data dir, mode `600`, and reused.
+- **storage, encryption, key, changed:** a connection saved under another key can't be
+  read: a session on it reads as disconnected, and connecting again stores it under the
+  current key.
 
 A [workspace](../user_guide/workspace.md)'s git remote URL, which may embed a
 token, is encrypted with the same key, so a changed key also loses saved remote
@@ -99,19 +106,17 @@ keep it from being deleted.
 
 ## Strict YAML
 
-<!-- req: strict-yaml -->
 Every YAML file QueryView reads holds only the keys it uses. Any other key
 refuses the file by name, `unknown key 'theme'`:
 
-- an import document, and each entry of a workspace document;
-- a git-sync folder's `queries.yaml` and `meta.yaml`, a dashboard's and a
-  hook's, also in a folder an agent passes as `dir`;
-- a dashboard's query entries and params, wherever they come from;
-- the viewer server's config: its top level, `git`, and each connection.
+- **storage, files, strict, import:** in an import document, each entry of a workspace
+  document, and a dashboard's params.
+- **storage, files, strict, folder:** in a git-sync folder's `queries.yaml` and
+  `meta.yaml`, also in a folder an agent passes as `dir`; a sync skips the folder.
+- **storage, files, strict, server config:** in the viewer server's config: its top
+  level, `git`, and each connection; the server does not start.
 
-A dashboard's `meta.yaml` holds `params` only, a hook's `every` and `env`. A
-sync skips a refused folder; the viewer server does not start on a refused
-config.
+A dashboard's `meta.yaml` holds `params` only, a hook's `every` and `env`.
 
 **Why strict:** a typo that is silently dropped shows up later as a missing
 selector or a default nobody chose. A refusal names the key where it was
@@ -123,31 +128,28 @@ Query text is `query`, a `;`-separated script is `script`, and each statement
 of a script run is `statement`. The `scripts.sql` column maps to `script` in
 the API.
 
-<!-- req: legacy-sql-keys -->
-A dashboard holding the old keys still loads: a query entry's `sql` reads as
-`query` and a param's `options_sql` as `options_query`, from:
+A dashboard's old keys are a query entry's `sql` (now `query`) and a param's
+`options_sql` (now `options_query`).
 
-- a stored row;
-- the workspace's git-sync repo, the viewer server's too, at any commit;
-- a browser's `/api/runqueries` or Save body;
-- a New query draft the session kept.
+- **storage, upgrade, old keys, read:** a stored row and what a browser saves or runs
+  still load with the old keys, which read as the new ones.
+- **storage, upgrade, old keys, repo:** a workspace's git-sync repo, the viewer server's
+  too, reads them the same way, at any commit.
+- **storage, upgrade, old keys, refused:** a YAML import and an agent's tool arguments,
+  a folder passed as `dir` included, take the new names only (`sql is now query`).
 
-A YAML import and an agent's tool arguments, a folder passed as `dir`
-included, take the new names only: `sql` and `options_sql` are refused by name
-(`sql is now query`).
-
-<!-- req: upgrade-query-keys -->
 `python -m queryview.migrations.upgrade_query_keys`, run once with QueryView
-stopped, rewrites each dashboard that has an old key, in its row or in its
-repo files, and prints each one's outcome per workspace: `rewritten`,
-`skipped` or the git error.
+stopped, rewrites each dashboard that has an old key and prints each one's outcome
+per workspace: `rewritten`, `skipped` or the git error.
 
-- Without a remote it rewrites the row.
-- With one, after a merge-in, it rewrites only a dashboard whose row holds the
-  remote's latest commit of it, all in one commit
-  `dashboards: rename sql keys to query` and one push.
-- One edited locally, or behind the remote, is `skipped`: it gets the new keys
-  on its next Save.
+- **storage, upgrade, script, row:** without a remote it rewrites the row.
+- **storage, upgrade, script, repo:** with one, after a merge-in, it rewrites the row
+  and the repo files, all in one commit `dashboards: rename sql keys to query` and one
+  push.
+- **storage, upgrade, script, skipped:** a dashboard edited locally, or behind the
+  remote, is `skipped`: it gets the new keys on its next Save.
+- **storage, upgrade, script, untouched:** a dashboard without old keys stays as
+  written.
 
 **Why a one-off script:** the rewrite commits to the user's remote, and an
 older QueryView reading that repo refuses the new keys, so the operator

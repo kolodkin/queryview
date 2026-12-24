@@ -575,7 +575,7 @@ def test_a_local_edit_on_an_unchanged_repo_copy_is_not_a_conflict(git_env):
     assert all(c["name"] != "gs edited" for c in r["conflicts"])
 
 
-# req: architecture/storage/strict-yaml, gitsync/layout/files
+# req: gitsync/layout/files, storage/files/strict/folder
 @pytest.mark.parametrize(
     "meta, said", [("name: other\n", "meta.yaml: unknown key 'name'"), ("- x\n", "meta.yaml must be a mapping")]
 )
@@ -1015,7 +1015,7 @@ def test_a_folder_slug_would_not_write_is_skipped(git_env, tmp_path, caplog):
     assert "dashboards/fn%41" in caplog.text  # said, not silent
 
 
-# req: architecture/storage/strict-yaml
+# req: storage/files/strict/folder
 def test_a_folder_whose_meta_yaml_has_an_unknown_key_is_not_imported(git_env, tmp_path):
     _run(gitsync.save(_default_ws(), _dash("fn seed", "<p>s</p>")))
     _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn num", "name: 2024\n"))
@@ -1319,7 +1319,7 @@ def _remote_file(remote, name: str, file: str) -> str:
     ).stdout
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage/upgrade/script/repo
 def test_upgrade_rewrites_and_pushes_a_current_dashboard(git_env):
     _store_legacy(_default_ws(), "gs legacy")
     _store_legacy(_default_ws(), "gs legacy two")
@@ -1337,7 +1337,7 @@ def test_upgrade_rewrites_and_pushes_a_current_dashboard(git_env):
     assert "gs legacy" not in _run(gitsync.upgrade_legacy(_default_ws()))  # nothing left to rewrite
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage/upgrade/script/skipped
 def test_upgrade_skips_a_locally_edited_dashboard(git_env):
     _store_legacy(_default_ws(), "gs legacy edited")
     before = _remote_log(git_env)
@@ -1351,7 +1351,7 @@ def test_upgrade_skips_a_locally_edited_dashboard(git_env):
     assert _html("gs legacy edited") == "<p>local</p>"
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage/upgrade/script/skipped
 def test_upgrade_skips_a_dashboard_the_remote_moved_past(other_instance, git_env):
     _store_legacy(_default_ws(), "gs legacy moved")
     _run(gitsync.sync(other_instance))
@@ -1361,7 +1361,7 @@ def test_upgrade_skips_a_dashboard_the_remote_moved_past(other_instance, git_env
     assert "sql: SELECT 1" in _remote_file(git_env, "gs legacy moved", "queries.yaml")
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage/upgrade/script/repo
 def test_upgrade_rewrites_the_repo_copy_of_a_dashboard_imported_with_new_keys(other_instance, git_env):
     _store_legacy(other_instance, "gs legacy imported")  # an older QueryView wrote the repo
     _run(gitsync.sync(_default_ws()))  # this one imports it: the row already has the new keys
@@ -1370,7 +1370,7 @@ def test_upgrade_rewrites_the_repo_copy_of_a_dashboard_imported_with_new_keys(ot
     assert "query: SELECT 1" in _remote_file(git_env, "gs legacy imported", "queries.yaml")
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage/upgrade/script/untouched
 def test_upgrade_leaves_a_dashboard_without_old_keys_as_written(git_env):
     _save("gs current keys", "<p>1</p>")
     _run(_astore(_default_ws(), "gs current keys"))
@@ -1379,7 +1379,7 @@ def test_upgrade_leaves_a_dashboard_without_old_keys_as_written(git_env):
     assert _remote_log(git_env) == before
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage/upgrade/script/row
 def test_upgrade_without_a_remote_rewrites_the_row():
     ws = _default_ws()
     _run(upsert_dashboard("gs legacy local", "<p>1</p>", _LEGACY_QUERIES, _LEGACY_PARAMS, workspace_id=ws.id))
@@ -1388,7 +1388,7 @@ def test_upgrade_without_a_remote_rewrites_the_row():
     _run(delete_dashboard("gs legacy local", workspace_id=ws.id))
 
 
-# req: architecture/storage/legacy-sql-keys
+# req: storage/upgrade/old-keys/repo, storage/upgrade/old-keys/refused
 def test_a_repo_folder_reads_the_old_keys_and_an_agents_folder_refuses_them():
     files = {"dashboard.html": "", "queries.yaml": "q:\n  connection: warehouse\n  sql: SELECT 1\n"}
     read = dashboard_from_files(files, legacy=True)

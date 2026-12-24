@@ -81,7 +81,7 @@ def test_rejects_a_bad_interval(tmp_path, interval):
         load_config(_write(tmp_path, doc))
 
 
-# req: architecture/storage/strict-yaml
+# req: storage/files/strict/server-config
 def test_rejects_an_unknown_key_by_name(tmp_path):
     conn = _sqlite(tmp_path)
     for doc, said in (

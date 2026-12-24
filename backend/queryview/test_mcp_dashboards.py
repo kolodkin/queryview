@@ -168,7 +168,7 @@ def test_a_malformed_entry_is_refused():
     assert out == {"ok": False, "message": "query 'orders': connection must be a non-empty string"}
 
 
-# req: architecture/storage/legacy-sql-keys
+# req: storage/upgrade/old-keys/refused
 def test_the_old_keys_are_refused_by_name(tmp_path):
     sid = _connected_session("rd-old-keys")
     out = _run(run_dashboard(sid, {"orders": {"connection": "warehouse", "sql": "SELECT 1"}}))

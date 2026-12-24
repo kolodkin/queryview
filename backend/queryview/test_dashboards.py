@@ -400,7 +400,7 @@ def test_dashboards_save_federated_entries():
     assert (r.status_code, r.json()["message"]) == (400, MIXED)
 
 
-# req: architecture/storage/legacy-sql-keys
+# req: storage/upgrade/old-keys/read
 def test_a_row_and_a_browser_body_with_the_old_keys_read_as_query(default_ws_id):
     old_entry = {"connection": "warehouse", "sql": "SELECT 1"}
     old_param = {"name": "region", "options_sql": "SELECT r", "connection": "warehouse"}

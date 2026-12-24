@@ -336,7 +336,7 @@ def test_import_refuses_bad_script(default_ws_id):
     assert _run(saved_scripts.get_script("yio_ok", default_ws_id)) is None
 
 
-# req: architecture/storage/legacy-sql-keys
+# req: storage/upgrade/old-keys/refused
 def test_a_file_with_the_old_keys_is_refused_by_name(default_ws_id):
     old_query = {"queries": {"orders": {"connection": "warehouse", "sql": "SELECT 1"}}}
     old_param = {"params": [{"name": "region", "options_sql": "SELECT r"}]}
@@ -352,7 +352,7 @@ def test_a_file_with_the_old_keys_is_refused_by_name(default_ws_id):
     assert str(e.value) == "malformed script document: sql is now script"
 
 
-# req: architecture/storage/strict-yaml
+# req: storage/files/strict/import
 @pytest.mark.parametrize(
     "doc, said",
     [

@@ -345,6 +345,18 @@ def test_runqueries_with_params_allows_no_queries(tmp_path):
     assert r.json()["results"] == {} and r.json()["params"][0]["value"] == "eu"
 
 
+# req: storage/upgrade/old-keys/read
+def test_runqueries_reads_the_old_keys(tmp_path):
+    c = _duck(tmp_path, "old-keys-run")
+    body = {
+        "queries": {"q": {"connection": "old-keys-run", "sql": "SELECT {r} AS v"}},
+        "params": [{"name": "r", "options_sql": "SELECT 'eu'", "connection": "old-keys-run"}],
+    }
+    r = c.post("/api/runqueries", json=body)
+    assert r.status_code == 200, r.text
+    assert r.json()["results"] == {"q": {"v": ["eu"]}}
+
+
 # req: dashboard/run/as-written
 def test_runqueries_without_params_is_unchanged(tmp_path):
     c = _duck(tmp_path, "params-none")
