@@ -40,8 +40,9 @@ Stated on the page that owns them:
 - How a dashboard's HTML is isolated: [below](#isolation--security).
 - The redirect onto the MCP mount: [api.md](./api.md).
 
-<!-- req: driver-contract -->
-Every registered driver answers the shared operations (parse, config round trip, tables, fields, rows, text, databases) with the same typed results or an error.
+- **query, drivers, contract:** every driver takes the same calls (parse, config round
+  trip, tables, fields, rows, text, databases, script) and answers with the same
+  typed results, or an error.
 
 <!-- req: static-spa -->
 The backend serves the built SPA's files, falls back to `index.html` for client-side routes, and answers `404` for a missing file.
@@ -51,12 +52,16 @@ The backend serves the built SPA's files, falls back to `index.html` for client-
 
 ## Table listing per driver
 
-<!-- req: table-listing -->
 [`GET /api/db/tables`](./api.md) lists tables through the driver's
-`list_tables`. The session layer attaches each entry's `query`, the browse
-SELECT quoted with the driver's own identifier quote, so the frontend never
-guesses dialect quoting; a driver with a database picker answers `no-database`
-until one is selected.
+`list_tables`.
+
+- **explorer, tables, listed, query:** the session layer attaches each entry's
+  `query`, the browse SELECT quoted with the driver's own identifier quote, so the
+  frontend never guesses dialect quoting.
+- **explorer, tables, listed, no database:** a driver with a database picker answers
+  `no-database` until one is selected.
+- **explorer, tables, estimates, drivers:** each driver's names and estimates come from
+  the source in the table below.
 
 Rows and bytes are cheap engine estimates, never a `COUNT(*)` scan, and null
 when the engine doesn't track them:
@@ -71,6 +76,35 @@ when the engine doesn't track them:
 | DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) |
 | DuckDB folder | the selected folder's data files and `*.<ext>` globs ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)) | rows null (never scanned); bytes = file size, summed for a glob |
 | SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) |
+
+## DuckDB folders
+
+A DuckDB connection on a folder opens `:memory:` with `file_search_path` set to
+the root ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)).
+
+- **explorer, folder, menu, one level:** a listing holds the selected folder, its
+  parents and its own subfolders, never the whole tree; hidden entries and symlinks
+  are skipped.
+- **explorer, folder, files, reader:** a file's browse query is the matching reader,
+  e.g. `SELECT * FROM read_csv('items.csv')`, with the compression named.
+- **explorer, folder, files, from root:** queries name a file by its path from the
+  root, so SQL reads the same file whichever folder is selected.
+- **explorer, folder, files, skipped:** hidden files, symlinks and names with `*`, `?`
+  or `[` are not listed.
+- **explorer, folder, glob, named files:** a `*.<ext>` entry's query names the listed
+  files one by one, so it never reads a skipped or cut one.
+- **explorer, folder, union, globs only:** the union flag changes only the `*.<ext>`
+  queries.
+- **explorer, folder, max entries, level:** the limit, read from the session, cuts the
+  level shown, never the path to the selected folder.
+- **explorer, folder, reach, checked:** a path is checked one step at a time: a hidden,
+  `..` or empty step refuses it, and a symlink or a missing one ends it there.
+- **explorer, folder, gone, nearest:** a rebuilt session whose folder is gone stops at
+  the nearest parent, and its row is updated to match.
+- **explorer, folder, gone, root:** a root that is gone is an error, never a new
+  database file in its place.
+- **connect, folder, comma:** **Test** and connecting both refuse a root with a comma,
+  which DuckDB reads as a list.
 
 ## Isolation & security
 

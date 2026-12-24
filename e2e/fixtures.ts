@@ -422,9 +422,10 @@ export async function connect(page: Page, c: DriverCase, seed: string, readOnly 
 export const connectNeo4j = (page: Page): Promise<void> =>
   connectSession(page, { type: "neo4j", ...SERVERS.neo4j }, "neo4j");
 
-/** Connect to the mock GraphQL API at `url` (`seeds.graphql()`). */
-export const connectGraphql = (page: Page, url: string): Promise<void> =>
-  connectSession(page, { type: "graphql", url: `${url}/graphql` });
+/** Connect to the mock GraphQL API at `url` (`seeds.graphql()`), on one of its
+ * `paths` (`graphql_mock`). */
+export const connectGraphql = (page: Page, url: string, path = "/graphql"): Promise<void> =>
+  connectSession(page, { type: "graphql", url: `${url}${path}` });
 
 /** Start the mock GraphQL server the backend tests use
  * (`queryview.drivers.graphql_mock`) on a free port. */

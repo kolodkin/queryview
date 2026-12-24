@@ -89,11 +89,12 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - **scripts, agent, push, refused:** a push fails for an unknown id, a held lock
     (`blocked, user editing`), or a session whose Scripts page can't open yet
     (`not connected`, `select a database first`).
-  <!-- req: open-explorer -->
 - `open_explorer(session_id, table?)` —
   send the browser to the session's [Explorer](../user_guide/explorer.md), on
-  `table` when given (refused when the database doesn't list it). Returns
-  `{ok, message, database}`.
+  `table` when given. Returns `{ok, message, database}`.
+  - **explorer, agent, missing:** a table the database doesn't list is refused before
+    anything is pushed, unless the list was cut at its limit.
+  - **explorer, agent, push:** it pushes the table's name, or none, to the armed tab.
   <!-- req: push-dashboard -->
 - `push_dashboard(session_id, html?, queries?, params?, name?, dir?)` — push a
   dashboard **draft**; the browser navigates to it and renders it. Without

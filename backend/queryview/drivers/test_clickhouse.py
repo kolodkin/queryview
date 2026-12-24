@@ -139,6 +139,7 @@ def test_list_databases_lists_only_a_configured_database(monkeypatch):
     assert seen["database"] == "sales_reporting"
 
 
+# req: explorer/tables/estimates/drivers
 def test_list_tables_parses_rows_and_bytes_with_nulls(monkeypatch):
     d = ClickHouseDriver()
     seen = {}

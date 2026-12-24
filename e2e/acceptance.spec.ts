@@ -208,7 +208,8 @@ test("a script runs its writes and stops at the first error", async ({ page, see
   }
 });
 
-// req: user_guide/explorer/browse-tables
+// req: explorer/tables/listed, explorer/tables/estimates, explorer/rows/open, explorer/rows/fields
+// req: explorer/rows/order, explorer/rows/pages
 for (const c of CASES) {
   test(`explorer browse, order, fields, paginate [${c.id}]`, async ({ page, seeds, shot }) => {
     await connect(page, c, await seeds[c.seed]());

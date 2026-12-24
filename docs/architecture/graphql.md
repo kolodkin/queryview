@@ -32,25 +32,26 @@ as `Authorization: Bearer …`.
 
 ## Root fields as tables
 
-<!-- req: browse -->
 The Explorer's table list is the root query fields, sorted, with no counts or
-sizes. Each carries the query that browses it: the field with the scalar
-fields of the type it returns.
+sizes. Each carries the query that browses it.
 
-- A field returning a scalar is left out, as is one whose argument is required
-  and is not a paging argument.
-- A type with no scalar fields of its own (`itemPage { info results }`)
-  selects each object field's scalars, one level down.
-- A Relay connection selects `pageInfo { endCursor hasNextPage }` and its
-  `nodes`, or its `edges { node }`.
-- Paging arguments become [paging variables](#paging), declared with the
-  argument's own type. The first match wins: `first` with `after`; `page` with
-  `perPage`, `pageSize` or `limit`; `limit` or `take` with `offset` or `skip`.
+- **explorer, graphql, fields, left out:** a field returning a scalar is left out, as
+  is one whose argument is required and is not a paging argument.
+- **explorer, graphql, fields, introspection:** introspection asks for the query type's
+  fields, then only the types the list needs, 50 to a request, shallow enough for
+  an API that limits query depth.
+- **explorer, graphql, rows, scalars:** the query selects the scalar fields of the type
+  the field returns; a type with none (`itemPage { info results }`) selects each
+  object field's scalars, one level down.
+- **explorer, graphql, rows, connection:** a Relay connection selects `pageInfo {
+  endCursor hasNextPage }` and its `nodes`, or its `edges { node }`.
+- **explorer, graphql, rows, paging:** paging arguments become
+  [paging variables](#paging), declared with the argument's own type.
+- **explorer, graphql, refused, message:** an API that refuses introspection gives an
+  error quoting its refusal; queries still run.
 
-Introspection never asks for the whole schema: the query type's name, its
-fields, then only the types the list needs, 50 to a request, each request
-shallow enough for an API that limits query depth. An API that refuses
-introspection gives an error quoting its refusal; queries still run.
+The first match wins: `first` with `after`; `page` with `perPage`, `pageSize` or
+`limit`; `limit` or `take` with `offset` or `skip`.
 
 ## Values
 

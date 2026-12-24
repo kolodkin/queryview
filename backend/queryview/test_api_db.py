@@ -122,7 +122,7 @@ def test_session_only_connect_lists_for_its_session_only():
     assert "so-duck" not in {x["name"] for x in other.get("/api/db/connections").json()["connections"]}
 
 
-# req: architecture/api/session-scoped-api
+# req: architecture/api/session-scoped-api, explorer/folder/gone/nearest
 def test_folder_connection_lands_on_root_with_tables_and_union(tmp_path):
     for name in ("a.csv", "b.csv"):
         (tmp_path / name).write_text("id\n1\n")
@@ -157,6 +157,7 @@ def test_folder_connection_lands_on_root_with_tables_and_union(tmp_path):
     assert _row(sid).database == "."
 
 
+# req: explorer/folder/max-entries/level
 def test_folder_lists_are_cut_at_the_explorer_max_entries(tmp_path):
     for i in range(1, 13):
         (tmp_path / f"f{i:02d}.csv").write_text("id\n1\n")
@@ -177,6 +178,7 @@ def test_folder_lists_are_cut_at_the_explorer_max_entries(tmp_path):
     assert len(r["databases"]) == 13 and r.get("databases_truncated") is None
 
 
+# req: explorer/folder/gone/root
 def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(tmp_path):
     root = tmp_path / "exports"
     root.mkdir()
@@ -193,7 +195,8 @@ def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(t
     assert not root.exists()
 
 
-# req: architecture/api/session-scoped-api
+# req: architecture/api/session-scoped-api, explorer/folder/reach/checked, explorer/folder/gone/nearest
+# req: explorer/folder/max-entries/level
 def test_folders_past_the_limit_stay_reachable_by_path(tmp_path):
     root = tmp_path / "root"
     for i in range(1, 13):

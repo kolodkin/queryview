@@ -71,7 +71,7 @@ test("a query cannot write", async ({ neo4jPage: page }) => {
   await expect(frame.getByTestId("qv-error")).toContainText("read access mode");
 });
 
-// req: user_guide/explorer/neo4j-labels
+// req: explorer/neo4j/labels, explorer/neo4j/nodes
 test("the Explorer lists labels with node counts", async ({ neo4jPage: page, shot }) => {
   await page.getByTestId("nav-explorer").click();
   for (const [label, count] of [["QvPerson", 3], ["QvCompany", 2], ["QvProduct", 1]] as const) {
@@ -84,8 +84,7 @@ test("the Explorer lists labels with node counts", async ({ neo4jPage: page, sho
   await shot("neo4j explorer label");
 });
 
-// req: user_guide/explorer/neo4j-graph
-// req: user_guide/graph/neighbourhood
+// req: user_guide/graph/neighbourhood, explorer/neo4j/graph
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvPerson").click();

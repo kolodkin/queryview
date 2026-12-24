@@ -43,11 +43,12 @@ A result is the same `meta` and row-major `data` every driver returns.
 
 ## Labels as tables
 
-<!-- req: browse -->
-The Explorer's table list is the database's node labels, sorted. Each carries
-its node count, read from Neo4j's count store (no scan), no size, and the
-query that browses it: ``MATCH (n:`Label`) RETURN n``, a backtick in the label
-doubled and a backslash written as its escape, so no label can end the name. The database list leaves out `system`.
+The Explorer's table list is the database's node labels, sorted.
+
+- **explorer, neo4j, labels, counts:** each label carries its node count, read from
+  Neo4j's count store (no scan) in one round trip, and no size.
+- **explorer, neo4j, nodes, quoted:** in a label's browse query a backtick is doubled
+  and a backslash written as its escape, so no label can end the name.
 
 ## Paging
 

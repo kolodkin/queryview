@@ -24,7 +24,8 @@ async function pickFolder(page: Page, name: string): Promise<void> {
 // The table names, not their sizes.
 const names = (page: Page) => page.locator('[data-testid="explorer-table"] > span:first-child');
 
-// req: user_guide/explorer/folder-navigation
+// req: explorer/folder/root, explorer/folder/pill, explorer/folder/menu, explorer/folder/files, explorer/folder/path
+// req: explorer/folder/glob
 test("folder connection navigates folders and browses files", async ({ page, seeds, shot }) => {
   const folder = await seeds.folder();
   await connectFolder(page, folder);
@@ -68,7 +69,7 @@ test("folder connection navigates folders and browses files", async ({ page, see
   await shot("union by name: glob entry across both files");
 });
 
-// req: user_guide/explorer/folder-union-by-name
+// req: explorer/folder/union
 test("union by name adds columns only some files have", async ({ page, seeds, shot }) => {
   await connectFolder(page, await seeds.mixedFolder());
   await tableRow(page, "*.csv").click();
@@ -87,7 +88,7 @@ test("union by name adds columns only some files have", async ({ page, seeds, sh
   await shot("glob with union by name: shared columns aligned, city added");
 });
 
-// req: user_guide/explorer/folder-max-entries
+// req: explorer/folder/max-entries, explorer/folder/max-entries/remembered
 test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   const nums = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
   const files = nums.map((n) => `f${n}.csv`);

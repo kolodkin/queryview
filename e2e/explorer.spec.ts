@@ -15,7 +15,7 @@ const hold = (ms: number) => async (route: Route) => {
   await route.continue().catch(() => {});
 };
 
-// req: user_guide/explorer/browse
+// req: explorer/rows/newest
 test("explorer stale run does not overwrite the newest", async ({ duckPage: page }) => {
   // Adding an order-by column and flipping its direction fire two browse runs
   // back to back. The two are held at the network and released in reverse,
@@ -55,7 +55,7 @@ test("explorer stale run does not overwrite the newest", async ({ duckPage: page
   await expect(output.locator("tbody tr").first()).toContainText("gamma");
 });
 
-// req: user_guide/explorer/refresh
+// req: explorer/refresh
 test("refresh reloads the rows from the database", async ({ page, seeds }) => {
   // The refresh button next to the table name re-runs the browse query: a row
   // inserted since the last load appears, and the loader shows while the
@@ -85,7 +85,7 @@ test("refresh reloads the rows from the database", async ({ page, seeds }) => {
 
 // Drivers that flag views: they follow the tables under a Views heading.
 for (const c of CASES.filter((c) => ["clickhouse", "postgres", "mysql"].includes(c.id))) {
-  // req: user_guide/explorer/sidebar
+  // req: explorer/tables/views
   test(`views are listed under their own heading [${c.id}]`, async ({ page, seeds, shot }) => {
     await seeds[c.seed]();
     // ClickHouse runs over HTTP with no default database, so it qualifies names.
@@ -115,7 +115,7 @@ for (const c of CASES.filter((c) => ["clickhouse", "postgres", "mysql"].includes
   });
 }
 
-// req: user_guide/explorer/sidebar-width
+// req: explorer/sidebar/width, explorer/sidebar/remembered
 test("sidebar width is draggable and remembered", async ({ page, seeds, shot }) => {
   // The Tables sidebar resizes from its right edge so long names need not be
   // truncated. The width is remembered per view and survives a reload; the
@@ -161,7 +161,7 @@ test("sidebar width is draggable and remembered", async ({ page, seeds, shot }) 
   await expect(page.getByTestId("explorer-sidebar-reset")).toHaveCount(0);
 });
 
-// req: user_guide/explorer/loading
+// req: explorer/rows/loading
 test("panels show loaders until data arrives", async ({ duckPage: page, shot }) => {
   // Already on the explorer, so reload to refetch the list with the response held back.
   await page.route("**/api/db/tables", hold(500));
@@ -181,7 +181,7 @@ test("panels show loaders until data arrives", async ({ duckPage: page, shot }) 
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-// req: user_guide/explorer/sidebar
+// req: explorer/tables/copy
 test("table copy puts the name on the clipboard", async ({ page, context, seeds }) => {
   // Each table row's copy icon copies its name without opening the table.
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -193,7 +193,7 @@ test("table copy puts the name on the clipboard", async ({ page, context, seeds 
   await expect(page).not.toHaveURL(/table=/);
 });
 
-// req: user_guide/explorer/table-search
+// req: explorer/sidebar/search
 test("table filter narrows the sidebar", async ({ page, seeds }) => {
   // Typing in the sidebar search narrows the list case-insensitively; Enter
   // opens the first match, and a miss says so.

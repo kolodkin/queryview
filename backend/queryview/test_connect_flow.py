@@ -125,7 +125,7 @@ def test_list_connections_carries_card_metadata(monkeypatch):
     assert cards[0]["name"] == "gamma"
 
 
-# req: architecture/overview/table-listing
+# req: explorer/tables/listed/query
 def test_list_tables_routes_to_driver_and_skips_db_gate(monkeypatch):
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
     sid = "s-tables"
@@ -152,7 +152,7 @@ def test_run_query_requires_database_when_picker_present(monkeypatch):
     assert out["ok"] is False and out["reason"] == "no-database"
 
 
-# req: architecture/overview/table-listing
+# req: explorer/tables/listed/no-database
 def test_list_tables_requires_database_when_picker_present(monkeypatch):
     class _WithDbs(_FakeDriver):
         type = "fakedb2"

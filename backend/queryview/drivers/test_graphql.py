@@ -269,7 +269,8 @@ BROWSE = {
 }
 
 
-# req: architecture/graphql/browse
+# req: explorer/graphql/fields/left-out, explorer/graphql/rows/scalars, explorer/graphql/rows/connection
+# req: explorer/tables/estimates/drivers
 def test_list_tables_lists_root_fields_with_their_browse_query(gql):
     r = _run(D.list_tables(_cfg(gql), None))
     assert isinstance(r, TablesResult)
@@ -277,7 +278,7 @@ def test_list_tables_lists_root_fields_with_their_browse_query(gql):
     assert all(t["rows"] is None and t["bytes"] is None for t in r.tables)
 
 
-# req: architecture/graphql/browse
+# req: explorer/graphql/rows/paging
 @pytest.mark.parametrize("name", sorted(BROWSE))
 def test_every_browse_query_runs_and_pages(gql, name):
     cursor_paged = name == "itemsConnection"  # a cursor query has no page at an offset
@@ -287,7 +288,7 @@ def test_every_browse_query_runs_and_pages(gql, name):
         assert _ids(r) == _span(6, 10)
 
 
-# req: architecture/graphql/browse
+# req: explorer/graphql/refused/message
 def test_refused_introspection_says_so_and_queries_still_run(gql):
     r = _run(D.list_tables(_cfg(gql, "/noschema"), None))
     assert r == Err(
@@ -296,7 +297,7 @@ def test_refused_introspection_says_so_and_queries_still_run(gql):
     assert isinstance(_run(D.run_query(_cfg(gql, "/noschema"), "{ shop { name } }", None, 10, 0, None)), RowsResult)
 
 
-# req: architecture/graphql/browse
+# req: explorer/graphql/fields/left-out, explorer/graphql/rows/paging
 def test_a_required_paging_argument_is_filled_not_a_reason_to_hide_the_field():
     non_null_int = {"kind": "NON_NULL", "name": None, "ofType": {"kind": "SCALAR", "name": "Int", "ofType": None}}
     string = {"kind": "SCALAR", "name": "String", "ofType": None}
@@ -316,7 +317,7 @@ def test_a_required_paging_argument_is_filled_not_a_reason_to_hide_the_field():
     assert graphql.browse_query(field, types, set()) is None
 
 
-# req: architecture/graphql/browse
+# req: explorer/graphql/fields/introspection
 @pytest.mark.parametrize("path", ["/limited", "/cached"])
 def test_list_tables_copes_with_a_complexity_limit_and_a_cached_schema(gql, path):
     r = _run(D.list_tables(_cfg(gql, path), None))

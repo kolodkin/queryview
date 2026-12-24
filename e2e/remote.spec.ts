@@ -33,7 +33,7 @@ test("the agent never switches the user's session", async ({ page, seeds, baseUR
   await other.drop();
 });
 
-// req: architecture/mcp/open-explorer
+// req: explorer/agent
 test("mcp open_explorer browses the table", async ({ page, seeds, baseURL }) => {
   await seeds.testDb();
   await connect(page, CH, chDb());

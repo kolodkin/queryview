@@ -81,6 +81,7 @@ def test_run_query_builds_aliased_double_quoted_sql(monkeypatch):
     assert isinstance(csv, TextResult) and csv.text == "name\nalpha"
 
 
+# req: explorer/tables/estimates/drivers
 def test_list_tables_queries_public_schema_with_estimates(monkeypatch):
     d = PostgresDriver()
     captured = {}

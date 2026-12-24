@@ -170,7 +170,7 @@ def test_type_names():
     ]
 
 
-# req: architecture/neo4j/browse
+# req: explorer/neo4j/nodes/quoted
 def test_browse_query_quotes_the_label():
     assert browse_query("Person") == "MATCH (n:`Person`) RETURN n"
     assert browse_query("My `odd` Label") == "MATCH (n:`My ``odd`` Label`) RETURN n"
@@ -178,7 +178,7 @@ def test_browse_query_quotes_the_label():
     assert browse_query("X\\u0060) RETURN 1 //") == "MATCH (n:`X\\u005cu0060) RETURN 1 //`) RETURN n"
 
 
-# req: architecture/neo4j/browse
+# req: explorer/neo4j/labels/counts, explorer/tables/estimates/drivers
 def test_list_tables_lists_labels_with_counts(monkeypatch):
     log = fake_bolt(
         monkeypatch,

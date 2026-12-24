@@ -10,13 +10,13 @@ order-by select the [dashboard widget](./query.md#fields-selection--ordering) us
 
 ## Browse tables
 
-<!-- req: browse-tables -->
 You can browse tables and page through their rows without typing SQL.
 
-- The connected database's tables are listed, with row estimates where the
+- **explorer, tables, listed:** the sidebar lists the connected database's tables.
+- **explorer, tables, estimates:** each has its row estimate and size, where the
   database keeps them.
-- Picking a table shows its rows.
-- The rows can be ordered by a column, a column hidden, and the rows paged.
+- **explorer, rows, open:** picking a table shows its rows and puts the table in the
+  URL.
 
 ## What's on the page
 
@@ -35,99 +35,98 @@ You can browse tables and page through their rows without typing SQL.
 +------------------------------------------------------------+
 ```
 
-<!-- req: sidebar -->
-- **Sidebar** — the tables of the session's selected database. A DuckDB folder connection adds a **Union by name**
-  checkbox beside the heading (see [DuckDB folder mode](#duckdb-folder-mode)).
-  ClickHouse, Postgres and MySQL views (materialized ones included) follow
-  the tables under a **Views** heading; other drivers list views among the tables.
-  Each entry shows the engine's row-count and size estimates under the name
-  (e.g. `1.2K rows · 3.4MB`), and a **copy** icon
-  that copies the name without opening the table. Row counts abbreviate with K/M/G/T/P at each power of
-  1000, byte sizes with KB/MB/GB/TB/PB at each power of 1024; an estimate the
-  engine doesn't track (views, a never-analyzed Postgres table) is simply
-  omitted. The list refreshes when the active database changes (via the
-  connection pill); a selected table that no longer exists is deselected.
-  <!-- req: table-search -->
-- **Table search** — the box above the list filters it by case-insensitive
-  substring of the name; Enter opens the first match.
-  <!-- req: sidebar-width -->
-- **Sidebar width** — drag the panel's right edge for names too long to fit the
-  256px default (200–600px); ←/→ nudge it, Home or a double-click resets, as
-  does a **Reset width** button beside the *Tables* heading. A name that still
-  overflows truncates, with the full name as a tooltip. The width persists
-  with the session.
-- **Rows panel** — the selected table's rows. The selection lives in the URL
-  (`/explorer?table=<name>`), with the shown columns and sort, so reloads and
-  links land on the same view (see
-  [session.md](./session.md#links-carry-the-connection)).
+- **explorer, tables, views:** views follow the tables, under a **Views** heading of
+  their own.
+- **explorer, tables, copy:** a copy icon copies a table's name without opening the
+  table.
+- **explorer, sidebar, search:** the box above the list filters it by part of a name,
+  in any case; Enter opens the first match, and no match says so.
+- **explorer, sidebar, width:** dragging the panel's right edge, or ←/→ on it,
+  makes room for long names, and **Reset width** goes back to the default.
+- **explorer, sidebar, remembered:** the width is kept with the session, over a
+  reload.
+- **explorer, rows, loading:** panels show *Loading tables…* and *Loading rows…*
+  until the data arrives.
+
+The sidebar is 256px wide by default and 200–600px when dragged; Home or a
+double-click on the edge resets it too. A name that still overflows truncates,
+with the full name as a tooltip. The URL (`/explorer?table=<name>`) also holds the
+shown columns and sort, so reloads and links land on the same view
+([session.md](./session.md#links-carry-the-connection)). A DuckDB folder
+connection adds a **Union by name** checkbox beside the heading
+([DuckDB folder mode](#duckdb-folder-mode)).
+
 - **Viewport height** — the page fills the window (min 30rem, then the page
   scrolls); the table list and rows grid scroll
   internally, keeping the grid's horizontal scrollbar on screen.
-  <!-- req: loading -->
-- **Loading** — panels show *Loading tables…* / *Loading rows…* rather than
-  sitting empty. Re-running a loaded table (paging, a new order-by) keeps its
-  rows on screen, dimmed, with a spinner by the table name.
 - Without a ready connection the page shows a hint to connect on the Connect
   page first; connection state is shared app-wide (see
   [queryview.md](./queryview.md)).
 
 ## Browsing behavior
 
-<!-- req: browse -->
 Selecting a table describes `SELECT * FROM "<table>"` to populate the pickers,
-then loads the first page. The pickers are the query panel's, with the same
-semantics:
+then loads the first page. The pickers are the query panel's.
 
-- **Select fields** — client-side column visibility only; no re-run.
-- **Order by** — server-side `ORDER BY`; toggling a column or flipping its
-  ASC/DESC direction re-runs the query immediately (browsing wants instant
-  feedback, so unlike the query panel there is no separate Run button).
-  <!-- req: refresh -->
-- **Refresh** — the ↻ after the table name re-runs the browse query at the
-  current offset; the row loader shows meanwhile.
-- **Pagination** — Limit (applies on blur) plus Previous/Next.
-- **Long values** — columns fit their widest value, capped at 50 characters;
-  longer values scroll inside their cell and get a button opening the
-  parsed/raw [cell popup](./query.md#long-values).
+- **explorer, rows, fields:** **Fields** hides and shows columns without running the
+  query again.
+- **explorer, rows, order:** adding an **Order by** column or flipping its direction
+  re-runs the query at once: there is no Run button.
+- **explorer, rows, pages:** **Limit** applies on blur, and **Previous** and **Next**
+  page through the rows.
+- **explorer, rows, newest:** when runs overlap, the rows shown are the newest run's.
+- **explorer, refresh:** the ↻ after the table name runs the query again and shows
+  the loader meanwhile.
+
+A re-run keeps the rows on screen, dimmed, with a spinner by the table name. A
+refresh stays at the current offset. Columns fit their widest value, capped at 50
+characters; longer values scroll inside their cell and get a button opening the
+parsed/raw [cell popup](./query.md#long-values).
 
 The browse SELECT always selects `*`, quoted for the connection's driver; where
 each driver's names and estimates come from is in
 [overview.md](../architecture/overview.md#table-listing-per-driver).
 
+- **explorer, agent:** an [agent](./mcp.md) can send an armed tab to the Explorer, onto
+  a table of the session's database.
+
 ## Neo4j labels
 
-<!-- req: neo4j-labels -->
-On a Neo4j connection the sidebar lists the database's node labels, each with
-its node count. Opening a label browses its nodes with
-``MATCH (n:`Label`) RETURN n``. Relationship types are not listed; query them
-on the [Dashboard page](./query.md#cypher-on-neo4j).
+- **explorer, neo4j, labels:** on a Neo4j connection the sidebar lists the
+  database's node labels, each with its node count.
+- **explorer, neo4j, nodes:** opening a label shows its nodes in a table.
+- **explorer, neo4j, graph:** a label page opens with its table on the left and an
+  empty graph on the right, which draws a picked node's
+  [neighbourhood](./graph.md#a-nodes-neighbourhood).
 
-<!-- req: neo4j-graph -->
-A label page opens with its table on the left and an empty graph on the
-right; picking a node draws its neighbourhood
-([graph.md](./graph.md#a-nodes-neighbourhood)).
+The query is ``MATCH (n:`Label`) RETURN n``. Relationship types are not listed;
+query them on the [Dashboard page](./query.md#cypher-on-neo4j).
 
 ## GraphQL fields
 
-<!-- req: graphql-fields -->
-On a GraphQL connection the sidebar lists the API's root query fields. Picking
-one runs a query of that field's plain values; a field that only wraps a list
-shows the list's rows. An API that does not allow introspection shows an error
-there, and its queries still run on the [Dashboard page](./query.md#graphql).
+- **explorer, graphql, fields:** on a GraphQL connection the sidebar lists the API's
+  root query fields.
+- **explorer, graphql, rows:** picking a field runs a query of its plain values; a
+  field that only wraps a list shows the list's rows.
+- **explorer, graphql, refused:** an API that does not allow introspection shows an
+  error there, and its queries still run on the
+  [Dashboard page](./query.md#graphql).
 
 ## Cursor paging
 
-<!-- req: cursor-paging -->
 Some GraphQL fields page by cursor: the API hands out an opaque marker for the
 next page and cannot jump to a page or go back. On such a result:
 
-- **Next →** fetches the page after this one, and is disabled on the last.
-- **← Previous** is disabled.
-- `offset N` reads `cursor …` and the cursor's last 5 characters, the part
-  that changes from page to page; hover it for the whole value. The first page
-  reads `cursor`.
-- **Refresh**, a new **Limit** and a change of **Order by** start again from
-  the first page.
+- **explorer, cursor, next:** **Next** fetches the page after this one, and is
+  disabled on the last.
+- **explorer, cursor, previous:** **Previous** is disabled.
+- **explorer, cursor, label:** `offset N` reads `cursor …` and the cursor's last 5
+  characters, with the whole value on hover; the first page reads `cursor`.
+- **explorer, cursor, restart:** **Refresh**, a new **Limit** and a change of **Order
+  by** start again from the first page.
+- **explorer, cursor, offset:** a field that pages by offset keeps the usual pager.
+
+The last 5 characters are the part that changes from page to page.
 
 ## DuckDB folder mode
 
@@ -149,42 +148,35 @@ root; reopening the connection does too.
 +------------------------------------------------+
 ```
 
-<!-- req: folder-navigation -->
-- **Pill menu** — one level at a time: the selected folder's full path, then
-  its subfolders and **..**; picking one enters it, which lists its files in
-  the sidebar. The pill reads `<connection> · <folder name>` with the full path
-  as its tooltip. Only the selected folder's own subfolders are read, at connect,
-  on each pick and when the menu opens; hidden entries and symlinks are skipped.
-- **Tables** — files named `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or
-  `.ndjson`, the non-parquet ones also with a `.gz` or `.zst` suffix. The
-  browse query is the matching reader, e.g. `SELECT * FROM read_csv('items.csv')`.
-  An extension with two or more files also gets a **`*.<ext>`** entry (`*.csv`,
-  `*.csv.gz`) whose query lists those files, so a file added later needs a
-  refresh. Hidden files, symlinks and names with `*`, `?` or `[` are skipped.
-- **Path** — beside the selected file's name, its path from the root in small
-  type (`sub/nested.csv.gz`) with a copy button, for SQL on the query page.
-  A `*.<ext>` entry has none.
-  <!-- req: folder-max-entries -->
-- **Max entries** — the most subfolders and files listed per folder, default
-  1000 (1–100000); a blank or non-number entry is ignored. A cut list says so:
-  "More than N files" above the sidebar (its `*.<ext>` entries then read only
-  the listed files), "More than N folders" in the pill menu. It only trims
-  what a level shows: a folder past it stays reachable by path. Remembered with
-  the sidebar width; the server reads it from the session.
-- **Selecting by path** — a saved dashboard, an agent or a backend restart can
-  select any folder under the root, checked one step at a time: a step that is
-  hidden, `.`/`..` or empty refuses the path; one that is missing or a symlink
-  ends it there, so a folder that is gone falls back to its nearest parent.
-  <!-- req: folder-union-by-name -->
-- **Union by name** — adds `union_by_name = true` to `*.<ext>` queries, so a
-  column only some files have is kept (NULL elsewhere) rather than dropped.
-  Remembered with the sidebar width.
-- **Paths** — folder mode opens `:memory:` with `file_search_path` set to the
-  root, and queries name files by their path from it, so SQL reads the same
-  file whichever folder is selected. Only folders under the root can be
-  selected (see **Selecting by path**). **Test** and connecting both refuse a
-  root with a comma (DuckDB reads it as a list) or one that cannot be listed;
-  after a backend restart, a root that is gone leaves the session disconnected.
+- **explorer, folder, root:** connecting lands on the root and lists its files, with
+  no picker.
+- **explorer, folder, pill:** the pill reads `<connection> · <folder name>`, with the
+  full path as its tooltip.
+- **explorer, folder, menu:** the pill menu shows the selected folder's full path, its
+  subfolders and, below the root, **..**; picking one enters it.
+- **explorer, folder, files:** the sidebar lists the folder's data files, and picking
+  one browses its rows.
+- **explorer, folder, path:** beside a selected file's name is its path from the root
+  (`sub/nested.csv.gz`).
+- **explorer, folder, glob:** an extension with two or more files also gets a
+  **`*.<ext>`** entry, which browses them together.
+- **explorer, folder, union:** **Union by name** keeps a column only some of those
+  files have, NULL elsewhere.
+- **explorer, folder, max entries:** **Max entries** is the most subfolders and files
+  listed per folder, 1000 by default; a cut list says "More than N files" or "More
+  than N folders".
+- **explorer, folder, max entries, remembered:** it is kept with the session.
+- **explorer, folder, reach:** a dashboard, a link or an agent can select any folder
+  under the root, also one past the limit, and none outside it.
+- **explorer, folder, gone:** a selected folder that is gone falls back to its nearest
+  parent; a root that is gone leaves the session disconnected.
+
+Data files are named `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson`,
+the non-parquet ones also with a `.gz` or `.zst` suffix. The path has a copy
+button, for SQL on the query page; a `*.<ext>` entry has none, and a file added
+later needs a refresh to join it. **Max entries** takes 1–100000 and ignores a
+blank or non-number entry. How files are found and read is in
+[overview.md](../architecture/overview.md#duckdb-folders).
 
 ## Why folder mode lists one level at a time
 
