@@ -22,11 +22,6 @@ The docs root is `docs/`. `docs/user_guide/hooks.md` states
 `# req: hooks/schedule/tick` (`//` in TypeScript). `e2e/acceptance.spec.ts`
 holds one journey per user goal a guide page opens with.
 
-**Most pages still use the older markers**: `user_guide/query/run-sql` is
-`<!-- req: run-sql -->` in `docs/user_guide/query.md`. The checker reads both
-forms; `hooks.md` in both folders shows the new one. Every older ID needs a test
-of its own. A change to a page's statements converts the page.
-
 ## Docs layout
 
 QueryView keeps a folder per layer, and merges architecture with design:

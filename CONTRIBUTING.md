@@ -32,6 +32,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [sessions.md](docs/architecture/sessions.md) — how a session is stored and how a tab claims one.
 - [dashboards.md](docs/architecture/dashboards.md) — running a dashboard's queries, and which connection each uses.
 - [scripts.md](docs/architecture/scripts.md) — how the Scripts page and the server split a script alike.
+- [gitsync.md](docs/architecture/gitsync.md) — the clone, commits and merges behind workspace git sync.
 - [hooks.md](docs/architecture/hooks.md) — how a hook's script runs in a sandbox.
 - [neo4j.md](docs/architecture/neo4j.md) — how the Neo4j driver turns a graph into rows.
 - [graphql.md](docs/architecture/graphql.md) — how the GraphQL driver turns a response into rows and pages it.

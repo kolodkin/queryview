@@ -1,9 +1,7 @@
 """Tie every test to the doc statement it proves through `req:` IDs.
 
 A doc defines an ID with a tagged statement, `- **tag 1, tag 2:** text` (ID
-`tag-1/tag-2`), or on an older page with `<!-- req: <slug> -->`, its page's path
-under `docs/` giving the prefix. A test names the full ID with `// req: <id>` or
-`# req: <id>`. A statement whose tags start another's needs no test of its own.
+`tag-1/tag-2`). A test names it with `// req: <id>` or `# req: <id>`. A statement whose tags start another's needs no test of its own.
 The rules live in the `devpowers:vmodel` skill and its project extension,
 `.claude/skills/vmodel/SKILL.md`. Errors (bad, duplicate,
 unknown or unproven IDs; undocumented unit modules) always fail; gaps (untagged
@@ -23,8 +21,7 @@ LAYER_DIRS = {"user_guide": "acceptance", "architecture": "system/integration"}
 ID_RE = re.compile(r"^[a-z0-9_-]+(/[a-z0-9_-]+)+$")
 # Two tags or more, which tells a statement from any other bold bullet.
 STATEMENT_RE = re.compile(r"^\s*- \*\*([a-z0-9][a-z0-9 -]*(?:, [a-z0-9][a-z0-9 -]*)+):\*\*\s")
-SLUG_RE = re.compile(r"^[a-z0-9_-]+$")
-MARKER_RE = re.compile(r"^\s*(?:<!--|//|#)\s*req:\s*(.*?)\s*(?:-->)?\s*$")
+MARKER_RE = re.compile(r"^\s*(?://|#)\s*req:\s*(.*?)\s*$")
 # Guide pages no test here can prove (running the image); exempt from the untagged-page gap.
 UNTESTED = {"user_guide/docker.md", "user_guide/viewer_server_docker.md"}
 
@@ -83,41 +80,28 @@ PROOF = {
 
 
 def _definitions(root: Path, report: Report) -> tuple[dict[str, str], set[str]]:
-    """The page of each ID, and the IDs that are statements with others below them."""
+    """The page of each ID, and the IDs with others below them."""
     defined: dict[str, str] = {}
-    statements: set[str] = set()
     for layer in LAYER_DIRS:
         for page in sorted((root / "docs" / layer).rglob("*.md")):
             rel = _rel(root, page)
-            prefix = _rel(root / "docs", page).removesuffix(".md") + "/"
             fenced, tagged = False, False
             for n, line in enumerate(_read(page).splitlines(), 1):
                 if line.lstrip().startswith("```"):
                     fenced = not fenced
                 if fenced:
                     continue
-                ids = []
-                for slug in parse_ids(line):
-                    tagged = True
-                    if SLUG_RE.match(slug):
-                        ids.append(prefix + slug)  # a doc names the slug; its page gives the prefix
-                    else:
-                        report.errors.append(
-                            f"{rel}:{n}: {slug!r} is not a kebab-case slug (the page gives the prefix)"
-                        )
-                if statement := statement_id(line):
-                    tagged = True
-                    statements.add(statement)
-                    ids.append(statement)
-                for id_ in ids:
-                    if id_ in defined:
-                        report.errors.append(f"{rel}:{n}: {id_} defined twice (first in {defined[id_]})")
-                    else:
-                        defined[id_] = rel
-                        report.matrix[layer][id_] = []
+                if not (id_ := statement_id(line)):
+                    continue
+                tagged = True
+                if id_ in defined:
+                    report.errors.append(f"{rel}:{n}: {id_} defined twice (first in {defined[id_]})")
+                else:
+                    defined[id_] = rel
+                    report.matrix[layer][id_] = []
             if not tagged and _rel(root / "docs", page) not in UNTESTED:
-                report.gaps.append(f"{rel}: no tagged statement or req: marker")
-    parents = {i for i in statements if any(j.startswith(i + "/") for j in statements)}
+                report.gaps.append(f"{rel}: no tagged statement")
+    parents = {i for i in defined if any(j.startswith(i + "/") for j in defined)}
     return defined, parents
 
 
