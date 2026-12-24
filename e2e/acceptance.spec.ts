@@ -346,7 +346,7 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   await expect(rows.first()).not.toHaveAttribute("aria-current");
 });
 
-// req: user_guide/export_import/yaml-export-import, user_guide/export_import/ui
+// req: export/dashboard, export/dashboard/import
 test("dashboard export import round trip", async ({ page, baseURL, shot }, testInfo) => {
   // Download a dashboard as YAML from the UI, drift the stored copy, then
   // import the downloaded file back and verify it overwrote the drift.

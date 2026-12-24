@@ -265,10 +265,28 @@ good run in this server process stored the value (unix ms; absent when none has)
 
 ## YAML export / import
 
-<!-- req: export-import -->
-Dashboards can be downloaded as self-describing YAML
+Dashboards, hooks and scripts can be downloaded as self-describing YAML
 documents and imported back — one at a time or a whole workspace at once. See
 [export_import.md](../user_guide/export_import.md) for the document shapes.
+
+- **export, dashboard, round trip:** an exported dashboard imports unchanged, params and
+  federated entries included, under a filename of its name and kind.
+- **export, hook, round trip:** an exported hook imports unchanged.
+- **export, script, round trip:** an exported script imports unchanged.
+- **export, workspace, round trip:** a workspace document holds its dashboards, hooks and
+  scripts, names no workspace, and imports into another.
+- **export, api, export refused:** a bad argument is a `400`, an unknown entity or
+  workspace a `404`.
+- **export, api, import refused:** an empty body, invalid YAML or an unknown `kind` is a
+  `400`.
+- **export, format, checked:** an import checks every entry, a hook's and a script's
+  rules included, before it writes any.
+- **export, format, required:** an entry without a required field is refused; a workspace
+  document may be empty.
+- **export, format, saved queries, refused:** `kind: query`, or a non-empty `queries` list
+  in a workspace document, is refused.
+- **export, format, new name, checked:** a new name too long for a folder, or a case twin
+  of a saved dashboard or of another entry, is refused.
 
 | Method | Path          | Body / params                              | Description |
 | ------ | ------------- | ------------------------------------------ | ----------- |

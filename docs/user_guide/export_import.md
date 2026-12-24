@@ -7,36 +7,22 @@ Unlike [git sync](./gitsync.md) this needs no git remote: it is a file you
 share or use to copy dashboards between workspaces and instances. Connections
 are never exported, since their config holds credentials.
 
-## Move a dashboard as YAML
-
-<!-- req: yaml-export-import -->
-You can move a dashboard between instances as YAML.
-
-- Export downloads the dashboard as a YAML file.
-- Importing that file saves the dashboard as it was exported, over any copy of
-  the same name.
-
 ## Export and import
 
-<!-- req: ui -->
-Next to the dashboard page's **Restore** button: **Export** downloads the saved DB state as a YAML file;
-**Import** picks a YAML file and upserts whatever its `kind` declares. The
-workspace manage panel (header dropdown → *Manage workspaces…*) has the same
-pair for the whole active workspace.
-
-<!-- req: hook-yaml -->
-The Hooks page has the same pair for the hook shown: **Export** downloads it
-as a `kind: hook` file, and **Import** overwrites the hook of the file's name.
-
-<!-- req: script-yaml -->
-The Scripts page has the same pair for the [saved script](./scripts.md) shown:
-**Export** downloads it as a `kind: script` file, and **Import** overwrites the
-script of the file's name.
+- **export, dashboard:** **Export**, next to the dashboard page's **Restore**, downloads
+  the saved dashboard as a YAML file.
+- **export, dashboard, import:** **Import** saves the file's dashboard as it was
+  exported, over any copy of the same name.
+- **export, workspace:** the workspace manage panel (header dropdown → *Manage
+  workspaces…*) has the same pair for the whole active workspace.
+- **export, hook:** the Hooks page has the same pair for the hook shown.
+- **export, script:** the Scripts page has the same pair for the
+  [saved script](./scripts.md) shown.
 
 ## The file format
 
-Every exported file says what it holds in a top-level `kind`; import goes by
-the file's content, never its name.
+- **export, format, kind:** every exported file says what it holds in a top-level
+  `kind`, and import goes by the file's content, never its name.
 
 ```yaml
 # kind: dashboard — one dashboard
@@ -79,12 +65,16 @@ scripts: # list of script entries, only when the workspace has any
   - { name: ..., script: ... }
 ```
 
-Import overwrites dashboards, hooks and scripts of the same name in the workspace you import into
-(as a git-sync restore does) and checks the whole file before writing
-anything, so a malformed file changes nothing. A `kind: query` file, or a
-bundle carrying a non-empty `queries` list, is refused with
-`saved queries are no longer supported`. A bundle names no workspace, so it
-imports into whichever one you choose.
+Import overwrites dashboards, hooks and scripts of the same name in the workspace you
+import into. A workspace document names no workspace, so it imports into whichever
+one you choose.
+
+- **export, format, all or nothing:** the whole file is checked before anything is
+  written, so a malformed file changes nothing.
+- **export, format, saved queries:** a file carrying saved queries is refused with
+  `saved queries are no longer supported`.
+- **export, format, new name:** a new name its
+  [git-sync folder](./gitsync.md#repository-layout) can't hold is refused.
 
 A query entry is written as stored: a SQL string, or a
 [federated](./dashboard_authoring.md#federated-dashboards) map

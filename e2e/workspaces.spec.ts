@@ -1,5 +1,6 @@
 // Workspaces, git sync controls and popovers: none needs a database. The YAML
 // and git round trips are in acceptance.spec.ts.
+import { readFileSync, writeFileSync } from "node:fs";
 import { api, expect, gitConfigured, sessionId, switchWorkspace, test, uid } from "./fixtures";
 
 // req: workspace/switch/own-dashboards
@@ -161,6 +162,43 @@ test("Sync from repo imports what is new and marks what differs", async ({ page,
       await api(`${baseURL}/api/dashboards/${encodeURIComponent(n)}?workspace=${ws}`, { method: "DELETE", ok: false });
     }
     await api(`${baseURL}/api/workspaces/${ws}`, { method: "PATCH", json: { remote: null }, ok: false });
+  }
+});
+
+// req: export/workspace, export/format/kind, export/format/all-or-nothing
+test("a workspace exports and imports as YAML, a malformed file changing nothing", async ({ page, baseURL }, testInfo) => {
+  const [ws, dash] = [`e2e-${uid(6)}`, `ws yaml ${uid(6)}`];
+  const save = (html: string) =>
+    api(`${baseURL}/api/dashboards`, { json: { name: dash, html, queries: {}, workspace: ws } });
+  const stored = async () =>
+    (await api(`${baseURL}/api/dashboards/${encodeURIComponent(dash)}?workspace=${ws}`)).body.html;
+  await api(`${baseURL}/api/workspaces`, { json: { name: ws } });
+  await save("<p>v1</p>");
+  try {
+    await page.goto("/connect", { waitUntil: "networkidle" });
+    await switchWorkspace(page, ws);
+    await page.getByTestId("workspace-switcher").click();
+    await page.getByTestId("workspace-manage").click();
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("yaml-export").click()]);
+    expect(download.suggestedFilename()).toBe(`${ws}.workspace.yaml`);
+    const saved = testInfo.outputPath("renamed.yaml"); // the content says what it is, not the name
+    await download.saveAs(saved);
+    const text = readFileSync(saved, "utf8");
+    expect(text).toContain("kind: workspace");
+
+    await save("<p>v2</p>");
+    const bad = testInfo.outputPath("bad.yaml");
+    writeFileSync(bad, `${text}  - {name: no html}\n`);
+    await page.getByTestId("yaml-import-file").setInputFiles(bad);
+    await expect(page.getByTestId("yaml-import")).not.toHaveText("Imported");
+    await expect.poll(async () => page.locator("body").innerText()).toContain("html");
+    expect(await stored()).toBe("<p>v2</p>");
+    await page.getByTestId("yaml-import-file").setInputFiles(saved);
+    await expect(page.getByTestId("yaml-import")).toHaveText("Imported");
+    expect(await stored()).toBe("<p>v1</p>");
+  } finally {
+    await api(`${baseURL}/api/dashboards/${encodeURIComponent(dash)}?workspace=${ws}`, { method: "DELETE", ok: false });
+    await api(`${baseURL}/api/workspaces/${ws}`, { method: "DELETE", ok: false });
   }
 });
 

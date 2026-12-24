@@ -179,7 +179,7 @@ test("a synced workspace commits its hooks", async ({ page, baseURL }) => {
   }
 });
 
-// req: user_guide/export_import/hook-yaml
+// req: export/hook
 test("a hook exports and imports as YAML", async ({ page, baseURL, shot }, testInfo) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);

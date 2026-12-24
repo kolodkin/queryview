@@ -508,7 +508,7 @@ test("a synced workspace commits its scripts", async ({ page, seeds, baseURL }) 
   }
 });
 
-// req: user_guide/export_import/script-yaml
+// req: export/script
 test("a script exports and imports as YAML", async ({ duckPage: page, baseURL }, testInfo) => {
   const name = scriptName();
   const sql = "DELETE FROM staging_orders";
