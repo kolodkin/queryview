@@ -28,7 +28,7 @@ def _client() -> TestClient:
     return TestClient(app, headers={"X-QV-Session": _run(sessions.create_session()).id})
 
 
-# req: architecture/api/hooks-api
+# req: hooks/api/save
 def test_save_get_list_rename_delete():
     c = _client()
     body = {"name": "api_watch", "script": OK, "every": 600, "env": ["WATCH_REGION"]}
@@ -43,14 +43,14 @@ def test_save_get_list_rename_delete():
     assert c.delete("/api/hooks/api_watch2").status_code == 404
 
 
-# req: architecture/api/hooks-api
+# req: hooks/api/save
 def test_env_defaults_to_none():
     c = _client()
     assert c.post("/api/hooks", json={"name": "api_noenv", "script": OK, "every": 60}).json()["ok"] is True
     assert c.get("/api/hooks/api_noenv").json()["env"] == []
 
 
-# req: architecture/api/hooks-api
+# req: hooks/api/refused
 @pytest.mark.parametrize(
     "body, said",
     [
@@ -64,7 +64,7 @@ def test_a_bad_hook_is_refused_with_the_reason(body, said):
     assert r.status_code == 400 and r.json() == {"ok": False, "message": said}
 
 
-# req: architecture/api/hooks-api
+# req: hooks/api/rename/refused
 def test_rename_refusals():
     c = _client()
     for name in ("api_one", "api_two"):
@@ -74,7 +74,7 @@ def test_rename_refusals():
     assert c.post("/api/hooks/api_one/rename", json={"new_name": "bad name"}).status_code == 400
 
 
-# req: architecture/api/hooks-api
+# req: hooks/api/run
 def test_run_returns_the_value_and_stores_nothing(default_ws_id):
     c = _client()
     _, before = _run(session_values(c.headers["X-QV-Session"]))
@@ -83,19 +83,19 @@ def test_run_returns_the_value_and_stores_nothing(default_ws_id):
     assert _run(session_values(c.headers["X-QV-Session"]))[1] == before
 
 
-# req: architecture/api/hooks-api
+# req: hooks/api/run
 def test_run_reports_a_failure_as_a_message():
     r = _client().post("/api/hooks/run", json={"script": BAD})
     assert r.status_code == 200 and r.json() == {"ok": False, "message": "ValueError: bad feed"}
 
 
-# req: architecture/api/hooks-api
+# req: hooks/api/run
 @pytest.mark.parametrize("body", [{"script": 5}, {"script": "  "}, {}, {"script": OK, "env": "A"}])
 def test_run_refuses_a_malformed_body(body):
     assert _client().post("/api/hooks/run", json=body).status_code == 400
 
 
-# req: architecture/api/hooks-api
+# req: hooks/api/last-run
 def test_last_run_follows_the_schedule():
     c = _client()
     assert c.post("/api/hooks", json={"name": "api_sched", "script": OK, "every": 60}).json()["ok"]
@@ -113,7 +113,7 @@ def _resolved(c):
     return r.json()["params"][0]
 
 
-# req: architecture/api/hook-error
+# req: hooks/failure/stale/reply, hooks/failure/stale/since
 def test_a_failed_hook_marks_its_workspace_parameter():
     c = _client()
     assert c.post("/api/hooks", json={"name": "api_marked", "script": BAD, "every": 60}).json()["ok"]

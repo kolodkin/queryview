@@ -220,13 +220,20 @@ Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 
 ## Hooks
 
-<!-- req: hooks-api -->
 A [hook](./hooks.md) belongs to a workspace and is scoped like a
 dashboard: `workspace` in the query string for GET and DELETE, in the body
 otherwise. In a workspace with a git remote, each save, rename and delete is
 one commit, as for a dashboard; a failed push → `502`, nothing changed.
-`last_run` is how the hook's last scheduled run ended, `{at, value}`
-or `{at, error}` (`at` in unix ms), absent before its first run.
+
+- **hooks, api, save:** `/api/hooks` saves, lists, renames and deletes a workspace's hooks
+  by name; without `env` a hook has none.
+- **hooks, api, refused:** a field breaking its rule is refused with the reason, `400`.
+- **hooks, api, rename, refused:** renaming to a taken name is a `409`, an unknown hook a
+  `404`.
+- **hooks, api, last run:** `last_run` is how the hook's last scheduled run ended,
+  `{at, value}` or `{at, error}` (`at` in unix ms), absent before its first run.
+- **hooks, api, run:** `/api/hooks/run` runs a script once and stores nothing; a failed run
+  is `{ok:false, message}`, a malformed body a `400`.
 
 | Method | Path                        | Body / params                        | Description |
 | ------ | --------------------------- | ------------------------------------ | ----------- |
@@ -257,11 +264,13 @@ hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
 | POST   | `/api/scripts/{name}/rename`  | `{new_name, workspace?}`      | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
 | DELETE | `/api/scripts/{name}`         | `?workspace=`                 | `{ok, committed, …}`; unknown → `404`. |
 
-<!-- req: hook-error -->
-In a `/api/runqueries` reply, a resolved `workspace.<name>` parameter carries
-`hook_error`, the one-line message, while the last scheduled run of the
-session's workspace's hook `<name>` failed, and `hook_value_at`, when its last
-good run in this server process stored the value (unix ms; absent when none has).
+In a `/api/runqueries` reply, a resolved `workspace.<name>` parameter tells how the
+hook `<name>` of the session's workspace fares:
+
+- **hooks, failure, stale, reply:** it carries `hook_error`, the one-line message, while
+  the hook's last scheduled run failed.
+- **hooks, failure, stale, since:** it then carries `hook_value_at`, when the last good run
+  in this server process stored the value (unix ms; absent when none has).
 
 ## YAML export / import
 

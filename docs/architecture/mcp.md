@@ -142,23 +142,25 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - **dashboard, agent, run, timeout:** a run stops after 60s.
   - **dashboard, agent, run, named connection:** with `connection` an unfederated draft
     runs there, and the session is not switched; a federated one is refused.
-  <!-- req: push-hook -->
 - `push_hook(session_id, script?, every?, env?, name?, dir?)` — push a
   [hook](../user_guide/hooks.md) **draft**; the browser navigates to `/hooks`
-  and shows it unsaved. Without `name` it is an unnamed draft and needs a
-  `script`; `name` selects a saved hook to edit (one `list_hooks` returns, any
-  other is refused), and what the push leaves out keeps the saved value. `dir`
-  reads `hook.py` and an optional `meta.yaml` (`every`, `env`) from a
-  folder, under a dashboard folder's rules; inline values win, and `dir` with
-  `script` is refused. A field breaking a hook's rule refuses the push.
-  Returns `{ok, pushed, message}`; `blocked, user editing` while the user
-  types in the page.
-  <!-- req: run-hook -->
+  and shows it unsaved. Returns `{ok, pushed, message}`.
+  - **hooks, agent, new, script:** without `name` it is an unnamed draft and needs a
+    `script`.
+  - **hooks, agent, change, saved:** `name` selects a saved hook to edit, any other is
+    refused, and what the push leaves out keeps the saved value.
+  - **hooks, agent, folder:** `dir` reads `hook.py` and an optional `meta.yaml` (`every`,
+    `env`) from a folder; inline values win.
+  - **hooks, agent, folder, refused:** `dir` with `script`, a relative path, or a folder
+    without `hook.py` is refused.
+  - **hooks, agent, refused:** a field breaking a hook's rule refuses the push.
 - `run_hook(session_id, script?, env?, dir?)` — run a hook once, as **Run
-  now** does, returning `{ok, value}` or `{ok: false, message}` to the agent.
-  Nothing is stored and nothing reaches the browser.
+  now** does, returning `{ok, value}` or `{ok: false, message}` to the agent; `dir` as for
+  `push_hook`. Nothing reaches the browser.
 - `list_dashboards()` — list saved dashboards: `{dashboards: [{name, updated_at}]}`.
 - `list_hooks()` — list saved hooks: `{hooks: [{name, every, updated_at}]}`.
+  - **hooks, agent, listed:** `list_hooks` lists the session's workspace, without the
+    scripts.
 - `git_history` / `git_restore` — list and restore a saved dashboard's
   versions in [workspace git](../user_guide/gitsync.md); only the user's Save commits.
   - **gitsync, agent, tools:** these two are the only git tools: none commits.

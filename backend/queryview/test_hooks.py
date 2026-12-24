@@ -13,7 +13,7 @@ def _run(coro):
 OK = 'async def hook():\n    return "alpha,beta"\n'
 
 
-# req: architecture/storage/hooks
+# req: hooks/store/row
 def test_a_hook_round_trips(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(hooks.upsert_hook("watchlist", OK, 600, ["WATCH_REGION"], workspace_id=default_ws_id))
@@ -27,7 +27,7 @@ def test_a_hook_round_trips(default_ws_id, wipe_workspace_entities):
     assert _run(hooks.get_hook("missing", default_ws_id)) is None
 
 
-# req: architecture/storage/hooks
+# req: hooks/store/all
 def test_all_hooks_names_each_workspace(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(create_workspace("hooks-all"))
@@ -44,7 +44,7 @@ def test_all_hooks_names_each_workspace(default_ws_id, wipe_workspace_entities):
         _run(delete_workspace("hooks-all"))
 
 
-# req: architecture/storage/hooks
+# req: hooks/store/row
 def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(hooks.upsert_hook("watchlist", OK, 600, [], workspace_id=default_ws_id))
@@ -61,7 +61,7 @@ def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
     assert [h["name"] for h in _run(hooks.list_hooks(default_ws_id))] == ["regions"]
 
 
-# req: architecture/storage/hooks
+# req: hooks/store/workspace
 def test_hooks_follow_a_renamed_workspace_and_keep_it_from_deletion(wipe_workspace_entities):
     _run(create_workspace("hooks-own"))
     ws = _run(resolve("hooks-own"))
@@ -75,6 +75,7 @@ def test_hooks_follow_a_renamed_workspace_and_keep_it_from_deletion(wipe_workspa
     _run(delete_workspace("hooks-owned"))
 
 
+# req: hooks/api/refused
 @pytest.mark.parametrize(
     "fields, said",
     [
@@ -93,10 +94,12 @@ def test_field_rules(fields, said):
     assert hooks.hook_fields_error(*fields) == said
 
 
+# req: hooks/api/refused
 def test_good_fields_pass():
     assert hooks.hook_fields_error("watchlist", OK, 60, ["WATCH_REGION"]) is None
 
 
+# req: hooks/agent/folder
 def test_hook_from_files_reads_the_script_and_meta():
     assert hooks.hook_from_files({"hook.py": OK}) == {"script": OK, "every": None, "env": None}
     with pytest.raises(ValueError, match="meta.yaml: unknown key 'name'"):
@@ -109,6 +112,7 @@ def test_hook_from_files_reads_the_script_and_meta():
     }
 
 
+# req: hooks/agent/folder/refused
 def test_hook_from_files_refuses_a_meta_that_is_not_a_mapping():
     with pytest.raises(ValueError, match="meta.yaml must be a mapping"):
         hooks.hook_from_files({"hook.py": OK, "meta.yaml": "- a\n"})
