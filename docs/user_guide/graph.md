@@ -40,7 +40,8 @@ and opens on the graph:
     `name`, else its `title`, else its first property, else its label.
   - A relationship is an arrow labelled with its type. One whose end is not
     in the page gets a small grey node there.
-  - Drag a node to move it, the background to pan; scroll to zoom.
+  - Drag a node to move it, the background to pan; scroll to zoom. See
+    [Zoom and fit](#zoom-and-fit).
   - At most 300 nodes are drawn and placed by their relationships; past
     that, as when clicks add more, they are set out in rows.
   - A widget in a hidden part of the page draws its graph when it is shown.
@@ -69,6 +70,14 @@ The Explorer and Scripts show a graph page the same way, opening
 see [A node's neighbourhood](#a-nodes-neighbourhood). So does a
 [Postgres, MySQL or SQLite table page](./explorer.md#rows-as-a-graph), whose nodes are
 rows.
+
+## Zoom and fit
+
+<!-- req: zoom-fit -->
+- **Fit**, at the graph's top right, brings the whole drawing back into view,
+  never larger than its natural size.
+- Captions keep their size on screen at any zoom. Relationship labels hide
+  below 60% zoom, where they would cover each other.
 
 ## Travelling the graph
 
@@ -110,13 +119,18 @@ graph starts empty and is drawn around the nodes you pick:
 
 - The graph is empty until you pick a row; there are no chips.
 - **Picking a row** draws that node, its relationships and the nodes at their
-  other end, fetched from Neo4j: up to 300 relationships, and with 300 the
-  note says there may be more.
-- **Clicking a drawn node**, or picking another row, adds that node's
-  relationships the same way. The drawing itself has no cap: past 300 nodes
-  they are set out in rows, as in [Graph results](#graph-results).
+  other end, fetched from Neo4j, in place of what was drawn: up to 300
+  relationships, and with 300 the note says there may be more. While the fetch
+  runs, the graph says **Loading…**.
+- **Clicking a drawn node** adds that node's relationships the same way. The
+  drawing itself has no cap: past 300 nodes they are set out in rows, as in
+  [Graph results](#graph-results).
 - The drawing clears when the label, the page or the connection changes.
 - A fetch that fails shows its error under the graph; the table stays usable.
+
+<!-- req: aggregate -->
+**Aggregate**, beside the view buttons and off by default, keeps what is
+drawn: each picked row adds its relationships, as a clicked node does.
 
 **Why:** a label page holds no relationships, so drawing it alone draws
 unlinked dots.

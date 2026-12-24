@@ -8,6 +8,7 @@ import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
 import { called, caption, type Graph } from './graphData'
 import { GRAPH_CAP } from './travel'
+import { zoomText } from './zoomText'
 
 // One color per label, by the label's place in the page's sorted list: a
 // label keeps its color whichever chip is picked.
@@ -32,11 +33,8 @@ const STYLE: cytoscape.StylesheetJson = [
       height: 'data(size)',
       label: 'data(label)',
       color: '#e2e8f0',
-      'font-size': 11,
       'text-valign': 'bottom',
-      'text-margin-y': 4,
       'text-wrap': 'ellipsis',
-      'text-max-width': '120px',
     },
   },
   {
@@ -49,11 +47,8 @@ const STYLE: cytoscape.StylesheetJson = [
       'curve-style': 'bezier',
       label: 'data(label)',
       color: '#94a3b8',
-      'font-size': 9,
       'text-rotation': 'autorotate',
       'text-background-color': '#020617',
-      'text-background-opacity': 1,
-      'text-background-padding': '2px',
     },
   },
   { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#f8fafc' } },
@@ -99,6 +94,8 @@ export function GraphView({
 }) {
   const box = useRef<HTMLDivElement>(null)
   const drawing = useRef<cytoscape.Core | null>(null)
+  // Fits the drawing into the box; set once the drawing exists.
+  const fit = useRef<() => void>(() => {})
   // Not an effect dependency: a new callback does not rebuild the drawing.
   const pick = useEffectEvent(onPick)
 
@@ -125,22 +122,34 @@ export function GraphView({
         })),
       ],
     }))
+    // Text one size on screen whatever the zoom; data-zoom is for browser tests.
+    const sizeText = () => {
+      const s = zoomText(cy.zoom())
+      cy.style().selector('node').style(s.node).selector('edge').style(s.edge).update()
+      el.dataset.zoom = String(cy.zoom())
+    }
+    sizeText()
+    cy.on('zoom', sizeText)
     cy.on('tap', (event) => {
       pick(event.target === cy ? null : event.target.id())
     })
     const place = () => {
-      // Fit, but never blow a small graph up past its natural size.
-      cy.fit(undefined, 30)
-      if (cy.zoom() > 1) {
-        cy.zoom(1)
-        cy.center()
+      // Fit the shapes, never past natural size. Labels are left out: their
+      // size follows the zoom, so counting them would shrink each fit.
+      const bb = cy.elements().boundingBox({ includeLabels: false })
+      const zoom = Math.max(0.1, Math.min(1, (cy.width() - 60) / bb.w, (cy.height() - 60) / bb.h))
+      const pan = {
+        x: (cy.width() - zoom * (bb.x1 + bb.x2)) / 2,
+        y: (cy.height() - zoom * (bb.y1 + bb.y2)) / 2,
       }
+      cy.viewport({ zoom, pan })
       // Where each element was drawn, for browser tests to click through.
       const at: Record<string, { x: number; y: number }> = {}
       cy.nodes().forEach((n) => void (at[n.id()] = n.renderedPosition()))
       cy.edges().forEach((e) => void (at[e.id()] = e.renderedMidpoint()))
       el.dataset.positions = JSON.stringify(at)
     }
+    fit.current = place
     cy.one('layoutstop', place)
     let laidOut = false
     // Laid out once the box has a size (a hidden one has none, and cose throws
@@ -166,6 +175,8 @@ export function GraphView({
     return () => {
       sized.disconnect()
       delete el.dataset.positions
+      delete el.dataset.zoom
+      fit.current = () => {}
       cy.destroy()
     }
   }, [graph])
@@ -178,14 +189,25 @@ export function GraphView({
   }, [graph, picked])
 
   return (
-    <div
-      ref={box}
-      data-testid="qv-graph"
-      data-nodes={graph.nodes.length}
-      data-edges={graph.edges.length}
-      data-picked={picked ?? undefined}
-      className="h-96 w-full shrink-0 rounded-xl border border-white/10"
-    />
+    <div className="relative w-full shrink-0">
+      <div
+        ref={box}
+        data-testid="qv-graph"
+        data-nodes={graph.nodes.length}
+        data-edges={graph.edges.length}
+        data-picked={picked ?? undefined}
+        className="h-96 w-full rounded-xl border border-white/10"
+      />
+      <button
+        type="button"
+        data-testid="qv-graph-fit"
+        title="Fit the drawing into view"
+        onClick={() => fit.current()}
+        className="glass-btn absolute top-2 right-2 px-2 py-0.5 text-xs"
+      >
+        Fit
+      </button>
+    </div>
   )
 }
 

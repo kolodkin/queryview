@@ -128,9 +128,12 @@ const isNode = (g: Graph | null | undefined, id: string) =>
 export type Around = {
   // What has been fetched so far; null until a node is picked.
   graph: Graph | null
-  // Called with a node id picked in the table or clicked in the graph.
-  onExplore: (id: string) => void
+  // Called with a node id picked in the table or clicked in the graph; `add`
+  // keeps what is drawn, otherwise the node's neighbourhood replaces it.
+  onExplore: (id: string, add: boolean) => void
   note: { text: string; error: boolean } | null
+  // A fetch is running.
+  loading: boolean
 }
 
 // The page's own table, drawn in place of the node and relationship tables: it
@@ -142,12 +145,15 @@ export function GraphResult({
   view,
   dimmed,
   around,
+  aggregate = false,
   table,
 }: {
   graph: Graph
   view: GraphMode
   dimmed: boolean
   around?: Around
+  // A row picked in the table adds to the drawing instead of replacing it.
+  aggregate?: boolean
   table?: TableSlot
 }) {
   const [picked, setPicked] = useState<Picked | null>(null)
@@ -176,9 +182,9 @@ export function GraphResult({
   const pickRow = useCallback(
     (id: string | null) => {
       setPicked(id ? { graph, id } : null)
-      if (id && explore && isNode(graph, id)) explore(id)
+      if (id && explore && isNode(graph, id)) explore(id, aggregate)
     },
-    [graph, explore],
+    [graph, explore, aggregate],
   )
   // A click in the graph travels: the node's neighbours come in, and the
   // table moves to its first label.
@@ -186,7 +192,7 @@ export function GraphResult({
     (id: string | null) => {
       setPicked(id ? { graph, id } : null)
       if (around) {
-        if (id && isNode(around.graph, id)) around.onExplore(id)
+        if (id && isNode(around.graph, id)) around.onExplore(id, true)
         return
       }
       const node = id ? graph.nodes.find((n) => n.id === id && !n.stub) : undefined
@@ -201,7 +207,12 @@ export function GraphResult({
     setExpanded(null)
   }
 
-  const note = around ? around.note : { text: travelNote(chip, shown), error: false }
+  // With nothing drawn yet, the empty pane itself says Loading….
+  const note = around
+    ? around.graph || !around.loading
+      ? around.note
+      : null
+    : { text: travelNote(chip, shown), error: false }
   const graphPane = (
     <div className="flex flex-col gap-1">
       {around && !around.graph ? (
@@ -209,7 +220,7 @@ export function GraphResult({
           data-testid="qv-graph-empty"
           className="flex h-96 w-full items-center justify-center rounded-xl border border-white/10 text-sm text-slate-400"
         >
-          Pick a row to draw its node and relationships.
+          {around.loading ? 'Loading…' : 'Pick a row to draw its node and relationships.'}
         </p>
       ) : (
         <GraphView graph={around?.graph ?? drawn} picked={pickedId} onPick={pickDrawn} />
@@ -291,11 +302,33 @@ export function GraphPanel({
   const found = useMemo(() => extractGraph(rows), [rows])
   const graph = given ?? found
   const [view, setView] = useState<GraphMode>(opens)
+  const [aggregate, setAggregate] = useState(false)
   if (!graph) return children
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-      <ViewButtons views={PAGE_VIEWS} view={view} onChange={setView} />
-      <GraphResult graph={graph} view={view} dimmed={dimmed} around={around} table={table} />
+      <span className="flex items-center gap-2">
+        <ViewButtons views={PAGE_VIEWS} view={view} onChange={setView} />
+        {around && (
+          <button
+            type="button"
+            aria-pressed={aggregate}
+            data-testid="qv-aggregate"
+            title="Keep what is drawn: each picked row adds its relationships"
+            onClick={() => setAggregate(!aggregate)}
+            className={`px-3 py-1 text-sm font-medium ${aggregate ? 'glass-btn-primary' : 'glass-btn'}`}
+          >
+            Aggregate
+          </button>
+        )}
+      </span>
+      <GraphResult
+        graph={graph}
+        view={view}
+        dimmed={dimmed}
+        around={around}
+        aggregate={aggregate}
+        table={table}
+      />
     </div>
   )
 }

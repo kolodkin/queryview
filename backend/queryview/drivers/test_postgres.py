@@ -6,6 +6,7 @@ connect/query/describe by e2e."""
 from __future__ import annotations
 
 import asyncio
+import json
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -484,14 +485,12 @@ def _fake_graph(monkeypatch, captured, row=None, links=()):
                 return [{"name": n, "rows": 1, "bytes": 1, "view": False} for n in _PG_TABLES]
             captured["sql"].append(sql)
             captured["args"].extend(args)
+            if "row_to_json" in sql:  # every end at once; `end` counts from 1
+                return [{"b": i - 1, "k": k, "p": r if isinstance(r, str) else json.dumps(r)} for i, r, k in links]
             return [{"key": k} for _, _, k in links]
 
         async def prepare(self, sql):
-            if sql.startswith("SELECT t.*"):
-                return _Stmt(captured, sql, [] if row is None else [row])
-            end = len(captured["sql"])  # 1 for the first end: the picked row's statement came first
-            texts = lambda k: {f"_qv_k{n}": v for n, v in enumerate(k)}  # noqa: E731
-            return _Stmt(captured, sql, [{**texts(k), **r} for i, r, k in links if i == end])
+            return _Stmt(captured, sql, [] if row is None else [row])
 
         async def close(self):
             pass
@@ -521,7 +520,7 @@ _ORDER = {"id": 42, "customer_id": 7}
 # req: architecture/api/around
 def test_around_returns_the_row_and_both_sides(monkeypatch):
     captured = {}
-    links = [(1, {"id": 7, "name": "Ada"}, ["7"]), (2, {"order_id": 42, "line_no": 1}, ["42", "1"])]
+    links = [(1, {"id": 7, "name": "Ada"}, ["7"]), (2, {"order_id": 42, "line_no": 1, "price": 9.5}, ["42", "1"])]
     d, cfg = _fake_graph(monkeypatch, captured, _ORDER, links)
     r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
     assert isinstance(r, RowsResult)
@@ -540,11 +539,13 @@ def test_around_returns_the_row_and_both_sides(monkeypatch):
     assert incoming["type"] == "lines_order_fkey"
     assert incoming["start"] == '["order_lines","42","1"]' and incoming["end"] == '["orders","42"]'
     assert line["id"] == '["order_lines","42","1"]'  # a composite key, in key order
+    assert line["properties"] == {"order_id": 42, "line_no": 1, "price": "9.5"}  # a non-integer number as text
     assert captured["readonly"] is True
     assert 300 in captured["args"] and "42" in captured["args"]
     assert not any("42" in s for s in captured["sql"])  # bound, never spliced
     # every column of a composite key is in the other row's id
-    assert 'o."order_id"::text AS _qv_k0, o."line_no"::text AS _qv_k1' in captured["sql"][2]
+    assert 'ARRAY[o."order_id"::text, o."line_no"::text]' in captured["sql"][1]
+    assert len(captured["sql"]) == 2  # the row, then every end in one statement
 
 
 # req: architecture/api/around
@@ -566,7 +567,7 @@ def test_around_self_reference_draws_manager_and_reports_once(monkeypatch):
     assert (up["start"], up["end"]) == ('["staff","2"]', '["staff","1"]')
     assert (down["start"], down["end"]) == ('["staff","3"]', '["staff","2"]')
     assert up["id"] != down["id"]
-    assert len(captured["sql"]) == 3  # the row, then one statement per end of the key
+    assert captured["sql"][1].count("UNION ALL") == 1  # both ends of the key, in one statement
 
 
 # req: architecture/api/around
@@ -622,20 +623,29 @@ def test_around_matches_every_column_of_a_composite_key(monkeypatch):
     picked = 't."order_id" = $1::text::bigint AND t."line_no" = $2::text::integer'
     assert picked in captured["sql"][0] and picked in captured["sql"][1]
     assert any('ON o."order_id" = t."order_id" AND o."line_no" = t."line_no"' in s for s in captured["sql"])
-    assert all(s.endswith("LIMIT $3") for s in captured["sql"][1:])
+    assert all(b.endswith("LIMIT $3)") for b in captured["sql"][1].split(" UNION ALL "))
     assert captured["args"][:5] == ["42", "1", "42", "1", 300]  # the row, then each end's
 
 
 # req: architecture/api/around
 def test_around_values_survive_the_browser_like_a_page_row(monkeypatch):
-    big = {"id": 7, "ref": 9007199254740993, "amount": Decimal("1234.50"), "rate": 1.5, "raw": b"hi"}
+    big = (
+        '{"id":7,"ref":9007199254740993,"amount":1234.50,"rate":1.5,"raw":"\\\\x6869","on":"2026-01-02T03:04:05+00:00"}'
+    )
     d, cfg = _fake_graph(monkeypatch, {}, {"id": 42, "customer_id": 7, "total": Decimal("0.10")}, [(1, big, ["7"])])
     r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
     assert isinstance(r, RowsResult)
     n, _, m = r.rows.data[0]
-    assert n["properties"]["total"] == "0.10"
-    # As /api/db/query writes them: a float stays a number, bytes decode.
-    assert m["properties"] == {"id": 7, "ref": "9007199254740993", "amount": "1234.50", "rate": 1.5, "raw": "hi"}
+    assert n["properties"]["total"] == "0.10"  # the picked row as /api/db/query writes it
+    # A neighbour as its row_to_json: a big integer and any other number as text, bytea as hex.
+    assert m["properties"] == {
+        "id": 7,
+        "ref": "9007199254740993",
+        "amount": "1234.50",
+        "rate": "1.5",
+        "raw": "\\x6869",
+        "on": "2026-01-02T03:04:05+00:00",
+    }
 
 
 # req: architecture/api/around
