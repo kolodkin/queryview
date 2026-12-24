@@ -84,6 +84,19 @@ test("the Explorer lists labels with node counts", async ({ neo4jPage: page, sho
   await shot("neo4j explorer label");
 });
 
+// req: user_guide/explorer/where
+test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }) => {
+  await tableRow(page, "QvPerson").click();
+  const rows = page.getByTestId("qv-nodes").locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  await page.getByTestId("explorer-where").fill("n.age > 30 // two of them");
+  await page.getByTestId("explorer-where").press("Enter");
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: "Ben" }).click();
+  await expect(page.getByTestId("qv-graph")).toHaveAttribute("data-nodes", "4"); // Chloe too, filtered or not
+  await shot("neo4j explorer where");
+});
+
 // req: user_guide/explorer/neo4j-graph
 // req: user_guide/graph/neighbourhood
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {

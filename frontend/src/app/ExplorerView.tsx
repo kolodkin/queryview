@@ -18,6 +18,7 @@ import {
   type OrderCol,
   type QueryRows,
 } from '../core'
+import { withWhere } from './browseWhere'
 import { connectionKey, isReady, type Connection } from './connection'
 import { formatBytes, formatCompact } from './compactNumber'
 import { Loading, Spinner } from './controls/Spinner'
@@ -66,8 +67,8 @@ function tableMeta(t: TableInfo): string | null {
 
 // The classical table-navigator page (`/explorer?table=x`): a sidebar lists the
 // active database's tables; picking one browses its rows with the same field
-// select / order-by select as the query panel. Field selection is client-side
-// column visibility, order-by and pagination go to the server.
+// select / order-by select as the query panel, and a Where box. Field selection
+// is client-side column visibility; the rest goes to the server.
 // A Neo4j label page draws the neighbourhood of the nodes picked in it, fetched
 // here (docs/user_guide/graph.md, "A node's neighbourhood"). So does a keyed
 // table page, whose rows are the nodes (docs/user_guide/explorer.md, "Rows as
@@ -156,6 +157,8 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
 function ExplorerView({ connection }: { connection: Connection | null }) {
   const ready = isReady(connection)
   const scope = connectionKey(connection)
+  const cypher = connection?.type === 'neo4j'
+  const hasWhere = connection?.type !== 'graphql'
   const [searchParams, setSearchParams] = useSearchParams()
   const table = searchParams.get('table') ?? ''
   // Remember the selection for this connection, so reopening it comes back
@@ -171,6 +174,9 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [fields, setFields] = useState<Field[]>([])
   const [visibleCols, setVisibleCols] = useState<string[]>([])
   const [orderBy, setOrderBy] = useState<OrderCol[]>([])
+  // The Where box: the condition the rows run with, and the text being typed.
+  const [where, setWhere] = useState('')
+  const [whereDraft, setWhereDraft] = useState('')
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
   // A cursor-paged result (docs/user_guide/explorer.md, "Cursor paging"): the
@@ -328,25 +334,27 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   // requests are independent, so they run concurrently.
   useEffect(() => {
     if (!ready || !selected) return
-    const sql = selected.query
     let cancelled = false
     /* eslint-disable react-hooks/set-state-in-effect */
     setResult(null)
     setError(null)
     setFields([])
     setVisibleCols([])
-    // The URL's columns and sort, read live when a table loads (a link, a
-    // reload); picking a table drops them, as setSearchParams sets it alone.
+    // The URL's columns, sort and condition, read live when a table loads (a
+    // link, a reload); picking a table drops them, as setSearchParams sets it alone.
     const link = new URLSearchParams(window.location.search)
     const linkFields = link.getAll('field')
     const linkOrder = decodeOrder(link.getAll('order'))
     setOrderBy(linkOrder)
+    const linkWhere = hasWhere ? (link.get('where') ?? '').trim() : ''
+    setWhere(linkWhere)
+    setWhereDraft(linkWhere)
     setOffset(0)
     setCursorPaged(false)
     /* eslint-enable react-hooks/set-state-in-effect */
     void (async () => {
       try {
-        const res = await postJson('/api/db/describe', { query: sql })
+        const res = await postJson('/api/db/describe', { query: selected.query })
         const data = await res.json()
         if (!cancelled && data.ok) {
           const next = (data.fields ?? []) as Field[]
@@ -359,7 +367,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
         /* ditto */
       }
     })()
-    void runQuery(sql, limit, 0, linkOrder)
+    void runQuery(withWhere(selected.query, linkWhere, cypher), limit, 0, linkOrder)
     return () => {
       cancelled = true
     }
@@ -374,13 +382,20 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   function changeOrder(next: OrderCol[]) {
     setOrderBy(next)
     setLinkParams('order', encodeOrder(next))
-    if (selected) void runQuery(selected.query, limit, offset, next)
+    if (selected) void runQuery(withWhere(selected.query, where, cypher), limit, offset, next)
   }
 
-  // Columns and sort live in the URL too (docs/user_guide/session.md, "Links
-  // carry the connection"); all columns shown is no `field` at all, none is one
+  // Back to the first page: the old offset may be past the filtered rows' end.
+  function changeWhere(next: string) {
+    setWhere(next)
+    setLinkParams('where', next ? [next] : [])
+    if (selected) void runQuery(withWhere(selected.query, next, cypher), limit, 0, orderBy)
+  }
+
+  // Columns, sort and condition live in the URL too (docs/user_guide/session.md,
+  // "Links carry the connection"); all columns shown is no `field` at all, none is one
   // empty `field`.
-  function setLinkParams(key: 'field' | 'order', values: string[]) {
+  function setLinkParams(key: 'field' | 'order' | 'where', values: string[]) {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -398,7 +413,9 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   }
 
   function page(nextOffset: number, cur: string | null = null) {
-    if (selected) void runQuery(selected.query, limit, Math.max(0, nextOffset), orderBy, cur)
+    if (!selected) return
+    const sql = withWhere(selected.query, where, cypher)
+    void runQuery(sql, limit, Math.max(0, nextOffset), orderBy, cur)
   }
 
   // Edge drag. Each move paints the width straight onto the panel rather than
@@ -737,7 +754,38 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                 orderBy={orderBy}
                 onVisibleColsChange={changeVisible}
                 onOrderByChange={changeOrder}
-                trailing={<span className="text-xs text-slate-400">(re-runs the query)</span>}
+                trailing={
+                  <>
+                    {hasWhere && (
+                      <form
+                        className="min-w-72 flex-1"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          changeWhere(whereDraft.trim())
+                        }}
+                      >
+                        <label className="flex items-center gap-2 text-xs font-medium text-slate-200">
+                          Where
+                          <input
+                            type="search"
+                            value={whereDraft}
+                            onChange={(e) => {
+                              setWhereDraft(e.target.value)
+                              // Emptying the box (its × too) clears the filter without Enter.
+                              if (!e.target.value && where) changeWhere('')
+                            }}
+                            placeholder={cypher ? "n.name = 'x'" : 'total > 100'}
+                            data-testid="explorer-where"
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="glass-input min-w-0 flex-1 px-2 py-1 font-mono"
+                          />
+                        </label>
+                      </form>
+                    )}
+                    <span className="text-xs text-slate-400">(re-runs the query)</span>
+                  </>
+                }
               />
             )}
 

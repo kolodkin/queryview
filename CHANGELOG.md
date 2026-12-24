@@ -11,6 +11,10 @@ version, anything else the patch version.
 
 ### Added
 
+- Explorer: a **Where** box beside **Order by** filters the table's rows by a
+  condition you type (`total > 100`, or `n.source = 'inferred'` on Neo4j). The
+  URL carries it. See
+  [explorer.md](./docs/user_guide/explorer.md#browsing-behavior).
 - `<qv-coverage>`: a dashboard tag drawing how many of a total are filled (a
   bar, the percentage and `311 of 382`), as a `<qv-select-view>` column or
   bound to row 1 of a query. `color` sets the bar's colour.

@@ -6,7 +6,8 @@ Look through a database's tables and rows without writing SQL. The explorer
 [queryview.md](./queryview.md#landing-page)): a sidebar lists the database's
 tables, and clicking one browses its rows. You type no SQL: the page generates
 `SELECT * FROM "<table>"` and drives it with the same field select and
-order-by select the [dashboard widget](./query.md#fields-selection--ordering) uses.
+order-by select the [dashboard widget](./query.md#fields-selection--ordering) uses,
+plus a **Where** box to narrow the rows.
 
 ## Browse tables
 
@@ -27,7 +28,7 @@ You can browse tables and page through their rows without typing SQL.
 | +--------+ +---------------------------------------------+ |
 | | Tables | | items (refresh) Limit [100] < Prev Next >   | |
 | | events | | +---------------------------------------+   | |
-| | items <| | | Fields 2/2 v  Order by v  1.id ASC    |   | |
+| | items <| | | Fields 2/2 v  Order by v  Where [    ]|   | |
 | | users  | | +---------------------------------------+   | |
 | |        | |  id | name                                  | |
 | |        | |  ...| ...                                   | |
@@ -57,7 +58,7 @@ You can browse tables and page through their rows without typing SQL.
   overflows truncates, with the full name as a tooltip. The width persists
   with the session.
 - **Rows panel** — the selected table's rows. The selection lives in the URL
-  (`/explorer?table=<name>`), with the shown columns and sort, so reloads and
+  (`/explorer?table=<name>`), with the shown columns, sort and condition, so reloads and
   links land on the same view (see
   [session.md](./session.md#links-carry-the-connection)).
 - **Viewport height** — the page fills the window (min 30rem, then the page
@@ -75,13 +76,20 @@ You can browse tables and page through their rows without typing SQL.
 
 <!-- req: browse -->
 Selecting a table describes `SELECT * FROM "<table>"` to populate the pickers,
-then loads the first page. The pickers are the query panel's, with the same
-semantics:
+then loads the first page. **Fields** and **Order by** are the query panel's,
+with the same semantics:
 
 - **Select fields** — client-side column visibility only; no re-run.
 - **Order by** — server-side `ORDER BY`; toggling a column or flipping its
   ASC/DESC direction re-runs the query immediately (browsing wants instant
   feedback, so unlike the query panel there is no separate Run button).
+  <!-- req: where -->
+- **Where** — a condition in the connection's own language, without the word
+  `WHERE`: `total > 100` in SQL, `n.source = 'inferred'` in Cypher, where `n` is
+  the node. Enter filters the whole table, not just the loaded rows, from the
+  first page; paging, **Order by** and **Refresh** keep the condition, and
+  emptying the box or picking another table drops it. A condition the database
+  refuses shows its error, and the earlier rows stay.
   <!-- req: refresh -->
 - **Refresh** — the ↻ after the table name re-runs the browse query at the
   current offset; the row loader shows meanwhile.
@@ -149,6 +157,7 @@ On a GraphQL connection the sidebar lists the API's root query fields. Picking
 one runs a query of that field's plain values; a field that only wraps a list
 shows the list's rows. An API that does not allow introspection shows an error
 there, and its queries still run on the [Dashboard page](./query.md#graphql).
+There is no **Where** box: GraphQL has no such clause.
 
 ## Cursor paging
 

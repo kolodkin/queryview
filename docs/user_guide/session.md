@@ -67,8 +67,9 @@ Every page but Connect keeps the session's connection and database in its URL,
 only when you pick the database: a connection with **Show all** checked, or a
 DuckDB folder. One with a [**Database**](./connect.md) set always opens on it,
 and a file connection has none to pick: no `db`. The Explorer adds the table, the shown columns as one
-`field=<column>` each (none while all are shown), and the sort as
-`order=<column>:asc|desc`, in order:
+`field=<column>` each (none while all are shown), the sort as
+`order=<column>:asc|desc`, in order, and the
+[**Where**](./explorer.md#browsing-behavior) condition as `where=<condition>`:
 
 ```
 /explorer?table=orders&field=id&field=total&order=total:desc&connection=sales&db=reporting
@@ -76,10 +77,11 @@ and a file connection has none to pick: no `db`. The Explorer adds the table, th
 
 <!-- req: url-open -->
 Opening such a link — in a new tab, or after a reload — opens that connection
-and database on that page, with those columns and sort; `/?connection=` lands
+and database on that page, with those columns, sort and condition; `/?connection=` lands
 on the Explorer. A connection that fails to open lands on Connect with a toast;
 a database that fails to open toasts and keeps the connection's own; an unknown
-column in `order` shows the query error.
+column in `order` or `where` shows the query error. The condition runs as the
+link opens, so read the `where` of a link you did not make.
 
 ## Refresh, new tabs, and the claim
 
