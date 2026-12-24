@@ -13,8 +13,9 @@ version, anything else the patch version.
 
 - Graph: **Fit** brings the drawing back into view, and captions keep their
   size on screen at any zoom; relationship labels hide below 60% zoom. A
-  neighbourhood graph gets **Aggregate** beside the view buttons and says
-  **Loading…** while a fetch runs. See
+  neighbourhood graph gets an **Aggregate** switch beside the view buttons and
+  says **Loading…** while a fetch runs. A node's color skips a label every
+  drawn node has, so Neo4j nodes that all carry `Node` differ by type. See
   [graph.md](./docs/user_guide/graph.md#zoom-and-fit).
 - `<qv-coverage>`: a dashboard tag drawing how many of a total are filled (a
   bar, the percentage and `311 of 382`), as a `<qv-select-view>` column or

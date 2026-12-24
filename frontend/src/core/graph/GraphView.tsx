@@ -6,12 +6,12 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 
 import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
-import { called, caption, type Graph } from './graphData'
+import { called, caption, colorLabel, type Graph } from './graphData'
 import { GRAPH_CAP } from './travel'
 import { zoomText } from './zoomText'
 
-// One color per label, by the label's place in the page's sorted list: a
-// label keeps its color whichever chip is picked.
+// One color per label (colorLabel's), by the label's place in the page's
+// sorted list: a label keeps its color whichever chip is picked.
 const PALETTE = [
   '#60a5fa',
   '#f472b6',
@@ -101,6 +101,7 @@ export function GraphView({
 
   useEffect(() => {
     const el = box.current!
+    const kind = colorLabel(graph)
     const cy = (drawing.current = cytoscape({
       container: el,
       style: STYLE,
@@ -113,7 +114,7 @@ export function GraphView({
             label: n.stub ? '' : caption(n),
             color: n.stub
               ? STUB
-              : PALETTE[Math.max(0, graph.labels.indexOf(n.labels[0])) % PALETTE.length],
+              : PALETTE[Math.max(0, graph.labels.indexOf(kind(n))) % PALETTE.length],
             size: n.stub ? 14 : 32,
           },
         })),

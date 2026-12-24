@@ -36,8 +36,9 @@ and opens on the graph:
 
 - **Graph** draws every distinct node and relationship of the page once,
   wherever it sits: in a cell, a list or a path.
-  - A node is a circle colored by its first label and captioned with its
-    `name`, else its `title`, else its first property, else its label.
+  - A node is a circle colored by its first label that not every drawn node
+    has (so a `Node` label they all carry is passed over), and captioned with
+    its `name`, else its `title`, else its first property, else its label.
   - A relationship is an arrow labelled with its type. One whose end is not
     in the page gets a small grey node there.
   - Drag a node to move it, the background to pan; scroll to zoom. See
