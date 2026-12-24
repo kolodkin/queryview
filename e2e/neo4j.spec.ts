@@ -40,7 +40,7 @@ test("connects to Neo4j and picks the database", async ({ page, seeds, shot }) =
   await expect(page.getByTestId("connection-status")).toContainText("· neo4j");
 });
 
-// req: user_guide/query/cypher
+// req: query/cypher/columns, query/cypher/paging
 test("runs Cypher as written and pages it", async ({ neo4jPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "MATCH (p:QvPerson) RETURN p.name ORDER BY p.name");
@@ -64,7 +64,7 @@ test("runs Cypher as written and pages it", async ({ neo4jPage: page, shot }) =>
   await expect(frame.getByTestId("qv-error")).toHaveCount(0);
 });
 
-// req: user_guide/query/cypher
+// req: query/cypher/read-only
 test("a query cannot write", async ({ neo4jPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "CREATE (:QvTmp)");

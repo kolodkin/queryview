@@ -238,7 +238,7 @@ test("many connections", async ({ page, seeds, baseURL }) => {
   await expect(page.getByTestId("connection-status")).toContainText(name!);
 });
 
-// req: user_guide/queryview/query-timeout
+// req: query/timeout/range, query/timeout/remembered
 test("the query timeout chip is remembered with the session", async ({ duckPage: page, shot }) => {
   // The header's Timeout chip shows the default, takes whole seconds in
   // 1..600, and keeps its value across a reload: it lives in the session.

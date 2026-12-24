@@ -146,6 +146,7 @@ def test_list_tables_accepts_union_flag(type_):
     assert "current" in inspect.signature(DRIVERS[type_].list_databases).parameters
 
 
+# req: query/order/refused, query/graphql/order/refused
 @pytest.mark.parametrize("method", ["run_query", "export_csv"])
 @pytest.mark.parametrize("type_", ALL)
 def test_sorting_by_a_name_with_the_quote_character_is_an_error(type_, method):

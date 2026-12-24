@@ -196,7 +196,6 @@ CREATE TABLE x.customers_copy AS SELECT * FROM customers
 
 Keep an agent off file connections you wouldn't hand it the filesystem for.
 
-<!-- req: server-files -->
 On MySQL and Postgres the files are the database server's, and the login's
 privileges decide, read-only transaction or not:
 
@@ -205,9 +204,12 @@ privileges decide, read-only transaction or not:
 - **Postgres**, for a superuser: `COPY … TO` writes a file, `COPY … TO PROGRAM`
   runs a command.
 
-`run_query` refuses `INTO OUTFILE`, `INTO DUMPFILE`, `COPY` and `DO` (a block
-can run `COPY`) outside quotes and comments. The check reads the text, so it
-can be dodged, and scripts get none: give an agent's connection a login
-without file privileges — no FILE on MySQL; no superuser,
-`pg_read_server_files`, `pg_write_server_files` or
-`pg_execute_server_program` on Postgres.
+The agent's `run_query` guards against a slip:
+
+- **query, agent, server files:** `run_query` refuses `INTO OUTFILE`, `INTO
+  DUMPFILE`, `COPY` and `DO` outside quotes and comments.
+
+A `DO` block can run `COPY`. The check reads the text, so it can be dodged, and
+scripts get none: give an agent's connection a login without file privileges —
+no FILE on MySQL; no superuser, `pg_read_server_files`, `pg_write_server_files`
+or `pg_execute_server_program` on Postgres.

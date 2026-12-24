@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { CASES, caseById, connect, executeSql, expect, openNewQuery, test } from "./fixtures";
 
 for (const c of CASES) {
-  // req: user_guide/query/pagination, user_guide/query/results-csv, user_guide/query/fields
+  // req: query/run, query/columns/describe, query/paging/step, query/csv/page
   test(`connect, query, fields, paginate, csv [${c.id}]`, async ({ page, seeds, shot }) => {
     await connect(page, c, await seeds[c.seed]());
     await shot(`${c.id} connected`);
@@ -52,7 +52,7 @@ for (const c of CASES) {
   });
 }
 
-// req: user_guide/query/default-views
+// req: query/values/json, query/values/collapse
 test("postgres jsonb renders structured", async ({ page, seeds, shot }) => {
   // jsonb arrives as a collection, so it gets the default list view (like a
   // ClickHouse JSON column), not the serialized text.

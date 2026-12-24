@@ -268,7 +268,7 @@ def test_reopening_a_picker_less_connection_goes_back_to_its_last_table(tmp_path
     assert c.get("/api/session").json()["table"] == "refunds"
 
 
-# req: architecture/api/session-scoped-api
+# req: architecture/api/session-scoped-api, query/timeout/applies/session
 def test_requests_run_within_the_session_query_timeout(monkeypatch, tmp_path):
     """The **Timeout** chip's value in the session's `ui` blob reaches the
     driver on the connect probe and on each query; a value the chip could not
@@ -486,7 +486,7 @@ CONNECTION_QUERY = """query($first: Int, $after: String) {
 }"""
 
 
-# req: architecture/api/query-cursor
+# req: query/cursor/sent, query/cursor/next, query/cursor/other-queries
 def test_a_cursor_paged_query_hands_back_the_next_cursor_and_takes_it(gql):
     c = TestClient(app, headers={"X-QV-Session": "gql-cursor"})
     assert c.post("/api/db/connect", json={"type": "graphql", "name": "gql-cursor", "url": gql + "/graphql"}).json()[

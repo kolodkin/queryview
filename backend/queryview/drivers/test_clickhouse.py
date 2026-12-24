@@ -281,6 +281,7 @@ def test_execute_script_shows_non_json_output_as_status(monkeypatch):
     assert results[0].ok and results[0].rows is None and results[0].status == "1,a\n2,b"
 
 
+# req: query/agent/time-limit
 def test_run_sql_sends_statement_as_written_with_server_limits(monkeypatch):
     seen = {}
     _capture(monkeypatch, seen, _json_compact(["name"], [["a"]]))
@@ -299,6 +300,7 @@ def _transport(monkeypatch, handler) -> None:
     monkeypatch.setattr("queryview.drivers.clickhouse._client", lambda: client)
 
 
+# req: query/agent/query-id
 def test_ch_fetch_sends_query_id_and_names_it_in_errors(monkeypatch):
     seen = {}
 
@@ -312,6 +314,7 @@ def test_ch_fetch_sends_query_id_and_names_it_in_errors(monkeypatch):
     assert isinstance(r, Err) and f"query_id {seen['query_id']}" in r.message
 
 
+# req: query/timeout/applies/drivers
 def test_requests_connect_within_the_query_timeout(monkeypatch):
     """A probe's whole request, and the connect of a run_sql (whose read then
     gets its own limit), take the session's query timeout."""

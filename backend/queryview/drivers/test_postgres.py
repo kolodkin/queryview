@@ -273,6 +273,7 @@ def test_to_rows_decodes_json_columns():
     assert _to_rows(attrs, records, decode_json=False).data[0][0] == records[0][0]
 
 
+# req: query/agent/read-only, query/agent/time-limit
 def test_run_sql_runs_as_written_in_a_read_only_transaction(monkeypatch):
     captured = {}
 
@@ -345,6 +346,7 @@ def test_run_sql_refuses_copy_and_do_before_connecting(monkeypatch):
         assert isinstance(r, Err) and "refuses COPY and DO" in r.message
 
 
+# req: query/timeout/applies/drivers
 def test_connects_within_the_query_timeout(monkeypatch):
     """Connecting and, unless a longer run asks otherwise, each statement take
     the session's query timeout."""

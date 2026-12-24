@@ -41,20 +41,28 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   push deletes the tab again and returns the refusal. The agent's connection
   rules apply. No tool switches a session's connection or database: a tab
   keeps the one its `new_*` tool opened.
-  <!-- req: run-sql -->
-- `run_query(session_id, query, limit?=1000, connection?, database?)` — run one
-  read-only statement as written (so `DESCRIBE`/`SHOW`/`EXPLAIN` work; page
-  with your own `LIMIT`/`OFFSET`) on the session's connection and database, or
-  on `connection` / `database` without switching the session (a
-  [federated](#federated-drafts) entry's rules), returning
-  `{ok, database, columns, types, rows, truncated}` to the agent. Values are
-  typed as the driver returns them (64-bit integers and decimals as strings,
-  collections as JSON); `truncated` means rows past `limit` were dropped. Fails
-  with `not connected` on a disconnected session; stops after 60s, server-side
-  too ([MySQL: a `SELECT` only](../user_guide/queryview.md#query-timeout)).
-  Refuses the statements that write files
-  ([scripts.md](../user_guide/scripts.md#file-writes)). ClickHouse errors name
-  the `query_id` to look up in `system.query_log`.
+- `run_query(session_id, query, limit?=1000, connection?, database?)` returns
+  `{ok, database, columns, types, rows, truncated}` to the agent, values typed as
+  the driver returns them. Page with your own `LIMIT`/`OFFSET`. `connection` and
+  `database` follow a [federated](#federated-drafts) entry's rules.
+  - **query, agent, session:** `run_query` runs on the session's connection and
+    database.
+  - **query, agent, named connection:** `run_query` on a `connection` it names
+    leaves the session's own as it is.
+  - **query, agent, as written:** `run_query` runs one read-only statement as
+    written, so `DESCRIBE`, `SHOW` and `EXPLAIN` work.
+  - **query, agent, read only:** `run_query` refuses a statement that writes, a
+    file included ([scripts.md](../user_guide/scripts.md#file-writes)).
+  - **query, agent, truncated:** `truncated` means rows past `limit` were
+    dropped.
+  - **query, agent, not connected:** `run_query` fails with `not connected` on a
+    disconnected session.
+  - **query, agent, unknown session:** `run_query` fails on a session id it does
+    not know.
+  - **query, agent, time limit:** `run_query` stops after 60 s, server-side too
+    ([MySQL: a `SELECT` only](../user_guide/queryview.md#query-timeout)).
+  - **query, agent, query id:** a ClickHouse error names the `query_id` to look up
+    in `system.query_log`.
   <!-- req: run-script -->
 - `run_script(session_id, script, connection?, database?)` — run a script like
   the [Scripts](../user_guide/scripts.md) page's Run all, on a target chosen as

@@ -49,41 +49,47 @@ introspection gives an error quoting its refusal; queries still run.
 
 ## Values
 
-<!-- req: values -->
-A result is the same `meta` and row-major `data` every driver returns. The
-rows are the first non-empty list of objects in the response's `data`,
-searched breadth-first from the root through single objects, so
-`itemPage { results }` gives a row per result. A Relay `edges` list gives a
-row per `node`. Each key is a column, in first-seen order. A response holding
-no such list is one row, a column per root field; or no rows, when it holds an
-empty `edges` or `nodes`, an empty list beside `pageInfo`, or one with no
-plain value beside it.
+A result is the same `meta` and row-major `data` every driver returns.
 
-Nested objects and lists stay JSON in the cell, and as JSON text in a CSV. A
-column's `type` is named after its first non-null value in the page (`String`,
-`Integer`, `Float`, `Boolean`, `List`, `Map`) and is blank when every value is
-null. Describing a query runs it for one row.
+- **query, graphql, rows, list:** the rows are the first non-empty list of
+  objects in the response's `data`, searched breadth-first from the root through
+  single objects, so `itemPage { results }` gives a row per result.
+- **query, graphql, rows, edges:** a Relay `edges` list gives a row per `node`.
+- **query, graphql, rows, single:** a response holding no such list is one row, a
+  column per root field.
+- **query, graphql, rows, empty:** a response is no rows when it holds an empty
+  `edges` or `nodes`, an empty list beside `pageInfo`, or one with no plain value
+  beside it.
+- **query, graphql, rows, nested:** nested objects and lists stay JSON in the
+  cell, and are JSON text in a CSV.
+- **query, graphql, rows, types:** each key is a column, in first-seen order, its
+  `type` named after its first non-null value in the page (`String`, `Integer`,
+  `Float`, `Boolean`, `List`, `Map`), blank when every value is null.
+- **query, graphql, rows, describe:** describing a query runs it for one row.
 
 ## Errors
 
-<!-- req: errors -->
-A response carrying `errors` fails with `GraphQLError:` and its messages,
-whatever the HTTP status and whatever `data` came with it. A response that is
-not a GraphQL answer fails with `HTTP <status>:` and its first 200 characters.
-Connecting sends `{ __typename }`, so an endpoint that does not answer it is
-not saved.
+- **query, graphql, error, errors:** a response carrying `errors` fails with
+  `GraphQLError:` and its messages, whatever `data` came with it.
+- **query, graphql, error, not graphql:** a response that is not a GraphQL answer
+  fails with `HTTP <status>:` and its first 200 characters.
+- **query, graphql, error, connect:** connecting sends `{ __typename }`, so an
+  endpoint that does not answer it is not saved.
 
 ## Size cap
 
-<!-- req: size-cap -->
-A response is read as it arrives and abandoned past 20 MB, with an error
-naming the fix: the API's limit argument, or the paging variables below.
+- **query, graphql, size, abandoned:** a response is read as it arrives and
+  abandoned past 20 MB, with an error naming the fix: the API's limit argument,
+  or the paging variables below.
 
 ## Paging
 
-<!-- req: paging -->
-The API pages a query that declares paging variables; the driver fills each
-one it finds declared:
+The API pages a query that declares paging variables.
+
+- **query, graphql, paging, variables:** the driver fills each paging variable it
+  finds declared.
+- **query, graphql, paging, declared:** a variable counts as declared only in the
+  operation's variable list, not in a string, a comment or an argument.
 
 | Variable | Filled with |
 | --- | --- |
@@ -92,39 +98,44 @@ one it finds declared:
 | `$page` | the page number, from 1 |
 | `$after` | the cursor, null on the first page |
 
-A query declaring none of `$offset`, `$page` and `$after` cannot be told where
-to start, so it is paged on the response: a size variable it does declare is
-filled with the page's last row number, and the rows before the page are
-dropped.
+- **query, graphql, paging, response, start:** a query declaring none of
+  `$offset`, `$page` and `$after` is paged on the response: a size variable it
+  does declare is filled with the page's last row number, and the rows before the
+  page are dropped.
+- **query, graphql, paging, response, past the end:** a page past the last row is
+  empty.
 
 ## Cursor
 
-<!-- req: cursor -->
-A query declaring `$after` is cursor-paged: the page's result is marked so and
-carries the next cursor, `pageInfo.endCursor` of the object holding the rows,
-when `pageInfo.hasNextPage` is true and the page has rows; otherwise none. The
-cursor for a page reaches the driver beside the request, not in its arguments
-(`page_cursor` in `drivers/base.py`), so no other driver changes. A cursor
-that is not a string is passed on as one. A page past
-the first asked for by offset, with no cursor, is an error: the first page is
-not repeated.
+- **query, graphql, paging, cursor, next:** the result of a query declaring
+  `$after` is marked cursor-paged and carries the next cursor,
+  `pageInfo.endCursor` of the object holding the rows, when
+  `pageInfo.hasNextPage` is true and the page has rows; otherwise none.
+- **query, graphql, paging, cursor, text:** a cursor that is not a string is
+  passed on as one.
+- **query, graphql, paging, cursor, offset:** a page past the first asked for by
+  offset, with no cursor, is an error: the first page is not repeated.
+
+The cursor for a page reaches the driver beside the request, not in its
+arguments (`page_cursor` in `drivers/base.py`), so no other driver changes.
 
 ## Order by
 
-<!-- req: order-by -->
-**Order by** sorts the rows that arrived: the whole result when the query
-declares no paging variable, otherwise one page. Numbers sort as numbers, other
-values by their JSON text, nulls last in both directions. A sort column whose
-name holds a double quote or a backslash is refused before the request.
+- **query, graphql, order, arrived:** **Order by** sorts the whole result when the
+  query declares no paging variable, otherwise one page.
+- **query, graphql, order, nulls:** numbers sort as numbers, other values by their
+  JSON text, nulls last in both directions.
+- **query, graphql, order, refused:** a sort column whose name holds a double
+  quote or a backslash is refused before the request.
 
 ## Read-only
 
-<!-- req: read-only -->
-A query, a CSV export, a dashboard query and the MCP `run_query` tool send only
-queries: a document holding a `mutation` or `subscription` operation is
-refused before the request. Only the word opening a definition counts:
-comments and strings are blanked first, and a field, operation, variable,
-fragment or directive may bear the name.
+- **query, graphql, read only, refused:** a query, a CSV export, a dashboard query
+  and the MCP `run_query` tool refuse a document holding a `mutation` or
+  `subscription` operation before the request.
+- **query, graphql, read only, definition:** only the word opening a definition
+  counts: comments and strings are blanked first, and a field, operation,
+  variable, fragment or directive may bear the name.
 
 ## Scripts
 

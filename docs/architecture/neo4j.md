@@ -12,9 +12,16 @@ login. Every request but a script opens its session in read access mode.
 
 ## Values
 
-<!-- req: values -->
-A result is the same `meta` and row-major `data` every driver returns. Graph
-values become plain JSON objects:
+A result is the same `meta` and row-major `data` every driver returns.
+
+- **query, cypher, values, graph:** a node, relationship or path becomes a plain
+  JSON object, wherever it sits: in a cell, a list or a map.
+- **query, cypher, values, text:** a date, time, duration, point or integer
+  beyond 2^53 becomes text, inside properties too.
+- **query, cypher, values, labels:** a node's labels are sorted.
+- **query, cypher, types, first value:** Cypher columns are untyped, so a
+  column's `type` is named after its first non-null value in the page, and is
+  blank when every value is null.
 
 | Cypher value | In the rows |
 | --- | --- |
@@ -26,10 +33,6 @@ values become plain JSON objects:
 | Integer beyond 2^53 | text, as for the other drivers |
 | List, map | JSON array, object; their members converted the same way |
 
-Cypher columns are untyped, so a column's `type` is named after its first
-non-null value in the page (`Node`, `Relationship`, `Path`, `String`,
-`Integer`, `List`, `Map`, `Date`, …) and is blank when every value is null.
-
 ## Labels as tables
 
 <!-- req: browse -->
@@ -40,18 +43,17 @@ doubled and a backslash written as its escape, so no label can end the name. The
 
 ## Paging
 
-<!-- req: paging -->
-A page without **Order by** runs the query exactly as written. The driver
-reads the result stream as far as the page's last row, drops the rows before
-the offset a thousand at a time (never holding more), and has the server
-discard the rest. A page past the last row is
-empty, with its columns.
+- **query, cypher, paging, as written:** a page without **Order by** runs the
+  query exactly as written, reading the result stream only as far as the page's
+  last row; the server discards the rest.
+- **query, cypher, paging, skip:** the rows before the offset are dropped a
+  thousand at a time, never holding more.
+- **query, cypher, paging, past the end:** a page past the last row is empty,
+  with its columns.
 
 ## Order by
 
-<!-- req: order-by -->
-A sorted page is paged by the server. The driver takes the column names from
-`EXPLAIN <query>`, which does not run it, then sends:
+A sorted page is paged by the server, by sending the query as a subquery:
 
 ```cypher
 CALL () {
@@ -59,37 +61,42 @@ CALL () {
 } RETURN `name`, `age` ORDER BY `age` DESC SKIP 100 LIMIT 50
 ```
 
-- The columns are listed by name, a backtick doubled: `RETURN *` would return
-  them in alphabetical order.
-- Only a sorted page is wrapped: a subquery needs every column aliased
-  ([query.md](../user_guide/query.md#cypher-on-neo4j)).
-- A sort column whose name holds a backtick or a backslash is refused before
-  connecting.
-- A `CYPHER 5 …` prefix stays in front of the whole query, and a final `;`
-  is dropped, also before a trailing comment.
-- `CALL () { … }` needs Neo4j 5.23 or later.
+- **query, cypher, order, explain:** the column names come from `EXPLAIN
+  <query>`, which does not run it.
+- **query, cypher, order, columns:** the columns are listed by name, a backtick
+  doubled, since `RETURN *` would return them in alphabetical order.
+- **query, cypher, order, alias:** a returned column without an alias fails with
+  the server's error, which says so.
+- **query, cypher, order, backtick:** a sort column whose name holds a backtick
+  or a backslash is refused before connecting.
+- **query, cypher, order, prefix:** a `CYPHER 5 …` prefix stays in front of the
+  whole query, and a final `;` is dropped, also before a trailing comment.
+
+Only a sorted page is wrapped: a subquery needs every column aliased
+([query.md](../user_guide/query.md#cypher-on-neo4j)). `CALL () { … }` needs
+Neo4j 5.23 or later.
 
 ## Read-only
 
-<!-- req: read-only -->
-A query, a CSV export, a dashboard query and the MCP `run_query` tool all run in
-read access mode: the server refuses data writes, index and constraint
-changes and user administration (`Writing in read access mode not allowed`).
-Read mode still allows:
+- **query, cypher, read only, access mode:** a query, a CSV export, a dashboard
+  query and the MCP `run_query` tool all run in read access mode, where the
+  server refuses data writes, index and constraint changes and user
+  administration.
 
-- `TERMINATE TRANSACTIONS`, which ends other users' transactions. The driver
-  refuses a query holding that command anywhere outside quotes and comments
-  (it can follow `SHOW TRANSACTIONS` or a `CYPHER 5` prefix), before
-  connecting.
-- `dbms.killConnection` and `dbms.killConnections`, which end other users'
-  connections. The driver refuses a query naming either, anywhere.
-- `LOAD CSV`, which only reads, into a query that cannot write. It is allowed,
-  as are the other procedures a read may call (`db.clearQueryCaches`, the
-  `dbms.list…` family).
+Read mode still allows commands that end other users' work, which the driver
+refuses itself:
 
-Neo4j reads a `\uXXXX` escape as its character before anything else, so the
-driver does too before it looks: `\u0054ERMINATE` is `TERMINATE`, and an
-escaped quote ends a string.
+- **query, cypher, read only, terminate:** a query holding `TERMINATE
+  TRANSACTIONS` anywhere outside quotes and comments (it can follow `SHOW
+  TRANSACTIONS` or a `CYPHER 5` prefix) is refused before connecting.
+- **query, cypher, read only, kill:** a query naming `dbms.killConnection` or
+  `dbms.killConnections` anywhere is refused before connecting.
+- **query, cypher, read only, escapes:** a `\uXXXX` escape is read as its
+  character before the driver looks, as Neo4j does: `\u0054ERMINATE` is
+  `TERMINATE`, and an escaped quote ends a string.
+
+`LOAD CSV`, which only reads, is allowed, as are the other procedures a read may
+call (`db.clearQueryCaches`, the `dbms.list…` family).
 
 ## Scripts
 
@@ -105,6 +112,6 @@ read mode instead.
 
 ## Errors
 
-A server error is shown as its type and plain message
-(``CypherSyntaxError: Variable `x` not defined``), not the driver's
-`{neo4j_code: …} {gql_status: …}` rendering.
+- **query, cypher, error:** a server error is shown as its type and plain message
+  (``CypherSyntaxError: Variable `x` not defined``), not the driver's
+  `{neo4j_code: …} {gql_status: …}` rendering.

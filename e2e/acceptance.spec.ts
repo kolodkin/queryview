@@ -139,7 +139,7 @@ test("connect, pick a database, find it reconnected after a reload", async ({ pa
   await expect(page.getByTestId("connection-status")).toContainText("· system");
 });
 
-// req: user_guide/query/run-sql
+// req: query/run, query/paging/step, query/columns/pick, query/csv/page
 test("run SQL, pick columns, page and download CSV", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items ORDER BY id");

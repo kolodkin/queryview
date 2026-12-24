@@ -52,6 +52,7 @@ def test_list_tables_names_tables_and_views_without_estimates(db_path):
     )
 
 
+# req: query/agent/read-only
 def test_run_sql_is_read_only_and_capped(db_path):
     d = SqliteDriver()
     r = _run(d.run_sql(SqliteConfig(db_path), "SELECT id FROM items ORDER BY id", None, 2))
@@ -97,6 +98,7 @@ def test_execute_script_does_not_create_a_missing_file(tmp_path):
     assert results[0].ok is False and not (tmp_path / "typo.sqlite").exists()
 
 
+# req: query/timeout/applies/drivers
 def test_a_query_past_the_timeout_is_aborted(monkeypatch, db_path):
     monkeypatch.setattr(sqlite, "RUN_SQL_TIMEOUT_SECONDS", 0)
     endless = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n) SELECT count(*) FROM n"

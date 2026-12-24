@@ -38,6 +38,7 @@ def test_select_all_sql_quotes_and_doubles_embedded_quotes():
     assert select_all_sql("a`b", "`") == "SELECT * FROM `a``b`"
 
 
+# req: query/order/quoted
 def test_build_order_by_quotes_and_whitelists_direction():
     assert build_order_by([{"name": "a", "dir": "desc"}], "`") == "ORDER BY `a` DESC"
     # Unknown direction falls back to ASC.
@@ -47,6 +48,7 @@ def test_build_order_by_quotes_and_whitelists_direction():
     assert build_order_by([{"bad": 1}], "`") == ""
 
 
+# req: query/order/refused
 def test_order_by_refuses_a_name_with_the_quote_character():
     with pytest.raises(ValueError, match="cannot sort by"):
         build_order_by([{"name": 'a"b'}, {"name": "c"}], '"')
@@ -54,6 +56,7 @@ def test_order_by_refuses_a_name_with_the_quote_character():
         build_order_by([{"name": "a`, (SELECT 1) -- "}], "`")
 
 
+# req: query/order/refused
 def test_order_by_refuses_a_backslash_only_where_the_dialect_escapes():
     with pytest.raises(ValueError, match="cannot sort by"):
         build_order_by([{"name": "a\\"}], "`", backslash_escapes=True)

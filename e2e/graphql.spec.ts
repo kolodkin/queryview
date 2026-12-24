@@ -108,7 +108,7 @@ test("an offset-paged field keeps the usual pager", async ({ page, seeds }) => {
   await expect(page.getByTestId("explorer-prev")).toBeEnabled();
 });
 
-// req: user_guide/query/graphql-query
+// req: query/graphql/rows, query/graphql/paging, query/graphql/read-only
 test("a GraphQL query runs as written, pages by its variables, and cannot mutate", async ({ page, seeds }) => {
   await connectGraphql(page, await seeds.graphql());
   const frame = await openNewQuery(page);

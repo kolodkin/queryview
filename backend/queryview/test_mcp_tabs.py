@@ -72,7 +72,7 @@ def test_new_hook_queues_into_a_tab_that_arms_later():
     assert "session_id" not in _run(new_hook("watch", "async def hook():\n    return 1\n", every=1))
 
 
-# req: architecture/mcp/run-sql, architecture/mcp/run-script, architecture/mcp/run-dashboard
+# req: architecture/mcp/run-script, architecture/mcp/run-dashboard, query/agent/named-connection
 def test_runs_naming_a_connection_leave_the_session_alone():
     sid = _connected_session("tabs-own")
     _agent_duck("tabs-agent-duck")

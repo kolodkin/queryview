@@ -75,13 +75,31 @@ within the session's [query timeout](../user_guide/queryview.md#query-timeout).
 
 ### Cursor paging
 
-<!-- req: query-cursor -->
-`/api/db/query` also takes `cursor`, the cursor a
-[cursor-paged](./graphql.md#cursor) query's page is fetched after; without it
-the first page comes back. The answer to such a query adds `cursor_paged: true`
-and `next_cursor`, the value to send for the next page, `null` on the last.
-Any other query's answer carries neither, and ignores `cursor`. `format:"csv"`
-and `connection` take `cursor` the same way.
+`/api/db/query` also takes `cursor`, for a
+[cursor-paged](./graphql.md#cursor) query.
+
+- **query, cursor, sent:** `/api/db/query` returns the page after the `cursor` it
+  is sent, the first page without one; `format:"csv"` and `connection` take it
+  the same way.
+- **query, cursor, next:** the answer to a cursor-paged query adds
+  `cursor_paged: true` and `next_cursor`, the value to send for the next page,
+  `null` on the last.
+- **query, cursor, other queries:** any other query's answer carries neither
+  field.
+
+### Sorting and limits
+
+- **query, order, quoted:** a sort column is quoted with the driver's identifier
+  quote and its direction is `ASC` unless it says `DESC`, so `order_by` cannot
+  inject SQL.
+- **query, order, refused:** a sort column whose name holds the driver's quote
+  character, or a backslash where the dialect escapes with it, fails the query
+  rather than leaving it unsorted.
+- **query, timeout, applies, session:** a request runs within the session's
+  [query timeout](../user_guide/queryview.md#query-timeout), the connect probe
+  included; a stored value outside 1–600 counts as 30.
+- **query, timeout, applies, drivers:** ClickHouse, Postgres, SQLite and Neo4j end
+  a request at that limit.
 
 **MCP:** an MCP server is mounted at `/mcp/` (Streamable HTTP) exposing
 `push_script` (push a script to a session's Scripts editor), `push_dashboard`

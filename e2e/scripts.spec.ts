@@ -238,7 +238,7 @@ test("mysql reads # comments and stops a capped select", async ({ page, seeds })
   await expect(page.getByTestId("scripts-output")).toContainText("42");
 });
 
-// req: user_guide/scripts/server-files
+// req: query/agent/server-files
 for (const id of ["mysql", "postgres"]) {
   test(`run_query refuses server file writes [${id}]`, async ({ page, seeds, baseURL }) => {
     const c = caseById(id);

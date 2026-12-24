@@ -112,14 +112,18 @@ to browse (see [explorer.md](./explorer.md)).
 
 ## Query timeout
 
-<!-- req: query-timeout -->
-The **Timeout** chip beside the connection pill: how long one request to the
-database may take, in whole seconds 1–600, 30 by default. It covers queries,
-describes, table and database lists and the connect probe; an agent's `run_query`
-and a script run connect within it, then have their own longer limits. Applied
-on blur or Enter, remembered with the session and read by the server on each
-request. ClickHouse, Postgres, MySQL, Neo4j and SQLite honour it; a DuckDB query runs to
-completion. MySQL ends only a `SELECT` on the server at a limit, this one or a
+The **Timeout** chip beside the connection pill says how long one request to the
+database may take.
+
+- **query, timeout, range:** the chip takes whole seconds from 1 to 600, 30 by
+  default, on blur or Enter.
+- **query, timeout, remembered:** the chip's value is remembered with the session.
+- **query, timeout, applies:** the limit covers queries, describes, table and
+  database lists and the connect probe, on every database but DuckDB, where a
+  query runs to completion.
+
+An agent's `run_query` and a script run connect within it, then have their own
+longer limits. MySQL ends only a `SELECT` on the server at a limit, this one or a
 script's or `run_query`'s; anything else runs on there after QueryView has given
 up on it.
 

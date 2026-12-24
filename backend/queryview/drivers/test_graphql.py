@@ -52,7 +52,7 @@ def _span(first: int, last: int) -> list[str]:
     return [str(n) for n in range(first, last + 1)]
 
 
-# req: architecture/graphql/values
+# req: query/graphql/rows/list, query/graphql/rows/types, query/graphql/rows/nested
 def test_a_list_of_objects_is_a_row_per_item(gql):
     rows = _page(gql, "{ items { id name price tags owner { name } } }").rows
     assert [c.name for c in rows.meta] == ["id", "name", "price", "tags", "owner"]
@@ -61,26 +61,26 @@ def test_a_list_of_objects_is_a_row_per_item(gql):
     assert rows.data[0] == ["1", "item-001", 1.0, ["odd"], {"name": "owner-1"}]
 
 
-# req: architecture/graphql/values
+# req: query/graphql/rows/list
 def test_a_wrapped_list_is_found(gql):
     rows = _page(gql, "{ itemPage(perPage: 2) { info { count } results { id } } }").rows
     assert [c.name for c in rows.meta] == ["id"] and rows.data == [["1"], ["2"]]
 
 
-# req: architecture/graphql/values
+# req: query/graphql/rows/edges
 def test_relay_edges_are_a_row_per_node(gql):
     q = "{ itemsConnection(first: 2) { pageInfo { endCursor hasNextPage } edges { node { id } } } }"
     assert _page(gql, q).rows.data == [["1"], ["2"]]
 
 
-# req: architecture/graphql/values
+# req: query/graphql/rows/single
 def test_a_response_with_no_list_is_one_row(gql):
     rows = _page(gql, "{ shop { name open } }").rows
     assert [c._asdict() for c in rows.meta] == [{"name": "shop", "type": "Map"}]
     assert rows.data == [[{"name": "corner", "open": True}]]
 
 
-# req: architecture/graphql/values
+# req: query/graphql/rows/list
 def test_rows_of_edge_cases():
     assert rows_of({"a": 1}) == (None, None)
     assert rows_of({"a": {"b": []}}) == ([], None)
@@ -89,14 +89,14 @@ def test_rows_of_edge_cases():
     assert rows_of({"edges": [{"node": None}]})[0] == [{"node": None}]
 
 
-# req: architecture/graphql/values
+# req: query/graphql/rows/nested
 def test_csv_writes_nested_values_as_json(gql):
     r = _run(D.export_csv(_cfg(gql), "{ items { id tags } }", None, 100, 0, None))
     assert isinstance(r, TextResult)
     assert r.text == 'id,tags\n1,"[""odd""]"\n2,"[""even""]"\n3,"[""odd""]"'
 
 
-# req: architecture/graphql/values
+# req: query/graphql/rows/describe
 def test_describe_names_columns_from_one_row(gql):
     r = _run(D.describe_query(_cfg(gql), "{ items { id price } }", None))
     assert isinstance(r, FieldsResult)
@@ -121,14 +121,14 @@ def test_parse_config():
     assert parse_graphql_config({"url": "http://h/g", "token_url": "x"})[0] is None
 
 
-# req: architecture/graphql/errors
+# req: query/graphql/error/errors
 def test_errors_fail_the_request_even_beside_data(gql):
     for q in ("{ failing }", "{ failing shop { name } }"):
         r = _run(D.run_query(_cfg(gql), q, None, 10, 0, None))
         assert r == Err("GraphQLError: boom")
 
 
-# req: architecture/graphql/errors
+# req: query/graphql/error/not-graphql
 def test_a_response_that_is_not_graphql_shows_its_status(gql):
     r = _run(D.run_query(_cfg(gql, "/token"), "{ shop { name } }", None, 10, 0, None))
     assert isinstance(r, Err) and r.message.startswith("HTTP "), r
@@ -136,28 +136,28 @@ def test_a_response_that_is_not_graphql_shows_its_status(gql):
     assert isinstance(r, Err) and r.message.startswith("HTTP 404: "), r
 
 
-# req: architecture/graphql/size-cap
+# req: query/graphql/size/abandoned
 def test_an_oversized_response_is_abandoned(gql, monkeypatch):
     monkeypatch.setattr(graphql, "MAX_RESPONSE_BYTES", 200)
     r = _run(D.run_query(_cfg(gql), "{ itemsPaged(limit: 250) { id name } }", None, 10, 0, None))
     assert isinstance(r, Err) and r.message.startswith("response over"), r
 
 
-# req: architecture/graphql/read-only
+# req: query/graphql/read-only/refused
 def test_run_sql_refuses_a_mutation_before_sending(gql):
     r = _run(D.run_sql(_cfg(gql), 'mutation { addItem(name: "x") { id } }', None, 10))
     assert r == Err("refused: only a query runs here, not a mutation or subscription")
     assert _page(gql, "{ itemsPaged(limit: 250, offset: 250) { id } }").rows.data == []
 
 
-# req: architecture/graphql/read-only
+# req: query/graphql/read-only/refused
 @pytest.mark.parametrize("method", ["run_query", "export_csv"])
 def test_paged_reads_refuse_a_mutation(gql, method):
     r = _run(getattr(D, method)(_cfg(gql), 'mutation { addItem(name: "x") { id } }', None, 10, 0, None))
     assert isinstance(r, Err) and r.message.startswith("refused"), r
 
 
-# req: architecture/graphql/read-only
+# req: query/graphql/read-only/definition
 def test_operation_refusal_reads_code_not_comments_or_strings():
     assert operation_refusal('# c\n mutation { addItem(name: "x") { id } }')
     assert operation_refusal('fragment F on Item { id } mutation { addItem(name: "x") { ...F } }')
@@ -168,7 +168,7 @@ def test_operation_refusal_reads_code_not_comments_or_strings():
     assert operation_refusal("{ shop { mutation } }") is None
 
 
-# req: architecture/graphql/paging
+# req: query/graphql/paging/variables, query/graphql/paging/response/start
 @pytest.mark.parametrize(
     "query",
     [
@@ -183,13 +183,13 @@ def test_the_third_page_of_five(gql, query):
     assert _ids(_page(gql, query, limit=5, offset=10)) == _span(11, 15)
 
 
-# req: architecture/graphql/paging
+# req: query/graphql/paging/response/past-the-end
 def test_a_page_past_the_last_row_is_empty(gql):
     assert _page(gql, "{ items { id } }", limit=5, offset=5).rows.data == []
     assert _page(gql, "{ shop { name } }", limit=5, offset=5).rows.data == []
 
 
-# req: architecture/graphql/cursor
+# req: query/graphql/paging/cursor/next
 def test_a_cursor_page_carries_the_next_cursor(gql):
     first = _page(gql, CONNECTION, limit=100)
     assert first.cursor_paged and first.next_cursor == base64.b64encode(b"cursor:99").decode()
@@ -199,7 +199,7 @@ def test_a_cursor_page_carries_the_next_cursor(gql):
     assert _ids(third) == _span(201, 250) and third.cursor_paged and third.next_cursor is None
 
 
-# req: architecture/graphql/cursor
+# req: query/graphql/paging/cursor/next
 def test_no_page_info_or_no_rows_means_no_next_cursor(gql):
     bare = CONNECTION.replace("pageInfo { endCursor hasNextPage } ", "")
     assert _page(gql, bare).next_cursor is None
@@ -209,7 +209,7 @@ def test_no_page_info_or_no_rows_means_no_next_cursor(gql):
     assert plain.cursor_paged is False and plain.next_cursor is None
 
 
-# req: architecture/graphql/order-by
+# req: query/graphql/order/arrived
 def test_order_by_sorts_the_rows_that_arrived(gql):
     desc = [{"name": "price", "dir": "DESC"}]
     assert _ids(_page(gql, "{ items { id price } }", order_by=desc)) == ["3", "2", "1"]
@@ -220,7 +220,7 @@ def test_order_by_sorts_the_rows_that_arrived(gql):
     assert _ids(_page(gql, q, limit=2, order_by=desc)) == ["2", "1"]
 
 
-# req: architecture/graphql/order-by
+# req: query/graphql/order/nulls
 def test_nulls_sort_last_both_ways():
     rows = graphql.to_rows({"l": [{"n": 2}, {"n": None}, {"n": 10}, {"n": 1}]})
     assert [r[0] for r in graphql.sort_rows(rows, [{"name": "n", "dir": "ASC"}]).data] == [1, 2, 10, None]
@@ -351,7 +351,7 @@ def test_a_failed_script_reports_the_error(gql):
     assert not r.ok and r.message == "GraphQLError: boom"
 
 
-# req: architecture/graphql/read-only
+# req: query/graphql/read-only/definition
 def test_a_mutation_cannot_hide_behind_a_carriage_return_comment_or_an_escaped_block_quote(gql):
     hidden = '#\rmutation { addItem(name: "x") { id } }'
     assert _run(D.run_sql(_cfg(gql), hidden, None, 10)) == graphql._REFUSED
@@ -359,7 +359,7 @@ def test_a_mutation_cannot_hide_behind_a_carriage_return_comment_or_an_escaped_b
     assert operation_refusal('fragment F on Item { name(x: """ \\""" """) } mutation { addItem(name: "x") { ...F } }')
 
 
-# req: architecture/graphql/read-only
+# req: query/graphql/read-only/definition
 @pytest.mark.parametrize(
     "query",
     [
@@ -380,13 +380,13 @@ def test_a_token_is_not_reused_for_another_secret(gql):
     assert _run(D.test(_oauth(gql, "wrong"))) == {"ok": False, "message": "token request failed: HTTP 401"}
 
 
-# req: architecture/graphql/cursor
+# req: query/graphql/paging/cursor/offset
 def test_a_cursor_query_asked_for_an_offset_says_it_cannot_instead_of_repeating_page_one(gql):
     r = _run(D.run_query(_cfg(gql), CONNECTION, None, 100, 100, None))
     assert r == Err("a query paged by cursor ($after) has no page at an offset: only its first page shows here")
 
 
-# req: architecture/graphql/values
+# req: query/graphql/rows/list, query/graphql/rows/empty
 def test_rows_are_the_first_list_that_holds_objects():
     assert rows_of({"warnings": [], "items": [{"id": 1}]})[0] == [{"id": 1}]
     # An empty list beside a value is that object's field, not an empty result.
@@ -396,14 +396,14 @@ def test_rows_are_the_first_list_that_holds_objects():
     assert rows_of({"c": {"edges": [{"cursor": "a", "node": {"x": 2}}]}})[0] == [{"x": 2}]
 
 
-# req: architecture/graphql/order-by
+# req: query/graphql/order/arrived
 def test_a_sorted_query_with_only_a_size_variable_still_pages(gql):
     q = "query ($limit: Int) { itemsPaged(limit: $limit) { id } }"
     order = [{"name": "id", "dir": "DESC"}]
     assert _ids(_page(gql, q, limit=100, offset=100, order_by=order)) == _span(101, 200)[::-1]
 
 
-# req: architecture/graphql/cursor
+# req: query/graphql/paging/cursor/text
 def test_a_cursor_that_is_not_a_string_is_passed_on_as_one(monkeypatch):
     async def post(*_):
         return {"c": {"pageInfo": {"endCursor": 7, "hasNextPage": True}, "nodes": [{"id": 1}]}}
@@ -414,19 +414,19 @@ def test_a_cursor_that_is_not_a_string_is_passed_on_as_one(monkeypatch):
     assert isinstance(r, RowsResult) and r.next_cursor == "7"
 
 
-# req: architecture/graphql/values
+# req: query/graphql/rows/empty
 def test_an_empty_page_is_not_filled_from_another_list():
     data = {"search": {"pageInfo": {"hasNextPage": False}, "edges": [], "facets": [{"name": "a", "count": 1}]}}
     assert rows_of(data)[0] == []
 
 
-# req: architecture/graphql/errors
+# req: query/graphql/error/connect
 def test_connecting_to_an_endpoint_that_does_not_answer_fails(gql):
     assert _run(D.list_databases(_cfg(gql, "/nowhere"))) == Err("HTTP 404: " + '{"detail":"Not Found"}')
     assert _run(D.list_databases(_cfg(gql))) == DatabasesResult([])
 
 
-# req: architecture/graphql/paging
+# req: query/graphql/paging/declared
 def test_a_variable_is_declared_where_a_colon_follows_it():
     q = 'query ($limit: Int = 5, $where: In = {a: "$offset:"}) { f(limit: $limit, w: {k: $page}, l: [$after]) { id } }'
     assert graphql.declared_variables(q) == {"limit", "where"}

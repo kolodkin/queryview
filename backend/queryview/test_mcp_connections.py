@@ -48,7 +48,7 @@ def _connected_session(name: str) -> str:
     return rec.id
 
 
-# req: architecture/mcp/run-sql
+# req: query/agent/session
 def test_run_query_uses_the_session_connection():
     from queryview.mcp_server import run_query
 
@@ -61,7 +61,7 @@ def test_run_query_uses_the_session_connection():
     assert "connection" not in out
 
 
-# req: architecture/mcp/run-sql
+# req: query/agent/as-written, query/agent/truncated, query/agent/read-only
 def test_run_query_runs_non_select_and_flags_truncation():
     from queryview.mcp_server import run_query
 
@@ -75,7 +75,7 @@ def test_run_query_runs_non_select_and_flags_truncation():
         assert _run(run_query(sid, sql))["ok"] is False
 
 
-# req: architecture/mcp/run-sql
+# req: query/agent/not-connected
 def test_run_query_on_disconnected_session_fails():
     from queryview.mcp_server import run_query
 
@@ -84,7 +84,7 @@ def test_run_query_on_disconnected_session_fails():
     assert out == {"ok": False, "message": "not connected"}
 
 
-# req: architecture/mcp/run-sql
+# req: query/agent/unknown-session
 def test_run_query_unknown_session_fails():
     from queryview.mcp_server import run_query
 
