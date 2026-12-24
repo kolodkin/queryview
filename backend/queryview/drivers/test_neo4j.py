@@ -201,6 +201,7 @@ def test_list_tables_lists_labels_with_counts(monkeypatch):
     assert log.closed == 1  # one connection for the labels and their counts
 
 
+# req: connect/neo4j/databases
 def test_list_databases_hides_system_and_honours_a_narrowed_config(monkeypatch):
     log = fake_bolt(monkeypatch, {DATABASES: (["name"], [["neo4j"]]), "RETURN 1": (["1"], [[1]])})
     assert asyncio.run(DRIVER.list_databases(CFG)) == DatabasesResult(["neo4j"])
@@ -209,6 +210,7 @@ def test_list_databases_hides_system_and_honours_a_narrowed_config(monkeypatch):
     assert [(text, database) for text, _, database, _ in log.runs] == [(DATABASES, None), ("RETURN 1", "sales")]
 
 
+# req: connect/neo4j/bolt
 def test_connects_over_bolt_with_the_login_or_without_one(monkeypatch):
     log = fake_bolt(monkeypatch, {"RETURN 1": (["1"], [[1]])})
     assert asyncio.run(DRIVER.test(CFG)) == {"ok": True, "message": "Connected — RETURN 1 returned 1"}
@@ -217,6 +219,7 @@ def test_connects_over_bolt_with_the_login_or_without_one(monkeypatch):
     assert log.auth == [("u", "p"), None]
 
 
+# req: connect/neo4j/failed
 def test_a_failed_connect_is_an_err_not_a_raise(monkeypatch):
     down = ServiceUnavailable("Couldn't connect to h:7687")
     log = fake_bolt(monkeypatch, {DATABASES: down, "RETURN 1": down, "CALL db.labels()": down})

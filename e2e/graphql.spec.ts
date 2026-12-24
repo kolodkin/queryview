@@ -11,7 +11,7 @@ import {
   test,
 } from "./fixtures";
 
-// req: user_guide/connect/graphql-connect
+// req: connect/graphql/no-picker, connect/add/form
 test("connects to a GraphQL API by URL, with no database to pick", async ({ page, seeds, shot }) => {
   const url = await seeds.graphql();
   await openConnect(page);
@@ -27,7 +27,7 @@ test("connects to a GraphQL API by URL, with no database to pick", async ({ page
   await expect(page.getByTestId("db-picker")).toHaveCount(0);
 });
 
-// req: user_guide/connect/graphql-connect
+// req: connect/graphql/header, connect/graphql/oauth
 test("signs in with a header, or with OAuth client credentials", async ({ page, seeds }) => {
   const url = await seeds.graphql();
   await openConnect(page);

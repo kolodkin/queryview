@@ -46,6 +46,9 @@ Every registered driver answers the shared operations (parse, config round trip,
 <!-- req: static-spa -->
 The backend serves the built SPA's files, falls back to `index.html` for client-side routes, and answers `404` for a missing file.
 
+- **connect, add, named database, only:** a config naming a **Database** makes the driver
+  test and list that one alone.
+
 ## Table listing per driver
 
 <!-- req: table-listing -->
@@ -90,17 +93,19 @@ the session id.
 
 ## Read-only connections
 
-<!-- req: read-only-connection -->
-Every driver config carries `read_only`, off unless the body sends JSON
-`true`; a value that is no boolean is refused. With it on, the driver's
-script run hands each statement to its own `run_sql`
-([mcp.md](./mcp.md)); every other driver method is read-only already. A
-re-save drops the cached state of every session on the connection, so each
-rebuilds from the saved row.
+- **connect, read only, config:** every driver config carries `read_only`, off unless
+  the body sends JSON `true`; a value that is no boolean is refused.
+- **connect, read only, run sql:** with it on, the driver's script run hands each
+  statement to its own `run_sql` ([mcp.md](./mcp.md)), so it is refused what
+  `run_query` is.
+- **connect, read only, refused, file:** on a DuckDB or SQLite file the reads of a
+  read-only script run and its first write is refused.
+- **connect, read only, open tabs, re-save:** a re-save drops the cached state of every
+  session on the connection, so each rebuilds from the saved row.
 
-What a user sees of it is in
-[connect.md](../user_guide/connect.md#read-only-connections). What `run_sql`
-refuses, a read-only script statement is refused too:
+Every other driver method is read-only already. What a user sees of it is in
+[connect.md](../user_guide/connect.md#read-only-connections). What each `run_sql`
+refuses:
 
 - Postgres: `COPY` and `DO`.
 - MySQL: `INTO OUTFILE` and `INTO DUMPFILE`.

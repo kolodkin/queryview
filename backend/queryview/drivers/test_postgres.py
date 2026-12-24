@@ -384,6 +384,7 @@ def test_bootstrap_stops_at_the_first_connect_timeout(monkeypatch):
     assert attempts == ["u"]
 
 
+# req: connect/add/named-database/only
 def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
     attempts = []
 

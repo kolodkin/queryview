@@ -263,6 +263,7 @@ def test_time_and_bit_keep_their_values():
     assert _CONV[FIELD_TYPE.BIT](b"\x05") == 5
 
 
+# req: connect/add/named-database/only
 def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)]))
     cfg = MySqlConfig("h", 3306, "u", "", "sales_reporting")

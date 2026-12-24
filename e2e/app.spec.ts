@@ -88,7 +88,7 @@ for (const c of PICKER) {
   });
 }
 
-// req: user_guide/queryview/connection-status
+// req: user_guide/queryview/connection-status, connect/open/relist
 test("the pill menu relists databases on open", async ({ page, seeds }) => {
   // A database created after connecting shows up the next time the pill menu
   // opens, without reconnecting.
@@ -106,7 +106,7 @@ test("the pill menu relists databases on open", async ({ page, seeds }) => {
   }
 });
 
-// req: user_guide/queryview/connection-status
+// req: user_guide/queryview/connection-status, connect/open/copy
 test("database names copy from the picker and the pill", async ({ page, context, seeds }) => {
   // A database name copies from its picker row (without selecting it) and,
   // once selected, from the status pill.
@@ -177,7 +177,7 @@ test("disconnected lands on connect", async ({ page }) => {
   await expect(page).toHaveURL(/\/connect$/);
 });
 
-// req: user_guide/queryview/many-connections
+// req: connect/cards/recent, connect/cards/search, connect/cards/keyboard, connect/cards/drivers, connect/cards/new
 test("many connections", async ({ page, seeds, baseURL }) => {
   // Past six saved connections: Recent row, a capped scrolling list, search
   // with a count and arrow-key highlight, driver chips, and "+ New" alone.

@@ -39,15 +39,16 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
 - **New connection** — a card per driver, and the same entries in the **+ New**
   menu; either opens that driver's form in place (see
   [connect.md](./connect.md)).
-  <!-- req: many-connections -->
-- **Many connections** — past six, the page reorganizes:
-  - the three most recent sit in a **Recent** row; the rest scroll in a
-    height-capped **All connections** box, so the page never grows;
-  - a **search** box (`/` focuses it) matches every typed term against name,
-    driver and last database, with an "N of M" count; arrow keys move a
-    highlight across the results and Enter opens the highlighted card;
-  - **driver chips** (with counts) narrow to one driver;
-  - the new-connection cards are hidden; **+ New** remains.
+- **Many connections** — past six, the page reorganizes and hides the
+  new-connection cards:
+  - **connect, cards, recent:** the three most recent sit in a **Recent** row; the
+    rest scroll in a height-capped **All connections** box.
+  - **connect, cards, search:** a **search** box (`/` focuses it) matches name, driver
+    and last database, with an "N of M" count.
+  - **connect, cards, keyboard:** arrow keys move a highlight across the results and
+    Enter opens the highlighted card.
+  - **connect, cards, drivers:** driver chips narrow the cards to one driver.
+  - **connect, cards, new:** **+ New** is where a new connection starts.
 - **← Connections** — on the form and the picker; back to the cards.
 - **Connection status** — the one element that persists across every page: a
   pill in the **top-left** corner. Next to it, an **agent icon** arms remote

@@ -83,6 +83,7 @@ def test_run_sql_refuses_attach_and_vacuum_into(tmp_path, db_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["qv.sqlite"]
 
 
+# req: connect/files/attach/vacuum
 def test_execute_script_refuses_attach_on_a_file_inside_the_agent_paths(tmp_path, db_path, monkeypatch):
     script = f"ATTACH '{tmp_path}/new.db' AS n"
     monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path / "elsewhere"))

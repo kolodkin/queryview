@@ -11,19 +11,24 @@ The driver posts `{query, variables}` as JSON to the connection's URL with
 `httpx`, one request per page, under the session's query timeout. There is no
 database picker.
 
-<!-- req: auth-header -->
-A connection with a **Secret** sends it as the value of its **Header**
-(`Authorization` unless named otherwise); a blank secret sends no header.
+- **connect, graphql, header, sent:** a connection with a **Secret** sends it as the
+  value of its **Header** (`Authorization` unless named otherwise); a blank secret
+  sends no header.
+- **connect, graphql, url:** the URL, and the **Token URL**, must be `http` or
+  `https`.
 
-<!-- req: oauth -->
-A connection with a **Token URL** signs in with OAuth client credentials
-instead: the driver posts `grant_type=client_credentials`, the client ID, the
-**Secret** as `client_secret`, and `scope` and `audience` when set, and sends
-the access token it gets as `Authorization: Bearer …`. The token is held in
-process memory only, for the client, secret, scope and audience that got it,
-reused until 30 seconds before it expires (an hour when
-the answer names no lifetime), and fetched afresh, once, when the API answers
-401. A failed sign-in reads `token request failed: HTTP <status>`.
+A connection with a **Token URL** signs in with OAuth client credentials: the
+driver posts `grant_type=client_credentials`, the client ID, the **Secret** as
+`client_secret`, and `scope` and `audience` when set, and sends the token it gets
+as `Authorization: Bearer …`.
+
+- **connect, graphql, oauth, reused:** the token is held in process memory and reused
+  until 30 seconds before it expires (an hour when the answer names no lifetime).
+- **connect, graphql, oauth, own secret:** a token serves only the client, secret,
+  scope and audience that got it.
+- **connect, graphql, oauth, 401:** a `401` from the API fetches a fresh token, once.
+- **connect, graphql, oauth, failed:** a failed sign-in reads `token request failed:
+  HTTP <status>`.
 
 ## Root fields as tables
 

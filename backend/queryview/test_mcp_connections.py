@@ -159,7 +159,7 @@ def _agent_add(name: str) -> dict:
     return {"ok": state is not None, "message": message}
 
 
-# req: architecture/mcp/connections
+# req: connect/agent/add/kinds
 def test_add_connection_refuses_duckdb_and_adds_a_network_one_directly(monkeypatch):
     from queryview.drivers import DRIVERS
     from queryview.drivers.base import DatabasesResult
@@ -179,7 +179,7 @@ def test_add_connection_refuses_duckdb_and_adds_a_network_one_directly(monkeypat
     assert entry["scope"] == "session" and entry["created_by"] == "agent"
 
 
-# req: architecture/mcp/connections
+# req: connect/agent/add/kinds, connect/agent/add/any-session
 def test_add_connection_adds_a_graphql_endpoint(gql):
     sid = _run(sessions.create_session()).id
     out = _run(add_connection("ag-gql", "graphql", {"url": gql + "/graphql"}))
@@ -188,7 +188,7 @@ def test_add_connection_adds_a_graphql_endpoint(gql):
     assert rows["ok"] and rows["rows"] == [["1"], ["2"], ["3"]]
 
 
-# req: architecture/mcp/connections, architecture/mcp/agent-file-paths
+# req: connect/files/paths/own-data, connect/files/paths/folder, connect/files/paths/moved, connect/agent/add/kinds
 def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_path, monkeypatch):
     allowed = tmp_path / "analytics"
     allowed.mkdir()
@@ -225,7 +225,7 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
     assert _run(new_script("hr", "SELECT 1", "af-saved-out"))["message"] == _FILE_REFUSED
 
 
-# req: architecture/mcp/connections, architecture/mcp/agent-file-paths
+# req: connect/files/paths/listed, connect/agent/use/listed
 def test_list_connections_marks_file_connections_outside_agent_file_paths(tmp_path, monkeypatch):
     allowed = tmp_path / "analytics"
     allowed.mkdir()
@@ -254,7 +254,7 @@ def _names(out):
     return {c["name"]: c for c in out["connections"]}
 
 
-# req: architecture/mcp/connections
+# req: connect/agent/add/kinds, connect/agent/add/any-session, connect/agent/remove/own
 def test_agent_connection_lifecycle():
     """Added in memory only, usable from every session and removable by the agent, never saved."""
     from queryview import connect
@@ -286,7 +286,7 @@ def test_agent_connection_lifecycle():
     assert _run(run_query(sid, "SELECT 1")) == {"ok": False, "message": "not connected"}
 
 
-# req: architecture/mcp/connections
+# req: connect/agent/add/refused
 def test_add_connection_refuses_a_taken_name_and_bad_input():
     from queryview.mcp_server import add_connection
 
@@ -297,7 +297,7 @@ def test_add_connection_refuses_a_taken_name_and_bad_input():
     assert _run(add_connection("x", "clickhouse", {"host": "h", "port": 0}))["ok"] is False
 
 
-# req: architecture/mcp/connections
+# req: connect/agent/remove/own
 def test_agent_cannot_remove_saved_or_user_connections_nor_switch_to_their_duckdb():
     from queryview.connect import add_session_connection
     from queryview.mcp_server import new_script, remove_connection, run_query
@@ -314,7 +314,7 @@ def test_agent_cannot_remove_saved_or_user_connections_nor_switch_to_their_duckd
     assert "no connection named" in _run(new_script("t", "SELECT 1", "ag-absent"))["message"]
 
 
-# req: architecture/mcp/connections
+# req: connect/agent/add/any-session
 def test_agent_switches_to_a_saved_network_connection(monkeypatch):
     from queryview import connect
     from queryview.mcp_server import new_script
@@ -331,7 +331,7 @@ def test_agent_switches_to_a_saved_network_connection(monkeypatch):
     remote.unregister(out["session_id"])
 
 
-# req: architecture/mcp/connections
+# req: connect/open/unknown
 def test_open_saved_unknown_connection_lists_available_names():
     _run(_save_active_connection("lc-open", ChConfig("h.example.internal", 8123, "u", "p"), "clickhouse"))
     out = _run(open_saved("lc-open-sid", "lc-absent"))
@@ -339,6 +339,7 @@ def test_open_saved_unknown_connection_lists_available_names():
     assert "available: " in out["message"] and "lc-open" in out["message"]
 
 
+# req: connect/open/localhost
 def test_localhost_hint_only_inside_container(monkeypatch):
     import queryview.connect as connect
 
@@ -371,7 +372,7 @@ def test_session_info_describes_the_session(tmp_path):
     assert all("query" not in t for t in out["tables"])
 
 
-# req: architecture/mcp/connections, architecture/mcp/session-info
+# req: architecture/mcp/session-info, connect/agent/use/listed
 def test_list_connections_and_session_info_report_read_only():
     from queryview.mcp_server import session_info
 
@@ -394,7 +395,7 @@ def test_session_info_on_a_disconnected_or_unknown_session():
     assert _run(session_info("no-such-session"))["ok"] is False
 
 
-# req: architecture/mcp/connections
+# req: connect/names/unique
 def test_saved_connect_refuses_a_session_connection_name():
     from queryview.connect import add_session_connection, connect_new
 
@@ -404,7 +405,7 @@ def test_saved_connect_refuses_a_session_connection_name():
     assert out["ok"] is False and "already exists" in out["message"]
 
 
-# req: architecture/mcp/connections
+# req: connect/names/unique
 def test_session_connection_names_are_unique_across_sessions():
     from queryview.connect import add_session_connection, connect_new, open_saved
 
@@ -419,7 +420,7 @@ def test_session_connection_names_are_unique_across_sessions():
     assert "ag-shared" in _run(open_saved(a, "ag-absent"))["message"]
 
 
-# req: architecture/mcp/connections
+# req: connect/agent/refresh/message
 def test_add_and_remove_connection_tell_an_armed_browser_to_refresh(monkeypatch):
     from queryview.drivers import DRIVERS
     from queryview.drivers.base import DatabasesResult
@@ -496,7 +497,7 @@ def test_push_reads_a_query_naming_a_connection_from_a_folder(tmp_path):
     assert out["pushed"] is True and msg is not None and msg["queries"] == _orders("pd-dir-wh")
 
 
-# req: architecture/mcp/locked-refuses-both
+# req: connect/lock/hidden/unknown
 def test_a_locked_connection_named_by_a_query_reads_as_unknown():
     _run(connect.delete_connection("x", "warehouse", ""))
     owner = _connected_session("warehouse")
@@ -513,7 +514,7 @@ def test_a_locked_connection_named_by_a_query_reads_as_unknown():
     assert [c["status"] for c in ran["connections"]] == ["unknown"]
 
 
-# req: architecture/mcp/connections
+# req: connect/read-only/agent/script
 def test_a_read_only_connection_the_agent_adds_runs_scripts_through_run_sql(monkeypatch):
     seen = []
 

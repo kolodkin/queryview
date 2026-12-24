@@ -23,6 +23,7 @@ def _row(sid: str) -> sessions.SessionRec:
     return rec
 
 
+# req: connect/add/checked
 def test_connect_unknown_type_is_400():
     c = TestClient(app)
     r = c.post("/api/db/connect", json={"type": "nope", "name": "x", "host": "h", "port": 1})
@@ -30,6 +31,7 @@ def test_connect_unknown_type_is_400():
     assert "unknown" in r.json()["message"].lower()
 
 
+# req: connect/add/checked
 def test_connect_validation_error_is_400():
     c = TestClient(app)
     r = c.post("/api/db/connect", json={"type": "clickhouse", "name": "x"})  # no host
@@ -472,7 +474,7 @@ def test_runqueries_stores_a_workspace_value_it_carries():
     assert two.post("/api/runqueries", json={"queries": {}, "params": params}).json()["params"][0]["value"] == "typed"
 
 
-# req: architecture/api/session-scoped-api
+# req: architecture/api/session-scoped-api, connect/add/named-database/reply
 def test_a_server_connection_picks_its_database_only_with_show_all():
     def opened(database: str) -> dict:
         state = connect._SessionState(

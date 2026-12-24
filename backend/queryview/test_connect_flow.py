@@ -101,6 +101,7 @@ def test_disconnect_clears_session_and_suppresses_reconnect(monkeypatch):
     assert _run(connect.get_session(sid))["connected"] is True
 
 
+# req: connect/cards/listed
 def test_list_connection_names_orders_by_recency(monkeypatch):
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
     _run(connect.connect_new("s-a", "alpha", {"v": 1}, "fake"))
@@ -110,6 +111,7 @@ def test_list_connection_names_orders_by_recency(monkeypatch):
     assert names[:2] == ["beta", "alpha"]
 
 
+# req: connect/cards/listed
 def test_list_connections_carries_card_metadata(monkeypatch):
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
     _run(connect.connect_new("s-c", "gamma", {"secret": "x"}, "fake"))
@@ -221,6 +223,7 @@ def test_two_sessions_keep_their_own_connections(monkeypatch):
     assert _run(connect.get_session(b.id))["name"] == "warehouse"
 
 
+# req: connect/open/localhost
 def test_build_session_err_keeps_localhost_hint(monkeypatch):
     class _Down(_FakeDriver):
         type = "down"
@@ -250,6 +253,7 @@ class _GrowingDriver(_FakeDriver):
         return DatabasesResult(list(self.databases))
 
 
+# req: connect/open/relist/refresh
 def test_refresh_databases_relists_and_keeps_the_selected_database(monkeypatch):
     """Databases created after connecting show up on refresh, and the selected
     database survives the re-list."""
@@ -267,6 +271,7 @@ def test_refresh_databases_relists_and_keeps_the_selected_database(monkeypatch):
     assert state["database"] == "beta"
 
 
+# req: connect/open/relist/refresh
 def test_refresh_databases_keeps_the_old_list_when_listing_fails(monkeypatch):
     driver = _GrowingDriver()
     monkeypatch.setitem(DRIVERS, "growing", driver)
@@ -279,6 +284,7 @@ def test_refresh_databases_keeps_the_old_list_when_listing_fails(monkeypatch):
     assert _run(connect.get_session(rec.id))["databases"] == ["alpha", "beta"]
 
 
+# req: connect/open/relist/miss
 def test_select_database_relists_on_a_miss(monkeypatch):
     """A database created after connecting can be selected without a reconnect:
     a miss on the cached list re-lists once before failing."""

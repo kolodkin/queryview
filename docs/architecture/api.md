@@ -10,9 +10,20 @@ boolean.
 
 **Locked connections:** a request on a session whose active connection is
 [locked](../user_guide/connect.md#locked-connections) must also carry the tab's unlock
-token as `X-QV-Token`, or every data route answers `403 {ok:false, message:
-"connection is locked"}`. `POST /api/db/unlock` issues the token for the
-passphrase.
+token as `X-QV-Token`.
+
+- **connect, lock, rest, routes:** without the token every data route answers `403
+  {ok:false, message: "connection is locked"}`, and so do reading and replacing
+  the connection's config.
+- **connect, lock, card, hash:** the connection's `lock_hash` is a salted scrypt hash of
+  the passphrase, the only trace of it.
+- **connect, lock, guesses, backoff:** a second wrong guess waits 2 s, the next 4 s, up
+  to 30 s, whoever sends them; a right one resets the wait.
+- **connect, lock, asks, token:** `POST /api/db/unlock` exchanges the passphrase for a
+  token that opens the connection to that session alone, one token per session.
+- **connect, lock, tab, restart:** a restart forgets the tokens, never the lock.
+- **connect, lock, card, others:** a lock reaches the sessions already on the
+  connection.
 
 **Sessions:** every `/api/*` request names its session with an `X-QV-Session`
 header; there is no session cookie. A session is a persisted row holding one
@@ -24,10 +35,27 @@ tabs can be on two different connections at once.
 
 Saved connections are shared (SQLite). See [session.md](../user_guide/session.md).
 
-<!-- req: save-session-connection -->
-`POST /api/db/connections/save` saves only this session's own session
-connection: its config moves into the saved store unchanged and leaves memory,
-so the session's tabs on it keep working.
+- **connect, session only, save, route:** `POST /api/db/connections/save` saves this
+  session's own session connection, or the agent's: its config moves into the
+  saved store unchanged, so the session's tabs on it keep working; any other name
+  is a `404`.
+- **connect, edit, blank password, route:** `GET /api/db/connections/<name>` returns the
+  config with a blank password, and a re-save with a blank password keeps the
+  saved one.
+- **connect, names, unique:** a name is unique across the saved connections and every
+  session's own.
+- **connect, open, localhost:** a failed connect to `localhost` from inside a container
+  adds a hint to try `host.docker.internal`.
+- **connect, cards, listed:** `GET /api/db/connections` lists the most recently used
+  first, with metadata only, never the config.
+- **connect, open, relist, refresh:** listing a session's databases again keeps the
+  selected one, and keeps the old list when the listing fails.
+- **connect, open, relist, miss:** selecting a database not in the cached list lists
+  them once more before it is refused.
+- **connect, add, checked:** `connect` and `test` answer `400` to an unknown `type` or
+  a config the driver refuses.
+- **connect, add, named database, reply:** `picks_database` is false when the config
+  names a **Database**.
 
 <!-- req: health-version -->
 `/api/health` reports the installed package's `version`. A release's is its

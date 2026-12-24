@@ -29,7 +29,7 @@ import {
 } from "./fixtures";
 
 
-// req: user_guide/connect/add-connection
+// req: connect/add/form, connect/add/saved
 for (const c of CASES) {
   test(`a new connection is saved [${c.id}]`, async ({ page, seeds, baseURL }) => {
     const seed = await seeds[c.seed]();
@@ -54,7 +54,8 @@ for (const c of CASES) {
   });
 }
 
-// req: user_guide/connect/open-database
+// req: connect/open/pick, connect/open/ready, connect/open/again, connect/open/active, connect/open/switch
+// req: connect/open/back, connect/open/parameter, connect/add/back
 test("connect, pick a database, find it reconnected after a reload", async ({ page }) => {
   // loads the app and shows the heading
   await openConnect(page);

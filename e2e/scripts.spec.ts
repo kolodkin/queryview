@@ -536,7 +536,7 @@ test("a script exports and imports as YAML", async ({ duckPage: page, baseURL },
 });
 
 for (const c of [DUCK, caseById("postgres")]) {
-  // req: user_guide/connect/read-only
+  // req: connect/read-only/refused
   test(`a read-only connection refuses a script write [${c.id}]`, async ({ page, seeds, shot }) => {
     const seed = await seeds[c.seed]();
     const table = uniqueTable("qv_ro");
@@ -698,6 +698,14 @@ test("a duckdb script writes other files on a folder, not on a file", async ({ p
   await runScript(page, `COPY (SELECT 1 AS a) TO '${written}'`);
   await expect(status).toHaveAttribute("data-ok", "true");
   expect(existsSync(written)).toBe(true);
+});
+
+// req: scripts/files/no-reach/locked
+test("a duckdb script cannot turn external file access back on", async ({ duckPage: page }) => {
+  await openScriptsPage(page);
+  await runScript(page, "SET enable_external_access = true; SELECT 1 AS a");
+  await expect(page.getByTestId("scripts-status")).toContainText("Statement #1 Failed - ");
+  await expect(page.getByTestId("scripts-status")).toContainText("external access");
 });
 
 // req: scripts/files/attach

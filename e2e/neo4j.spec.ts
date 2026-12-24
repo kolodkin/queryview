@@ -22,7 +22,7 @@ import {
   uid,
 } from "./fixtures";
 
-// req: user_guide/connect/add-connection
+// req: connect/add/form
 test("connects to Neo4j and picks the database", async ({ page, seeds, shot }) => {
   await seeds.graph();
   await openConnect(page);
@@ -216,7 +216,7 @@ test("a script writes and reports what changed", async ({ neo4jPage: page, shot 
   await expect(page.getByTestId("scripts-output").locator("tbody tr")).toHaveText("0");
 });
 
-// req: architecture/mcp/connections
+// req: connect/agent/add
 test("the agent may add a Neo4j connection and run Cypher", async ({ neo4jPage: page, baseURL }) => {
   const sid = await sessionId(page);
   const name = `agent-neo-${uid(6)}`;

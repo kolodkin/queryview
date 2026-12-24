@@ -103,14 +103,14 @@ def test_describe_names_columns_from_one_row(gql):
     assert r.fields == [{"name": "id", "type": "String"}, {"name": "price", "type": "Float"}]
 
 
-# req: architecture/graphql/auth-header
+# req: connect/graphql/header/sent
 def test_the_secret_is_sent_in_the_named_header(gql):
     ok = _run(D.test(_cfg(gql, "/secure", header="X-Api-Key", password="k1")))
     assert ok == {"ok": True, "message": "Connected — __typename returned Query"}
     assert _run(D.test(_cfg(gql, "/secure", header="X-Api-Key")))["ok"] is False
 
 
-# req: architecture/graphql/auth-header
+# req: connect/graphql/url, connect/graphql/header/sent
 def test_parse_config():
     assert parse_graphql_config({"url": " http://h/g ", "header": " ", "password": " p "}) == (
         GraphqlConfig("http://h/g", "Authorization", " p "),
@@ -231,7 +231,7 @@ def _oauth(gql: str, secret: str = "s3cret") -> GraphqlConfig:
     return _cfg(gql, "/secure", password=secret, token_url=gql + "/token", client_id="qv")
 
 
-# req: architecture/graphql/oauth
+# req: connect/graphql/oauth/reused
 def test_client_credentials_fetch_one_token_and_reuse_it(gql):
     graphql.TOKENS.clear()
     assert _run(D.test(_oauth(gql)))["ok"] is True
@@ -240,7 +240,7 @@ def test_client_credentials_fetch_one_token_and_reuse_it(gql):
     assert graphql_mock.issued == 1
 
 
-# req: architecture/graphql/oauth
+# req: connect/graphql/oauth/401
 def test_a_401_fetches_a_fresh_token_once(gql):
     graphql.TOKENS.clear()
     assert _run(D.test(_oauth(gql)))["ok"] is True
@@ -249,7 +249,7 @@ def test_a_401_fetches_a_fresh_token_once(gql):
     assert graphql_mock.issued == 2
 
 
-# req: architecture/graphql/oauth
+# req: connect/graphql/oauth/failed
 def test_a_refused_sign_in_names_the_status(gql):
     graphql.TOKENS.clear()
     r = _run(D.run_query(_oauth(gql, "wrong"), "{ shop { name } }", None, 10, 0, None))
@@ -373,7 +373,7 @@ def test_the_word_is_an_operation_only_where_a_definition_starts(query):
     assert operation_refusal(query) is None
 
 
-# req: architecture/graphql/oauth
+# req: connect/graphql/oauth/own-secret
 def test_a_token_is_not_reused_for_another_secret(gql):
     graphql.TOKENS.clear()
     assert _run(D.test(_oauth(gql)))["ok"] is True

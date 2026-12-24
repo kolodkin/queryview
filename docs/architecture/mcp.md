@@ -15,24 +15,29 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   the starting point for schema discovery. On a
   [locked](../user_guide/connect.md#locked-connections) connection it returns
   only `{ok, connected, locked: true, workspace, tables: []}`.
-  <!-- req: connections -->
 - Connections ([access rule](../user_guide/connect.md#session-connections)):
-  - `list_connections(session_id)` tags each with `scope`, `created_by`,
-    `active`, `read_only` and [`reachable`](#agent-file-paths). It leaves out
-    [locked](../user_guide/connect.md#locked-connections) ones, and also
-    returns the allowed `file_paths`.
-  - `list_databases(session_id, connection?)` lists the databases of each
-    listed connection, or of `connection` only. Each is marked `reachable`
-    too; an unreachable one lists no databases.
-  - `add_connection(name, type, config)` adds a ClickHouse, Postgres, MySQL,
-    Neo4j or GraphQL connection, or a reachable DuckDB or SQLite one. It takes no
-    session: every session resolves it by name, so a `new_*` tool opens a tab
-    on it. `read_only: true` in `config` makes it
-    [read-only](../user_guide/connect.md#read-only-connections).
-  - `remove_connection(name)` works only on the agent's own, and disconnects
-    every session on it.
-  - In the browser, an add or remove refreshes every armed tab's connection
-    lists (pill menu, Connect).
+  `list_connections(session_id)`, `list_databases(session_id, connection?)`,
+  `add_connection(name, type, config)` and `remove_connection(name)`.
+  - **connect, agent, use, listed:** `list_connections` tags each connection with
+    `scope`, `created_by`, `active`, `read_only` and
+    [`reachable`](#agent-file-paths), and returns the allowed `file_paths`.
+  - **connect, agent, use, databases:** `list_databases` lists the databases of each
+    listed connection, or of `connection` only; one that fails carries its error
+    without failing the rest.
+  - **connect, agent, add, kinds:** `add_connection` adds a ClickHouse, Postgres,
+    MySQL, Neo4j or GraphQL connection, or a reachable DuckDB or SQLite one, in
+    memory only.
+  - **connect, agent, add, any session:** it takes no session: every session resolves
+    the connection by name, so a `new_*` tool opens a tab on it.
+  - **connect, agent, add, refused:** `add_connection` refuses a taken name, an unknown
+    type and a config the driver refuses.
+  - **connect, read only, agent, script:** `read_only: true` in `config` makes the
+    connection [read-only](../user_guide/connect.md#read-only-connections).
+  - **connect, agent, remove, own:** `remove_connection` works only on the agent's own,
+    and disconnects every session on it.
+  - **connect, agent, refresh, message:** an add or remove tells every armed tab to
+    refresh its connection lists.
+  - **connect, open, unknown:** an unknown name's error lists the available ones.
   <!-- req: agent-tabs -->
 - Agent tabs: `new_script`, `new_dashboard`, `new_hook` and `new_explorer`
   take `session_name` and otherwise their push tool's arguments. Each creates
@@ -158,38 +163,49 @@ it (`orders: unknown connection "warehouse"`).
 
 ## Agent file paths
 
-<!-- req: agent-file-paths -->
 A DuckDB or SQLite connection is **reachable** by the agent only when its file
 lies inside an entry of
-[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths), symlinks
-resolved, and outside QueryView's data folder, whose `db.sqlite` holds the
-connections and their locks. A DuckDB folder and `:memory:` never are; every
-other driver always is. Every tool that opens, queries or pushes to a
-connection refuses an unreachable one with `the agent may switch only to …`;
-the listings show it, marked `reachable: false`, without opening it.
+[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths). Every tool that
+opens, queries or pushes to a connection refuses an unreachable one with `the
+agent may switch only to …`.
 
-The check runs at each use, the agent's own connections included, so a file
-moved out of the paths is refused again. Nothing reaches past the file: a
-DuckDB file connection runs with external access off, and a SQLite file inside
-the paths refuses `ATTACH` and `VACUUM INTO` in every script.
+- **connect, files, paths, resolved:** a file counts as inside an entry, a folder or the
+  file itself, with its symlinks resolved; an unset variable has no entries.
+- **connect, files, paths, own data:** a file in QueryView's data folder never is,
+  since its `db.sqlite` holds the connections and their locks.
+- **connect, files, paths, folder:** a DuckDB folder and `:memory:` never are; every
+  other driver always is.
+- **connect, files, paths, listed:** the listings show an unreachable connection, marked
+  `reachable: false`, without opening it.
+- **connect, files, paths, moved:** the check runs at each use, the agent's own
+  connections included, so a file moved out of the paths is refused again.
+- **connect, files, attach, vacuum:** a SQLite file inside the paths refuses `ATTACH`
+  and `VACUUM INTO` in every script.
+
+Nothing reaches past the file: a DuckDB file connection runs with external access
+off ([creds.md](../user_guide/creds.md#duckdb)).
 
 **Why a DuckDB folder stays out:** its data files need external file access,
 and DuckDB cannot scope that access to the folder.
 
 ## Security
 
-<!-- req: locked-refuses-both -->
 **Locked connections keep the agent out.** While a session is on a saved
 connection the user [locked](../user_guide/connect.md#locked-connections) behind a
-passphrase, the tools that query it or push to its tab refuse with
-`connection is locked`: `run_query`, `run_script`, an unfederated
-`run_dashboard`, `push_script`, `push_dashboard` and `open_explorer`; so does a
-`new_*` tool naming it. `session_info` reports only that it is locked, with no name,
-type, database or tables, and a refused tool names no database;
-`list_connections` leaves it out, and a dashboard query naming it reads as
-`unknown connection`, never `locked`. REST calls without the tab's unlock token are
-refused too, so copying a session id into `/api/db/query` gets the agent
-nowhere.
+passphrase:
+
+- **connect, lock, agent, tools:** `run_query`, `run_script`, an unfederated
+  `run_dashboard`, `push_script`, `push_dashboard`, `open_explorer` and a `new_*`
+  tool naming it refuse with `connection is locked`, and name no database.
+- **connect, lock, agent, session info:** `session_info` reports only that it is
+  locked, with no name, type, database or tables.
+- **connect, lock, hidden, lists:** `list_connections` and `list_databases` leave it
+  out.
+- **connect, lock, hidden, unknown:** a dashboard query naming it reads as `unknown
+  connection`, never `locked`, also when it was locked mid-run.
+
+REST calls without the tab's unlock token are refused too, so copying a session id
+into `/api/db/query` gets the agent nowhere.
 
 `list_dashboards`, `git_history` and `git_restore` work on the workspace,
 never on a connection, so the lock does not reach them.

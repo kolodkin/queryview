@@ -129,6 +129,7 @@ def test_list_databases_reads_json_compact_rows(monkeypatch):
     assert seen["settings"] == JSON_COMPACT_SETTINGS
 
 
+# req: connect/add/named-database/only
 def test_list_databases_lists_only_a_configured_database(monkeypatch):
     seen = {}
     _capture(monkeypatch, seen, _json_compact(["1"], [["1"]]))

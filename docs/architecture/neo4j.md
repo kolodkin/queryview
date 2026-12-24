@@ -6,9 +6,17 @@ in [query.md](../user_guide/query.md) and
 
 ## Connection
 
-The driver talks Bolt through the official `neo4j` package: `bolt://host:port`,
-one connection per request, closed after. A blank username connects without a
-login. Every request but a script opens its session in read access mode.
+The driver talks Bolt through the official `neo4j` package, one connection per
+request.
+
+- **connect, neo4j, bolt:** a connection is `bolt://host:port`; a blank username
+  connects without a login.
+- **connect, neo4j, databases:** the picker lists the server's databases but
+  `system`, or only the named one.
+- **connect, neo4j, failed:** a connect that fails is an error result, and the driver
+  is closed.
+
+Every request but a script opens its session in read access mode.
 
 ## Values
 

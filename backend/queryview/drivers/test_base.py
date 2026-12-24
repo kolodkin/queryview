@@ -184,6 +184,7 @@ class _ReadStub:
         return RowsResult(QueryRows([Column("n", "int")], [[i] for i in range(max_rows)]))
 
 
+# req: connect/read-only/run-sql
 def test_a_read_only_script_runs_each_statement_through_run_sql_and_stops_at_a_refusal():
     stub = _ReadStub()
     out = asyncio.run(run_read_only_script(cast(Driver, stub), None, "SELECT 1; COPY t TO 'f'; SELECT 2", "shop"))
@@ -202,6 +203,7 @@ def test_a_read_only_statement_without_columns_reports_ok_not_an_empty_table():
     assert (r.ok, r.rows, r.status) == (True, None, "OK")
 
 
+# req: connect/files/paths/resolved, connect/files/paths/folder
 def test_in_agent_paths_covers_listed_files_and_folders_only(tmp_path, monkeypatch):
     inside, other = tmp_path / "analytics", tmp_path / "elsewhere"
     inside.mkdir()
