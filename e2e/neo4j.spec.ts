@@ -545,7 +545,7 @@ test("a graph in a hidden part of the page is drawn when shown", async ({ neo4jP
   await expect(frame.getByTestId("qv-details")).toContainText("Ada");
 });
 
-// req: user_guide/dashboard/snapshot, graph/view/snapshot
+// req: graph/view/snapshot
 test("a snapshot keeps the graph as an image", async ({ neo4jPage: page, baseURL, browser }) => {
   const name = `graph-${uid(6)}`;
   const frame = await openDashboard(page, baseURL, {
@@ -578,7 +578,7 @@ test("a snapshot keeps the graph as an image", async ({ neo4jPage: page, baseURL
   await context.close();
 });
 
-// req: user_guide/dashboard_authoring/param-casts
+// req: dashboard/params/casts
 test("a Cypher map is not taken for a cast", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: `map-${uid(6)}`,

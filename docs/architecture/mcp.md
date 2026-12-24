@@ -95,36 +95,51 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - **explorer, agent, missing:** a table the database doesn't list is refused before
     anything is pushed, unless the list was cut at its limit.
   - **explorer, agent, push:** it pushes the table's name, or none, to the armed tab.
-  <!-- req: push-dashboard -->
 - `push_dashboard(session_id, html?, queries?, params?, name?, dir?)` — push a
-  dashboard **draft**; the browser navigates to it and renders it. Without
-  `name` the push is an unnamed draft; `name` selects a saved dashboard to
-  [edit](../user_guide/mcp.md#naming-and-saving): it must be one `list_dashboards`
-  returns, and any other is refused. `dir` reads the draft from
-  [a folder](../user_guide/dashboard_authoring.md#pushing-from-a-folder) instead of `html` and
-  `queries`, ignoring a `name` in its `meta.yaml`; the symlink check runs just before the read, so it does not hold
-  against a process on the server's machine that swaps a file for a link in
-  between. Returns `{ok, pushed, message, database}`; a disconnected session fails with
-  `not connected` unless the draft is [federated](#federated-drafts). See
+  dashboard **draft**; the browser navigates to it and renders it. Returns
+  `{ok, pushed, message, database}`. See
   [dashboard_authoring.md](../user_guide/dashboard_authoring.md).
-  <!-- req: run-dashboard -->
+  - **dashboard, agent, push, draft:** it stores nothing and carries no connection: the
+    draft runs on whichever session views it.
+  - **dashboard, agent, name, saved only:** without `name` the push is an unnamed draft;
+    `name` selects a saved dashboard to [edit](../user_guide/mcp.md#naming-and-saving),
+    one `list_dashboards` returns, and any other is refused.
+  - **dashboard, agent, push, not connected:** on a disconnected session it fails with
+    `not connected` and pushes nothing, unless the draft is
+    [federated](#federated-drafts).
+  - **dashboard, agent, folder, own files, refused:** `dir` reads the draft from
+    [a folder](../user_guide/dashboard_authoring.md#pushing-from-a-folder) instead of
+    `html` and `queries`; a relative path, a folder in the data directory, a symlink
+    or a malformed file is refused with the reason.
+  - **dashboard, agent, folder, params, inline:** inline `params` win over the folder's,
+    an empty list included.
+  - **dashboard, agent, folder, name, unknown key:** a `name` in the folder's `meta.yaml` is an
+    unknown key, and refused.
+
+  The symlink check runs just before the read, so it does not hold against a
+  process on the server's machine that swaps a file for a link in between.
 - `run_dashboard(session_id, queries?, params?, values?, dir?, limit?=100,
-  connection?, database?)` — run
-  a draft's queries with `values` substituted into their
-  [placeholders](../user_guide/dashboard_authoring.md#dashboard-parameters), as the page would,
-  returning `{ok, database, results, meta, params}` to the agent: `results` in
-  the `window.queries` shape, at most `limit` rows a query (max 1000). A param
-  without a value takes its default (a
-  [workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters) its
-  stored value first); a number or boolean value is read as its
-  text (`2`, `true`); see [why](#why-a-param-value-is-matched-as-the-pages-text). Stops at the first failing query, whose
-  name opens the `message`, and after 60s; nothing reaches the browser. A
-  [federated](#federated-drafts) run needs a known session (else
-  `unknown session`) but no session connection, adds `connections: [{name,
-  database, status, queries, message?}]` and has a null `database`. With
-  `connection` (or `database` alone, on the session's connection) an
-  unfederated draft runs there, its `database` in the reply, and the session
-  is not switched.
+  connection?, database?)` — run a draft's queries as the page would, returning
+  `{ok, database, results, meta, params}` to the agent, `results` in the
+  `window.queries` shape. Nothing reaches the browser.
+  - **dashboard, agent, run, values:** `values` are substituted into the queries'
+    [placeholders](../user_guide/dashboard_authoring.md#dashboard-parameters); a param
+    without a value, or with one its options don't offer, takes its default.
+  - **dashboard, agent, run, typed:** a number or boolean value is read as its text
+    (`2`, `true`); see [why](#why-a-param-value-is-matched-as-the-pages-text).
+  - **dashboard, agent, run, params:** a query waiting on a choice is left out, and an
+    `each` param's runs once per option.
+  - **dashboard, agent, run, limit:** it returns at most `limit` rows a query, 1 to 1000.
+  - **dashboard, agent, run, folder:** `dir` reads the queries and params from a folder,
+    which needs no HTML; `dir` with `queries` is refused.
+  - **dashboard, agent, run, blank:** a blank query is skipped, and a call with none to
+    run is refused.
+  - **dashboard, agent, run, failed:** it stops at the first failing query, whose name
+    opens the `message`, and still returns `params`.
+  - **dashboard, agent, run, read only:** a query that writes fails.
+  - **dashboard, agent, run, timeout:** a run stops after 60s.
+  - **dashboard, agent, run, named connection:** with `connection` an unfederated draft
+    runs there, and the session is not switched; a federated one is refused.
   <!-- req: push-hook -->
 - `push_hook(session_id, script?, every?, env?, name?, dir?)` — push a
   [hook](../user_guide/hooks.md) **draft**; the browser navigates to `/hooks`
@@ -153,14 +168,23 @@ and `/api/db/query` calls; the push layer never talks to a database.
 
 Both dashboard tools take a query as SQL or as a
 [federated](../user_guide/dashboard_authoring.md#federated-dashboards)
-`{connection, query, database?}` map, and refuse a malformed entry or a mixed
-dashboard before anything runs. A pushed page's script can send
+`{connection, query, database?}` map. A pushed page's script can send
 `window.queries` anywhere, so either tool reads data, and a named connection
-obeys the agent's [connection rules](#tools): one `list_connections` does not
-show is `unknown connection "warehouse"`, and an unreachable one is refused.
-`run_dashboard` fails that query;
-`push_dashboard` refuses the push, naming the first query or param that names
-it (`orders: unknown connection "warehouse"`).
+obeys the agent's [connection rules](#tools).
+
+- **dashboard, agent, federated, malformed:** a malformed entry or a mixed dashboard is
+  refused before anything runs.
+- **dashboard, agent, federated, run:** a federated `run_dashboard` needs a known session
+  but no session connection; it adds `connections` and has a null `database`.
+- **dashboard, agent, federated, push:** `push_dashboard` takes a federated draft, from
+  `dir` too, on a disconnected session.
+- **dashboard, agent, federated, unknown:** a connection `list_connections` does not show
+  is `unknown connection "warehouse"`: it fails the query, or refuses the push naming
+  the first query or param that names it.
+- **dashboard, agent, federated, unreachable:** an [unreachable](#agent-file-paths)
+  connection is refused the same way.
+- **dashboard, agent, federated, unknown session:** a run on an unknown session answers
+  `unknown session`, and a push `not connected`.
 
 ## Agent file paths
 

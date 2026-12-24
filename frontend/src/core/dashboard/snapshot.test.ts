@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MAX_SNAPSHOT_CHARS, parseSnapshotResult, snapshotDocument } from './snapshot'
 
 describe('snapshotDocument', () => {
+  // req: dashboard/snapshot/no-script/policy
   it('puts the charset and a script-blocking policy ahead of anything the frame sent', () => {
     const doc = snapshotDocument('<html><head></head><body>hi</body></html>', 'sales')
     expect(
@@ -16,6 +17,7 @@ describe('snapshotDocument', () => {
     expect(doc.endsWith('<html><head></head><body>hi</body></html>')).toBe(true)
   })
 
+  // req: dashboard/snapshot/no-script/policy
   it('neutralizes every http-equiv the frame sent: no refresh, no second policy', () => {
     const doc = snapshotDocument(
       '<meta HTTP-Equiv="refresh" content="0;url=https://example.internal">',

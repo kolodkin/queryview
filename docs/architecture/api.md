@@ -95,7 +95,28 @@ between releases carries a `.dev` suffix.
 | POST   | `/api/dashboards/{name}/rename` | `{new_name, workspace?}`           | Rename a dashboard, committing when synced. `{ok, committed, sha, imported, conflicts}`; blank or too long `new_name` → `400`, unknown → `404`, taken or a case twin → `409`. |
 | DELETE | `/api/dashboards/{name}`    | `?workspace=`                          | Delete a dashboard, committing when synced. `{ok, committed, sha, imported, conflicts}`; unknown → `404`. |
 
-**Connecting:** `test`/`connect` resolve the driver from `type` and validate per driver
+### Dashboards
+
+- **dashboard, save, api, routes:** `/api/dashboards` saves, lists, reads, renames and deletes a
+  workspace's dashboards by name, the list ordered by name and without their
+  payload.
+- **dashboard, save, api, refused:** a missing `name` or `html` is a `400`, an unknown
+  dashboard a `404`, a taken name a `409`.
+- **dashboard, save, api, entries:** federated entries, `when` included, are stored and
+  read back as sent; a malformed one is left out, and a mixed dashboard or a `when`
+  naming an undeclared param is a `400`.
+- **dashboard, save, api, push:** with `session_id` a save also pushes the dashboard to
+  that live session.
+- **dashboard, save, api, workspace:** two workspaces can each hold a dashboard of the
+  same name.
+- **dashboard, save, name, folder:** a new name or a rename too long for its folder is a
+  `400`, one differing from another's only by case a `409`.
+- **dashboard, agent, list:** `list_dashboards` lists the dashboards of the session's
+  workspace.
+
+### Connecting
+
+`test`/`connect` resolve the driver from `type` and validate per driver
 (ClickHouse/Postgres/MySQL/Neo4j require `host` + `port` `1..65535`, `database` optional;
 GraphQL a `url`, `http` or `https`; DuckDB takes an optional `path`, SQLite a required file path); validation errors
 return `400`. ClickHouse queries run over the HTTP interface with HTTP Basic auth,

@@ -111,14 +111,20 @@ the root ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)).
 The HTML renders in
 `<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcdoc=…>`
 **without** `allow-same-origin`, giving it an opaque origin: it can run JS and load CDN
-assets but cannot read the app's storage or call `/api/*` as the session (it
-has neither the session id nor any credential). A link the page opens with
+assets, but has neither the session id nor any credential. A link the page opens with
 `target="_blank"` lands in a normal tab. The page cannot print or download;
-[Snapshot](../user_guide/dashboard.md#snapshot) is the way out; its file runs no script because the
-host puts a script-blocking policy ahead of the frame's text. Data reaches the page only through the
-injected `window.queries` and the [widget](../user_guide/dashboard_authoring.md#widgets) replies; the
-`window.queries` JSON has `<` escaped so result data containing `</script>` can't break out
-of the prologue.
+[Snapshot](../user_guide/dashboard.md#snapshot) is the way out. Data reaches the page only
+through the injected `window.queries` and the
+[widget](../user_guide/dashboard_authoring.md#widgets) replies.
+
+- **dashboard, run, queries, escaped:** the `window.queries` JSON has `<` escaped, so
+  result data containing `</script>` can't break out of the prologue.
+- **dashboard, status, queries, prologue:** a federated run's statuses are injected with
+  the results, as `window.queryStatus` and `window.connections`.
+- **dashboard, snapshot, no script, policy:** the host puts a script-blocking policy
+  ahead of the frame's text and neutralizes every `http-equiv` the frame sent.
+- **dashboard, widget, only when used:** the widget bundle loads only for dashboards
+  that use a tag.
 
 Persisted dashboards are shared via SQLite and keyed by name within their
 [workspace](../user_guide/workspace.md). The agent HTML

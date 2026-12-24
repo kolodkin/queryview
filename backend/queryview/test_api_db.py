@@ -329,7 +329,7 @@ def _duck(tmp_path, sid: str) -> TestClient:
     return c
 
 
-# req: architecture/dashboards/runqueries
+# req: dashboard/run/columns
 def test_runqueries_with_params_returns_resolved_params(tmp_path):
     c = _duck(tmp_path, "params-run")
     r = c.post("/api/runqueries", json={"queries": {"q": "SELECT {r} AS v"}, "params": REGION, "values": {"r": "us"}})
@@ -338,7 +338,7 @@ def test_runqueries_with_params_returns_resolved_params(tmp_path):
     assert r.json()["params"] == [{"name": "r", "kind": "value", "options": ["eu", "us"], "value": "us"}]
 
 
-# req: architecture/dashboards/runqueries
+# req: dashboard/run/no-queries
 def test_runqueries_with_params_allows_no_queries(tmp_path):
     c = _duck(tmp_path, "params-empty")
     r = c.post("/api/runqueries", json={"queries": {}, "params": REGION})
@@ -346,7 +346,7 @@ def test_runqueries_with_params_allows_no_queries(tmp_path):
     assert r.json()["results"] == {} and r.json()["params"][0]["value"] == "eu"
 
 
-# req: architecture/dashboards/runqueries
+# req: dashboard/run/as-written
 def test_runqueries_without_params_is_unchanged(tmp_path):
     c = _duck(tmp_path, "params-none")
     assert c.post("/api/runqueries", json={"queries": {}}).status_code == 400
@@ -354,7 +354,7 @@ def test_runqueries_without_params_is_unchanged(tmp_path):
     assert r.json()["results"] == {"q": {"v": ["{r}"]}} and "params" not in r.json()
 
 
-# req: architecture/dashboards/runqueries, architecture/dashboards/fail-fast
+# req: dashboard/params/text/literal-only, dashboard/run/failed/selectors
 def test_runqueries_bad_param_is_a_400_and_a_failing_query_keeps_the_selectors(tmp_path):
     c = _duck(tmp_path, "params-bad")
     text = [{"name": "t", "kind": "text"}]
@@ -364,7 +364,7 @@ def test_runqueries_bad_param_is_a_400_and_a_failing_query_keeps_the_selectors(t
     assert r.status_code == 400 and r.json()["params"][0]["value"] == "eu"
 
 
-# req: architecture/dashboards/runqueries
+# req: dashboard/params/malformed/warning
 def test_runqueries_names_a_malformed_param_and_still_runs(tmp_path):
     c = _duck(tmp_path, "params-malformed")
     params = [{"name": "bad", "kind": "dropdown", "options": ["a"]}, *REGION]
@@ -382,7 +382,7 @@ def test_runqueries_names_a_malformed_param_and_still_runs(tmp_path):
     assert "params[0] 'a'" in warning and "params[1] 'b'" in warning and "kept" not in warning
 
 
-# req: architecture/dashboards/workspace-param-readonly-run
+# req: dashboard/workspace-value/read-only/run
 def test_a_widget_takes_the_stored_value_of_a_readonly_workspace_param(tmp_path):
     sid = asyncio.run(sessions.create_session()).id
     c = _duck(tmp_path, sid)
@@ -394,6 +394,7 @@ def test_a_widget_takes_the_stored_value_of_a_readonly_workspace_param(tmp_path)
     assert c.post("/api/db/query", json=fed).json()["data"] == [["pushed"]]
 
 
+# req: dashboard/params/widget
 def test_db_query_substitutes_values(tmp_path):
     c = _duck(tmp_path, "params-query")
     r = c.post("/api/db/query", json={"query": "SELECT {r} AS v", "params": REGION, "values": {"r": "eu"}})
@@ -404,18 +405,21 @@ def test_db_query_substitutes_values(tmp_path):
     assert r.json()["output"].splitlines() == ["v", "eu"]
 
 
+# req: dashboard/params/default-none/waits
 def test_db_query_waits_for_a_choice(tmp_path):
     c = _duck(tmp_path, "params-wait")
     r = c.post("/api/db/query", json={"query": "SELECT {r} AS v", "params": REGION, "values": {}})
     assert r.status_code == 400 and r.json() == {"ok": False, "message": "Waiting for a parameter choice."}
 
 
+# req: dashboard/params/widget
 def test_db_describe_substitutes_values(tmp_path):
     c = _duck(tmp_path, "params-describe")
     r = c.post("/api/db/describe", json={"query": "SELECT {r} AS v", "params": REGION, "values": {"r": "eu"}})
     assert r.status_code == 200 and [f["name"] for f in r.json()["fields"]] == ["v"], r.text
 
 
+# req: dashboard/params/refused-identifier/characters
 def test_a_bad_value_is_a_400(tmp_path):
     c = _duck(tmp_path, "params-ident")
     body = {"query": "SELECT {r:identifier}", "params": REGION, "values": {"r": 'a"b'}}
@@ -435,7 +439,7 @@ def _named(tmp_path, name: str) -> TestClient:
     return TestClient(app, headers={"X-QV-Session": f"{name}-viewer"})
 
 
-# req: architecture/dashboards/runqueries, architecture/dashboards/named-connection
+# req: dashboard/federated/lookup/name, dashboard/federated/mixed/body
 def test_runqueries_runs_a_federated_body_on_its_connections(tmp_path):
     c = _named(tmp_path, "fed-run")
     body = {"queries": {"orders": {"connection": "fed-run", "query": "SELECT id FROM t"}}}
@@ -447,7 +451,7 @@ def test_runqueries_runs_a_federated_body_on_its_connections(tmp_path):
     assert r.status_code == 400 and r.json()["message"] == MIXED
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/widget/federated
 def test_db_query_and_describe_run_on_a_named_connection(tmp_path):
     c = _named(tmp_path, "fed-query")
     r = c.post("/api/db/query", json={"query": "SELECT id FROM t", "connection": "fed-query"})
@@ -467,7 +471,7 @@ def test_db_query_and_describe_run_on_a_named_connection(tmp_path):
         assert r.status_code == 400 and r.json() == unknown, (path, r.text)
 
 
-# req: architecture/dashboards/workspace-param-run
+# req: dashboard/workspace-value/stores
 def test_runqueries_stores_a_workspace_value_it_carries():
     params = [{"name": "workspace.viaapi", "kind": "text"}]
     one = TestClient(app, headers={"X-QV-Session": asyncio.run(sessions.create_session()).id})

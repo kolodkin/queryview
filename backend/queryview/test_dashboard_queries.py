@@ -56,6 +56,7 @@ class _RowsDriver:
         return RowsResult(QueryRows([Column("n", "Int32"), Column("s", "String")], [[1, "a"], [2, "b"]]))
 
 
+# req: dashboard/run/columns
 def test_run_queries_returns_typed_columns(monkeypatch):
     monkeypatch.setitem(DRIVERS, "rowsfake", _RowsDriver())
     asyncio.run(connect.connect_new("s-dash", "dash", {"v": 1}, "rowsfake"))
@@ -65,6 +66,7 @@ def test_run_queries_returns_typed_columns(monkeypatch):
     assert out["meta"] == {"q": [{"name": "n", "type": "Int32"}, {"name": "s", "type": "String"}]}
 
 
+# req: dashboard/run/failed/whole
 def test_run_queries_fails_fast_with_query_name(monkeypatch):
     monkeypatch.setitem(DRIVERS, "rowsfake", _RowsDriver())
     asyncio.run(connect.connect_new("s-dash2", "dash2", {"v": 1}, "rowsfake"))
@@ -72,6 +74,7 @@ def test_run_queries_fails_fast_with_query_name(monkeypatch):
     assert out == {"ok": False, "reason": "query", "message": "broken: bad sql"}
 
 
+# req: dashboard/run/failed/no-session
 def test_run_queries_needs_a_connected_session():
     out = asyncio.run(run_dashboard_queries("s-dash-none", {"q": "SELECT 1"}))
     assert out["ok"] is False and out["reason"] == "no-session"
@@ -96,6 +99,7 @@ def _connected(monkeypatch, sid: str, driver=None):
     return driver
 
 
+# req: dashboard/run/columns, dashboard/params/kinds/literal
 def test_run_dashboard_resolves_then_substitutes(monkeypatch):
     driver = _connected(monkeypatch, "s-p1")
     params = [{"name": "pick", "options_query": "SELECT n"}]
@@ -105,6 +109,7 @@ def test_run_dashboard_resolves_then_substitutes(monkeypatch):
     assert driver.seen == ["SELECT n", "SELECT '1'"]
 
 
+# req: dashboard/params/options/offered
 def test_run_dashboard_keeps_a_sent_value_the_options_offer(monkeypatch):
     driver = _connected(monkeypatch, "s-p1b")
     params = [{"name": "pick", "options_query": "SELECT n"}]
@@ -112,6 +117,7 @@ def test_run_dashboard_keeps_a_sent_value_the_options_offer(monkeypatch):
     assert out["params"][0]["value"] == "2" and driver.seen[-1] == "SELECT '2'"
 
 
+# req: dashboard/params/default-none/waits
 def test_run_dashboard_holds_back_a_query_waiting_on_a_choice(monkeypatch):
     driver = _connected(monkeypatch, "s-p2")
     params = [{"name": "r", "options": ["eu"], "default": "none"}]
@@ -119,6 +125,7 @@ def test_run_dashboard_holds_back_a_query_waiting_on_a_choice(monkeypatch):
     assert out["ok"] and out["results"] == {} and driver.seen == []
 
 
+# req: dashboard/params/text/literal-only
 def test_run_dashboard_reports_a_bad_value(monkeypatch):
     _connected(monkeypatch, "s-p3")
     params = [{"name": "r", "kind": "text"}]
@@ -126,12 +133,14 @@ def test_run_dashboard_reports_a_bad_value(monkeypatch):
     assert out == {"ok": False, "reason": "params", "message": "{r} is text: it cannot be an identifier"}
 
 
+# req: dashboard/params/options/failed
 def test_run_dashboard_reports_a_failing_options_query(monkeypatch):
     _connected(monkeypatch, "s-p4")
     out = asyncio.run(run_dashboard("s-p4", {"q": "SELECT 1"}, [{"name": "r", "options_query": "fail"}], {}))
     assert out == {"ok": False, "reason": "params", "message": "bad sql"}
 
 
+# req: dashboard/run/failed/selectors
 def test_a_failing_query_still_returns_the_selectors(monkeypatch):
     _connected(monkeypatch, "s-p5")
     out = asyncio.run(run_dashboard("s-p5", {"broken": "fail {r}"}, [{"name": "r", "options": ["eu"]}], {}))
@@ -145,6 +154,7 @@ def test_run_dashboard_reports_an_over_long_each_with_no_queries():
     assert out["ok"] is False and out["reason"] == "params" and "more than 100" in out["message"]
 
 
+# req: dashboard/run/failed/no-session
 def test_run_dashboard_needs_a_connected_session():
     out = asyncio.run(run_dashboard("s-p-none", {"q": "SELECT 1"}, [], {}))
     assert out["ok"] is False and out["reason"] == "no-session"
@@ -184,6 +194,7 @@ class _SlowDriver(_RowsDriver):
         return RowsResult(QueryRows([Column("n", "Int32")], [[1]]))
 
 
+# req: dashboard/run/together
 def test_queries_run_together_up_to_the_limit_and_keep_their_order(monkeypatch):
     driver = _connected(monkeypatch, "s-par1", _SlowDriver())
     names = [f"q{i}" for i in range(DASHBOARD_CONCURRENCY + 3)]
@@ -193,6 +204,7 @@ def test_queries_run_together_up_to_the_limit_and_keep_their_order(monkeypatch):
     assert list(r["results"]) == names and list(r["meta"]) == names
 
 
+# req: dashboard/run/failed/whole
 def test_a_failing_query_stops_the_ones_still_running(monkeypatch):
     driver = _connected(monkeypatch, "s-par2", _SlowDriver())
     r = asyncio.run(run_dashboard_queries("s-par2", {"bad": "fail", "slow": "SELECT 1"}))
@@ -224,12 +236,14 @@ def _each(monkeypatch, sid, queries, params=EACH):
     return asyncio.run(run_dashboard(sid, queries, params, {}))
 
 
+# req: dashboard/each/stacked/order
 def test_a_query_per_value_stacks_its_rows_in_the_lists_order(monkeypatch):
     out = _each(monkeypatch, "s-each", {"sales": "SELECT {region}", "one": "SELECT 'x'"})
     assert out["results"] == {"sales": {"region": ["eu", "us", "ap"]}, "one": {"region": ["x"]}}
     assert out["meta"]["sales"] == [{"name": "region", "type": "String"}]
 
 
+# req: dashboard/each/failed/named
 def test_a_failing_value_is_named(monkeypatch):
     out = _each(
         monkeypatch,
@@ -240,11 +254,13 @@ def test_a_failing_value_is_named(monkeypatch):
     assert (out["ok"], out["message"]) == (False, "sales[bad]: bad sql")
 
 
+# req: dashboard/each/columns/checked
 def test_values_must_return_the_same_columns(monkeypatch):
     out = _each(monkeypatch, "s-each-cols", {"sales": "SELECT {region} -- odd"})
     assert (out["ok"], out["message"]) == (False, "sales: columns differ between values")
 
 
+# req: dashboard/each/empty/reply
 def test_no_values_is_an_empty_result(monkeypatch):
     out = _each(
         monkeypatch,
@@ -255,11 +271,13 @@ def test_no_values_is_an_empty_result(monkeypatch):
     assert (out["results"], out["meta"]) == ({"sales": {}}, {"sales": []})
 
 
+# req: dashboard/each/cap/rows
 def test_the_stacked_rows_keep_the_first_of_the_cap(monkeypatch):
     out = _each(monkeypatch, "s-each-cap", {"sales": "SELECT {region} -- many"})
     assert out["results"]["sales"] == {"region": ["eu"] * 600 + ["us"] * 400}
 
 
+# req: dashboard/each/no-widget/refused
 def test_a_widget_cannot_page_a_query_run_per_value():
     sql, why = ready_sql("SELECT {region}", EACH, {}, PG)
     assert (sql, why) == (None, "a widget cannot page a query run per value")
@@ -270,6 +288,7 @@ def test_a_query_named_like_a_runs_label_is_its_own(monkeypatch):
     assert out["results"] == {"sales": {"region": ["eu", "us", "ap"]}, "sales[eu]": {"region": ["x"]}}
 
 
+# req: dashboard/each/cap/rows
 def test_values_past_a_full_cap_are_not_waited_for(monkeypatch):
     # `ap` would fail on its columns; the cap is full before it is read.
     out = _each(
@@ -309,6 +328,7 @@ def _targets():
     return here, there, looked, lookup
 
 
+# req: dashboard/status/connections/reply
 def test_each_entry_runs_on_its_own_connection():
     here, there, looked, lookup = _targets()
     q = {
@@ -325,6 +345,7 @@ def test_each_entry_runs_on_its_own_connection():
     assert [c["database"] for c in out["connections"]] == ["main", "reporting"]
 
 
+# req: dashboard/federated/lookup/once
 def test_a_connection_is_looked_up_once_per_run():
     _, there, looked, lookup = _targets()
     q = {n: {"connection": "warehouse", "query": f"SELECT {i}"} for i, n in enumerate("abc")}
@@ -332,6 +353,7 @@ def test_a_connection_is_looked_up_once_per_run():
     assert looked == [("warehouse", None)] and len(there.seen) == 3
 
 
+# req: dashboard/federated/lookup/name
 def test_an_unknown_connection_fails_its_query_by_name():
     *_, lookup = _targets()
     q = {
@@ -344,6 +366,7 @@ def test_an_unknown_connection_fails_its_query_by_name():
     assert out["connections"][1]["message"] == 'unknown connection "nope"' and out["params"] == []
 
 
+# req: dashboard/status/connections/own-failure
 def test_a_failing_query_fails_its_connection_only():
     *_, lookup = _targets()
     q = {
@@ -358,6 +381,7 @@ def test_a_failing_query_fails_its_connection_only():
     ]
 
 
+# req: dashboard/params/kinds/dialect
 def test_a_value_is_quoted_for_the_connection_its_query_runs_on():
     here, there, _, lookup = _targets()
     params = [{"name": "col", "kind": "identifier", "options": ["city"]}, {"name": "who", "options": ["a\\b"]}]
@@ -368,6 +392,7 @@ def test_a_value_is_quoted_for_the_connection_its_query_runs_on():
     assert there.seen == ["SELECT `city` WHERE u = 'a\\\\b'"]
 
 
+# req: dashboard/federated/param/own-connection
 def test_options_query_runs_on_the_params_connection():
     here, there, _, lookup = _targets()
     params = [{"name": "r", "options_query": "SELECT r", "connection": "warehouse"}]
@@ -377,6 +402,7 @@ def test_options_query_runs_on_the_params_connection():
     assert [(c["name"], c["queries"]) for c in out["connections"]] == [("analytics", ["sales"]), ("warehouse", [])]
 
 
+# req: dashboard/federated/param/own-connection
 def test_an_unknown_connection_on_a_param_is_a_params_error():
     *_, lookup = _targets()
     params = [{"name": "r", "options_query": "SELECT r", "connection": "nope"}]
@@ -385,6 +411,7 @@ def test_an_unknown_connection_on_a_param_is_a_params_error():
     assert [c["status"] for c in out["connections"]] == ["unknown"]
 
 
+# req: dashboard/status/connections/own-failure
 def test_a_failing_options_query_fails_its_params_connection():
     *_, lookup = _targets()
     params = [{"name": "r", "options_query": "fail", "connection": "warehouse"}]
@@ -451,7 +478,7 @@ def _warehouse(monkeypatch, owner="s-wh-owner", requires_database=False):
 ORDERS = {"orders": {"connection": "warehouse", "query": "SELECT 2"}}
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/lookup/name
 def test_a_named_saved_connection_runs_from_any_session(monkeypatch):
     main = _connected(monkeypatch, "s-a")
     wh = _warehouse(monkeypatch)
@@ -461,7 +488,7 @@ def test_a_named_saved_connection_runs_from_any_session(monkeypatch):
     assert asyncio.run(run_dashboard_queries("s-a", ORDERS))["ok"]
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/no-session/locked
 def test_all_named_queries_need_no_session(monkeypatch):
     _warehouse(monkeypatch)
     out = asyncio.run(run_dashboard("s-never-connected", ORDERS, [], {}))
@@ -469,7 +496,7 @@ def test_all_named_queries_need_no_session(monkeypatch):
     assert asyncio.run(run_dashboard_queries("s-never-connected", ORDERS))["ok"] is True
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/no-session/locked, dashboard/federated/lookup/locked
 def test_a_federated_dashboard_runs_on_a_locked_session(monkeypatch):
     _connected(monkeypatch, "s-locked-own")
     assert asyncio.run(connect.lock_connection("s-locked-own", "s-locked-own", "open sesame"))["ok"]
@@ -478,7 +505,7 @@ def test_a_federated_dashboard_runs_on_a_locked_session(monkeypatch):
     assert asyncio.run(run_dashboard("s-locked-own", ORDERS, [], {}))["ok"]
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/mixed/body
 def test_a_mixed_dashboard_is_refused(monkeypatch):
     main = _connected(monkeypatch, "s-mixed")
     wh = _warehouse(monkeypatch)
@@ -491,7 +518,7 @@ def test_a_mixed_dashboard_is_refused(monkeypatch):
     assert main.seen == [] and wh.seen == []
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/database/session
 def test_naming_the_sessions_own_connection_uses_its_selected_database(monkeypatch):
     wh = _warehouse(monkeypatch, owner="s-own-db")
     assert asyncio.run(connect.select_database("s-own-db", "today"))["ok"]
@@ -501,7 +528,7 @@ def test_naming_the_sessions_own_connection_uses_its_selected_database(monkeypat
     assert wh.databases == ["today", "yesterday"]
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/database/entry
 def test_the_entrys_database_wins(monkeypatch):
     wh = _warehouse(monkeypatch, owner="s-entry-db")
     assert asyncio.run(connect.select_database("s-entry-db", "today"))["ok"]
@@ -510,7 +537,7 @@ def test_the_entrys_database_wins(monkeypatch):
     assert out["ok"] and wh.databases == ["archive"] and out["connections"][0]["database"] == "archive"
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/database/none
 def test_a_connection_that_needs_a_database_and_has_none(monkeypatch):
     _warehouse(monkeypatch, requires_database=True)
     out = asyncio.run(run_dashboard("s-no-db", ORDERS, [], {}))
@@ -528,7 +555,7 @@ class _PinnedDriver(_WarehouseDriver):
         return SimpleNamespace(**d)
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/database/pinned
 def test_a_connection_whose_config_pins_a_database_runs_on_it(monkeypatch):
     wh = _PinnedDriver(requires_database=True)
     monkeypatch.setitem(DRIVERS, "whfake", wh)
@@ -538,7 +565,7 @@ def test_a_connection_whose_config_pins_a_database_runs_on_it(monkeypatch):
     assert wh.databases == ["reporting"]
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/timeout
 def test_a_query_with_its_own_database_runs_under_the_sessions_timeout(monkeypatch):
     wh = _warehouse(monkeypatch)
     sid = asyncio.run(sessions.create_session()).id
@@ -558,7 +585,7 @@ def _ws_value(sid: str, name: str, sent: str | None = None, store: bool = False)
     return out["params"][0]["value"]
 
 
-# req: architecture/dashboards/workspace-param-run
+# req: dashboard/workspace-value/run, dashboard/workspace-value/stores
 def test_a_workspace_param_reads_the_stored_value_and_only_a_storing_run_writes():
     one = asyncio.run(sessions.create_session()).id
     two = asyncio.run(sessions.create_session()).id
@@ -571,7 +598,7 @@ def test_a_workspace_param_reads_the_stored_value_and_only_a_storing_run_writes(
     assert _ws_value(one, "rw") == ""
 
 
-# req: architecture/dashboards/workspace-param-readonly-run
+# req: dashboard/workspace-value/read-only/run
 def test_a_readonly_workspace_param_ignores_a_carried_value():
     sid = asyncio.run(sessions.create_session()).id
     params = [{"name": "workspace.ro", "kind": "text", "default": "a,b", "readonly": True}]
@@ -589,7 +616,7 @@ def test_a_readonly_workspace_param_ignores_a_carried_value():
     assert run({}, False) == "pushed"
 
 
-# req: architecture/dashboards/workspace-param-run
+# req: dashboard/workspace-value/own-workspace
 def test_a_workspace_value_stays_in_its_workspace():
     here = asyncio.run(sessions.create_session()).id
     there = asyncio.run(sessions.create_session()).id
@@ -599,7 +626,7 @@ def test_a_workspace_value_stays_in_its_workspace():
     assert _ws_value(there, "scoped") == "a,b"
 
 
-# req: architecture/dashboards/workspace-param-run
+# req: dashboard/workspace-value/run
 def test_a_query_reads_the_stored_workspace_value(monkeypatch):
     sid = asyncio.run(sessions.create_session()).id
     driver = _connected(monkeypatch, sid)
@@ -643,7 +670,7 @@ def _two(bad: str, report: bool) -> dict:
     }
 
 
-# req: architecture/dashboards/isolated-failure
+# req: dashboard/status/report/reply, dashboard/status/queries/reply
 @pytest.mark.parametrize("bad, status", [("nope", "unknown"), ("locked", "locked"), ("down", "failed")])
 def test_report_keeps_the_other_connection(bad, status):
     *_, lookup = _isolating()
@@ -654,7 +681,7 @@ def test_report_keeps_the_other_connection(bad, status):
     assert {c["name"]: c["status"] for c in out["connections"]}[bad] == status
 
 
-# req: architecture/dashboards/fail-fast
+# req: dashboard/run/failed/whole
 @pytest.mark.parametrize("bad", ["nope", "locked", "down"])
 def test_without_report_one_bad_connection_fails_the_run(bad):
     *_, lookup = _isolating()
@@ -662,7 +689,7 @@ def test_without_report_one_bad_connection_fails_the_run(bad):
     assert (out["ok"], out["reason"]) == (False, "query") and out["message"].startswith("orders: ")
 
 
-# req: architecture/dashboards/isolated-failure
+# req: dashboard/status/report/sibling
 def test_a_failing_query_leaves_its_sibling_on_the_same_connection():
     here, _, lookup = _isolating()
     q = {
@@ -675,7 +702,18 @@ def test_a_failing_query_leaves_its_sibling_on_the_same_connection():
     assert [(c["status"], c["message"]) for c in out["connections"]] == [("failed", "bad: bad sql")]
 
 
-# req: architecture/dashboards/isolated-failure
+# req: dashboard/status/report/plain-entry
+def test_an_entry_without_report_on_the_same_connection_still_fails_the_run():
+    *_, lookup = _isolating()
+    q = {
+        "sales": {"connection": "nope", "query": "SELECT 1", "on_error": "report"},
+        "orders": {"connection": "nope", "query": "SELECT 2"},
+    }
+    out = asyncio.run(run_dashboard_on(None, lookup, q, [], {}))
+    assert (out["ok"], out["message"]) == (False, 'orders: unknown connection "nope"')
+
+
+# req: dashboard/status/report/all-failed/reply
 def test_when_every_query_fails_the_run_fails():
     *_, lookup = _isolating()
     q = {
@@ -694,7 +732,7 @@ def _when(name: str) -> dict:
     return {"param": "tenants", "has_line": name}
 
 
-# req: architecture/dashboards/skip-when-order
+# req: dashboard/skip/safe/order
 def test_a_skipped_query_is_never_looked_up():
     here, looked, lookup = _isolating()
     q = {
@@ -708,7 +746,7 @@ def test_a_skipped_query_is_never_looked_up():
     assert [(c["name"], c["status"]) for c in out["connections"]] == [("analytics", "ok"), ("nope", "skipped")]
 
 
-# req: architecture/dashboards/skip-when-order
+# req: dashboard/skip/safe/order
 def test_the_params_value_picks_what_runs():
     _, looked, lookup = _isolating()
     q = {n: {"connection": "analytics", "query": f"SELECT '{n}'", "when": _when(n)} for n in ("eastgate", "acmecorp")}

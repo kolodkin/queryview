@@ -42,6 +42,7 @@ describe('buildSrcDoc', () => {
     expect(doc).toContain("i.type === 'password'") // never written to the file
   })
 
+  // req: dashboard/run/queries/escaped
   test('escapes < in result data so it cannot close the prologue script', () => {
     const doc = buildSrcDoc('', { q: { s: ['</script><img onerror=x>'] } })
     expect(doc).not.toContain('</script><img')
@@ -61,6 +62,7 @@ describe('buildSrcDoc', () => {
     expect(buildSrcDoc('', {}, [], bad)).toMatch(/^<script>/)
   })
 
+  // req: dashboard/widget/only-when-used
   test('loads the widget bundle only for dashboards that use a tag', () => {
     expect(buildSrcDoc('<qv-param name="r"></qv-param>', {})).toContain(
       '<script defer src="/widgets.js"></script>',
@@ -68,6 +70,7 @@ describe('buildSrcDoc', () => {
     expect(buildSrcDoc('<canvas></canvas>', {})).not.toContain('widgets.js')
   })
 
+  // req: dashboard/status/queries/prologue
   test("exposes a federated run's statuses as window.queryStatus and window.connections", () => {
     const status = {
       queryStatus: { a: { status: 'skipped' as const } },

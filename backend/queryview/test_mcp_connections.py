@@ -92,7 +92,7 @@ def test_run_query_unknown_session_fails():
     assert out["ok"] is False
 
 
-# req: architecture/mcp/push-dashboard
+# req: dashboard/agent/push/draft
 def test_push_dashboard_names_no_connection():
     """The draft carries no connection: it runs on whichever session views it."""
     from queryview.mcp_server import push_dashboard
@@ -108,7 +108,7 @@ def test_push_dashboard_names_no_connection():
         remote.unregister(rid)
 
 
-# req: architecture/mcp/push-dashboard
+# req: dashboard/agent/folder/name/unknown-key
 def test_push_dashboard_refuses_a_name_in_the_folders_meta(tmp_path):
     """Only the `name` argument edits a saved dashboard; the folder never names one."""
     (tmp_path / "dashboard.html").write_text("<p></p>")
@@ -126,7 +126,7 @@ def test_push_dashboard_refuses_a_name_in_the_folders_meta(tmp_path):
         remote.unregister(rid)
 
 
-# req: architecture/mcp/push-dashboard
+# req: dashboard/agent/push/not-connected
 def test_push_dashboard_on_disconnected_session_fails_without_pushing():
     from queryview.mcp_server import push_dashboard
 
@@ -455,7 +455,7 @@ def _push(sid: str, **kw) -> tuple[dict, dict | None]:
         remote.unregister(rid)
 
 
-# req: architecture/mcp/push-dashboard
+# req: dashboard/agent/federated/push
 def test_push_takes_a_query_naming_a_connection():
     sid = _run(sessions.create_session()).id  # disconnected: a federated push needs no connection
     assert _agent_add("pd-wh")["ok"]
@@ -464,7 +464,7 @@ def test_push_takes_a_query_naming_a_connection():
     assert msg is not None and msg["queries"] == _orders("pd-wh")
 
 
-# req: architecture/mcp/push-dashboard
+# req: dashboard/agent/federated/unreachable
 def test_push_refuses_a_file_connection_the_agent_did_not_add():
     _run(_save_active_connection("pd-user-duck", DuckConfig(":memory:"), "duckdb"))
     out, msg = _push(_run(sessions.create_session()).id, html="<p></p>", queries=_orders("pd-user-duck"))
@@ -472,7 +472,7 @@ def test_push_refuses_a_file_connection_the_agent_did_not_add():
     assert out["message"] == f"orders: {_FILE_REFUSED}"
 
 
-# req: architecture/mcp/push-dashboard
+# req: dashboard/agent/federated/unknown, dashboard/agent/federated/malformed
 def test_push_refuses_an_unknown_connection():
     sid = _run(sessions.create_session()).id
     assert _agent_add("pd-known")["ok"]
@@ -487,7 +487,7 @@ def test_push_refuses_an_unknown_connection():
     assert out["message"] == "every query and options_query names a connection, or none does"
 
 
-# req: architecture/mcp/push-dashboard
+# req: dashboard/agent/federated/push
 def test_push_reads_a_query_naming_a_connection_from_a_folder(tmp_path):
     (tmp_path / "dashboard.html").write_text("<p></p>")
     (tmp_path / "queries.yaml").write_text("orders:\n  connection: pd-dir-wh\n  query: SELECT 1\n")

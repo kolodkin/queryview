@@ -274,7 +274,7 @@ for (const c of CASES) {
   });
 }
 
-// req: user_guide/dashboard/live-dashboard
+// req: dashboard/open/live
 test("a saved dashboard shows its data as it is now", async ({ page, seeds, baseURL }) => {
   await seeds.testDb();
   const table = `${chDb()}.live_${uid()}`;
@@ -435,7 +435,7 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   expect(lost.ok).toBe(false);
 });
 
-// req: user_guide/dashboard/dashboard-many-connections, user_guide/dashboard_authoring/federated, user_guide/queryview/federated-pill
+// req: dashboard/federated/side-by-side, dashboard/federated/pill, dashboard/federated/leaving
 test("one dashboard shows ClickHouse and Postgres side by side", async ({ page, seeds, baseURL }) => {
   await connect(page, CH, await seeds.testDb());
   const pg = await savePostgresMarks(baseURL, seeds);

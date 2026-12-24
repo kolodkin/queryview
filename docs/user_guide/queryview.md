@@ -63,12 +63,18 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
     marked) switch on click, and **Disconnect** at the bottom drops the
     connection and goes to `/connect` (a picker-less driver's menu has just
     these two).
-  <!-- req: federated-pill -->
   - **Federated** — while `/dashboard` shows a
     [federated dashboard](./dashboard_authoring.md#federated-dashboards), in any session
-    state: **⛓ Federated · N connections**, whose list has a row per
-    connection (status icon, name, database, query count). The session's
-    connection is unchanged, and leaving the page restores the session pill.
+    state:
+    - **dashboard, federated, pill:** **⛓ Federated · N connections** stands in for the
+      session's pill, with a row per connection: status icon, name, database, query
+      count.
+    - **dashboard, federated, unlock:** a locked connection's row has **Unlock**, which
+      asks for the passphrase and re-runs the dashboard.
+    - **dashboard, federated, unknown:** a connection this instance lacks reads ⚪ "Not a
+      connection here".
+    - **dashboard, federated, leaving:** the session's connection is unchanged, and
+      closing the dashboard or leaving the page restores its pill.
 
     ```
     [⛓ Federated · 2 connections ▾]
@@ -76,9 +82,8 @@ until a database is selected), `/explorer` (see [explorer.md](./explorer.md))
     | 🔒 warehouse · reporting [Unlock]  1 query   |
     ```
 
-    Statuses: 🟢 ok; 🔴 failed, with the message under the row; 🔒 locked,
-    with **Unlock**, which asks for the passphrase and re-runs the dashboard;
-    ⚪ "Not a connection here". Before the first reply rows show names only.
+    Statuses: 🟢 ok; 🔴 failed, with the message under the row; 🔒 locked; ⚪
+    unknown. Before the first reply rows show names only.
 - **Narrow windows** — below `md` the cards stack in one column, the session,
   workspace and page links collapse into one **☰ &lt;page&gt;** menu, and
   full-height pages keep a 48rem minimum width, scrolling sideways rather than

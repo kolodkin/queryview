@@ -346,7 +346,7 @@ def test_list_databases_reports_a_failing_connection_without_failing_the_rest(mo
     ]
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard/federated/lookup/locked
 def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
     _run(connect.delete_connection("", "warehouse", ""))
     owner = _connected("warehouse")
@@ -366,7 +366,7 @@ def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
         _run(connect.delete_connection("", "warehouse", "pw"))
 
 
-# req: connect/lock/hidden/unknown
+# req: connect/lock/hidden/unknown, dashboard/agent/federated/unknown
 def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     sid = _run(sessions.create_session()).id
     _run(add_session_connection(sid, "lock-race-duck", _agent_duck_config("lock-race-duck"), "duckdb", "agent"))
