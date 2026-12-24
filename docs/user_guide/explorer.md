@@ -89,7 +89,8 @@ with the same semantics:
   the node. Enter filters the whole table, not just the loaded rows, from the
   first page; paging, **Order by** and **Refresh** keep the condition, and
   emptying the box or picking another table drops it. A condition the database
-  refuses shows its error, and the earlier rows stay.
+  refuses shows its error, and the earlier rows stay. A comment in the
+  condition is refused.
   <!-- req: refresh -->
 - **Refresh** — the ↻ after the table name re-runs the browse query at the
   current offset; the row loader shows meanwhile.

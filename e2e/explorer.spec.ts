@@ -94,8 +94,7 @@ for (const c of CASES) {
     await tableRow(page, "items").click();
     const rows = page.getByTestId("explorer-output").locator("tbody tr");
     await expect(rows).toHaveCount(3);
-    // A % and a trailing comment reach the database as typed.
-    await page.getByTestId("explorer-where").fill("name LIKE '%et%' OR id = 3 -- two of them");
+    await page.getByTestId("explorer-where").fill("name LIKE '%et%' OR id = 3");
     await page.getByTestId("explorer-where").press("Enter");
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toContainText("beta");
@@ -138,6 +137,11 @@ test("Where starts at the first page, lasts through paging and sorting, and clea
   await expect(rows).toContainText(["gamma"]);
   await shot("explorer where error");
 
+  // A comment is refused: pasted over lines, it would hide those after it.
+  await where.fill("id > 1 -- AND id < 3");
+  await where.press("Enter");
+  await expect(page.getByTestId("explorer-error")).toContainText("syntax error");
+
   await page.getByTestId("explorer-limit").fill("100");
   await where.fill("");
   await expect(rows).toHaveCount(3);
@@ -154,9 +158,23 @@ test("picking another table drops the condition", async ({ page, seeds }) => {
   await where.fill("1 = 0");
   await where.press("Enter");
   await expect(page).toHaveURL(/where=/);
+  await tables.nth(0).click(); // the open table: nothing changes
+  await expect(page).toHaveURL(/where=/);
   await tables.nth(1).click();
   await expect(where).toHaveValue("");
   await expect(page).not.toHaveURL(/where=/);
+});
+
+// req: user_guide/explorer/where
+test("a filtered page shows its condition when the fields fail to load", async ({ duckPage: page }) => {
+  await tableRow(page, "items").click();
+  await page.getByTestId("explorer-where").fill("id = 2");
+  await page.getByTestId("explorer-where").press("Enter");
+  await expect(page).toHaveURL(/where=/);
+  await page.route("**/api/db/describe", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByTestId("explorer-output").locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByTestId("explorer-where")).toHaveValue("id = 2");
 });
 
 // Drivers that flag views: they follow the tables under a Views heading.

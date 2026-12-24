@@ -77,11 +77,16 @@ and a file connection has none to pick: no `db`. The Explorer adds the table, th
 
 <!-- req: url-open -->
 Opening such a link — in a new tab, or after a reload — opens that connection
-and database on that page, with those columns, sort and condition; `/?connection=` lands
+and database on that page, with those columns and sort; `/?connection=` lands
 on the Explorer. A connection that fails to open lands on Connect with a toast;
 a database that fails to open toasts and keeps the connection's own; an unknown
-column in `order` or `where` shows the query error. The condition runs as the
-link opens, so read the `where` of a link you did not make.
+column in `order` shows the query error.
+
+<!-- req: url-where -->
+A link's `where` fills the box and waits for **Enter**, the rows unfiltered
+until then; only a reload of the tab that ran it applies it at once. **Why:** a
+condition can do more than filter (Cypher's `LOAD CSV` sends data to any
+address), so a link someone else made must not run one unseen.
 
 ## Refresh, new tabs, and the claim
 

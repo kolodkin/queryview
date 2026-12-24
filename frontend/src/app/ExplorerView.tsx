@@ -39,6 +39,7 @@ import { useNumberSetting } from './useNumberSetting'
 import { isFolderNav } from './folderNav'
 import { apiFetch, postJson } from './api'
 import { patchSession } from './session'
+import { WHERE_KEY, tabRead, tabWrite } from './tabStorage'
 import { decodeOrder, encodeOrder } from './urlState'
 
 // Sidebar entry from /api/db/tables. rows/bytes are engine estimates — null
@@ -177,6 +178,8 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   // The Where box: the condition the rows run with, and the text being typed.
   const [where, setWhere] = useState('')
   const [whereDraft, setWhereDraft] = useState('')
+  // A link filled the box, and Enter has not run it yet.
+  const [whereWaits, setWhereWaits] = useState(false)
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
   // A cursor-paged result (docs/user_guide/explorer.md, "Cursor paging"): the
@@ -347,8 +350,13 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     const linkOrder = decodeOrder(link.getAll('order'))
     setOrderBy(linkOrder)
     const linkWhere = hasWhere ? (link.get('where') ?? '').trim() : ''
-    setWhere(linkWhere)
+    // Only a condition this tab ran runs by itself: a condition can send rows
+    // elsewhere (Cypher's LOAD CSV), so a link must not run one unseen.
+    const trusted = linkWhere === tabRead(WHERE_KEY)
+    const runWhere = trusted ? linkWhere : ''
+    setWhere(runWhere)
     setWhereDraft(linkWhere)
+    setWhereWaits(!trusted && linkWhere !== '')
     setOffset(0)
     setCursorPaged(false)
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -367,7 +375,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
         /* ditto */
       }
     })()
-    void runQuery(withWhere(selected.query, linkWhere, cypher), limit, 0, linkOrder)
+    void runQuery(withWhere(selected.query, runWhere, cypher), limit, 0, linkOrder)
     return () => {
       cancelled = true
     }
@@ -387,7 +395,10 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
 
   // Back to the first page: the old offset may be past the filtered rows' end.
   function changeWhere(next: string) {
+    tabWrite(WHERE_KEY, next)
     setWhere(next)
+    setWhereWaits(false)
+    setOffset(0)
     setLinkParams('where', next ? [next] : [])
     if (selected) void runQuery(withWhere(selected.query, next, cypher), limit, 0, orderBy)
   }
@@ -405,6 +416,11 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
       },
       { replace: true },
     )
+  }
+
+  // The open table stays as it is: its columns, sort and condition too.
+  function pickTable(name: string) {
+    if (name !== table) setSearchParams({ table: name })
   }
 
   function changeVisible(cols: string[]) {
@@ -554,7 +570,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
             onSubmit={(e) => {
               // Enter opens the first match, so a typed fragment is enough.
               e.preventDefault()
-              if (shownTables.length > 0) setSearchParams({ table: shownTables[0].name })
+              if (shownTables.length > 0) pickTable(shownTables[0].name)
             }}
           >
             <input
@@ -602,7 +618,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                       data-testid="explorer-table"
                       data-table={t.name}
                       title={t.name}
-                      onClick={() => setSearchParams({ table: t.name })}
+                      onClick={() => pickTable(t.name)}
                       className={`block min-w-0 flex-1 px-2 py-1.5 text-left text-sm ${
                         t.name === table ? 'font-medium text-indigo-200' : 'text-slate-200'
                       }`}
@@ -747,7 +763,8 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               </span>
             </div>
 
-            {fields.length > 0 && (
+            {/* Without fields (a failed describe) a condition still shows. */}
+            {(fields.length > 0 || whereDraft || where) && (
               <FieldPickers
                 fields={fields}
                 visibleCols={visibleCols}
@@ -772,7 +789,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                             onChange={(e) => {
                               setWhereDraft(e.target.value)
                               // Emptying the box (its × too) clears the filter without Enter.
-                              if (!e.target.value && where) changeWhere('')
+                              if (!e.target.value && (where || whereWaits)) changeWhere('')
                             }}
                             placeholder={cypher ? "n.name = 'x'" : 'total > 100'}
                             data-testid="explorer-where"
@@ -783,7 +800,17 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                         </label>
                       </form>
                     )}
-                    <span className="text-xs text-slate-400">(re-runs the query)</span>
+                    {whereWaits ? (
+                      <span
+                        role="status"
+                        data-testid="explorer-where-waits"
+                        className="text-xs text-amber-300"
+                      >
+                        From the link, not applied: press Enter to filter
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400">(re-runs the query)</span>
+                    )}
                   </>
                 }
               />

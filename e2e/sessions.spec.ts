@@ -170,7 +170,7 @@ test("a switch made elsewhere names the new connection", async ({ page, seeds, b
   await expect(page.locator('[data-testid="pill-conn"][data-conn="duckdb"]')).toHaveAttribute("data-active", "false");
 });
 
-// req: user_guide/session/url-connection, user_guide/session/url-open
+// req: user_guide/session/url-connection, user_guide/session/url-open, user_guide/session/url-where
 test("the explorer URL carries connection, columns, sort and condition, and opens them in a new tab", async ({ duckPage: page, context }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "items").click();
@@ -186,6 +186,9 @@ test("the explorer URL carries connection, columns, sort and condition, and open
     .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
     .toEqual({ table: "items", field: "id", order: "id:desc", where: "id < 3", connection: "duckdb" });
   const link = page.url();
+  const rows = page.getByTestId("explorer-output").locator("tbody tr");
+  await page.reload();
+  await expect(rows).toHaveCount(2); // this tab ran the condition
 
   // A new tab while this one holds its session is a new session.
   const second = await context.newPage();
@@ -194,9 +197,13 @@ test("the explorer URL carries connection, columns, sort and condition, and open
     expect(await sessionId(second)).not.toBe(await sessionId(page));
     await expect(second.getByTestId("connection-status")).toContainText("duckdb");
     await expect(second.getByTestId("fields-count")).toHaveText("1/2");
-    await expect(second.getByTestId("explorer-output").locator("tbody tr").first()).toContainText("2");
+    await expect(second.getByTestId("explorer-output").locator("tbody tr").first()).toContainText("3"); // not filtered yet
+    await expect(second.getByTestId("explorer-where-waits")).toBeVisible();
     await expect(second.getByTestId("explorer-where")).toHaveValue("id < 3");
     await expect(second).toHaveURL(link);
+    await second.getByTestId("explorer-where").press("Enter");
+    await expect(second.getByTestId("explorer-output").locator("tbody tr")).toHaveCount(2);
+    await expect(second.getByTestId("explorer-where-waits")).toHaveCount(0);
   } finally {
     await second.close();
   }
