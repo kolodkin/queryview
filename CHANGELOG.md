@@ -49,6 +49,10 @@ version, anything else the patch version.
 
 - A Neo4j graph with many labels lists them in the Explorer in one round trip
   per 500 labels, not one per label.
+- A hook that prints more than 1 KB no longer fails: its `print` output is
+  dropped, as documented.
+- A hook's `fetch` stops after 10 s in all; a server sending its answer slowly
+  could hold it until the run's 60 s limit.
 
 ## [0.1.0] - 2026-12-21
 

@@ -70,6 +70,23 @@ def test_a_resaved_hook_runs_on_the_next_tick(default_ws_id):
     assert _value("sched_resave") == "two"
 
 
+# req: hooks/schedule/order
+def test_due_hooks_run_one_after_another(default_ws_id, monkeypatch):
+    events = []
+
+    async def slow(script, env, host):
+        events.append("start")
+        await asyncio.sleep(0.01)
+        events.append("end")
+        return "x"
+
+    monkeypatch.setattr(hook_run, "run_script", slow)
+    _save("sched_one", OK, workspace_id=default_ws_id)
+    _save("sched_two", OK, workspace_id=default_ws_id)
+    _run(hook_schedule.tick(now=1000))
+    assert events == ["start", "end", "start", "end"]
+
+
 # req: hooks/failure/record
 def test_a_failed_run_keeps_the_last_value_and_says_why(default_ws_id):
     _save("sched_fail", OK, workspace_id=default_ws_id)

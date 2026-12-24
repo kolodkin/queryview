@@ -21,6 +21,8 @@ into save, sync or delete: the next tick sees the change.
   overlaps itself.
 - **hooks, schedule, status:** what ran last, when, and how it ended is kept in
   memory, and dropped for a hook that is deleted or renamed.
+- **hooks, schedule, workspace deleted:** a hook whose workspace is deleted
+  during the tick stores nothing.
 - **hooks, value, store:** a good run stores its value as the workspace
   parameter of the hook's name.
 - **hooks, failure, record:** a failed run stores nothing, keeps the last value
@@ -70,6 +72,8 @@ connection config or an HTTP client.
 - **hooks, query, read only:** it runs one read-only statement.
 - **hooks, query, locked:** a locked connection is refused
   (`connection "warehouse" is locked`).
+- **hooks, query, unknown connection:** a name that is no saved connection is
+  refused (`unknown connection "nowhere"`).
 
 **Why refuse a locked connection:** a scheduled run has no tab to unlock it
 from, and **Run now** follows the same rule so that it predicts the schedule.
@@ -81,6 +85,8 @@ from, and **Run now** follows the same rule so that it predicts the schedule.
 - **hooks, fetch, hosts:** the URL's host must be listed in `HOOK_FETCH_HOSTS`
   (comma-separated host names); unset, every `fetch` is refused.
 - **hooks, fetch, redirect:** a redirect is not followed.
+- **hooks, fetch, error status:** a status other than 2xx is refused
+  (`HTTP 404`).
 - **hooks, fetch, size:** the body is capped at 1 MB.
 - **hooks, fetch, time:** the request is capped at 10 s.
 
@@ -110,6 +116,15 @@ variables it needs.
   route would take: at most `MAX_TEXT_PARAM` characters and sendable.
 - **hooks, value, invalid:** a run that returns anything else, raises, or has no
   `async def hook()` fails with one line for the user.
+
+## Agent tools
+
+An agent drafts a hook over MCP ([mcp.md](./mcp.md)):
+
+- **hooks, agent, run, tool:** `run_hook` runs the draft once and returns its
+  value or its one-line error; nothing is stored.
+- **hooks, agent, blocked, lock:** `push_hook` is refused while the browser
+  holds the session's edit lock.
 
 ## Why Monty
 

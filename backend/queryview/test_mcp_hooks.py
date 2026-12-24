@@ -90,26 +90,26 @@ def test_folder_refusals(rid, tmp_path):
     assert _pushed(rid) is None
 
 
-# req: architecture/mcp/push-hook
+# req: architecture/mcp/push-hook, hooks/agent/blocked/lock
 def test_blocked_while_the_user_edits(rid):
     assert remote.acquire(rid, "human")[0]
     assert _run(push_hook(rid, script=OK))["message"] == "blocked, user editing"
 
 
-# req: architecture/mcp/run-hook
+# req: architecture/mcp/run-hook, hooks/agent/run/tool
 def test_run_hook_returns_the_value_and_stores_nothing(rid, default_ws_id):
     assert _run(run_hook(rid, script=OK)) == {"ok": True, "value": "alpha,beta"}
     assert _run(hooks.list_hooks(default_ws_id)) == []
     assert _pushed(rid) is None
 
 
-# req: architecture/mcp/run-hook
+# req: architecture/mcp/run-hook, hooks/agent/run/tool
 def test_run_hook_reports_a_failure(rid):
     assert _run(run_hook(rid, script=BAD)) == {"ok": False, "message": "ValueError: bad feed"}
     assert _run(run_hook(rid)) == {"ok": False, "message": "script is required"}
 
 
-# req: architecture/mcp/run-hook
+# req: architecture/mcp/run-hook, hooks/agent/run/tool
 def test_run_hook_takes_env_from_the_folder(rid, tmp_path, monkeypatch):
     monkeypatch.setenv("HOOK_ENV_VARS", "WATCH_REGION")
     monkeypatch.setenv("WATCH_REGION", "eu")

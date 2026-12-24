@@ -1,5 +1,7 @@
 import asyncio
+import os
 import sqlite3
+import subprocess
 
 import httpx
 import pytest
@@ -68,6 +70,33 @@ def test_the_server_is_out_of_reach(body):
 @pytest.mark.parametrize("module", ["socket", "subprocess", "ctypes"])
 def test_io_modules_do_not_exist(module):
     assert "ModuleNotFoundError" in fails(f"import {module}\n" + OK)
+
+
+def _children():
+    """The PIDs of this process's children, `ps` itself left out."""
+    with subprocess.Popen(["ps", "-A", "-o", "pid=,ppid="], stdout=subprocess.PIPE, text=True) as ps:
+        rows = [line.split() for line in ps.communicate()[0].splitlines()]
+    return {int(pid) for pid, ppid in rows if int(ppid) == os.getpid()} - {ps.pid}
+
+
+# req: hooks/sandbox/process
+def test_each_run_has_a_worker_process_that_ends_with_it():
+    before, workers = _children(), []
+
+    async def look():
+        workers.append(_children() - before)
+
+    script = "async def hook():\n    await look()\n    return ''\n"
+    for _ in range(2):
+        run(script, host={"look": look})
+        assert not workers[-1] & _children()
+    assert workers[0] and workers[1] and not workers[0] & workers[1]
+
+
+# req: hooks/sandbox/print
+def test_print_output_is_dropped(capfd):
+    assert run('async def hook():\n    print("noise" * 1000)\n    return "alpha"\n') == "alpha"
+    assert capfd.readouterr() == ("", "")
 
 
 # req: hooks/limits/cpu
@@ -167,6 +196,13 @@ def test_query_returns_rows_as_lists(warehouse):
     assert run(Q, host=hook_run.make_host()) == "alpha,beta"
 
 
+# req: hooks/query/cap
+def test_query_caps_the_rows(warehouse):
+    sql = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 1500) SELECT x FROM n"
+    script = f"async def hook():\n    return str(len(await query('warehouse', {sql!r})))\n"
+    assert run(script, host=hook_run.make_host()) == "1000"
+
+
 # req: hooks/query/read-only
 def test_query_refuses_a_write(warehouse):
     fails(query_script("DELETE FROM watch"), host=hook_run.make_host())
@@ -254,6 +290,19 @@ def test_fetch_fails_on_an_error_status(monkeypatch):
 def test_fetch_caps_the_body(monkeypatch):
     host = fetch_host(monkeypatch, lambda r: httpx.Response(200, text="x" * 2_000_000))
     assert "larger than 1 MB" in fails(T, host=host)
+
+
+# req: hooks/fetch/time
+def test_fetch_stops_a_body_that_never_ends(monkeypatch):
+    monkeypatch.setattr(hook_run, "FETCH_SECONDS", 0.2)
+
+    async def trickle():
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            yield b"x"
+
+    host = fetch_host(monkeypatch, lambda r: httpx.Response(200, content=trickle()))
+    assert "fetch failed" in fails(T, host=host)
 
 
 # req: hooks/host-calls/refusal
