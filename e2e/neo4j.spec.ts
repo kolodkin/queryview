@@ -3,7 +3,7 @@
 // `seeds.graph()` creates: tests only read it, and one that writes uses a label
 // of its own.
 import { readFileSync } from "node:fs";
-import type { FrameLocator, Page } from "@playwright/test";
+import type { FrameLocator, Page, Route } from "@playwright/test";
 import {
   NEO_HOST,
   NEO_PASSWORD,
@@ -85,7 +85,7 @@ test("the Explorer lists labels with node counts", async ({ neo4jPage: page, sho
 });
 
 // req: user_guide/explorer/neo4j-graph
-// req: user_guide/graph/neighbourhood
+// req: user_guide/graph/neighbourhood, user_guide/graph/aggregate, user_guide/graph/zoom-fit
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvPerson").click();
@@ -100,18 +100,37 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   expect(t!.x).toBeLessThan(g!.x);
   await shot("neo4j explorer: a label page, graph empty");
 
+  // While the fetch runs, the graph says so.
+  const slow = (route: Route) =>
+    route.request().postData()?.includes("elementId") ? new Promise((r) => setTimeout(r, 1000)).then(() => route.continue()) : route.continue();
+  await page.route("**/api/db/query", slow);
   await nodes.locator("tbody tr", { hasText: "Ada" }).click();
+  await expect(empty).toHaveText("Loading…");
   await expect(graph).toHaveAttribute("data-nodes", "3"); // Ada, Ben, Northwind Labs
+  await page.unroute("**/api/db/query", slow);
   await expect(graph).toHaveAttribute("data-edges", "2");
   await expect(page.getByTestId("qv-details")).toContainText("Ada");
   await shot("neo4j explorer: Ada's neighbourhood");
+
+  // Fit brings a zoomed drawing back to where it was placed.
+  const zoom = async () => Number(await graph.getAttribute("data-zoom"));
+  const placed = await zoom();
+  await graph.hover();
+  await page.mouse.wheel(0, -800);
+  await expect.poll(zoom).toBeGreaterThan(placed);
+  await page.getByTestId("qv-graph-fit").click();
+  await expect.poll(zoom).toBeCloseTo(placed, 2);
 
   // Clicking Ben adds his: Chloe and the KNOWS between them.
   await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ben'}) RETURN elementId(p)");
   await expect(graph).toHaveAttribute("data-nodes", "4");
   await expect(graph).toHaveAttribute("data-edges", "4");
 
-  // Picking another row adds that node's: Chloe brings Blue Harbor.
+  // With Aggregate on, picking another row adds that node's: Chloe brings Blue Harbor.
+  const aggregate = page.getByTestId("qv-aggregate");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
+  await aggregate.click();
+  await expect(aggregate).toHaveAttribute("aria-checked", "true");
   await nodes.locator("tbody tr", { hasText: "Chloe" }).click();
   await expect(graph).toHaveAttribute("data-nodes", "5");
   await shot("neo4j explorer: walked out from Ada");
@@ -127,7 +146,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await expect(empty).toBeVisible();
 });
 
-// req: user_guide/graph/neighbourhood
+// req: user_guide/graph/neighbourhood, user_guide/graph/aggregate
 test("picks on one label page add up, keep the cap note, and show a failed fetch", async ({ neo4jPage: page, baseURL }) => {
   await page.getByTestId("nav-scripts").click();
   await page.getByTestId("scripts-input").fill(
@@ -142,6 +161,7 @@ test("picks on one label page add up, keep the cap note, and show a failed fetch
   await tableRow(page, "QvTmp").click();
   const [graph, rows] = [page.getByTestId("qv-graph"), page.getByTestId("qv-nodes").locator("tbody tr")];
   const note = page.getByTestId("qv-travel-note");
+  await page.getByTestId("qv-aggregate").click();
 
   await rows.filter({ hasText: "Linked" }).click();
   await expect(graph).toHaveAttribute("data-nodes", "2");

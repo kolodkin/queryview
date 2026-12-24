@@ -127,7 +127,10 @@ at its other end, and a row with none is a single `[n, null, null]`.
     naming no parent column references the parent's primary key.
 - A foreign key of a partitioned table is read once, on the table itself: a
   partition's own page draws its rows without relationships.
-- Property values are written as `/api/db/query` writes a row's.
+- Property values are written as `/api/db/query` writes a row's. Postgres
+  fetches the picked row, then every row one foreign key away in a single
+  statement, each as its `row_to_json`: there a number other than an integer
+  comes as text and `bytea` as its `\x` hex.
 - The statements run read-only and identifiers are quoted. Postgres and SQLite
   bind key values. MySQL writes them as hex literals (`_utf8mb4 X'31'`): no
   server setting such as `NO_BACKSLASH_ESCAPES` reads them differently, and

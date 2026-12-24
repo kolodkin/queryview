@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Cell, QueryRows } from '../results/rows'
-import { caption, edgeTable, extractGraph, nodeTable, rowsGraph } from './graphData'
+import { caption, colorLabel, edgeTable, extractGraph, nodeTable, rowsGraph } from './graphData'
 import { chipTables } from './travel'
 
 const ada = { id: 'n1', labels: ['Person'], properties: { name: 'Ada', age: 34 } }
@@ -194,5 +194,29 @@ describe('rowsGraph', () => {
   test('is null without a key, or when the page lacks a key column', () => {
     expect(rowsGraph(page, 'order_lines', [])).toBeNull()
     expect(rowsGraph(page, 'order_lines', ['id'])).toBeNull()
+  })
+})
+
+describe('colorLabel', () => {
+  const node = (id: string, labels: string[], stub?: true) => ({ id, labels, properties: {}, stub })
+  const graph = (...nodes: ReturnType<typeof node>[]) => ({ nodes, edges: [], labels: [] })
+
+  test('skips a label every drawn node shares', () => {
+    const color = colorLabel(
+      graph(node('a', ['Node', 'account']), node('b', ['Node', 'component'])),
+    )
+    expect(color(node('a', ['Node', 'account']))).toBe('account')
+    expect(color(node('b', ['Node', 'component']))).toBe('component')
+  })
+
+  test('falls back to the first label when all a node has is shared', () => {
+    const color = colorLabel(graph(node('a', ['Node']), node('b', ['Node', 'component'])))
+    expect(color(node('a', ['Node']))).toBe('Node')
+    expect(color(node('b', ['Node', 'component']))).toBe('component')
+  })
+
+  test('a single label is kept, and stubs do not count', () => {
+    const color = colorLabel(graph(node('a', ['QvPerson']), node('s', [], true)))
+    expect(color(node('a', ['QvPerson']))).toBe('QvPerson')
   })
 })

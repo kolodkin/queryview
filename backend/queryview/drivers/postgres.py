@@ -9,9 +9,11 @@ for a page of rows at once, which have such a row at all."""
 
 from __future__ import annotations
 
+import json
 import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
+from decimal import Decimal
 from typing import Any
 
 import asyncpg
@@ -276,19 +278,19 @@ class PostgresDriver:
                 found = await picked_stmt.fetch(*values)
                 if not found:
                     return Err("row not found")
-                links = []
-                for f, other, is_child in ends(table, keys, fks):
-                    if len(links) >= limit:
-                        break
-                    width = len(keys[other])
-                    texts = ", ".join(f"o.{_q(c)}::text AS _qv_k{n}" for n, (c, _) in enumerate(keys[other]))
-                    stmt = await conn.prepare(
-                        f"SELECT {texts}, o.* FROM {_q(table)} t JOIN {_q(other)} o ON {on(f, is_child, _q)} "
-                        f"WHERE {picked} LIMIT ${len(key) + 1}"
-                    )
-                    rows = [list(r) for r in await stmt.fetch(*values, limit - len(links))]
-                    props = _rows(stmt.get_attributes()[width:], [r[width:] for r in rows])
-                    links += [(f, other, is_child, r[:width], p) for r, p in zip(rows, props, strict=True)]
+                # Every end in one statement: a remote server pays a round trip per statement.
+                found_ends = ends(table, keys, fks)
+                branches = [
+                    f"(SELECT {b} AS b, ARRAY[{', '.join(f'o.{_q(c)}::text' for c, _ in keys[other])}] AS k, "
+                    f"row_to_json(o)::text AS p FROM {_q(table)} t JOIN {_q(other)} o ON {on(f, is_child, _q)} "
+                    f"WHERE {picked} LIMIT ${len(key) + 1})"
+                    for b, (f, other, is_child) in enumerate(found_ends)
+                ]
+                rows = await conn.fetch(" UNION ALL ".join(branches), *values, limit) if branches else []
+                links = [
+                    (*found_ends[r["b"]], list(r["k"]), to_json_value(json.loads(r["p"], parse_float=Decimal)))
+                    for r in sorted(rows, key=lambda r: r["b"])[:limit]
+                ]
                 return graph_rows(table, values, _rows(picked_stmt.get_attributes(), [list(found[0])])[0], links)
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
