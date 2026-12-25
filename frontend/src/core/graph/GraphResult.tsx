@@ -218,7 +218,7 @@ export function GraphResult({
       {around && !around.graph ? (
         <p
           data-testid="qv-graph-empty"
-          className="flex h-96 w-full items-center justify-center rounded-xl border border-white/10 text-sm text-slate-400"
+          className="qv-graph-backdrop flex h-96 w-full items-center justify-center rounded-xl border border-white/10 text-sm text-slate-400"
         >
           {around.loading ? 'Loading…' : 'Pick a row to draw its node and relationships.'}
         </p>
