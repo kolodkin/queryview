@@ -2,7 +2,7 @@
 // script as written — writes included — leaving one status line and, when the
 // last statement returned rows, a results table, for every driver (same seeds
 // as drivers.spec.ts); and the header that saves scripts by name.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import {
   CASES,
@@ -711,7 +711,9 @@ test("a duckdb script cannot turn external file access back on", async ({ duckPa
 // req: scripts/files/attach
 test("a sqlite script writes a file it attaches", async ({ page, seeds }, testInfo) => {
   const attached = testInfo.outputPath("attached.db");
-  await connect(page, caseById("sqlite"), await seeds.sqlite());
+  const own = testInfo.outputPath("own.db"); // a file in AGENT_FILE_PATHS, as the seeds are, refuses ATTACH
+  copyFileSync(await seeds.sqlite(), own);
+  await connect(page, caseById("sqlite"), own);
   await openScriptsPage(page);
   await runScript(page, `ATTACH '${attached}' AS x; CREATE TABLE x.t (id INTEGER)`);
   await expect(page.getByTestId("scripts-status")).toContainText("2 statements · OK");

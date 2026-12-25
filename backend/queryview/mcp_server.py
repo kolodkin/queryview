@@ -21,6 +21,8 @@ from .connect import (
     _lock_hash_of,
     _resolve,
     _session_conn,
+    _SessionState,
+    _unlocked_session,
     add_session_connection,
     agent_connections_for,
     execute_script_at,
@@ -158,7 +160,7 @@ async def push_script(session_id: str, script: str, run: bool = False) -> dict[s
     """
     # Otherwise the push would wait in the browser and replay (run included)
     # whenever the user next opens Scripts.
-    s, err = await _gated_session(session_id)
+    s, err = await _agent_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
     ok, message = remote.push(session_id, {"type": "script", "script": script, "run": run})
@@ -179,8 +181,9 @@ async def session_info(session_id: str) -> dict[str, Any]:
         session_id: The session id shown in the QueryView popover.
 
     Returns {"ok": True, "connected", "connection", "type", "scope",
-    "created_by", "locked", "read_only", "database", "databases", "workspace",
-    "tables": [{name, ...}]}; a disconnected session
+    "created_by", "locked", "read_only", "reachable", "database", "databases", "workspace",
+    "tables": [{name, ...}]}; one with "reachable": False (see list_connections)
+    refuses every query and push, and names no database or table; a disconnected session
     has "connected": False and no connection fields; "tables" is empty until a
     database is selected. A session on a locked connection, which the agent may
     not query at all, returns only {"ok", "connected", "locked": True,
@@ -196,6 +199,12 @@ async def session_info(session_id: str) -> dict[str, Any]:
     elif info["connected"]:
         info["connection"] = info.pop("name")
         info["read_only"] = await _read_only(session_id, info["connection"])
+        found = await _resolve(session_id, info["connection"])
+        info["reachable"] = not _out_of_reach(info["type"], found)
+        if not info["reachable"]:  # its schema stays with the user, as list_databases keeps it
+            kept = ("ok", "workspace", "connected", "connection", "type", "scope", "created_by", "locked", "read_only")
+            info = {k: info[k] for k in kept} | {"reachable": False, "database": None, "databases": [], "tables": []}
+            return _with_url(session_id, info)
         listed = await list_tables(session_id)  # not ok until a database is picked
         tables: list[dict[str, Any]] = listed.get("tables") or []
         # The browse SELECT is for the Explorer UI; the agent writes its own SQL.
@@ -275,7 +284,7 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
 _AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j", "graphql")
 _FILE_DRIVERS = ("duckdb", "sqlite")
 _FILE_KINDS = f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB and SQLite files inside AGENT_FILE_PATHS"
-_FILE_REFUSED = f"the agent may switch only to {_FILE_KINDS}"
+_FILE_REFUSED = f"the agent may use only {_FILE_KINDS}"
 
 
 @mcp.tool()
@@ -337,6 +346,15 @@ async def _open_on(sid: str, connection: str, database: str | None) -> str | Non
     return None if r["ok"] else r["message"]
 
 
+async def _agent_session(session_id: str) -> tuple[_SessionState | None, dict[str, Any] | None]:
+    """`_gated_session` held to the agent's files: arming a session on a file
+    outside them hands the agent nothing."""
+    s, err = await _gated_session(session_id)
+    if s is not None and _out_of_reach(s.type, (s.type, s.config)):
+        return None, {"ok": False, "message": _FILE_REFUSED}
+    return s, err
+
+
 async def _target(
     session_id: str, connection: str | None, database: str | None
 ) -> dashboard_queries.Target | dict[str, Any]:
@@ -345,7 +363,7 @@ async def _target(
     entry's lookup, so the agent's connection rules hold; `database` alone stays
     on the session's connection). A failed reply when refused."""
     if connection is None and database is None:
-        s, err = await _gated_session(session_id)
+        s, err = await _agent_session(session_id)
         return err if s is None else dashboard_queries.Target(DRIVERS[s.type], s.config, s.database)  # type: ignore[return-value]
     rec = await sessions.get_session_rec(session_id) if session_id else None
     if rec is None:
@@ -439,7 +457,7 @@ async def open_explorer(session_id: str, table: str | None = None) -> dict[str, 
         session_id: The session id shown in the QueryView popover, or a new_* tool's.
         table: Optional table name as session_info's "tables" lists it.
     """
-    s, err = await _gated_session(session_id)
+    s, err = await _agent_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
     if table is not None:
@@ -563,6 +581,10 @@ async def push_dashboard(
         return _push_failed(str(e))
     if not federated and rec.connection_name is None:
         return _push_failed("not connected")
+    if not federated:
+        s, _ = await _unlocked_session(session_id)  # a locked one is refused by the push below
+        if s is not None and _out_of_reach(s.type, (s.type, s.config)):
+            return _push_failed(_FILE_REFUSED)
     if federated and (refusal := await _named_refusal(session_id, queries, params)):
         return _push_failed(refusal)
     if name and await get_dashboard(name, (await _session_workspace_rec(session_id)).id) is None:
@@ -654,15 +676,18 @@ async def run_dashboard(
     except ValueError:
         named = None  # mixed: the run below refuses it
     on = None
-    if connection is not None or database is not None:
-        if named is not False:
-            return {"ok": False, "message": "`connection` / `database` are for a draft whose queries name none"}
+    picked = connection is not None or database is not None
+    if picked and named is not False:
+        return {"ok": False, "message": "`connection` / `database` are for a draft whose queries name none"}
+    if named is False:
         on = await _target(session_id, connection, database)
         if isinstance(on, dict):
-            return on
+            return {"ok": False, "message": on["message"]}
     elif named and await sessions.get_session_rec(session_id) is None:
         return {"ok": False, "message": "unknown session"}
     cleaned = dashboard_queries.clean_values(values, params)
+    if named is False and not picked:  # a run on the session takes its workspace's stored values
+        cleaned = await dashboard_queries.with_workspace_values(session_id, params, cleaned, False)
     try:
         async with asyncio.timeout(RUN_DASHBOARD_TIMEOUT_SECONDS):
             if on is not None:

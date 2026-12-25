@@ -213,11 +213,11 @@ test("locked connection keeps the agent out", async ({ duckPage: page, baseURL }
 });
 
 // req: connect/files/paths, connect/agent/add, connect/agent/use
-test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", async ({ context, seeds, baseURL }) => {
+test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", async ({ page, context, seeds, baseURL }, testInfo) => {
   test.skip(Boolean(process.env.BASE_URL), "needs a backend this suite starts, which sets AGENT_FILE_PATHS");
-  const outside = await seeds.duckdb();
+  const outside = testInfo.outputPath("outside.duckdb");
   const inside = join(AGENT_DIR, `sales-${uid()}.duckdb`);
-  copyFileSync(outside, inside);
+  for (const path of [outside, inside]) copyFileSync(await seeds.duckdb(), path);
   try {
     const name = `agent-duck-${uid()}`;
     const add = (path: string) => mcpCall(baseURL!, "add_connection", { name, type: "duckdb", config: { path } });
@@ -229,6 +229,12 @@ test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", as
     const tab = await context.newPage();
     await tab.goto(made.url as string);
     await expect(tab.getByTestId("explorer-output")).toContainText("gamma");
+    // The user's own tab on the outside file: arming it does not hand the file over.
+    await connect(page, DUCK, outside);
+    const session_id = await armRemote(page);
+    const refused = { ok: false, message: expect.stringContaining("AGENT_FILE_PATHS") };
+    expect(await mcpCall(baseURL!, "run_query", { session_id, query: "SELECT * FROM items" })).toEqual(refused);
+    expect(await mcpCall(baseURL!, "run_script", { session_id, script: "DROP TABLE items" })).toEqual(refused);
   } finally {
     rmSync(inside, { force: true });
   }

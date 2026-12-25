@@ -54,6 +54,17 @@ version, anything else the patch version.
 - A hook's `fetch` stops after 10 s in all; a server sending its answer slowly
   could hold it until the run's 60 s limit.
 
+### Security
+
+- **Breaking:** the agent is held to `AGENT_FILE_PATHS` on an armed session's own
+  connection too, not only on one it names. On a DuckDB or SQLite file outside
+  the list, a DuckDB folder or `:memory:`, `run_query`, `run_script`,
+  `run_dashboard`, `push_script`, `push_dashboard` and `open_explorer` are
+  refused, and `session_info` names no tables. Before, a script there could even
+  `ATTACH` and create another file. List the file or its folder to let the agent
+  work on it. See
+  [connect.md](./docs/user_guide/connect.md#agent-file-paths).
+
 ## [0.1.0] - 2026-12-21
 
 Query text is named `query` instead of `sql`: on a Neo4j connection it is

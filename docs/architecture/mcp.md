@@ -198,11 +198,16 @@ obeys the agent's [connection rules](#tools).
 
 A DuckDB or SQLite connection is **reachable** by the agent only when its file
 lies inside an entry of
-[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths). A tool
-that names an unreachable connection is refused with `the agent may switch only to
-…`. A tool that names none works on the connection the armed session is on, which is
-not checked.
+[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths). An unreachable one is
+refused with `the agent may use only …`:
 
+- **connect, files, paths, named:** a tool that names it, a dashboard query's `connection`
+  included, is refused.
+- **connect, files, paths, session:** an armed session that is on it is refused the same
+  way: `run_query`, `run_script`, an unfederated `run_dashboard`, `push_script`,
+  `push_dashboard` and `open_explorer`, whoever opened the connection.
+- **connect, files, paths, session, info:** `session_info` names it, marked
+  `reachable: false`, with no databases or tables.
 - **connect, files, paths, resolved:** a file counts as inside an entry, a folder or the
   file itself, with its symlinks resolved; an unset variable has no entries.
 - **connect, files, paths, own data:** a file in QueryView's data folder never is,

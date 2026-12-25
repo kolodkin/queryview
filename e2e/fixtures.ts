@@ -329,7 +329,7 @@ export async function armRemote(page: Page): Promise<string> {
 
 export const tableRow = (page: Page, name: string) =>
   page.locator(`[data-testid="explorer-table"][data-table="${name}"]`);
-/** The one folder the suite's own backends list in AGENT_FILE_PATHS. */
+/** The one folder the suite's own backends list in AGENT_FILE_PATHS; the seeded files are in it. */
 export const AGENT_DIR = join(tmpdir(), "qv-e2e-agent");
 /** A random hex string for a unique test name (a table, a dashboard, a workspace). */
 export const uid = (n = 8) => crypto.randomUUID().replace(/-/g, "").slice(0, n);
@@ -627,7 +627,8 @@ export const test = base.extend<
    * crashed worker never leaks rows into this one. */
   seeds: [
     async ({}, use, workerInfo) => {
-      const tmp = mkdtempSync(join(tmpdir(), "qv-e2e-seed-"));
+      mkdirSync(AGENT_DIR, { recursive: true });
+      const tmp = mkdtempSync(join(AGENT_DIR, "seed-"));
       const db = dbName(workerInfo.parallelIndex);
       const memo = new Map<string, Promise<string>>();
       const once = (key: string, make: () => Promise<string> | string) => () => {

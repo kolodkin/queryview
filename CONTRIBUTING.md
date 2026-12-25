@@ -121,7 +121,8 @@ To test a server you started yourself (e.g. `npm run dev`, or a built preview),
 point at it with `BASE_URL=http://localhost:5173 npx playwright test`; it then
 runs on one worker. That server must run with `DATA_DIR` set to a scratch
 folder: the suite writes dashboards, connections and sessions, and refuses a
-backend on the default `~/.queryview`.
+backend on the default `~/.queryview`. Set its `AGENT_FILE_PATHS` to `qv-e2e-agent`
+in the system temp folder, where the seeded files are.
 
 CI splits the suite over shards by `e2e/shard-weights.txt`, a share of the tests per
 shard. `test-py-nightly.yml` opens a PR with new weights when the shards have drifted

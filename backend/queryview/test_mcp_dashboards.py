@@ -84,7 +84,8 @@ def test_a_failing_query_names_itself_and_keeps_the_params():
 
 
 # req: dashboard/agent/run/read-only
-def test_a_drop_as_a_query_fails_and_leaves_the_table(tmp_path):
+def test_a_drop_as_a_query_fails_and_leaves_the_table(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path))
     path = str(tmp_path / "sales_reporting.duckdb")
     with duckdb.connect(path) as con:
         con.execute("CREATE TABLE kept (a INTEGER)")

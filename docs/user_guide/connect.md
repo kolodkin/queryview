@@ -218,7 +218,7 @@ connection the agent may use a login without file privileges
 
 ## Agent file paths
 
-DuckDB and SQLite read local files. The agent opens one only inside the
+DuckDB and SQLite read local files. The agent uses one only inside the
 folders and files you list in `AGENT_FILE_PATHS`.
 
 - **connect, files, paths:** the agent adds, opens and queries a DuckDB or SQLite file
@@ -227,8 +227,8 @@ folders and files you list in `AGENT_FILE_PATHS`.
 - **connect, files, attach:** a SQLite file inside them refuses `ATTACH` in your
   scripts too.
 
-The list limits the connections the agent names. Arming a session that is on such a
-file hands the agent that file too, wherever it lies.
+Arming a session does not widen the list: on a file outside it, or an in-memory DuckDB,
+the agent can neither query nor push to your tab.
 
 Separate entries with `:` (`;` on Windows).
 [MCP tools](../architecture/mcp.md#agent-file-paths) states what counts.

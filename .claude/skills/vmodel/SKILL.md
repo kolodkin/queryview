@@ -143,4 +143,5 @@ the tooling and the full command set.
 - `shot(label)` saves a screenshot only under `E2E_SHOTS=1`.
 - `BASE_URL=http://localhost:5173 npx playwright test` runs against a server
   you started, on one worker. Start that server with `DATA_DIR` set to a
-  scratch folder; the suite refuses one on the default `~/.queryview`.
+  scratch folder; the suite refuses one on the default `~/.queryview`, and
+  `AGENT_FILE_PATHS` to `qv-e2e-agent` in the system temp folder, where the seeded files are.

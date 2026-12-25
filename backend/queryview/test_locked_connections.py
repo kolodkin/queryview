@@ -169,7 +169,7 @@ def test_unlock_takes_the_passphrase_and_opening_lands_locked(_no_backoff):
 
 # req: connect/lock/asks/token
 def test_lock_refusals_and_removal():
-    c = _connected("lock-rm-duck")
+    c = _connected("lock-rm-duck", _agent_duck_config("lock-rm-duck").path)
     assert c.post("/api/db/lock", json={"name": "lock-rm-duck", "passphrase": ""}).status_code == 400
     assert c.post("/api/db/lock", json={"name": "lock-absent", "passphrase": "pw"}).status_code == 400
     assert c.post("/api/db/unlock", json={"name": "lock-rm-duck", "passphrase": "pw"}).status_code == 400

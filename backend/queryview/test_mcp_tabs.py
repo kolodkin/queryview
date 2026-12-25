@@ -13,6 +13,7 @@ import pytest
 from starlette.datastructures import URL
 
 from queryview import mcp_server, remote, sessions
+from queryview.drivers.duckdb import DuckConfig
 from queryview.mcp_server import (
     new_hook,
     new_script,
@@ -75,7 +76,7 @@ def test_new_hook_queues_into_a_tab_that_arms_later():
 
 # req: query/agent/named-connection, scripts/agent/run/named-connection, dashboard/agent/run/named-connection
 def test_runs_naming_a_connection_leave_the_session_alone():
-    sid = _connected_session("tabs-own")
+    sid = _connected_session("tabs-own", DuckConfig(":memory:"))
     _agent_duck("tabs-agent-duck")
     out = _run(run_query(sid, "SELECT 42 AS answer", connection="tabs-agent-duck"))
     assert out["rows"] == [[42]]
