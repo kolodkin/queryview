@@ -110,7 +110,7 @@ def fake_bolt(monkeypatch, replies):
         async def close(self):
             log.closed += 1
 
-    def driver(uri, auth=None, connection_timeout=None):
+    def driver(uri, auth=None, connection_timeout=None, liveness_check_timeout=None):
         log.uri.append(uri)
         log.auth.append(auth)
         return _Driver()

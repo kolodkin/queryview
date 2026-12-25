@@ -131,7 +131,7 @@ No session uses another's held connection, a script never runs on the one
 reads use, and a call outside a session (the agent's, the viewer server's)
 opens and closes its own. Before a held connection serves its next call it is
 reset: an open transaction is rolled back, and temporary tables, session
-settings and locks are gone, as when it was closed after each call.
+settings, prepared statements and locks are gone, as when it was closed after each call.
 
 <!-- req: held-busy -->
 A call that finds its session's connection in use opens one of its own, so
@@ -141,8 +141,9 @@ the rest are closed.
 <!-- req: held-dropped -->
 A held connection is closed, and the next call opens a fresh one, when its
 call fails or is cancelled, when it holds an unread result, when the server
-closed it, when its reset fails, after five idle minutes, when its session
-disconnects or is deleted, and at shutdown. A changed connection config or
+closed it, when its reset fails, after two idle minutes, when its session
+disconnects or is deleted (after the call, if one is using it), and at
+shutdown. A session keeps six idle at most: past that the longest idle closes. A changed connection config or
 database is a different connection; the old one idles out.
 
 ### Why per session, and why one
@@ -151,6 +152,8 @@ A connection costs a TCP, TLS and login round trip each, a second on a slow
 link, on every query. A pool shared by sessions would save the same, but a
 shared connection carries one session's leftover state into another's query;
 per session, a missed reset stays with the tab that caused it. One idle
-connection, not a pool per session, bounds what a server holds open at two or
-three per tab while a dashboard's burst still runs in parallel.
+connection per key, not a pool, bounds what a server holds open while a
+dashboard's burst still runs in parallel. Two idle minutes is under the idle
+time a load balancer or NAT commonly drops a quiet connection after, silently:
+that connection would look open and hang the next query.
 

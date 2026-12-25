@@ -156,15 +156,19 @@ async def _setup(conn: Any, timeout: float) -> None:
 _COM_RESET_CONNECTION = 0x1F  # not among pymysql's COMMAND constants
 
 
-async def _reset(conn: Any, timeout: float) -> None:
+async def _reset(conn: Any, timeout: float, database: str | None) -> None:
     """Leave nothing of a call on a held connection: the server rolls back an
     open transaction and drops temporary tables and session settings, as
-    closing it did. One with an unread result is closed instead of drained."""
+    closing it did; the charset it also drops and a database a script's USE
+    left are set again. One with an unread result is closed instead of drained."""
     if conn._result is not None and conn._result.unbuffered_active:
         raise RuntimeError("unread result")
     await conn._execute_command(_COM_RESET_CONNECTION, b"")
     await conn._read_ok_packet()
     await conn.autocommit(True)
+    await conn.set_charset("utf8mb4")
+    if database:
+        await conn.select_db(database)
     await _setup(conn, timeout)
 
 
@@ -180,7 +184,7 @@ def _connect(c: MySqlConfig, database: str | None, timeout: float | None = None,
         ("mysql", c, database, seconds, write),
         lambda: _raw_connect(c, database, timeout),
         _close,
-        lambda conn: _reset(conn, seconds),
+        lambda conn: _reset(conn, seconds, database),
         # The server's FIN reaches the reader while the connection sits idle.
         lambda conn: not conn.closed and not conn._reader.at_eof(),
     )

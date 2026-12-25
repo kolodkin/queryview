@@ -214,6 +214,7 @@ async def _session(config: Neo4jConfig, database: str | None, write: bool = Fals
             f"bolt://{config.host}:{config.port}",
             auth=(config.username, config.password) if config.username else None,
             connection_timeout=timeout,
+            liveness_check_timeout=0,  # a held driver's idle connection is tested before use
         )
 
     # The driver is what a session holds (drivers/held.py): it has no access

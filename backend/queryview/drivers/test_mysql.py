@@ -384,7 +384,7 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
     log = _fake(monkeypatch, lambda sql: None if sql.startswith("SET") else (ID, [(1,)]))
     resets = []
 
-    async def reset(conn, timeout):
+    async def reset(conn, timeout, database):
         resets.append(timeout)
 
     monkeypatch.setattr("queryview.drivers.mysql._reset", reset)

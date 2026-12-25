@@ -5,8 +5,9 @@
 `key`, or opens one. While a call uses it nothing is idle, so a concurrent call
 opens its own. After a clean call the connection is reset in the background
 and put back, unless one is idle there already; after an error or a cancel it
-is closed. An idle one is closed after IDLE_SECONDS. With no session (`owner`
-unset) every call opens and closes its own."""
+is closed, as it is when its session was dropped meanwhile. An idle one is
+closed after IDLE_SECONDS, and a session keeps at most MAX_IDLE of them. With
+no session (`owner` unset) every call opens and closes its own."""
 
 from __future__ import annotations
 
@@ -16,7 +17,10 @@ from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
 from typing import Any
 
-IDLE_SECONDS = 300
+# Under the idle time a load balancer or NAT drops a quiet connection after
+# without a word (four minutes is common): that one would look open and hang.
+IDLE_SECONDS = 120
+MAX_IDLE = 6  # per session: each database visited would otherwise leave its own
 
 # The session a driver call runs for, set by the session layer.
 owner: ContextVar[str | None] = ContextVar("owner", default=None)
@@ -26,6 +30,9 @@ Close = Callable[[Any], Awaitable[None]]
 # connection belongs to the loop that opened it.
 _idle: dict[tuple[Any, ...], tuple[Any, Close, asyncio.TimerHandle]] = {}
 _tasks: set[asyncio.Task[None]] = set()
+# How often each session was dropped: a call that began before a drop closes its connection.
+# shortcut: one int per session ever dropped, never forgotten; prune if sessions churn by the million.
+_drops: dict[str, int] = {}
 
 
 def _spawn(work: Coroutine[Any, Any, None]) -> None:
@@ -53,7 +60,7 @@ def _expire(full: tuple[Any, ...]) -> None:
         _spawn(_quietly(taken[1], taken[0]))
 
 
-async def _put_back(full: tuple[Any, ...], conn: Any, close: Close, reset: Close | None) -> None:
+async def _put_back(full: tuple[Any, ...], conn: Any, close: Close, reset: Close | None, drops: int) -> None:
     try:
         if reset:
             await reset(conn)
@@ -62,10 +69,14 @@ async def _put_back(full: tuple[Any, ...], conn: Any, close: Close, reset: Close
         if not isinstance(e, Exception):
             raise
         return
-    if full in _idle:  # a concurrent call's connection got there first
+    # A concurrent call's connection got there first, or the session went meanwhile.
+    if full in _idle or _drops.get(full[1], 0) != drops:
         await _quietly(close, conn)
         return
     _idle[full] = (conn, close, asyncio.get_running_loop().call_later(IDLE_SECONDS, _expire, full))
+    mine = [k for k in _idle if k[:2] == full[:2]]
+    if len(mine) > MAX_IDLE:
+        _expire(mine[0])  # the longest idle
 
 
 @asynccontextmanager
@@ -80,6 +91,7 @@ async def held(
     may have closed it), else from `open`. `reset` clears what a call left on
     it before the next one; a connection it raises on is closed."""
     sid = owner.get()
+    drops = _drops.get(sid or "", 0)
     full = (asyncio.get_running_loop(), sid, *key)
     taken = _take(full) if sid else None
     if taken and alive and not alive(taken[0]):
@@ -94,7 +106,7 @@ async def held(
         await _quietly(close, conn)
         raise
     if sid:
-        _spawn(_put_back(full, conn, close, reset))
+        _spawn(_put_back(full, conn, close, reset, drops))
     else:
         await close(conn)
 
@@ -105,6 +117,8 @@ def drop(sid: str | None = None) -> None:
         loop = asyncio.get_running_loop()
     except RuntimeError:  # no loop: nothing of it is held
         return
+    if sid:
+        _drops[sid] = _drops.get(sid, 0) + 1
     for full in [k for k in _idle if k[0] is loop and sid in (None, k[1])]:
         _expire(full)
 

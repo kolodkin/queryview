@@ -96,18 +96,16 @@ async def _raw_connect_bootstrap(c: PgConfig):
     raise last if last is not None else RuntimeError("could not connect")
 
 
-# What DISCARD ALL does, less its DEALLOCATE ALL and DISCARD PLANS: asyncpg
-# keeps prepared statements of its own.
-_RESET = (
-    "CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; "
-    "SELECT pg_advisory_unlock_all(); DISCARD TEMP; DISCARD SEQUENCES"
-)
-
-
 async def _reset(conn: Any) -> None:
     """Leave nothing of a call on a held connection: an open transaction is
-    rolled back, as closing it did."""
-    await conn.execute(("ROLLBACK; " if conn.is_in_transaction() else "") + _RESET)
+    rolled back, as closing it did, and temporary tables, settings, prepared
+    statements and locks go."""
+    if conn.is_in_transaction():
+        await conn.execute("ROLLBACK")
+    # asyncpg's own caches first: its prepared statements go with DISCARD ALL,
+    # and a cached plan or type would not survive a schema change either.
+    await conn.reload_schema_state()
+    await conn.execute("DISCARD ALL")  # refused inside a transaction, so sent alone
 
 
 def _connect(c: PgConfig, database: str | None, command_timeout: float | None = None, write: bool = False):

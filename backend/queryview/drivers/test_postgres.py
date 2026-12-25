@@ -762,6 +762,9 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
         async def execute(self, sql):
             executed.append((self.n, sql))
 
+        async def reload_schema_state(self):
+            pass
+
         async def close(self):
             pass
 
@@ -784,4 +787,4 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
     asyncio.run(go())
     assert opened == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
     # The script's open transaction is rolled back before its connection is used again.
-    assert [(n, sql.split(";")[0]) for n, sql in executed] == [(1, "CLOSE ALL"), (2, "ROLLBACK")] * 2
+    assert executed == [(1, "DISCARD ALL"), (2, "ROLLBACK"), (2, "DISCARD ALL")] * 2

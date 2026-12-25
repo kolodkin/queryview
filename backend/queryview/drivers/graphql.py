@@ -11,6 +11,8 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any
 
+import httpx
+
 from .base import (
     DEFAULT_LIST_LIMIT,
     RUN_SQL_TIMEOUT_SECONDS,
@@ -106,7 +108,10 @@ async def access_token(config: GraphqlConfig, timeout: float, fresh: bool = Fals
         return held[0]
     form = {"grant_type": "client_credentials", "client_id": config.client_id, "client_secret": config.password}
     form |= {k: v for k, v in (("scope", config.scope), ("audience", config.audience)) if v}
-    r = await shared_client().post(config.token_url, data=form, timeout=timeout)
+    try:
+        r = await shared_client().post(config.token_url, data=form, timeout=timeout)
+    except httpx.RemoteProtocolError:  # a kept-alive connection the server closed: ask once more
+        r = await shared_client().post(config.token_url, data=form, timeout=timeout)
     try:
         answer = r.json()
         token = answer["access_token"]
@@ -142,7 +147,14 @@ async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], tim
     the body is too large, it carries `errors`, or it is not a GraphQL answer.
     An OAuth connection answered 401 signs in afresh and asks once more."""
     payload = {"query": query, "variables": variables}
-    status, body = await _send(config, payload, timeout, fresh=False)
+    try:
+        status, body = await _send(config, payload, timeout, fresh=False)
+    except httpx.RemoteProtocolError:
+        # A kept-alive connection the server closed as we wrote to it. A read
+        # is safe to send again; a mutation may have run, so it is not.
+        if operation_refusal(query):
+            raise
+        status, body = await _send(config, payload, timeout, fresh=False)
     if status == 401 and config.token_url:
         status, body = await _send(config, payload, timeout, fresh=True)
     try:

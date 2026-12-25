@@ -157,3 +157,33 @@ def test_an_idle_connection_is_closed_after_the_idle_time_or_when_its_session_go
         return await _call(log, "s2")
 
     assert _run(scenario) == 3
+
+
+# req: architecture/overview/held-dropped
+def test_a_connection_in_use_when_its_session_goes_is_closed_after_the_call():
+    log = Log()
+
+    async def scenario():
+        owner.set("s1")
+        async with log.use():
+            drop("s1")
+        await _settle()
+        assert log.closed == [1]
+        return await _call(log, "s1")  # the session's later calls hold one again
+
+    assert _run(scenario) == 2
+
+
+# req: architecture/overview/held-dropped
+def test_a_session_keeps_a_bounded_number_of_idle_connections(monkeypatch):
+    log = Log()
+    monkeypatch.setattr(held_module, "MAX_IDLE", 2)
+
+    async def scenario():
+        for database in ("a", "b", "c"):
+            await _call(log, "s1", (database,))
+        await _settle()
+        assert log.closed == [1]  # the longest idle
+        return await _call(log, "s1", ("c",))
+
+    assert _run(scenario) == 3
