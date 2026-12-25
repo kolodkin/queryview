@@ -118,6 +118,7 @@ URL:
   [explorer](./explorer.md), since there are tables to browse.
 - **app, landing, disconnected:** without a connection it lands on `/connect`, where
   **Scripts** leads too.
+- **app, landing, picked:** a page you pick while the app is still opening is kept.
 
 Only `/` chooses: a deep link to a page is honored as typed, and becomes the session's
 URL.

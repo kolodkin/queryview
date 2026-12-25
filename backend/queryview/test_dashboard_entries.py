@@ -96,17 +96,19 @@ def test_has_line(value, text, hit):
 
 
 # req: dashboard, federated, entry, checked
+# req: dashboard, skip, undeclared, refused
 def test_on_error_and_when_are_entry_keys():
     when = {"param": "workspace.tenants", "has_line": "northwind"}
     params = [{"name": "workspace.tenants", "kind": "text"}]
     assert queries_error({"orders": {**ORDERS, "on_error": "report", "when": when}}, params) is None
-    assert queries_error({"orders": {**ORDERS, "on_error": "ignore"}}) is not None
-    assert queries_error({"orders": {**ORDERS, "when": {"param": "p"}}}, params) is not None
-    assert queries_error({"orders": {**ORDERS, "when": {**when, "x": 1}}}, params) is not None
-
-
-# req: dashboard, skip, undeclared, refused
-def test_when_names_a_declared_param():
-    q = {"orders": {**ORDERS, "when": {"param": "workspace.tenants", "has_line": "northwind"}}}
+    for extra, why in (
+        ({"on_error": "ignore"}, "on_error must be 'report'"),
+        ({"when": "northwind"}, "when must be a map"),
+        ({"when": {"param": "p"}}, "when.has_line must be a non-empty string"),
+        ({"when": {**when, "x": 1}}, "unknown key 'x'"),
+    ):
+        assert queries_error({"orders": {**ORDERS, **extra}}, params) == f"query 'orders': {why}"
+    q = {"orders": {**ORDERS, "when": when}}
     assert queries_error(q, []) == "query 'orders': when names undeclared param 'workspace.tenants'"
     assert clean_queries(q, []) == {}  # lenient: dropped, never run unguarded
+    assert clean_queries(q, [{"name": ["workspace.tenants"]}]) == {}  # a malformed name is no match

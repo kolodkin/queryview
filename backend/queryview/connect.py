@@ -891,14 +891,18 @@ async def save_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Make this session's session connection, or the agent's, a saved one, same
     name and config; the tabs on it keep working, as the name now resolves to the row."""
     owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
-    sc = _session_conns.get(owner, {}).get(name)
+    # Taken out before the write: a second save or a removal at once finds none.
+    sc = _session_conns.get(owner, {}).pop(name, None)
     if sc is None:
         return {"ok": False, "not_found": True, "message": f'no session connection named "{name}"'}
-    await _save_active_connection(name, sc.config, sc.type)
+    try:
+        await _save_active_connection(name, sc.config, sc.type)
+    except BaseException:
+        _session_conns.setdefault(owner, {})[name] = sc
+        raise
     s = _sessions.get(sid)
     if s is not None and s.name == name and s.database:
         await _save_selected_database(name, s.database)
-    del _session_conns[owner][name]
     remote.notify_all({"type": "connections"})
     return {"ok": True}
 
@@ -1061,6 +1065,31 @@ async def run_query(
         return err  # type: ignore[return-value]
     r = await DRIVERS[s.type].run_query(s.config, sql, s.database, limit, offset, order_by)
     return rows_reply(s.database, r)
+
+
+async def around(sid: str, node_id: str, limit: int) -> dict[str, Any]:
+    """The row `node_id` names and the rows one foreign key away, on this
+    session's selected database (docs/architecture/api.md, "Rows as a graph").
+    Only a driver with an `around` method has one."""
+    s, err = await _gated_session(sid)
+    if s is None:
+        return err  # type: ignore[return-value]
+    fetch = getattr(DRIVERS[s.type], "around", None)
+    if fetch is None:
+        return {"ok": False, "message": "this connection has no row graph"}
+    return rows_reply(s.database, await fetch(s.config, s.database, node_id, limit))
+
+
+async def linked(sid: str, node_ids: list[str]) -> dict[str, Any]:
+    """Those of a page's rows that have a row one foreign key away: `{ok, ids}`."""
+    s, err = await _gated_session(sid)
+    if s is None:
+        return err  # type: ignore[return-value]
+    ask = getattr(DRIVERS[s.type], "linked", None)
+    if ask is None:
+        return {"ok": False, "message": "this connection has no row graph"}
+    r = await ask(s.config, s.database, node_ids)
+    return {"ok": False, "message": r.message} if isinstance(r, Err) else {"ok": True, "ids": r}
 
 
 async def run_sql_at(

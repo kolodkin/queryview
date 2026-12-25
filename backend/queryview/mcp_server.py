@@ -542,6 +542,8 @@ async def push_dashboard(
     a param). A query a `<qv-select-view>` names is not in `window.queries`.
     Any element with `data-qv-query="name"` (and optional `data-qv-column`)
     shows row 1 of that column as text and follows re-runs.
+    `<qv-coverage value total>` (or `query` / `value-column` / `total-column`)
+    draws a coverage bar with its percentage.
 
     Args:
         session_id: The session id shown in the QueryView popover.
@@ -698,15 +700,16 @@ async def run_dashboard(
                 )
     except TimeoutError:
         return {"ok": False, "message": f"dashboard run timed out after {RUN_DASHBOARD_TIMEOUT_SECONDS}s"}
-    federated = {k: r[k] for k in ("connections", "query_status") if k in r}
+    resolved = dashboard_queries.resolved_part(r)
     if not r["ok"]:
-        return {"ok": False, "message": r["message"], **dashboard_queries.resolved_part(r), **federated}
+        return {"ok": False, "message": r["message"], **resolved}
     return {
         "ok": True,
         # A federated run is on no one database, and names not a locked session's.
-        "database": on.database if on else None if federated else await sessions.database_of(session_id),
-        **{k: r[k] for k in ("results", "meta", "params")},
-        **federated,
+        "database": on.database if on else None if "connections" in r else await sessions.database_of(session_id),
+        "results": r["results"],
+        "meta": r["meta"],
+        **resolved,
     }
 
 

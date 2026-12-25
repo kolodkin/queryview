@@ -188,11 +188,14 @@ obeys the agent's [connection rules](#tools).
   `dir` too, on a disconnected session.
 - **dashboard, agent, federated, unknown:** a connection `list_connections` does not show
   is `unknown connection "warehouse"`: it fails the query, or refuses the push naming
-  the first query or param that names it.
+  the first query or param that names it, whatever its `on_error` or `when`.
 - **dashboard, agent, federated, unreachable:** an [unreachable](#agent-file-paths)
   connection is refused the same way.
 - **dashboard, agent, federated, unknown session:** a run on an unknown session answers
   `unknown session`, and a push `not connected`.
+
+**Why a push ignores `on_error` and `when`:** the page runs in the user's tab, which
+may have unlocked what the agent may not reach.
 
 ## Agent file paths
 

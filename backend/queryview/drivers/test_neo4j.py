@@ -186,8 +186,8 @@ def test_list_tables_lists_labels_with_counts(monkeypatch):
         {
             "CALL db.labels()": (["label"], [["Person"], ["Company"]]),
             # Every label's count in one round trip, read from the count store.
-            "MATCH (n:`Company`) RETURN 0 AS i, count(n) AS c"
-            " UNION ALL MATCH (n:`Person`) RETURN 1 AS i, count(n) AS c": (["i", "c"], [[1, 2], [0, 1]]),
+            "MATCH (n:`Company`) WITH count(n) AS c RETURN 0 AS i, c"
+            " UNION ALL MATCH (n:`Person`) WITH count(n) AS c RETURN 1 AS i, c": (["i", "c"], [[1, 2], [0, 1]]),
         },
     )
     r = asyncio.run(DRIVER.list_tables(CFG, "neo4j"))

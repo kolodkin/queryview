@@ -40,7 +40,7 @@ same nodes and relationships as a graph, as a table, or as both side by side:
 - **graph, view, stand-in:** a relationship whose end is not in the page gets a
   small grey node there.
 - **graph, view, move:** drag a node to move it, the background to pan; scroll to
-  zoom.
+  zoom (see [Zoom and fit](#zoom-and-fit)).
 - **graph, view, hidden:** a widget in a hidden part of the page draws its graph when
   it is shown.
 - **graph, view, snapshot:** a [snapshot](./dashboard.md#snapshot) keeps the graph as an
@@ -64,11 +64,22 @@ same nodes and relationships as a graph, as a table, or as both side by side:
 - **graph, explorer:** the [Explorer](./explorer.md#neo4j-labels) and
   [Scripts](./scripts.md) open a graph page **Side by side**, with no **Rows**.
 
-A node is a circle colored by its first label; a relationship is an arrow
-labelled with its type. The view and the chip last across pages. **Order by** and
+A node is a circle colored by its first label that not every drawn node has, so a
+`Node` label they all carry is passed over; a relationship is an arrow labelled
+with its type. The view and the chip last across pages. **Order by** and
 **Download CSV** act on the rows as returned, in every view; **Fields** picks the
 columns of **Rows**. An Explorer label page draws a picked node's neighbourhood
-instead; see [A node's neighbourhood](#a-nodes-neighbourhood).
+instead; see [A node's neighbourhood](#a-nodes-neighbourhood). So does a
+[Postgres, MySQL or SQLite table page](./explorer.md#rows-as-a-graph), whose nodes
+are rows.
+
+## Zoom and fit
+
+- **graph, zoom, fit:** **Fit**, at the graph's top right, brings the whole drawing back
+  into view, never larger than its natural size.
+
+Captions keep their size on screen at any zoom. Relationship labels hide below 60%
+zoom, where they would cover each other.
 
 ## Travelling the graph
 
@@ -112,8 +123,13 @@ graph starts empty and is drawn around the nodes you pick:
   are no chips.
 - **graph, neighbourhood, pick:** picking a row draws that node, its relationships and
   the nodes at their other end.
-- **graph, neighbourhood, add:** clicking a drawn node, or picking another row, adds
-  that node's relationships the same way.
+- **graph, neighbourhood, loading:** while the fetch runs, the graph says **Loading…**.
+- **graph, neighbourhood, replace:** picking another row draws it in place of what was
+  drawn.
+- **graph, neighbourhood, add:** clicking a drawn node adds that node's relationships
+  the same way.
+- **graph, neighbourhood, aggregate:** **Aggregate**, beside the view buttons and off by
+  default, keeps what is drawn: each picked row adds its relationships.
 - **graph, neighbourhood, cap:** a pick fetches up to 300 relationships, and with 300
   the note says there may be more.
 - **graph, neighbourhood, clear:** the drawing clears when another label opens.

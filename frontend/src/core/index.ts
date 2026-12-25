@@ -16,7 +16,8 @@ export {
 } from './results/rows'
 export { ResultsTable } from './results/ResultsTable'
 export { GraphPanel, type Around } from './graph/GraphResult'
-export { extractGraph } from './graph/graphData'
+export { GraphIcon } from './graph/GraphIcon'
+export { extractGraph, rowsGraph } from './graph/graphData'
 export { renderDefaultCell } from './cells/defaultCell'
 export { escapeHtml } from './cells/cellView'
 export {
@@ -62,6 +63,7 @@ export { answerSnapshot, requestSnapshot, type PendingSnapshot } from './dashboa
 export {
   buildSrcDoc,
   frameStatus,
+  withoutFailed,
   type DashboardResults,
   type FrameStatus,
   type QvTheme,

@@ -95,6 +95,9 @@ of the dashboard's queries (its `queries.yaml`).
   keeps its state.
 - **dashboard, sql panel, edited only:** **Execute** re-runs only the queries you
   edited, and a page of rows the popup and a widget both show runs once.
+- **dashboard, sql panel, every status:** on a
+  [federated](./dashboard_authoring.md#federated-dashboards) dashboard **Execute**
+  re-runs every query, so the page's statuses cover the whole run.
 - **dashboard, sql panel, until executed:** until **Execute**, the page and its widgets
   run the SQL as last executed.
 - **dashboard, sql panel, failed:** a page query that fails on **Execute** shows its

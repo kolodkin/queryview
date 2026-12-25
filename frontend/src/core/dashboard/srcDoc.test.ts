@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildSrcDoc, type QvTheme } from './srcDoc'
+import { buildSrcDoc, type QvTheme, withoutFailed } from './srcDoc'
 
 describe('buildSrcDoc', () => {
   test('exposes results and params before the HTML', () => {
@@ -80,5 +80,19 @@ describe('buildSrcDoc', () => {
     expect(doc).toContain('window.queryStatus = {"a":{"status":"skipped"}};')
     expect(doc).toContain('window.connections = [{"name":"northwind","status":"skipped"}];')
     expect(buildSrcDoc('', {})).toContain('window.queryStatus = {};\nwindow.connections = [];')
+  })
+
+  test('a failed or skipped query keeps no earlier rows', () => {
+    const rows = { v: [1] }
+    const status = {
+      ok: { status: 'ok' as const },
+      down: { status: 'failed' as const },
+      off: { status: 'skipped' as const },
+    }
+    // `unread`: the run stopped before it, so what the page shows stays.
+    expect(withoutFailed({ ok: rows, down: rows, off: rows, unread: rows }, status)).toEqual({
+      ok: rows,
+      unread: rows,
+    })
   })
 })

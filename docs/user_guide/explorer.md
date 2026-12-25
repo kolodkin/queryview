@@ -6,7 +6,8 @@ Look through a database's tables and rows without writing SQL. The explorer
 [queryview.md](./queryview.md#landing-page)): a sidebar lists the database's
 tables, and clicking one browses its rows. You type no SQL: the page generates
 `SELECT * FROM "<table>"` and drives it with the same field select and
-order-by select the [dashboard widget](./query.md#fields-selection--ordering) uses.
+order-by select the [dashboard widget](./query.md#fields-selection--ordering) uses,
+plus a **Where** box to narrow the rows.
 
 ## Browse tables
 
@@ -27,7 +28,7 @@ You can browse tables and page through their rows without typing SQL.
 | +--------+ +---------------------------------------------+ |
 | | Tables | | items (refresh) Limit [100] < Prev Next >   | |
 | | events | | +---------------------------------------+   | |
-| | items <| | | Fields 2/2 v  Order by v  1.id ASC    |   | |
+| | items <| | | Fields 2/2 v  Order by v  Where [    ]|   | |
 | | users  | | +---------------------------------------+   | |
 | |        | |  id | name                                  | |
 | |        | |  ...| ...                                   | |
@@ -51,7 +52,7 @@ You can browse tables and page through their rows without typing SQL.
 The sidebar is 256px wide by default and 200–600px when dragged; Home or a
 double-click on the edge resets it too. A name that still overflows truncates,
 with the full name as a tooltip. The URL (`/explorer?table=<name>`) also holds the
-shown columns and sort, so reloads and links land on the same view
+shown columns, sort and condition, so reloads and links land on the same view
 ([session.md](./session.md#links-carry-the-connection)). A DuckDB folder
 connection adds a **Union by name** checkbox beside the heading
 ([DuckDB folder mode](#duckdb-folder-mode)).
@@ -66,7 +67,7 @@ connection adds a **Union by name** checkbox beside the heading
 ## Browsing behavior
 
 Selecting a table describes `SELECT * FROM "<table>"` to populate the pickers,
-then loads the first page. The pickers are the query panel's.
+then loads the first page. **Fields** and **Order by** are the query panel's.
 
 - **explorer, rows, fields:** **Fields** hides and shows columns without running the
   query again.
@@ -82,6 +83,24 @@ A re-run keeps the rows on screen, dimmed, with a spinner by the table name. A
 refresh stays at the current offset. Columns fit their widest value, capped at 50
 characters; longer values scroll inside their cell and get a button opening the
 parsed/raw [cell popup](./query.md#long-values).
+
+The **Where** box beside them takes a condition in the connection's own language,
+without the word `WHERE`:
+
+- **explorer, where, sql:** in SQL (`total > 100`), Enter filters the whole table, not just
+  the loaded rows.
+- **explorer, where, cypher:** on Neo4j it is Cypher (`n.source = 'inferred'`), where `n` is
+  the node.
+- **explorer, where, kept:** the filter starts at the first page, and paging, **Order by**
+  and **Refresh** keep it.
+- **explorer, where, cleared:** emptying the box drops the condition.
+- **explorer, where, other table:** picking another table drops it.
+- **explorer, where, refused:** a condition the database refuses, or one with a line comment
+  (`--`, `//`), shows its error, and the earlier rows stay.
+- **explorer, where, shown:** a filtered page shows its condition, also when its columns
+  fail to load.
+
+A condition from a link [waits for Enter](./session.md#links-carry-the-connection).
 
 The browse SELECT always selects `*`, quoted for the connection's driver; where
 each driver's names and estimates come from is in
@@ -102,6 +121,44 @@ each driver's names and estimates come from is in
 The query is ``MATCH (n:`Label`) RETURN n``. Relationship types are not listed;
 query them on the [Dashboard page](./query.md#cypher-on-neo4j).
 
+## Rows as a graph
+
+On a Postgres, MySQL or SQLite connection, a table with a primary key that a
+foreign key links to another such table, in either direction, shows its rows as
+nodes and its foreign keys as relationships, read from the database's catalog:
+
+- **explorer, row graph, opens:** its page opens on **Table**, the usual table, beside
+  **Graph** and **Side by side**.
+- **explorer, row graph, pick:** picking a row draws it, the rows it references and the rows
+  that reference it.
+- **explorer, row graph, click:** clicking a drawn node adds that row's the same way, across
+  tables.
+- **explorer, row graph, node:** a node is labelled with its table and lists its columns, in
+  the table's order.
+- **explorer, row graph, relationship:** a relationship points from the referencing row to
+  the referenced one and is named after the foreign key constraint.
+- **explorer, row graph, sqlite name:** SQLite keeps no foreign key names: a relationship is
+  named after its table and columns, `books_author_id_fkey`.
+- **explorer, row graph, table alone:** a table no foreign key links, or without a primary
+  key, keeps the table alone.
+- **explorer, row graph, mark:** a row that has linked rows, in either direction, carries a
+  small graph icon before its first column.
+- **explorer, row graph, unlinked:** a row without linked rows has no icon and draws alone.
+
+A view, and a table whose key is not made of integer or text columns (or uuid on
+Postgres), keep the table alone too, and are not drawn as a neighbour either. Only
+one schema is read, `public` on Postgres and the selected database on MySQL: a
+foreign key to a table elsewhere draws nothing.
+
+The icon appears a moment after the rows; a page whose check fails or times out
+shows none. **Aggregate**, the limits, the note and the errors are those of
+[a node's neighbourhood](./graph.md#a-nodes-neighbourhood).
+
+Rows that reference the picked one are found by their foreign key column: on a
+large table without an index on it, the fetch runs until it ends or the
+[query timeout](./queryview.md#query-timeout) stops it. The shape of what is
+fetched is in [api.md](../architecture/api.md#rows-as-a-graph).
+
 ## GraphQL fields
 
 - **explorer, graphql, fields:** on a GraphQL connection the sidebar lists the API's
@@ -111,6 +168,7 @@ query them on the [Dashboard page](./query.md#cypher-on-neo4j).
 - **explorer, graphql, refused:** an API that does not allow introspection shows an
   error there, and its queries still run on the
   [Dashboard page](./query.md#graphql).
+- **explorer, graphql, no where:** there is no **Where** box: GraphQL has no such clause.
 
 ## Cursor paging
 

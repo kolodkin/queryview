@@ -4,6 +4,7 @@ import {
   api,
   armRemote,
   closeQueries,
+  dashboardFrame,
   executeSql,
   expect,
   holdRoute,
@@ -79,6 +80,34 @@ test("a text param takes what is typed, as a literal", async ({ duckPage: page, 
   await input.fill("x' OR '1'='1"); // stays one string: no row is named that
   await input.press("Enter");
   await expect(frame.locator("#v")).toHaveText("—");
+});
+
+// req: dashboard, params, lines
+test("a text param takes several lines, by its value or with multiline", async ({ duckPage: page, baseURL }) => {
+  const frame = await openDashboard(page, baseURL, {
+    name: `lines ${uid()}`,
+    html:
+      '<qv-param name="list"></qv-param><qv-param name="word" multiline></qv-param>' +
+      '<b id="v" data-qv-query="q" data-qv-column="n"></b>',
+    queries: { q: "SELECT length({list}) || '-' || length({word}) AS n" },
+    params: [
+      { name: "list", kind: "text", default: "a\nb" },
+      { name: "word", kind: "text", default: "a" },
+    ],
+  });
+  await expect(frame.locator("#v")).toHaveText("3-1");
+  const list = frame.getByTestId("qv-param").first();
+  await list.fill("a\nb\nc");
+  await list.blur();
+  await expect(frame.locator("#v")).toHaveText("5-1");
+  await expect(list).toHaveValue("a\nb\nc");
+  const word = frame.getByTestId("qv-param").last();
+  await word.press("End");
+  await word.press("Enter"); // a line, not a send
+  await word.pressSequentially("b");
+  await word.blur();
+  await expect(frame.locator("#v")).toHaveText("5-3");
+  await expect(word).toHaveValue("a\nb");
 });
 
 // req: dashboard, workspace value, shared
@@ -245,6 +274,53 @@ test("a cell template designs a column", async ({ duckPage: page, baseURL, shot 
   await shot("select view with a cell template");
 });
 
+// req: dashboard, coverage, cell
+// req: dashboard, coverage, follows
+// req: dashboard, coverage, no total
+// req: dashboard, coverage, color
+// req: dashboard, coverage, label
+test("qv-coverage draws the same cell in a column and bound to a query", async ({
+  duckPage: page,
+  baseURL,
+  shot,
+}) => {
+  const frame = await openDashboard(page, baseURL, {
+    name: "coverage",
+    html:
+      '<qv-param name="pick"></qv-param>' +
+      '<qv-select-view query="rows"><template column="filled">' +
+      '<qv-coverage value="{cell}" total="{row.total}"></qv-coverage></template></qv-select-view>' +
+      '<qv-coverage id="bound" query="totals" value-column="filled" total-column="total" color="tomato"></qv-coverage>' +
+      '<qv-coverage id="none" value="3" total="0" empty-text="nothing yet"></qv-coverage>',
+    queries: {
+      rows: "SELECT 311::BIGINT AS filled, 382::BIGINT AS total",
+      totals:
+        "SELECT (CASE WHEN {pick} = 'alpha' THEN 311 ELSE 382 END)::BIGINT AS filled, 382::BIGINT AS total",
+    },
+    params: [{ name: "pick", options_query: "SELECT name FROM items ORDER BY id" }],
+  });
+  const inCell = frame.getByTestId("cell-filled").getByTestId("qv-coverage");
+  const bound = frame.locator("#bound").getByTestId("qv-coverage");
+  const barWidth = (cell: typeof bound) =>
+    cell.getByTestId("qv-coverage-bar").evaluate((el) => el.getBoundingClientRect().width);
+  for (const cell of [inCell, bound]) {
+    await expect(cell).toHaveAttribute("aria-label", "311 of 382 (81.4%), 71 missing");
+    await expect(cell).toHaveAttribute("title", "311 of 382 (81.4%), 71 missing");
+    await expect(cell).toHaveText("81.4%311 of 382");
+    expect(await barWidth(cell)).toBeCloseTo((128 * 311) / 382, 0);
+  }
+  const bar = (cell: typeof bound) => cell.getByTestId("qv-coverage-bar");
+  await expect(bar(inCell)).toHaveCSS("background-color", "rgb(129, 140, 248)");
+  await expect(bar(bound)).toHaveCSS("background-color", "rgb(255, 99, 71)");
+  const none = frame.locator("#none").getByTestId("qv-coverage");
+  await expect(none).toHaveText("nothing yet");
+  await expect(none.getByTestId("qv-coverage-bar")).toHaveCount(0);
+  await shot("coverage in a column and bound");
+
+  await frame.getByTestId("qv-param").selectOption("beta");
+  await expect(bound).toHaveAttribute("aria-label", "382 of 382 (100.0%), 0 missing");
+});
+
 // req: dashboard, widget, own error
 test("a widget query error stays in the widget", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
@@ -340,6 +416,27 @@ test("Execute keeps the page state", async ({ duckPage: page, baseURL, shot }) =
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("gamma");
   await expect(frame.locator("#keep")).toHaveValue("x");
+});
+
+// req: dashboard, new query, remembered
+test("an edited agent draft keeps its params over a reload", async ({ duckPage: page, baseURL }) => {
+  const sid = await armRemote(page);
+  const out = await mcpCall(baseURL!, "push_dashboard", {
+    session_id: sid,
+    html: '<b id="v" data-qv-query="q" data-qv-column="v"></b>',
+    queries: { q: "SELECT {pick} AS v" },
+    params: [{ name: "pick", kind: "text", default: "alpha" }],
+  });
+  expect(out).toMatchObject({ pushed: true });
+  const v = dashboardFrame(page).locator("#v");
+  await expect(v).toHaveText("alpha");
+  await page.getByTestId("dashboard-edit-queries").click();
+  await page.getByTestId("dash-sql").fill("SELECT upper({pick}) AS v");
+  await page.getByTestId("dash-sql-execute").click();
+  await closeQueries(page);
+  await expect(v).toHaveText("ALPHA");
+  await page.reload();
+  await expect(v).toHaveText("ALPHA");
 });
 
 // req: query, edit lock

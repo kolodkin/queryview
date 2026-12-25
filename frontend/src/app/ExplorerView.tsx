@@ -3,9 +3,11 @@ import { useSearchParams } from 'react-router-dom'
 
 import {
   FieldPickers,
+  GraphIcon,
   GraphPanel,
   ResultsTable,
   extractGraph,
+  rowsGraph,
   type Around,
   columnNames,
   columnTypes,
@@ -16,8 +18,10 @@ import {
   type OrderCol,
   type QueryRows,
 } from '../core'
+import { withWhere } from './browseWhere'
 import { connectionKey, isReady, type Connection } from './connection'
 import { formatBytes, formatCompact } from './compactNumber'
+import { WhereBox } from './WhereBox'
 import { Loading, Spinner } from './controls/Spinner'
 import { CopyName } from './controls/CopyName'
 import {
@@ -36,6 +40,7 @@ import { useNumberSetting } from './useNumberSetting'
 import { isFolderNav } from './folderNav'
 import { apiFetch, postJson } from './api'
 import { patchSession } from './session'
+import { WHERE_KEY, tabRead, tabWrite } from './tabStorage'
 import { decodeOrder, encodeOrder } from './urlState'
 
 // Sidebar entry from /api/db/tables. rows/bytes are engine estimates — null
@@ -49,6 +54,8 @@ type TableInfo = {
   query: string
   path?: string | null
   view?: boolean
+  // A table's primary key columns, when its rows can be graph nodes.
+  key?: string[]
 }
 
 // The "1.2K rows · 3.4MB" subline, or null when the engine knows neither.
@@ -62,10 +69,12 @@ function tableMeta(t: TableInfo): string | null {
 
 // The classical table-navigator page (`/explorer?table=x`): a sidebar lists the
 // active database's tables; picking one browses its rows with the same field
-// select / order-by select as the query panel. Field selection is client-side
-// column visibility, order-by and pagination go to the server.
+// select / order-by select as the query panel, and a Where box. Field selection
+// is client-side column visibility; the rest goes to the server.
 // A Neo4j label page draws the neighbourhood of the nodes picked in it, fetched
-// here (docs/user_guide/graph.md, "A node's neighbourhood").
+// here (docs/user_guide/graph.md, "A node's neighbourhood"). So does a keyed
+// table page, whose rows are the nodes (docs/user_guide/explorer.md, "Rows as
+// a graph").
 const AROUND_LIMIT = 300
 const AROUND_QUERY =
   'MATCH (n) WHERE elementId(n) = {id:literal} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m'
@@ -77,41 +86,53 @@ type Fetched = { of: QueryRows; rows: QueryRows | null; capped: boolean; error: 
 const size = (g: ReturnType<typeof extractGraph> | null) =>
   g ? g.nodes.length + g.edges.length : 0
 
-function useAround(page: QueryRows | null): Around {
+// `sql`: the page is a SQL table's, so the server finds what a row is linked to.
+function useAround(page: QueryRows | null, sql: boolean): Around {
   const [fetched, setFetched] = useState<Fetched | null>(null)
   const current = fetched && fetched.of === page ? fetched : null
   const rows = current?.rows ?? null
   const graph = useMemo(() => (rows ? extractGraph(rows) : null), [rows])
   const latest = useRef(page)
   const asked = useRef<{ of: QueryRows | null; ids: Set<string> }>({ of: null, ids: new Set() })
+  // Bumped by a fetch that replaces the drawing: an answer to an older one is dropped.
+  const drawingNo = useRef(0)
+  const [waiting, setWaiting] = useState<{ of: QueryRows; n: number } | null>(null)
+  const wait = (of: QueryRows, step: number) =>
+    setWaiting((w) => ({ of, n: (w?.of === of ? w.n : 0) + step }))
   useEffect(() => {
     latest.current = page
   }, [page])
 
+  // `add`: keep what is drawn; otherwise the answer replaces it.
   const onExplore = useCallback(
-    async (id: string) => {
+    async (id: string, add: boolean) => {
       const of = page
       if (!of) return
-      if (asked.current.of !== of) asked.current = { of, ids: new Set() }
+      if (asked.current.of !== of || !add) asked.current = { of, ids: new Set() }
       if (asked.current.ids.has(id)) return
       asked.current.ids.add(id)
+      if (!add) drawingNo.current++
+      const mine = drawingNo.current
+      const empty: Fetched = { of, rows: null, capped: false, error: null }
       const land = (f: (prev: Fetched) => Fetched) =>
         latest.current === of &&
-        setFetched((prev) =>
-          f(prev && prev.of === of ? prev : { of, rows: null, capped: false, error: null }),
-        )
+        mine === drawingNo.current &&
+        setFetched((prev) => f(add && prev && prev.of === of ? prev : empty))
       const fail = (message: string) => {
         asked.current.ids.delete(id)
         land((p) => ({ ...p, error: message }))
       }
+      wait(of, 1)
       try {
-        const res = await postJson('/api/db/query', {
-          query: AROUND_QUERY,
-          limit: AROUND_LIMIT,
-          offset: 0,
-          params: [{ name: 'id', kind: 'text' }],
-          values: { id },
-        })
+        const res = sql
+          ? await postJson('/api/db/around', { id, limit: AROUND_LIMIT })
+          : await postJson('/api/db/query', {
+              query: AROUND_QUERY,
+              limit: AROUND_LIMIT,
+              offset: 0,
+              params: [{ name: 'id', kind: 'text' }],
+              values: { id },
+            })
         const data = await res.json()
         if (!data.ok) return fail(data.message ?? 'query failed')
         const more: unknown[][] = data.data ?? []
@@ -129,24 +150,31 @@ function useAround(page: QueryRows | null): Around {
         })
       } catch (err) {
         fail(err instanceof Error ? err.message : 'request failed')
+      } finally {
+        wait(of, -1)
       }
     },
-    [page],
+    [page, sql],
   )
-  const note = current?.error
-    ? { text: current.error, error: true }
-    : current?.capped
-      ? {
-          text: `A node reached the ${AROUND_LIMIT}-relationship limit; there may be more`,
-          error: false,
-        }
-      : null
-  return { graph, onExplore, note }
+  const loading = !!waiting && waiting.of === page && waiting.n > 0
+  const note = loading
+    ? { text: 'Loading…', error: false }
+    : current?.error
+      ? { text: current.error, error: true }
+      : current?.capped
+        ? {
+            text: `A node reached the ${AROUND_LIMIT}-relationship limit; there may be more`,
+            error: false,
+          }
+        : null
+  return { graph, onExplore, note, loading }
 }
 
 function ExplorerView({ connection }: { connection: Connection | null }) {
   const ready = isReady(connection)
   const scope = connectionKey(connection)
+  const cypher = connection?.type === 'neo4j'
+  const hasWhere = connection?.type !== 'graphql'
   const [searchParams, setSearchParams] = useSearchParams()
   const table = searchParams.get('table') ?? ''
   // Remember the selection for this connection, so reopening it comes back
@@ -162,6 +190,9 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [fields, setFields] = useState<Field[]>([])
   const [visibleCols, setVisibleCols] = useState<string[]>([])
   const [orderBy, setOrderBy] = useState<OrderCol[]>([])
+  // The condition the rows run with, and a link's that waits for Enter.
+  const [where, setWhere] = useState('')
+  const [linkedWhere, setLinkedWhere] = useState('')
   const [limit, setLimit] = useState(100)
   const [offset, setOffset] = useState(0)
   // A cursor-paged result (docs/user_guide/explorer.md, "Cursor paging"): the
@@ -170,7 +201,6 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   const [cursor, setCursor] = useState<string | null>(null)
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [result, setResult] = useState<QueryRows | null>(null)
-  const around = useAround(result)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The limit the current output was fetched with, so a no-op blur of the
@@ -205,6 +235,32 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   // off this: nothing fires until the table is confirmed present, so a stale
   // selection (e.g. after a database switch) never issues doomed queries.
   const selected = tables.find((t) => t.name === table)
+  // A table the server gave a key (Postgres, MySQL, SQLite): its rows are nodes.
+  const pageGraph = useMemo(
+    () => (result && selected?.key ? rowsGraph(result, selected.name, selected.key) : undefined),
+    [result, selected],
+  )
+  const rowIds = useMemo(() => pageGraph?.nodes.map((n) => n.id) ?? [], [pageGraph])
+  const around = useAround(result, !!pageGraph)
+  // Which of the page's rows have linked rows, asked once per page; a failed
+  // ask marks none.
+  const [linked, setLinked] = useState<{ of: string[]; ids: Set<string> } | null>(null)
+  useEffect(() => {
+    if (!rowIds.length) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const data = await (await postJson('/api/db/linked', { ids: rowIds })).json()
+        if (!cancelled && data.ok) setLinked({ of: rowIds, ids: new Set(data.ids as string[]) })
+      } catch {
+        /* no marks */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [rowIds])
+  const marked = linked?.of === rowIds ? linked.ids : null
   // Tables first, then views (listed under their own heading).
   const shownTables = useMemo(() => {
     const shown = filterNames(tables, tableFilter, (t) => t.name)
@@ -294,25 +350,31 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   // requests are independent, so they run concurrently.
   useEffect(() => {
     if (!ready || !selected) return
-    const sql = selected.query
     let cancelled = false
     /* eslint-disable react-hooks/set-state-in-effect */
     setResult(null)
     setError(null)
     setFields([])
     setVisibleCols([])
-    // The URL's columns and sort, read live when a table loads (a link, a
-    // reload); picking a table drops them, as setSearchParams sets it alone.
+    // The URL's columns, sort and condition, read live when a table loads (a
+    // link, a reload); picking a table drops them, as setSearchParams sets it alone.
     const link = new URLSearchParams(window.location.search)
     const linkFields = link.getAll('field')
     const linkOrder = decodeOrder(link.getAll('order'))
     setOrderBy(linkOrder)
+    const linkWhere = hasWhere ? (link.get('where') ?? '').trim() : ''
+    // Only a condition this tab ran runs by itself: a condition can send rows
+    // elsewhere (Cypher's LOAD CSV), so a link must not run one unseen.
+    const trusted = linkWhere === tabRead(WHERE_KEY)
+    const runWhere = trusted ? linkWhere : ''
+    setWhere(runWhere)
+    setLinkedWhere(trusted ? '' : linkWhere)
     setOffset(0)
     setCursorPaged(false)
     /* eslint-enable react-hooks/set-state-in-effect */
     void (async () => {
       try {
-        const res = await postJson('/api/db/describe', { query: sql })
+        const res = await postJson('/api/db/describe', { query: selected.query })
         const data = await res.json()
         if (!cancelled && data.ok) {
           const next = (data.fields ?? []) as Field[]
@@ -325,7 +387,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
         /* ditto */
       }
     })()
-    void runQuery(sql, limit, 0, linkOrder)
+    void runQuery(withWhere(selected.query, runWhere, cypher), limit, 0, linkOrder)
     return () => {
       cancelled = true
     }
@@ -335,18 +397,34 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, selected, runQuery])
 
+  // Every re-run of the open table goes through here, so none loses the condition.
+  function browse(cond: string, off: number, ord: OrderCol[], cur: string | null = null) {
+    if (selected) void runQuery(withWhere(selected.query, cond, cypher), limit, off, ord, cur)
+  }
+
   // Order-by changes re-run immediately — browsing wants instant feedback, and
   // the query is the cheap paginated SELECT the server already ran.
   function changeOrder(next: OrderCol[]) {
     setOrderBy(next)
     setLinkParams('order', encodeOrder(next))
-    if (selected) void runQuery(selected.query, limit, offset, next)
+    browse(where, offset, next)
   }
 
-  // Columns and sort live in the URL too (docs/user_guide/session.md, "Links
-  // carry the connection"); all columns shown is no `field` at all, none is one
-  // empty `field`.
-  function setLinkParams(key: 'field' | 'order', values: string[]) {
+  // Back to the first page: the old offset may be past the filtered rows' end.
+  function changeWhere(next: string) {
+    if (!next && !where && !linkedWhere) return
+    tabWrite(WHERE_KEY, next)
+    setWhere(next)
+    setLinkedWhere('')
+    setOffset(0)
+    setLinkParams('where', next ? [next] : [])
+    browse(next, 0, orderBy)
+  }
+
+  // Columns, sort and condition live in the URL too (docs/user_guide/session.md,
+  // "Links carry the connection"); all columns shown is no `field` at all, none is
+  // one empty `field`.
+  function setLinkParams(key: 'field' | 'order' | 'where', values: string[]) {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -358,13 +436,18 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     )
   }
 
+  // The open table stays as it is: its columns, sort and condition too.
+  function pickTable(name: string) {
+    if (name !== table) setSearchParams({ table: name })
+  }
+
   function changeVisible(cols: string[]) {
     setVisibleCols(cols)
     setLinkParams('field', cols.length === fields.length ? [] : cols.length ? cols : [''])
   }
 
   function page(nextOffset: number, cur: string | null = null) {
-    if (selected) void runQuery(selected.query, limit, Math.max(0, nextOffset), orderBy, cur)
+    browse(where, Math.max(0, nextOffset), orderBy, cur)
   }
 
   // Edge drag. Each move paints the width straight onto the panel rather than
@@ -427,6 +510,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
     () => shownColumnIndices(columns, fields, visibleCols),
     [columns, fields, visibleCols],
   )
+  const tableProps = { columns, rows, types, shownIdx, testid: 'explorer-output', dimmed: busy }
 
   if (!ready) {
     return (
@@ -502,7 +586,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
             onSubmit={(e) => {
               // Enter opens the first match, so a typed fragment is enough.
               e.preventDefault()
-              if (shownTables.length > 0) setSearchParams({ table: shownTables[0].name })
+              if (shownTables.length > 0) pickTable(shownTables[0].name)
             }}
           >
             <input
@@ -550,7 +634,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
                       data-testid="explorer-table"
                       data-table={t.name}
                       title={t.name}
-                      onClick={() => setSearchParams({ table: t.name })}
+                      onClick={() => pickTable(t.name)}
                       className={`block min-w-0 flex-1 px-2 py-1.5 text-left text-sm ${
                         t.name === table ? 'font-medium text-indigo-200' : 'text-slate-200'
                       }`}
@@ -695,14 +779,30 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               </span>
             </div>
 
-            {fields.length > 0 && (
+            {/* Without fields (a failed describe) a condition still shows. */}
+            {(fields.length > 0 || linkedWhere || where) && (
               <FieldPickers
                 fields={fields}
                 visibleCols={visibleCols}
                 orderBy={orderBy}
                 onVisibleColsChange={changeVisible}
                 onOrderByChange={changeOrder}
-                trailing={<span className="text-xs text-slate-400">(re-runs the query)</span>}
+                trailing={
+                  <>
+                    {hasWhere && (
+                      <WhereBox
+                        key={table}
+                        initial={where || linkedWhere}
+                        waits={linkedWhere !== ''}
+                        placeholder={cypher ? "n.name = 'x'" : 'total > 100'}
+                        onApply={changeWhere}
+                      />
+                    )}
+                    {!linkedWhere && (
+                      <span className="text-xs text-slate-400">(re-runs the query)</span>
+                    )}
+                  </>
+                }
               />
             )}
 
@@ -710,15 +810,30 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               <Loading label="Loading rows…" testid="explorer-rows-loading" />
             )}
             {result !== null && (
-              <GraphPanel rows={result} dimmed={busy} around={around}>
-                <ResultsTable
-                  columns={columns}
-                  rows={rows}
-                  types={types}
-                  shownIdx={shownIdx}
-                  testid="explorer-output"
-                  dimmed={busy}
-                />
+              <GraphPanel
+                rows={result}
+                dimmed={busy}
+                around={around}
+                graph={pageGraph}
+                opens={pageGraph ? 'table' : 'both'}
+                table={
+                  pageGraph
+                    ? ({ picked, onPick }) => (
+                        <ResultsTable
+                          {...tableProps}
+                          selectedRow={picked === null ? -1 : rowIds.indexOf(picked)}
+                          onRowClick={(i) => onPick(rowIds[i])}
+                          rowMark={(i) =>
+                            marked?.has(rowIds[i]) && (
+                              <GraphIcon label="Has linked rows" testid="qv-row-linked" />
+                            )
+                          }
+                        />
+                      )
+                    : undefined
+                }
+              >
+                <ResultsTable {...tableProps} />
               </GraphPanel>
             )}
             {error && (

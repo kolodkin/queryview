@@ -3,13 +3,19 @@
 // sandboxed dashboard frame, never in the app. See docs/user_guide/dashboard_authoring.md.
 
 import { MAX_LIMIT, parseFieldsAttr, parseOrderByAttr } from './core/dashboard/widgetChannel'
+import { Coverage } from './core/widgets/Coverage'
 import { ParamSelect } from './core/widgets/ParamSelect'
 import { SelectView } from './core/widgets/SelectView'
 import { defineWidget } from './core/widgets/mount'
 
 defineWidget(
   'qv-param',
-  (host) => <ParamSelect name={host.getAttribute('name') ?? ''} />,
+  (host) => (
+    <ParamSelect
+      name={host.getAttribute('name') ?? ''}
+      multiline={host.hasAttribute('multiline')}
+    />
+  ),
   'inline-block',
 )
 
@@ -29,3 +35,16 @@ defineWidget('qv-select-view', (host) => {
     />
   )
 })
+
+// shortcut: attributes are read when the tag is attached, re-attach it to change them
+defineWidget('qv-coverage', (host) => (
+  <Coverage
+    value={host.getAttribute('value')}
+    total={host.getAttribute('total')}
+    query={host.getAttribute('query')}
+    valueColumn={host.getAttribute('value-column')}
+    totalColumn={host.getAttribute('total-column')}
+    emptyText={host.getAttribute('empty-text') ?? 'no values'}
+    color={host.getAttribute('color')}
+  />
+))

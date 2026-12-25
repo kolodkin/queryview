@@ -56,6 +56,7 @@ test("signs in with a header, or with OAuth client credentials", async ({ page, 
 
 // req: explorer, graphql, fields
 // req: explorer, graphql, rows
+// req: explorer, graphql, no where
 test("the Explorer lists root query fields and browses one", async ({ page, seeds, shot }) => {
   await connectGraphql(page, await seeds.graphql());
   await page.getByTestId("nav-explorer").click();
@@ -65,6 +66,8 @@ test("the Explorer lists root query fields and browses one", async ({ page, seed
   const rows = page.getByTestId("explorer-output").locator("tbody tr");
   await expect(rows).toHaveCount(3);
   await expect(rows.first()).toContainText("item-001");
+  await expect(page.getByTestId("field-pickers")).toBeVisible();
+  await expect(page.getByTestId("explorer-where")).toHaveCount(0);
   // A field that only wraps a list shows the list's rows.
   await tableRow(page, "itemPage").click();
   await expect(rows).toHaveCount(100);

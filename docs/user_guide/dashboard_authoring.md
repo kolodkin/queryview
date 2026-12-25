@@ -68,13 +68,6 @@ By default one failing query or connection fails the whole run.
 An entry without it on the same unknown or locked connection still fails the run,
 so give it to every entry on that connection.
 
-```yaml
-orders_northwind:
-  connection: northwind
-  on_error: report
-  query: SELECT day, count(*) AS orders FROM orders GROUP BY day
-```
-
 ### Skipping a query by a parameter
 
 `when: {param: <name>, has_line: <text>}` runs an entry only while a line of
@@ -85,6 +78,8 @@ that param's value is `<text>`.
   matches nothing.
 - **dashboard, skip, status:** a skipped entry is left out of `window.queries` and reads
   `skipped` in `window.queryStatus`.
+- **dashboard, skip, widget:** a [`<qv-select-view>`](#widgets) over a skipped entry says
+  so.
 - **dashboard, skip, safe:** a skipped entry opens no connection and cannot fail the
   run.
 - **dashboard, skip, undeclared:** a dashboard whose `when` names an undeclared param is
@@ -93,6 +88,7 @@ that param's value is `<text>`.
 ```yaml
 orders_northwind:
   connection: northwind
+  on_error: report
   when: {param: workspace.tenants, has_line: northwind}
   query: SELECT day, count(*) AS orders FROM orders GROUP BY day
 ```
@@ -149,6 +145,9 @@ A federated dashboard also gets two more:
   status, queries, message?}` per connection, `status` `ok`, `failed`, `locked`,
   `unknown` or `skipped`.
 
+- **dashboard, status, stale:** a re-run that fails takes the earlier rows of the queries
+  that failed or were skipped off the page, and keeps the others'.
+
 A failed or skipped query is never in `window.queries`, so check its status
 before reading it:
 
@@ -156,6 +155,7 @@ before reading it:
 for (const [name, s] of Object.entries(window.queryStatus))
   if (s.status === 'failed') show(`${name}: ${s.message}`)
 ```
+
 Load any chart library from a CDN inside the HTML. A minimal dashboard:
 
 ```html
@@ -241,8 +241,9 @@ query's connection.
 - **dashboard, widget, cell template, unknown:** an unknown `{row.<column>}` is left as
   written.
 
-Use placeholders in text and in `href` / `src` only: other attributes (`style`,
-`on…`) get no URL encoding. A column holding a whole URL can't fill an `href` by
+Use placeholders in text, in `href` / `src`, and in the `value` / `total` of a
+[`<qv-coverage>`](#coverage) only: other attributes (`style`, `on…`) get no URL
+encoding. A column holding a whole URL can't fill an `href` by
 itself, since its `://` is encoded too; build the link around an id instead.
 
 **`<qv-param name>`** is the selector for one
@@ -252,6 +253,53 @@ itself, since its `://` is encoded too; build the link around an id instead.
 - **dashboard, params, selector:** choosing a value re-runs the dashboard with it.
 - **dashboard, params, typed:** a text box sends what is typed on Enter or on leaving
   it, and keeps it when another selector changes.
+- **dashboard, params, lines:** with `multiline`, or a value with line breaks, a text box
+  takes several lines, sent on leaving it.
+
+`<qv-param name="workspace.tenants" multiline>` suits a list a
+[`when`](#skipping-a-query-by-a-parameter) reads.
+
+### Coverage
+
+```
+[=========---]  81.4%
+        311 of 382
+```
+
+**`<qv-coverage>`** draws how many of a total are filled:
+
+- **dashboard, coverage, cell:** a bar, the percentage and `311 of 382` under it, the same
+  as a column of a `<qv-select-view>` or bound to row 1 of a query.
+- **dashboard, coverage, follows:** a bound one follows each re-run.
+- **dashboard, coverage, no total:** a total of 0 shows `empty-text`, with no bar.
+- **dashboard, coverage, color:** `color` sets the bar's colour.
+- **dashboard, coverage, label:** the tooltip and `aria-label` read `311 of 382 (81.4%),
+  71 missing`.
+
+```html
+<qv-select-view query="coverage">
+  <template column="with_evidence">
+    <qv-coverage value="{cell}" total="{row.concluded}"></qv-coverage>
+  </template>
+</qv-select-view>
+
+<qv-coverage query="totals" value-column="filled" total-column="total"></qv-coverage>
+```
+
+| Attribute | |
+|---|---|
+| `value`, `total` | numbers, or numeric strings |
+| `query`, `value-column`, `total-column` | instead of `value` and `total`: row 1 of a query in `window.queries`, like a [bound value](#bound-values) |
+| `empty-text` | shown when there is no total; default `no values` |
+| `color` | the bar's colour, any CSS colour; default the theme's accent |
+
+- The percentage rounds down: `100.0%` only when the value equals the total
+  (`3,102 of 3,103` shows `99.9%`). Above zero but under 0.1% shows `<0.1%`.
+- A NULL total shows `empty-text` too, and so does a bound query with no rows or no
+  results, or a column it lacks.
+- A NULL value counts as 0. A value above the total fills the bar, keeps its
+  real percentage and logs a console warning.
+- The text takes the colour around it, right-aligned so cells line up in a column.
 
 ## Dashboard parameters
 
@@ -424,7 +472,8 @@ window.params = [{ name, kind, options: [...], value }, …]
   does anything marked `data-qv-keep`.
 - **dashboard, loading, own style:** the dashboard's own CSS overrides the dimming.
 
-`message` is set when the run failed and the previous results were kept. Controls
+`message` is set when the run failed; the previous results are then kept, less the
+federated queries that failed or were skipped. Controls
 are inputs, dropdowns, buttons, their `<label>`s and `<qv-param>`. Mark `<body>`
 with `data-qv-keep` to keep the whole page lit.
 

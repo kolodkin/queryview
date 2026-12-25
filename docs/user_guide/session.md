@@ -70,11 +70,12 @@ anywhere highlighted.
 - **session, link, no db:** `db` is there only when you pick the database: a
   connection with a [**Database**](./connect.md) set, or a file, has none.
 - **session, link, explorer:** the Explorer adds the table, one `field=<column>` per
-  shown column (none while all are shown), and the sort as
-  `order=<column>:asc|desc`, in order.
+  shown column (none while all are shown), the sort as
+  `order=<column>:asc|desc`, in order, and the
+  [**Where**](./explorer.md#browsing-behavior) condition as `where=<condition>`.
 
 ```
-/explorer?table=orders&field=id&field=total&order=total:desc&connection=sales&db=reporting
+/explorer?table=orders&field=id&field=total&order=total:desc&where=total+%3E+100&connection=sales&db=reporting
 ```
 
 - **session, link, open:** opening such a link opens that connection and database on
@@ -86,6 +87,14 @@ anywhere highlighted.
   keeps the connection's own.
 
 An unknown column in `order` shows the query error.
+
+- **session, link, where:** a link's `where` fills the box and waits for **Enter**, the
+  rows unfiltered until then.
+- **session, link, where ran:** a reload of the tab that ran the condition applies it at
+  once.
+
+**Why:** a condition can do more than filter (Cypher's `LOAD CSV` sends data to any
+address), so a link someone else made must not run one unseen.
 
 ## Refresh, new tabs, and the claim
 

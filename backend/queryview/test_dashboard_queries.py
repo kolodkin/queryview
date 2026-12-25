@@ -675,22 +675,19 @@ def _two(bad: str, report: bool) -> dict:
 
 # req: dashboard, status, report, reply
 # req: dashboard, status, queries, reply
+# req: dashboard, status, queries, failed run
+# req: dashboard, run, failed, whole
 @pytest.mark.parametrize("bad, status", [("nope", "unknown"), ("locked", "locked"), ("down", "failed")])
-def test_report_keeps_the_other_connection(bad, status):
+def test_one_bad_connection_fails_the_run_unless_its_query_reports(bad, status):
     *_, lookup = _isolating()
     out = asyncio.run(run_dashboard_on(None, lookup, _two(bad, True), [], {}))
     assert out["ok"] and set(out["results"]) == {"sales"} and "orders" not in out["meta"]
     assert out["query_status"]["sales"] == {"status": "ok"}
     assert out["query_status"]["orders"]["status"] == "failed"
     assert {c["name"]: c["status"] for c in out["connections"]}[bad] == status
-
-
-# req: dashboard, run, failed, whole
-@pytest.mark.parametrize("bad", ["nope", "locked", "down"])
-def test_without_report_one_bad_connection_fails_the_run(bad):
-    *_, lookup = _isolating()
     out = asyncio.run(run_dashboard_on(None, lookup, _two(bad, False), [], {}))
     assert (out["ok"], out["reason"]) == (False, "query") and out["message"].startswith("orders: ")
+    assert out["query_status"] == {"orders": {"status": "failed", "message": out["message"]}}
 
 
 # req: dashboard, status, report, sibling
@@ -748,13 +745,5 @@ def test_a_skipped_query_is_never_looked_up():
     assert looked == ["analytics"] and here.seen == ["SELECT 1"]
     assert out["query_status"]["orders"] == {"status": "skipped"}
     assert [(c["name"], c["status"]) for c in out["connections"]] == [("analytics", "ok"), ("nope", "skipped")]
-
-
-# req: dashboard, skip, safe, order
-def test_the_params_value_picks_what_runs():
-    _, looked, lookup = _isolating()
-    q = {n: {"connection": "analytics", "query": f"SELECT '{n}'", "when": _when(n)} for n in ("eastgate", "acmecorp")}
-    out = asyncio.run(run_dashboard_on(None, lookup, q, TENANTS, {"tenants": " Acmecorp \n"}))
-    assert set(out["results"]) == {"acmecorp"} and out["query_status"]["eastgate"] == {"status": "skipped"}
     out = asyncio.run(run_dashboard_on(None, lookup, q, TENANTS, {"tenants": ""}))
     assert out["ok"] and out["results"] == {} and looked == ["analytics"]

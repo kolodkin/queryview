@@ -37,9 +37,12 @@ gate: it runs in a disconnected session, or one on a locked connection.
   marks only its own connection `failed`.
 - **dashboard, status, queries, reply:** the reply carries `query_status`, `{name:
   {status, message?}}` per query.
+- **dashboard, status, queries, failed run:** a failed run's `query_status` names only the
+  queries that failed or were skipped.
 
 A connection is `skipped` when every query on it was skipped and no param uses
-it, and `failed` also when it has no database.
+it, and `failed` also when it has no database. A query waiting on a choice is in
+no `query_status`.
 
 A run is **fail-fast**:
 
@@ -68,6 +71,10 @@ is the exception:
 
 Its fan-out values stop at the first failing one.
 
+**Why per entry:** a must-have query stays fatal beside tenants that may fail,
+and a saved dashboard behaves the same whoever runs it. A dashboard-wide field
+would need carrying through the store, git sync, exports and every push.
+
 - **dashboard, skip, line, compare:** both sides are trimmed and compared without case,
   and a blank line matches nothing.
 - **dashboard, skip, undeclared, refused:** a `when` naming a param `params` does not
@@ -75,6 +82,8 @@ Its fan-out values stop at the first failing one.
 - **dashboard, skip, safe, order:** a run resolves the params first, then drops each
   entry whose [`when`](../user_guide/dashboard_authoring.md#skipping-a-query-by-a-parameter)
   is false, and only then looks up the rest of the connections.
+- **dashboard, skip, widget, order:** a widget's query follows the same order: a false
+  `when` is a `400` before its connection is looked up.
 
 A param error still fails the run.
 

@@ -11,6 +11,19 @@ version, anything else the patch version.
 
 ### Added
 
+- Explorer: a **Where** box beside **Order by** filters the table's rows by a
+  condition you type (`total > 100`, or `n.source = 'inferred'` on Neo4j). The
+  URL carries it; opened from a link, it waits for Enter. See
+  [explorer.md](./docs/user_guide/explorer.md#browsing-behavior).
+- Graph: **Fit** brings the drawing back into view, and captions keep their
+  size on screen at any zoom; relationship labels hide below 60% zoom. A
+  neighbourhood graph gets an **Aggregate** switch beside the view buttons and
+  says **Loading…** while a fetch runs. A node's color skips a label every
+  drawn node has, so Neo4j nodes that all carry `Node` differ by type. See
+  [graph.md](./docs/user_guide/graph.md#zoom-and-fit).
+- `<qv-coverage>`: a dashboard tag drawing how many of a total are filled (a
+  bar, the percentage and `311 of 382`), as a `<qv-select-view>` column or
+  bound to row 1 of a query. `color` sets the bar's colour.
 - A `/connect?new=<type>&name=…` link opens the new-connection form filled
   in, leaving **Host** and **Password** for you to type; the agent's skill
   tells it to open one when asked.
@@ -20,6 +33,10 @@ version, anything else the patch version.
   [graphql.md](./docs/architecture/graphql.md).
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
+- Explorer: a Postgres, MySQL or SQLite table whose primary key a foreign key
+  links to another table shows its rows as a graph, with **Table**, **Graph**
+  and **Side by side** views, and marks the rows that have linked rows. See
+  [explorer.md](./docs/user_guide/explorer.md#rows-as-a-graph).
 - **Save** (💾) on a session connection's card, an agent's included, keeps it
   as a saved connection under the same name and config
   (`POST /api/db/connections/save`).
@@ -31,9 +48,15 @@ version, anything else the patch version.
   [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#one-tenant-failing).
   An older QueryView refuses a dashboard using them (`unknown key 'when'`):
   upgrade every QueryView sharing a git-sync repo first.
+- `<qv-param name multiline>` draws a `text` param as a multi-line box: Enter
+  adds a line, and leaving it sends.
 
 ### Changed
 
+- Explorer: picking a row of a neighbourhood graph draws its neighbourhood in
+  place of what was drawn; turn on **Aggregate** to add to it, as before.
+- **Execute** on a federated dashboard re-runs every query, not only the edited
+  ones, so the page's statuses cover the whole run.
 - A new connection under a name already saved asks before replacing it.
 - **Breaking:** a connection the agent adds over MCP belongs to no session:
   every tab lists it, and `new_script`, `new_explorer` and `new_dashboard`
@@ -47,6 +70,10 @@ version, anything else the patch version.
 
 ### Fixed
 
+- Explorer: picking a row on a remote Postgres no longer takes a round trip
+  per foreign key: every linked row comes back in one statement.
+- A page picked in the nav just as the app finished opening is kept, not
+  replaced by the landing page.
 - A Neo4j graph with many labels lists them in the Explorer in one round trip
   per 500 labels, not one per label.
 - A hook that prints more than 1 KB no longer fails: its `print` output is
@@ -56,6 +83,10 @@ version, anything else the patch version.
 - After a change of encryption key, a workspace with a git remote no longer
   answers every request with a 500: it works as one without a remote until you
   enter the remote again.
+- A `<qv-param>` on a text value with line breaks shows a multi-line box.
+  Leaving the one-line box joined the lines and stored the result.
+- A SQLite file that fails to open no longer leaves aiosqlite's worker thread
+  to die with "Event loop is closed".
 
 ### Security
 

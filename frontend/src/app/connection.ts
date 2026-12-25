@@ -109,14 +109,8 @@ export const deleteConnection = (name: string, passphrase = '') =>
   lockCall('DELETE', '/api/db/connections', name, passphrase)
 
 // Keep a session connection as a saved one (docs/user_guide/connect.md#session-connections).
-export async function saveSessionConnection(name: string): Promise<LockResult> {
-  try {
-    const data = await (await postJson('/api/db/connections/save', { name })).json()
-    return data.ok ? { ok: true } : { ok: false, message: data.message ?? 'request failed' }
-  } catch (err) {
-    return { ok: false, message: err instanceof Error ? err.message : 'request failed' }
-  }
-}
+export const saveSessionConnection = (name: string) =>
+  lockCall('POST', '/api/db/connections/save', name, '')
 
 // A saved connection's form values (password blank), for editing it. `locked`
 // means this tab must unlock it first.

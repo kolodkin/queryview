@@ -150,7 +150,8 @@ orders_northwind:
 
 A failed or skipped query is absent from `window.queries`; read why from
 `window.queryStatus[name]` (`{status: ok|failed|skipped, message?}`), never
-treat its absence as no rows.
+treat its absence as no rows. Draw the list's selector as
+`<qv-param name="workspace.tenants" multiline></qv-param>`, one tenant per line.
 
 Two tags save hand-drawing a table or a selector; place them anywhere in the HTML:
 
@@ -163,7 +164,21 @@ Two tags save hand-drawing a table or a selector; place them anywhere in the HTM
 
 `<qv-select-view>` pages the named query (it is then not in `window.queries`);
 a `<template column>` designs a column with `{cell}` and `{row.<column>}`. Put
-placeholders in text or inside `href` / `src` only.
+placeholders in text, inside `href` / `src`, or in a `<qv-coverage>`'s `value` /
+`total` only.
+
+For "how many of the total are filled", `<qv-coverage>` draws the bar, the
+percentage (rounded down) and `311 of 382`, as a column or bound to row 1 of a
+query; `color` sets the bar's colour:
+
+```html
+<qv-select-view query="coverage">
+  <template column="with_evidence">
+    <qv-coverage value="{cell}" total="{row.concluded}"></qv-coverage>
+  </template>
+</qv-select-view>
+<qv-coverage query="totals" value-column="filled" total-column="total"></qv-coverage>
+```
 
 For a KPI, bind any element to row 1 of a column; it updates on every re-run:
 

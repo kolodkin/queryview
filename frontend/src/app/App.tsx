@@ -204,6 +204,16 @@ function DatabaseMenu({
   )
 }
 
+// The landing page of `/`. It reads the live URL: the router can still render `/`
+// while a click made as the session was restored is in flight, and must not undo it.
+function Landing({ to }: { to: string }) {
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (window.location.pathname === '/') navigate(to, { replace: true })
+  }, [navigate, to])
+  return null
+}
+
 // App shell: routing, shared connection state, the connection pill + agent
 // popover, and the armed/SSE remote-control channel. Pages: /connect,
 // /scripts, /explorer, /dashboard.
@@ -781,7 +791,7 @@ function Shell() {
           />
           {/* Only `/` picks a landing page. An unknown path is just a bad URL,
               not a landing question. */}
-          <Route path="/" element={<Navigate to={ready ? '/explorer' : '/connect'} replace />} />
+          <Route path="/" element={<Landing to={ready ? '/explorer' : '/connect'} />} />
           <Route path="*" element={<Navigate to="/connect" replace />} />
         </Routes>
       ) : (

@@ -6,6 +6,8 @@ connect/query/describe by e2e."""
 from __future__ import annotations
 
 import asyncio
+import json
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -88,6 +90,8 @@ def test_list_tables_queries_public_schema_with_estimates(monkeypatch):
 
     class _Conn:
         async def fetch(self, sql):
+            if "pg_constraint" in sql:
+                return []  # no primary keys: see test_list_tables_reports_usable_keys
             captured["sql"] = sql
             return [
                 {"name": "items", "rows": 3, "bytes": 16384, "view": False},
@@ -414,3 +418,317 @@ def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
 def test_a_saved_config_with_a_dropped_key_still_loads():
     data = {"host": "h", "port": 5432, "username": "u", "password": "", "show_all_databases": True}
     assert PostgresDriver().config_from_dict(data) == PgConfig("h", 5432, "u", "")
+
+
+_PKS = [
+    ("orders", "id", "bigint", "int8"),
+    ("customers", "id", "integer", "int4"),
+    ("order_lines", "order_id", "bigint", "int8"),
+    ("order_lines", "line_no", "integer", "int4"),
+    ("events", "at", "timestamp with time zone", "timestamptz"),
+    ("staff", "id", "integer", "int4"),
+    ('Order "Items"', "id", "integer", "int4"),
+    ("line_notes", "id", "integer", "int4"),
+    ("tags", "id", "integer", "int4"),  # no foreign key touches it
+]  # `notes` has no primary key
+_FKS = [
+    ("orders_customer_fkey", "orders", ["customer_id"], "customers", ["id"]),
+    ("lines_order_fkey", "order_lines", ["order_id"], "orders", ["id"]),
+    ("events_order_fkey", "events", ["order_id"], "orders", ["id"]),
+    ("items_order_fkey", 'Order "Items"', ["order_id"], "orders", ["id"]),
+    ("staff_manager_fkey", "staff", ["manager_id"], "staff", ["id"]),
+    ("notes_line_fkey", "line_notes", ["order_id", "line_no"], "order_lines", ["order_id", "line_no"]),
+]
+
+
+_PG_TABLES = ["orders", "order_lines", "events", "notes", "tags"]
+
+
+class _Attr:
+    def __init__(self, name):
+        self.name, self.type = name, type("T", (), {"name": "text"})
+
+
+class _Stmt:
+    """A prepared statement answering `rows`, dicts of one shape."""
+
+    def __init__(self, captured, sql, rows):
+        captured["sql"].append(sql)
+        self.captured, self.rows = captured, rows
+
+    def get_attributes(self):
+        return [_Attr(n) for n in (self.rows[0] if self.rows else {})]
+
+    async def fetch(self, *args):
+        self.captured["args"].extend(args)
+        return [list(r.values()) for r in self.rows]
+
+
+def _fake_graph(monkeypatch, captured, row=None, links=()):
+    """A fake connection over the catalog above: `row` is the picked row
+    (None: no such row), `links` (end, row, key) what each end's statement returns."""
+    captured.update(sql=[], args=[], catalog=0)
+    monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
+
+    class _Txn:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class _Conn:
+        def transaction(self, readonly=False):
+            captured["readonly"] = readonly
+            return _Txn()
+
+        async def fetch(self, sql, *args):
+            if "contype = 'p'" in sql:
+                captured["catalog"] += 1
+                return [dict(zip(("table", "column", "type", "typname"), r, strict=True)) for r in _PKS]
+            if "contype = 'f'" in sql:
+                captured["fk_sql"] = sql
+                return [
+                    dict(zip(("name", "child", "child_cols", "parent", "parent_cols"), r, strict=True)) for r in _FKS
+                ]
+            if "pg_class" in sql:
+                return [{"name": n, "rows": 1, "bytes": 1, "view": False} for n in _PG_TABLES]
+            captured["sql"].append(sql)
+            captured["args"].extend(args)
+            if "row_to_json" in sql:  # every end at once; `end` counts from 1
+                return [{"b": i - 1, "k": k, "p": r if isinstance(r, str) else json.dumps(r)} for i, r, k in links]
+            return [{"key": k} for _, _, k in links]
+
+        async def prepare(self, sql):
+            return _Stmt(captured, sql, [] if row is None else [row])
+
+        async def close(self):
+            pass
+
+    async def fake_connect(c, database, command_timeout=None):
+        return _Conn()
+
+    monkeypatch.setattr("queryview.drivers.postgres._raw_connect", fake_connect)
+    return PostgresDriver(), PgConfig("h", 5432, "u", "")
+
+
+# req: explorer, row graph, key, listed
+def test_list_tables_reports_usable_keys(monkeypatch):
+    d, cfg = _fake_graph(monkeypatch, {})
+    r = asyncio.run(d.list_tables(cfg, "shop"))
+    assert isinstance(r, TablesResult)
+    tables = {t["name"]: t for t in r.tables}
+    assert tables["orders"]["key"] == ["id"]
+    assert tables["order_lines"]["key"] == ["order_id", "line_no"]
+    assert "key" not in tables["events"] and "key" not in tables["notes"]
+    assert "key" not in tables["tags"]  # keyed, but no foreign key links it
+
+
+_ORDER = {"id": 42, "customer_id": 7}
+
+
+# req: explorer, row graph, around, shape
+# req: explorer, row graph, around, node
+# req: explorer, row graph, around, node id
+# req: explorer, row graph, around, relationship
+# req: explorer, row graph, around, quoted
+def test_around_returns_the_row_and_both_sides(monkeypatch):
+    captured = {}
+    links = [(1, {"id": 7, "name": "Ada"}, ["7"]), (2, {"order_id": 42, "line_no": 1, "price": 9.5}, ["42", "1"])]
+    d, cfg = _fake_graph(monkeypatch, captured, _ORDER, links)
+    r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert isinstance(r, RowsResult)
+    assert [(c.name, c.type) for c in r.rows.meta] == [("n", "Node"), ("r", "Relationship"), ("m", "Node")]
+    n, out, m = r.rows.data[0]
+    assert n == {"id": '["orders","42"]', "labels": ["orders"], "properties": {"id": 42, "customer_id": 7}}
+    assert out == {
+        "id": '["orders_customer_fkey",["orders","42"],["customers","7"]]',
+        "type": "orders_customer_fkey",
+        "start": '["orders","42"]',
+        "end": '["customers","7"]',
+        "properties": {},
+    }
+    assert m == {"id": '["customers","7"]', "labels": ["customers"], "properties": {"id": 7, "name": "Ada"}}
+    _, incoming, line = r.rows.data[1]
+    assert incoming["type"] == "lines_order_fkey"
+    assert incoming["start"] == '["order_lines","42","1"]' and incoming["end"] == '["orders","42"]'
+    assert line["id"] == '["order_lines","42","1"]'  # a composite key, in key order
+    assert line["properties"] == {"order_id": 42, "line_no": 1, "price": "9.5"}  # a non-integer number as text
+    assert captured["readonly"] is True
+    assert 300 in captured["args"] and "42" in captured["args"]
+    assert not any("42" in s for s in captured["sql"])  # bound, never spliced
+    # every column of a composite key is in the other row's id
+    assert 'ARRAY[o."order_id"::text, o."line_no"::text]' in captured["sql"][1]
+    assert len(captured["sql"]) == 2  # the row, then every end in one statement
+
+
+# req: explorer, row graph, around, alone
+def test_around_a_row_with_no_relationships_is_one_row_of_nulls(monkeypatch):
+    d, cfg = _fake_graph(monkeypatch, {}, _ORDER)
+    r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert isinstance(r, RowsResult)
+    assert [row[1:] for row in r.rows.data] == [[None, None]] and r.rows.data[0][0]["id"] == '["orders","42"]'
+
+
+# req: explorer, row graph, around, self
+def test_around_self_reference_draws_manager_and_reports_once(monkeypatch):
+    links = [(1, {"id": 1, "manager_id": None}, ["1"]), (2, {"id": 3, "manager_id": 2}, ["3"])]
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, {"id": 2, "manager_id": 1}, links)
+    r = asyncio.run(d.around(cfg, "shop", '["staff","2"]', 300))
+    assert isinstance(r, RowsResult)
+    up, down = r.rows.data[0][1], r.rows.data[1][1]
+    assert (up["start"], up["end"]) == ('["staff","2"]', '["staff","1"]')
+    assert (down["start"], down["end"]) == ('["staff","3"]', '["staff","2"]')
+    assert up["id"] != down["id"]
+    assert captured["sql"][1].count("UNION ALL") == 1  # both ends of the key, in one statement
+
+
+# req: explorer, row graph, around, quoted
+def test_around_quotes_identifiers(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, {"id": 5, "order_id": 42})
+    asyncio.run(d.around(cfg, "shop", '["Order \\"Items\\"","5"]', 300))
+    assert all('"Order ""Items"""' in s for s in captured["sql"])
+    assert not any('Order "Items"' in s for s in captured["sql"])
+
+
+# req: explorer, row graph, key, unusable
+def test_around_skips_a_neighbour_table_without_a_usable_key(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, _ORDER)
+    asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert any('"order_lines"' in s for s in captured["sql"]) and not any('"events"' in s for s in captured["sql"])
+
+
+# req: explorer, row graph, around, refused
+@pytest.mark.parametrize(
+    "node_id, message",
+    [
+        ("nope", "invalid node id"),
+        ('["orders"]', "invalid node id"),
+        ('{"a":1}', "invalid node id"),
+        ('["orders",42]', "invalid node id"),
+        ('["orders","1","2"]', "no such table or key"),
+        ('["notes","1"]', "no such table or key"),
+        ('["events","2026-01-01"]', "no such table or key"),
+    ],
+)
+def test_around_rejects_an_unusable_id(monkeypatch, node_id, message):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, _ORDER)
+    r = asyncio.run(d.around(cfg, "shop", node_id, 300))
+    assert isinstance(r, Err) and r.message == message
+    assert captured["sql"] == []  # nothing fetched
+
+
+# req: explorer, row graph, around, refused
+def test_around_a_deleted_row_is_row_not_found(monkeypatch):
+    d, cfg = _fake_graph(monkeypatch, {})
+    r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert isinstance(r, Err) and r.message == "row not found"
+
+
+# req: explorer, row graph, around, composite
+def test_around_matches_every_column_of_a_composite_key(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, {"order_id": 42, "line_no": 1})
+    asyncio.run(d.around(cfg, "shop", '["order_lines","42","1"]', 300))
+    picked = 't."order_id" = $1::text::bigint AND t."line_no" = $2::text::integer'
+    assert picked in captured["sql"][0] and picked in captured["sql"][1]
+    assert any('ON o."order_id" = t."order_id" AND o."line_no" = t."line_no"' in s for s in captured["sql"])
+    assert all(b.endswith("LIMIT $3)") for b in captured["sql"][1].split(" UNION ALL "))
+    assert captured["args"][:5] == ["42", "1", "42", "1", 300]  # the row, then each end's
+
+
+# req: explorer, row graph, around, values
+def test_around_values_survive_the_browser_like_a_page_row(monkeypatch):
+    big = (
+        '{"id":7,"ref":9007199254740993,"amount":1234.50,"rate":1.5,"raw":"\\\\x6869","on":"2026-01-02T03:04:05+00:00"}'
+    )
+    d, cfg = _fake_graph(monkeypatch, {}, {"id": 42, "customer_id": 7, "total": Decimal("0.10")}, [(1, big, ["7"])])
+    r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert isinstance(r, RowsResult)
+    n, _, m = r.rows.data[0]
+    assert n["properties"]["total"] == "0.10"  # the picked row as /api/db/query writes it
+    # A neighbour as its row_to_json: a big integer and any other number as text, bytea as hex.
+    assert m["properties"] == {
+        "id": 7,
+        "ref": "9007199254740993",
+        "amount": "1234.50",
+        "rate": "1.5",
+        "raw": "\\x6869",
+        "on": "2026-01-02T03:04:05+00:00",
+    }
+
+
+# req: explorer, row graph, key, partitioned
+def test_around_reads_a_partitioned_key_once(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, _ORDER)
+    asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert "k.conparentid = 0" in captured["fk_sql"]  # not once more per partition
+
+
+# req: explorer, row graph, linked, page
+def test_linked_returns_the_ids_that_have_a_link(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, links=[(None, None, ["42"])])
+    r = asyncio.run(d.linked(cfg, "shop", ['["orders","42"]', '["orders","43"]']))
+    assert r == ['["orders","42"]']
+    (sql,) = captured["sql"]
+    assert "unnest($1::text[]) AS p(c1)" in sql and 't."id" = p.c1::bigint' in sql
+    assert sql.count("EXISTS") == 3  # customers, order_lines, Order "Items"; not events
+    assert captured["args"] == [["42", "43"]] and captured["readonly"] is True
+
+
+# req: explorer, row graph, linked, composite
+def test_linked_matches_every_column_of_a_composite_key(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, links=[(None, None, ["42", "2"])])
+    r = asyncio.run(d.linked(cfg, "shop", ['["order_lines","42","1"]', '["order_lines","42","2"]']))
+    assert r == ['["order_lines","42","2"]']
+    assert "unnest($1::text[], $2::text[]) AS p(c1, c2)" in captured["sql"][0]
+    assert 't."order_id" = p.c1::bigint AND t."line_no" = p.c2::integer' in captured["sql"][0]
+    assert captured["args"] == [["42", "42"], ["1", "2"]]
+
+
+# req: explorer, row graph, linked, none
+def test_linked_asks_nothing_for_no_ids_or_a_table_no_key_touches(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured)
+    assert asyncio.run(d.linked(cfg, "shop", [])) == []
+    assert asyncio.run(d.linked(cfg, "shop", ['["tags","1"]'])) == []
+    assert captured["sql"] == []
+
+
+# req: explorer, row graph, linked, refused
+@pytest.mark.parametrize(
+    "ids, message",
+    [
+        (["nope"], "invalid node id"),
+        (['["orders","1"]', '["customers","1"]'], "invalid node id"),  # one table a call
+        (['["notes","1"]'], "no such table or key"),
+        (['["orders","1","2"]'], "no such table or key"),
+    ],
+)
+def test_linked_rejects_unusable_ids(monkeypatch, ids, message):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured)
+    r = asyncio.run(d.linked(cfg, "shop", ids))
+    assert isinstance(r, Err) and r.message == message and captured["sql"] == []
+
+
+# req: explorer, row graph, catalog
+def test_the_catalog_is_read_once_until_the_table_list_reloads(monkeypatch):
+    captured = {}
+    d, cfg = _fake_graph(monkeypatch, captured, _ORDER)
+    asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    asyncio.run(d.linked(cfg, "shop", ['["orders","42"]']))
+    assert captured["catalog"] == 1
+    asyncio.run(d.around(cfg, "other", '["orders","42"]', 300))  # another database
+    assert captured["catalog"] == 2
+    asyncio.run(d.list_tables(cfg, "shop"))  # a reload reads it afresh
+    asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
+    assert captured["catalog"] == 3
