@@ -1,11 +1,21 @@
 """The hook MCP tools: an agent drafts and tries hooks; the user saves."""
 
 import asyncio
+import sqlite3
 
+import duckdb
 import pytest
+from fastapi.testclient import TestClient
 
-from . import hooks, remote, sessions
-from .mcp_server import _NEW_NAME, list_hooks, push_hook, run_hook
+from . import hook_schedule, hooks, remote, sessions
+from .conftest import app
+from .connect import _save_active_connection
+from .drivers import DRIVERS
+from .drivers.base import QueryRows, RowsResult
+from .drivers.clickhouse import ChConfig
+from .drivers.duckdb import DuckConfig
+from .drivers.sqlite import SqliteConfig
+from .mcp_server import _FILE_REFUSED, _NEW_NAME, list_hooks, push_hook, run_hook
 
 OK = 'async def hook():\n    return "alpha,beta"\n'
 BAD = 'async def hook():\n    raise ValueError("bad feed")\n'
@@ -125,3 +135,68 @@ def test_list_hooks_is_the_sessions_workspace(rid, default_ws_id):
     listed = _run(list_hooks(rid))["hooks"]
     assert [(h["name"], h["every"]) for h in listed] == [("mcp_listed", 120)]
     assert "script" not in listed[0]
+
+
+def _query(conn):
+    return f'async def hook():\n    return str(await query("{conn}", "SELECT n FROM orders"))\n'
+
+
+@pytest.fixture
+def files(tmp_path, monkeypatch):
+    """Saved connections: a DuckDB and a SQLite file in and out of AGENT_FILE_PATHS
+    ("rh-<kind>-in", "rh-<kind>-out"), a DuckDB folder in them, and `:memory:`."""
+    allowed, outside = tmp_path / "analytics", tmp_path / "hr"
+    for where, folder in (("in", allowed), ("out", outside)):
+        folder.mkdir()
+        duck, lite = folder / "orders.duckdb", folder / "orders.sqlite"
+        duckdb.connect(str(duck)).execute("CREATE TABLE orders AS SELECT 7 AS n").close()
+        con = sqlite3.connect(lite)
+        con.execute("CREATE TABLE orders AS SELECT 7 AS n")
+        con.commit()
+        con.close()
+        _run(_save_active_connection(f"rh-duck-{where}", DuckConfig(str(duck)), "duckdb"))
+        _run(_save_active_connection(f"rh-lite-{where}", SqliteConfig(str(lite)), "sqlite"))
+    _run(_save_active_connection("rh-folder", DuckConfig(str(allowed)), "duckdb"))
+    _run(_save_active_connection("rh-memory", DuckConfig(":memory:"), "duckdb"))
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
+
+
+REFUSED = {"ok": False, "message": f"RuntimeError: {_FILE_REFUSED}"}
+
+
+# req: architecture/mcp/run-hook, architecture/mcp/agent-file-paths
+@pytest.mark.parametrize("conn", ["rh-duck-out", "rh-lite-out", "rh-folder", "rh-memory"])
+def test_run_hook_refuses_a_file_outside_the_agent_paths(rid, files, conn):
+    assert _run(run_hook(rid, script=_query(conn))) == REFUSED
+
+
+# req: architecture/mcp/run-hook, architecture/mcp/agent-file-paths
+@pytest.mark.parametrize("conn", ["rh-duck-in", "rh-lite-in"])
+def test_run_hook_reads_a_file_only_while_a_path_covers_it(rid, files, conn, monkeypatch):
+    assert _run(run_hook(rid, script=_query(conn))) == {"ok": True, "value": "[[7]]"}
+    monkeypatch.delenv("AGENT_FILE_PATHS")
+    assert _run(run_hook(rid, script=_query(conn))) == REFUSED
+
+
+# req: architecture/mcp/run-hook, architecture/mcp/agent-file-paths
+def test_run_hook_queries_a_network_connection(rid, monkeypatch):
+    async def one_row(*_):
+        return RowsResult(QueryRows([], [[7]]))
+
+    monkeypatch.delenv("AGENT_FILE_PATHS", raising=False)
+    monkeypatch.setattr(DRIVERS["clickhouse"], "run_sql", one_row)
+    cfg = ChConfig("db.example.internal", 8123, "u", "p", database="sales_reporting")
+    _run(_save_active_connection("rh-net", cfg, "clickhouse"))
+    assert _run(run_hook(rid, script=_query("rh-net"))) == {"ok": True, "value": "[[7]]"}
+
+
+# req: architecture/hooks/host-query
+@pytest.mark.parametrize("conn", ["rh-duck-out", "rh-lite-out"])
+def test_run_now_and_the_schedule_read_any_saved_file(files, default_ws_id, wipe_workspace_entities, conn):
+    r = TestClient(app).post("/api/hooks/run", json={"script": _query(conn)})
+    assert r.json() == {"ok": True, "value": "[[7]]"}
+    wipe_workspace_entities(default_ws_id)
+    _run(hooks.upsert_hook("rh_watch", _query(conn), 600, [], workspace_id=default_ws_id))
+    _run(hook_schedule.tick())
+    assert (hook_schedule.status(default_ws_id, "rh_watch") or {}).get("value") == "[[7]]"
+    wipe_workspace_entities(default_ws_id)

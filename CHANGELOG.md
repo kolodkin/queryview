@@ -81,6 +81,14 @@ version, anything else the patch version.
 - A SQLite file that fails to open no longer leaves aiosqlite's worker thread
   to die with "Event loop is closed".
 
+### Security
+
+- The agent's `run_hook` no longer reads DuckDB and SQLite files outside
+  `AGENT_FILE_PATHS`: a script's `query()` on such a saved connection is now
+  refused, on every one when the variable is unset. **Run now** and scheduled
+  hooks still use any saved connection. See
+  [mcp.md](./docs/architecture/mcp.md#agent-file-paths).
+
 ## [0.1.0] - 2026-12-21
 
 Query text is named `query` instead of `sql`: on a Neo4j connection it is

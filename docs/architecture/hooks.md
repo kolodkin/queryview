@@ -57,6 +57,8 @@ runs one statement through the driver's read-only `run_query`, at most 1,000
 rows, on the saved connection of that name. A locked connection is refused
 (`connection "warehouse" is locked`): a scheduled run has no tab to unlock it
 from, and **Run now** follows the same rule so that it predicts the schedule.
+The agent's `run_hook` also refuses files outside the
+[agent file paths](./mcp.md#agent-file-paths).
 
 <!-- req: host-fetch -->
 `await fetch(url, params=None, headers=None)` sends a GET and returns the
