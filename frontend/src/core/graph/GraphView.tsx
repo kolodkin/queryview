@@ -12,7 +12,7 @@ import { zoomText } from './zoomText'
 
 // One color per label (colorLabel's), by the label's place in the page's
 // sorted list: a label keeps its color whichever chip is picked. Each is a
-// highlight, the color and its shade, the stops of the circle's gradient.
+// highlight, the color and its shade, the stops of the circle's diagonal gradient.
 const PALETTE = [
   ['#bfdbfe', '#60a5fa', '#2563eb'],
   ['#fbcfe8', '#f472b6', '#db2777'],
@@ -32,17 +32,13 @@ const STYLE: cytoscape.StylesheetJson = [
   {
     selector: 'node',
     style: {
-      'background-fill': 'radial-gradient',
+      'background-fill': 'linear-gradient',
+      'background-gradient-direction': 'to-bottom-right',
       'background-gradient-stop-colors': STOPS,
       'background-gradient-stop-positions': [0, 55, 100],
       'border-width': 1,
       'border-color': 'data(light)',
       'border-opacity': 0.5,
-      // A soft glow of the node's own color.
-      'underlay-color': 'data(color)',
-      'underlay-opacity': 0.18,
-      'underlay-padding': 7,
-      'underlay-shape': 'ellipse',
       width: 'data(size)',
       height: 'data(size)',
       label: 'data(label)',
@@ -74,7 +70,6 @@ const STYLE: cytoscape.StylesheetJson = [
       'border-width': 3,
       'border-color': '#f8fafc',
       'border-opacity': 1,
-      'underlay-opacity': 0.4,
     },
   },
   {
