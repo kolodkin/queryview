@@ -39,7 +39,7 @@ async function answerPrompt(page: Page, passphrase: string): Promise<void> {
   await page.getByTestId("passphrase-submit").click();
 }
 
-// req: connect/session-only/save
+// req: connect, session only, save
 test("Save keeps a session connection as a saved one", async ({ page, seeds, baseURL }) => {
   const seed = await seeds.duckdb();
   await connect(page, DUCK, seed);
@@ -62,7 +62,8 @@ test("Save keeps a session connection as a saved one", async ({ page, seeds, bas
   }
 });
 
-// req: connect/edit/form, connect/edit/saved
+// req: connect, edit, form
+// req: connect, edit, saved
 test("edit reopens the form on the saved values", async ({ page, seeds }) => {
   const seed = await seeds.duckdb();
   await connect(page, DUCK, seed);
@@ -84,7 +85,7 @@ test("edit reopens the form on the saved values", async ({ page, seeds }) => {
   await expect(card(page, DUCK.id)).toHaveCount(1);
 });
 
-// req: connect/read-only/saved
+// req: connect, read only, saved
 test("read-only is saved with the connection and can be switched off", async ({ duckPage: page }) => {
   const reopen = async () => {
     await openConnect(page);
@@ -109,7 +110,7 @@ test("read-only is saved with the connection and can be switched off", async ({ 
   await expect(page.getByTestId("conn-read-only")).not.toBeChecked();
 });
 
-// req: connect/delete/confirm
+// req: connect, delete, confirm
 test("delete drops the card and disconnects", async ({ duckPage: page }) => {
   await openConnect(page);
   page.once("dialog", (d) => d.dismiss());
@@ -121,7 +122,10 @@ test("delete drops the card and disconnects", async ({ duckPage: page }) => {
   await expect(page.getByTestId("connection-status")).toHaveCount(0);
 });
 
-// req: connect/lock/card, connect/lock/edit, connect/lock/delete, connect/lock/asks
+// req: connect, lock, card
+// req: connect, lock, edit
+// req: connect, lock, delete
+// req: connect, lock, asks
 test("a locked connection edits and deletes with its passphrase", async ({ duckPage: page }) => {
   await openConnect(page);
   const c = card(page, DUCK.id);
@@ -151,8 +155,12 @@ test("a locked connection edits and deletes with its passphrase", async ({ duckP
   await expect(c).toHaveCount(0);
 });
 
-// req: connect/lock/card, connect/lock/agent, connect/lock/rest, connect/lock/tab, connect/lock/asks
-// req: connect/lock/remove
+// req: connect, lock, card
+// req: connect, lock, agent
+// req: connect, lock, rest
+// req: connect, lock, tab
+// req: connect, lock, asks
+// req: connect, lock, remove
 test("locked connection keeps the agent out", async ({ duckPage: page, baseURL }) => {
   const sessionId = await armRemote(page);
   const mcp = (tool: string, args: Record<string, unknown>) => mcpCall(baseURL!, tool, { session_id: sessionId, ...args });
@@ -212,7 +220,9 @@ test("locked connection keeps the agent out", async ({ duckPage: page, baseURL }
   expect((await mcp("run_query", { query: "SELECT 1" })).ok).toBeTruthy();
 });
 
-// req: connect/files/paths, connect/agent/add, connect/agent/use
+// req: connect, files, paths
+// req: connect, agent, add
+// req: connect, agent, use
 test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", async ({ page, context, seeds, baseURL }, testInfo) => {
   test.skip(Boolean(process.env.BASE_URL), "needs a backend this suite starts, which sets AGENT_FILE_PATHS");
   const outside = testInfo.outputPath("outside.duckdb");
@@ -240,7 +250,9 @@ test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", as
   }
 });
 
-// req: connect/link/fills, connect/link/host, connect/link/spent
+// req: connect, link, fills
+// req: connect, link, host
+// req: connect, link, spent
 test("a link fills the new-connection form, leaving host and password to type", async ({ page }) => {
   const name = `linked-${uid()}`;
   const typed = "host=db.example.internal&password=x"; // never read from a link
@@ -255,7 +267,7 @@ test("a link fills the new-connection form, leaving host and password to type", 
   await expect(page).toHaveURL(/\/connect$/);
 });
 
-// req: connect/add/replace
+// req: connect, add, replace
 test("a new connection under a saved name asks before replacing it", async ({ page, seeds }) => {
   const name = `taken-${uid()}`;
   const path = await seeds.duckdb();
@@ -285,7 +297,8 @@ test("a new connection under a saved name asks before replacing it", async ({ pa
   await expect(page.getByTestId("duckdb-form")).toHaveCount(0);
 });
 
-// req: connect/add/test, connect/add/back
+// req: connect, add, test
+// req: connect, add, back
 test("Test connection and the way back save nothing", async ({ page, seeds }) => {
   const name = `tested-${uid()}`;
   await openConnect(page);
@@ -301,7 +314,8 @@ test("Test connection and the way back save nothing", async ({ page, seeds }) =>
   await expect(page.getByTestId("connection-status")).toHaveCount(0);
 });
 
-// req: connect/drivers/sqlite, connect/drivers/file
+// req: connect, drivers, sqlite
+// req: connect, drivers, file
 test("sqlite wants an existing file, and opens it without a picker", async ({ page, seeds }, testInfo) => {
   const missing = testInfo.outputPath("missing.db");
   await openConnect(page);
@@ -321,7 +335,7 @@ test("sqlite wants an existing file, and opens it without a picker", async ({ pa
   await expect(page.getByTestId("db-picker")).toHaveCount(0);
 });
 
-// req: connect/open/failed
+// req: connect, open, failed
 test("a card that fails to open says why under the cards", async ({ page, seeds, baseURL }) => {
   await seeds.testDb();
   const name = `gone-${uid()}`;
@@ -343,7 +357,7 @@ test("a card that fails to open says why under the cards", async ({ page, seeds,
   }
 });
 
-// req: connect/session-only/add
+// req: connect, session only, add
 test("a session-only connection is this session's alone", async ({ page, seeds, baseURL }) => {
   const name = `mine-${uid()}`;
   await openConnect(page);
@@ -361,7 +375,9 @@ test("a session-only connection is this session's alone", async ({ page, seeds, 
   expect(await names(`other-${uid()}`)).not.toContain(name);
 });
 
-// req: connect/agent/badge, connect/agent/refresh, connect/agent/metadata
+// req: connect, agent, badge
+// req: connect, agent, refresh
+// req: connect, agent, metadata
 test("the agent's connection appears on an armed tab, badged, without its credentials", async ({ page, seeds, baseURL }) => {
   await connect(page, CH, await seeds.testDb());
   await openConnect(page);
@@ -383,7 +399,7 @@ test("the agent's connection appears on an armed tab, badged, without its creden
   await expect(card(page, name)).toHaveCount(0);
 });
 
-// req: connect/delete/sessions
+// req: connect, delete, sessions
 test("deleting a connection disconnects the other sessions on it", async ({ page, seeds, baseURL }) => {
   const name = `shared-${uid()}`;
   await openConnect(page);
@@ -399,7 +415,8 @@ test("deleting a connection disconnects the other sessions on it", async ({ page
 });
 
 for (const c of [DUCK, caseById("sqlite")]) {
-  // req: query/files/duckdb, query/files/sqlite
+  // req: query, files, duckdb
+  // req: query, files, sqlite
   test(`a query reaches no file but its own [${c.id}]`, async ({ page, seeds, baseURL }, testInfo) => {
     await connect(page, c, await seeds[c.seed]());
     const session_id = await armRemote(page);

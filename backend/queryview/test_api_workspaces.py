@@ -14,15 +14,18 @@ from queryview import connect, sessions
 from queryview.conftest import app
 
 
-# req: workspace/manage/routes
+# req: workspace, manage, routes
 def test_list_includes_default():
     c = TestClient(app)
     names = [w["name"] for w in c.get("/api/workspaces").json()["workspaces"]]
     assert "default" in names
 
 
-# req: workspace/manage/routes, workspace/manage/unreachable, workspace/manage/token/stripped
-# req: workspace/manage/remote-kept, workspace/delete/empty/sessions
+# req: workspace, manage, routes
+# req: workspace, manage, unreachable
+# req: workspace, manage, token, stripped
+# req: workspace, manage, remote kept
+# req: workspace, delete, empty, sessions
 def test_create_list_update_delete_round_trip():
     c = TestClient(app)
     r = c.post(
@@ -52,7 +55,7 @@ def test_create_list_update_delete_round_trip():
     assert c.delete("/api/workspaces/t6-rt2").status_code == 404
 
 
-# req: workspace/manage/taken/conflict
+# req: workspace, manage, taken, conflict
 def test_create_validation_and_conflict():
     c = TestClient(app)
     assert c.post("/api/workspaces", json={}).status_code == 400
@@ -60,7 +63,7 @@ def test_create_validation_and_conflict():
     assert c.post("/api/workspaces", json={"name": "t6-dup"}).status_code == 409
 
 
-# req: dashboard/workspace-value/push/api
+# req: dashboard, workspace value, push, api
 def test_put_a_workspace_value():
     c = TestClient(app)
     url = "/api/workspaces/default/values/pushed_list"
@@ -71,7 +74,7 @@ def test_put_a_workspace_value():
     assert r.json()["params"][0]["value"] == "alpha,beta"
 
 
-# req: dashboard/workspace-value/push/refused
+# req: dashboard, workspace value, push, refused
 def test_put_a_workspace_value_refuses_bad_input():
     c = TestClient(app)
     url = "/api/workspaces/default/values/pushed_list"
@@ -85,7 +88,7 @@ def test_put_a_workspace_value_refuses_bad_input():
     assert c.put("/api/workspaces/no_such_ws/values/pushed_list", json={"value": "x"}).status_code == 404
 
 
-# req: storage/encryption/key/changed/remote
+# req: storage, encryption, key, changed, remote
 def test_a_remote_saved_under_another_key_is_entered_again(tmp_path, monkeypatch, clone_base):
     bare = tmp_path / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)

@@ -118,7 +118,7 @@ def fake_bolt(monkeypatch, replies):
     return log
 
 
-# req: query/cypher/values/graph
+# req: query, cypher, values, graph
 def test_graph_values_become_plain_json():
     assert to_cell(ada) == {"id": "4:x:0", "labels": ["Person"], "properties": {"name": "Ada"}}
     assert to_cell(knows) == {
@@ -132,24 +132,24 @@ def test_graph_values_become_plain_json():
     assert to_cell([ada, {"k": Date(2026, 1, 2)}, 2**60]) == [to_cell(ada), {"k": "2026-01-02"}, str(2**60)]
 
 
-# req: query/cypher/values/text
+# req: query, cypher, values, text
 def test_dates_and_durations_inside_properties_become_text():
     node = Node(g, "4:x:5", 5, ["Event"], {"at": DateTime(2026, 1, 2, 3, 4, 5), "took": Duration(days=2)})
     assert to_cell(node)["properties"] == {"at": "2026-01-02T03:04:05.000000000", "took": "P2D"}
 
 
-# req: query/cypher/values/text
+# req: query, cypher, values, text
 def test_a_point_is_text_not_a_list_of_coordinates():  # a point is a tuple underneath
     assert to_cell(CartesianPoint((1.0, 2.0))) == "CartesianPoint(1.0, 2.0)"
     assert type_name(CartesianPoint((1.0, 2.0))) == "CartesianPoint"
 
 
-# req: query/cypher/values/labels
+# req: query, cypher, values, labels
 def test_labels_are_sorted_in_a_node():  # frozenset order must not leak
     assert to_cell(Node(g, "4:x:9", 9, ["B", "A"], {}))["labels"] == ["A", "B"]
 
 
-# req: query/cypher/types/first-value
+# req: query, cypher, types, first value
 def test_a_column_is_typed_after_its_first_non_null_value():
     rows = to_rows(["n", "x", "e"], [[None, 1, None], [ada, 2, None]])
     assert rows.meta == [Column("n", "Node"), Column("x", "Integer"), Column("e", "")]
@@ -170,7 +170,7 @@ def test_type_names():
     ]
 
 
-# req: explorer/neo4j/nodes/quoted
+# req: explorer, neo4j, nodes, quoted
 def test_browse_query_quotes_the_label():
     assert browse_query("Person") == "MATCH (n:`Person`) RETURN n"
     assert browse_query("My `odd` Label") == "MATCH (n:`My ``odd`` Label`) RETURN n"
@@ -178,7 +178,8 @@ def test_browse_query_quotes_the_label():
     assert browse_query("X\\u0060) RETURN 1 //") == "MATCH (n:`X\\u005cu0060) RETURN 1 //`) RETURN n"
 
 
-# req: explorer/neo4j/labels/counts, explorer/tables/estimates/drivers
+# req: explorer, neo4j, labels, counts
+# req: explorer, tables, estimates, drivers
 def test_list_tables_lists_labels_with_counts(monkeypatch):
     log = fake_bolt(
         monkeypatch,
@@ -201,7 +202,7 @@ def test_list_tables_lists_labels_with_counts(monkeypatch):
     assert log.closed == 1  # one connection for the labels and their counts
 
 
-# req: connect/neo4j/databases
+# req: connect, neo4j, databases
 def test_list_databases_hides_system_and_honours_a_narrowed_config(monkeypatch):
     log = fake_bolt(monkeypatch, {DATABASES: (["name"], [["neo4j"]]), "RETURN 1": (["1"], [[1]])})
     assert asyncio.run(DRIVER.list_databases(CFG)) == DatabasesResult(["neo4j"])
@@ -210,7 +211,7 @@ def test_list_databases_hides_system_and_honours_a_narrowed_config(monkeypatch):
     assert [(text, database) for text, _, database, _ in log.runs] == [(DATABASES, None), ("RETURN 1", "sales")]
 
 
-# req: connect/neo4j/bolt
+# req: connect, neo4j, bolt
 def test_connects_over_bolt_with_the_login_or_without_one(monkeypatch):
     log = fake_bolt(monkeypatch, {"RETURN 1": (["1"], [[1]])})
     assert asyncio.run(DRIVER.test(CFG)) == {"ok": True, "message": "Connected — RETURN 1 returned 1"}
@@ -219,7 +220,7 @@ def test_connects_over_bolt_with_the_login_or_without_one(monkeypatch):
     assert log.auth == [("u", "p"), None]
 
 
-# req: connect/neo4j/failed
+# req: connect, neo4j, failed
 def test_a_failed_connect_is_an_err_not_a_raise(monkeypatch):
     down = ServiceUnavailable("Couldn't connect to h:7687")
     log = fake_bolt(monkeypatch, {DATABASES: down, "RETURN 1": down, "CALL db.labels()": down})
@@ -234,7 +235,8 @@ NAMES = "MATCH (n) RETURN n.name"
 NAME_ROWS = (["n.name"], [["a"], ["b"], ["c"], ["d"]])
 
 
-# req: query/cypher/paging/as-written, query/timeout/applies/drivers
+# req: query, cypher, paging, as written
+# req: query, timeout, applies, drivers
 def test_a_page_skips_offset_and_runs_the_query_as_written(monkeypatch):
     log = fake_bolt(monkeypatch, {NAMES: NAME_ROWS})
     r = asyncio.run(DRIVER.run_query(CFG, NAMES, "neo4j", 2, 1, None))
@@ -243,7 +245,7 @@ def test_a_page_skips_offset_and_runs_the_query_as_written(monkeypatch):
     assert log.fetched == [1, 2]  # the stream is read only as far as the page
 
 
-# req: query/cypher/paging/skip
+# req: query, cypher, paging, skip
 def test_a_deep_page_drops_the_skipped_rows_a_thousand_at_a_time(monkeypatch):
     log = fake_bolt(monkeypatch, {NAMES: (["n.name"], [[i] for i in range(2600)])})
     r = asyncio.run(DRIVER.run_query(CFG, NAMES, "neo4j", 2, 2500, None))
@@ -251,7 +253,7 @@ def test_a_deep_page_drops_the_skipped_rows_a_thousand_at_a_time(monkeypatch):
     assert log.fetched == [1000, 1000, 500, 2]
 
 
-# req: query/cypher/paging/past-the-end
+# req: query, cypher, paging, past the end
 def test_paging_past_the_end_is_an_empty_page(monkeypatch):
     fake_bolt(monkeypatch, {NAMES: NAME_ROWS})
     r = asyncio.run(DRIVER.run_query(CFG, NAMES, "neo4j", 2, 10, None))
@@ -265,7 +267,7 @@ def test_a_query_with_no_columns_is_an_empty_result(monkeypatch):
     assert isinstance(r, RowsResult) and r.rows.meta == [] and r.rows.data == []
 
 
-# req: query/cypher/order/columns
+# req: query, cypher, order, columns
 def test_order_by_wraps_with_the_columns_in_their_own_order():
     order = "ORDER BY `name` DESC"
     assert sorted_query("MATCH (a) RETURN a.name AS name, a;", ["name", "a"], order, 5, 10) == (
@@ -274,7 +276,7 @@ def test_order_by_wraps_with_the_columns_in_their_own_order():
     assert "RETURN `odd ``key```, `b` ORDER" in sorted_query("RETURN 1", ["odd `key`", "b"], "ORDER BY `b` ASC", 1, 0)
 
 
-# req: query/cypher/order/prefix
+# req: query, cypher, order, prefix
 def test_order_by_keeps_a_cypher_prefix_outside_and_drops_a_final_semicolon_before_a_comment():
     order = "ORDER BY `n` ASC"
     assert sorted_query("CYPHER 5 runtime=slotted RETURN 1 AS n; // one", ["n"], order, 1, 0) == (
@@ -286,7 +288,7 @@ def test_order_by_keeps_a_cypher_prefix_outside_and_drops_a_final_semicolon_befo
     )
 
 
-# req: query/cypher/order/explain
+# req: query, cypher, order, explain
 def test_a_sorted_page_takes_its_columns_from_explain(monkeypatch):
     cypher = "MATCH (a) RETURN a.name AS name, a.age AS age"
     wrapped = sorted_query(cypher, ["name", "age"], "ORDER BY `age` ASC", 2, 4)
@@ -299,7 +301,7 @@ def test_a_sorted_page_takes_its_columns_from_explain(monkeypatch):
     assert [text for text, *_ in log.runs] == [f"EXPLAIN {cypher}", wrapped]
 
 
-# req: query/cypher/order/alias
+# req: query, cypher, order, alias
 def test_order_by_reports_the_servers_alias_error(monkeypatch):
     cypher = "MATCH (a) RETURN a.name"
     wrapped = sorted_query(cypher, ["a.name"], "ORDER BY `a.name` ASC", 10, 0)
@@ -309,7 +311,7 @@ def test_order_by_reports_the_servers_alias_error(monkeypatch):
     assert r == Err("CypherSyntaxError: Expression in CALL { RETURN ... } must be aliased (use AS)")
 
 
-# req: query/cypher/order/backtick
+# req: query, cypher, order, backtick
 def test_sorting_by_a_name_with_a_backtick_is_an_error(monkeypatch):
     log = fake_bolt(monkeypatch, {})
     r = asyncio.run(DRIVER.run_query(CFG, "RETURN 1 AS `a``b`", "neo4j", 10, 0, [{"name": "a`b"}]))
@@ -340,7 +342,8 @@ READS = {
 }
 
 
-# req: query/cypher/read-only/terminate, query/cypher/read-only/escapes
+# req: query, cypher, read only, terminate
+# req: query, cypher, read only, escapes
 @pytest.mark.parametrize("method", sorted(READS))
 @pytest.mark.parametrize(
     "cypher",
@@ -359,7 +362,8 @@ def test_terminate_is_refused_before_it_is_sent(monkeypatch, method, cypher):
     assert log.uri == []
 
 
-# req: query/cypher/read-only/kill, query/cypher/read-only/escapes
+# req: query, cypher, read only, kill
+# req: query, cypher, read only, escapes
 @pytest.mark.parametrize("method", sorted(READS))
 @pytest.mark.parametrize(
     "cypher",
@@ -375,7 +379,7 @@ def test_killing_connections_is_refused_before_it_is_sent(monkeypatch, method, c
     assert log.uri == []
 
 
-# req: query/cypher/read-only/access-mode
+# req: query, cypher, read only, access mode
 @pytest.mark.parametrize("method", sorted(READS))
 def test_every_read_runs_in_read_access_mode(monkeypatch, method):
     # The word inside a string is not the command; an escaped backslash before `u` is no escape.
@@ -386,7 +390,7 @@ def test_every_read_runs_in_read_access_mode(monkeypatch, method):
     assert [mode for _, mode, *_ in log.runs] == [neo4j.READ_ACCESS]
 
 
-# req: query/agent/time-limit
+# req: query, agent, time limit
 def test_run_sql_caps_rows_and_time(monkeypatch):
     log = fake_bolt(monkeypatch, {NAMES: NAME_ROWS})
     r = asyncio.run(DRIVER.run_sql(CFG, NAMES, "neo4j", 3))
@@ -394,8 +398,10 @@ def test_run_sql_caps_rows_and_time(monkeypatch):
     assert log.runs == [(NAMES, neo4j.READ_ACCESS, "neo4j", RUN_SQL_TIMEOUT_SECONDS)]
 
 
-# req: scripts/neo4j/transactions, scripts/neo4j/status/counters, scripts/run/time-limit/drivers
-# req: scripts/run/one-connection/drivers
+# req: scripts, neo4j, transactions
+# req: scripts, neo4j, status, counters
+# req: scripts, run, time limit, drivers
+# req: scripts, run, one connection, drivers
 def test_a_script_runs_each_statement_in_write_mode_and_reports_counters(monkeypatch):
     log = fake_bolt(
         monkeypatch,
@@ -415,7 +421,7 @@ def test_a_script_runs_each_statement_in_write_mode_and_reports_counters(monkeyp
     assert log.closed == 1  # one connection for the whole script
 
 
-# req: scripts/neo4j/status/counters
+# req: scripts, neo4j, status, counters
 def test_status_text():
     counters = SimpleNamespace(nodes_created=2, relationships_created=1, properties_set=0)
     assert status_text(counters) == "2 nodes created, 1 relationship created"
@@ -423,7 +429,8 @@ def test_status_text():
     assert status_text(SimpleNamespace(nodes_created=0)) == "OK"
 
 
-# req: scripts/neo4j/rows, scripts/errors/stop/drivers
+# req: scripts, neo4j, rows
+# req: scripts, errors, stop, drivers
 def test_a_script_stops_at_the_first_failure_and_caps_rows(monkeypatch):
     many = (["i"], [[i] for i in range(SCRIPT_ROW_CAP + 5)])
     log = fake_bolt(monkeypatch, {"UNWIND range(1, 105) AS i RETURN i": many, "RETURN x": syntax_error("no x")})
@@ -434,7 +441,7 @@ def test_a_script_stops_at_the_first_failure_and_caps_rows(monkeypatch):
     assert len(log.runs) == 2  # the third statement never ran
 
 
-# req: query/cypher/error
+# req: query, cypher, error
 def test_a_server_error_is_its_plain_message(monkeypatch):
     refusal = syntax_error("Variable `x` not defined")
     fake_bolt(monkeypatch, {"RETURN x": refusal, "EXPLAIN RETURN x": refusal})

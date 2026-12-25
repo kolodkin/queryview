@@ -93,7 +93,7 @@ def test_run_query_builds_aliased_backtick_sql_and_decodes_json(monkeypatch):
     assert isinstance(csv, TextResult) and csv.text == 'id,doc\n1152921504606846976,"{""a"": 1.5}"'
 
 
-# req: explorer/tables/estimates/drivers
+# req: explorer, tables, estimates, drivers
 def test_list_tables_reads_information_schema(monkeypatch):
     log = _fake(monkeypatch, lambda sql: (ID, [("items", 3, 16384, 0), ("v", None, None, 1)]))
     r = asyncio.run(MySqlDriver().list_tables(CFG, "shop"))
@@ -112,7 +112,9 @@ def test_run_sql_is_read_only_and_capped(monkeypatch):
     assert log["sql"] == ["SET SESSION TRANSACTION READ ONLY", "SHOW TABLES"]
 
 
-# req: scripts/mysql/cap/killed, scripts/errors/stop/drivers, scripts/rows/cap/drivers
+# req: scripts, mysql, cap, killed
+# req: scripts, errors, stop, drivers
+# req: scripts, rows, cap, drivers
 def test_execute_script_kills_a_capped_select_and_stops_at_the_first_error(monkeypatch):
     def results(sql):
         if "missing" in sql:
@@ -137,7 +139,7 @@ def test_execute_script_kills_a_capped_select_and_stops_at_the_first_error(monke
     assert "missing" in out[3].message and len(log["sql"]) == 5
 
 
-# req: scripts/mysql/cap/killed
+# req: scripts, mysql, cap, killed
 def test_a_killed_select_is_not_an_error(monkeypatch):
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)] * (SCRIPT_ROW_CAP + 1)))
     log["close_error"] = OperationalError(1317, "Query execution was interrupted")
@@ -149,7 +151,7 @@ def test_a_killed_select_is_not_an_error(monkeypatch):
     assert not out[0].ok and "Lost connection" in out[0].message
 
 
-# req: scripts/mysql/cap/transaction
+# req: scripts, mysql, cap, transaction
 def test_a_capped_select_in_a_transaction_is_read_to_its_end(monkeypatch):
     # A `FOR UPDATE` in the script's transaction locks only the rows it reaches.
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)] * (SCRIPT_ROW_CAP + 1)))
@@ -158,7 +160,7 @@ def test_a_capped_select_in_a_transaction_is_read_to_its_end(monkeypatch):
     assert out[0].truncated and log["sql"] == ["SELECT id FROM t FOR UPDATE"] and log["drained"] == 1
 
 
-# req: scripts/mysql/cap/no-kill
+# req: scripts, mysql, cap, no kill
 def test_a_failed_kill_falls_back_to_reading_the_rest(monkeypatch):
     def results(sql):
         if sql.startswith("KILL"):
@@ -170,7 +172,7 @@ def test_a_failed_kill_falls_back_to_reading_the_rest(monkeypatch):
     assert out[0].ok and out[0].truncated and log["drained"] == 1
 
 
-# req: scripts/mysql/cap/call
+# req: scripts, mysql, cap, call
 def test_a_capped_call_is_read_to_its_end(monkeypatch):
     # Only a read is killed: a procedure may still write after its first result.
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)] * (SCRIPT_ROW_CAP + 1)))
@@ -264,7 +266,7 @@ def test_time_and_bit_keep_their_values():
     assert _CONV[FIELD_TYPE.BIT](b"\x05") == 5
 
 
-# req: connect/add/named-database/only
+# req: connect, add, named database, only
 def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)]))
     cfg = MySqlConfig("h", 3306, "u", "", "sales_reporting")

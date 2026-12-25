@@ -57,12 +57,12 @@ describe('a workspace value posted with a run', () => {
     { name: 'note', kind: 'text', options: [], value: 'hi' },
   ]
 
-  // req: dashboard/workspace-value/behind/host
+  // req: dashboard, workspace value, behind, host
   test('one the page was merely given is left out, so a page that is behind reads', () => {
     expect(withoutUnchangedWorkspace(valuesOf(given), given)).toEqual({ note: 'hi' })
   })
 
-  // req: dashboard/workspace-value/behind/whole-run
+  // req: dashboard, workspace value, behind, whole run
   test('a run limited to some queries runs them all, so no block keeps an older value', () => {
     expect(queriesToRun(['q1'], given)).toBeNull()
     expect(queriesToRun(['q1'], given.slice(1))).toEqual(['q1'])

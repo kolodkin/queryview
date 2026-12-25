@@ -23,7 +23,7 @@ def _sqlite(tmp_path, name="local"):
     return {"name": name, "type": "sqlite", "path": str(tmp_path / f"{name}.sqlite")}
 
 
-# req: viewer/config/read
+# req: viewer, config, read
 def test_loads_git_and_connections_with_defaults(tmp_path):
     cfg = load_config(_write(tmp_path, {"git": GIT, "connections": [_sqlite(tmp_path)]}))
     assert (cfg.remote, cfg.branch, cfg.sync_interval) == (GIT["remote"], "main", 60)
@@ -33,7 +33,7 @@ def test_loads_git_and_connections_with_defaults(tmp_path):
     assert local.config.path == str(tmp_path / "local.sqlite")
 
 
-# req: viewer/config/read
+# req: viewer, config, read
 def test_reads_branch_interval_and_a_fixed_database(tmp_path):
     pg = {"name": "sales", "type": "postgres", "host": "db.example.internal", "port": 5432, "database": "reporting"}
     doc = {"git": {**GIT, "branch": "live", "sync_interval": 5}, "connections": [_sqlite(tmp_path), pg]}
@@ -43,7 +43,7 @@ def test_reads_branch_interval_and_a_fixed_database(tmp_path):
     assert cfg.connections["sales"].database == "reporting"
 
 
-# req: viewer/config/read
+# req: viewer, config, read
 def test_config_path_reads_the_env_var(monkeypatch, tmp_path):
     monkeypatch.delenv("QV_CONFIG", raising=False)
     assert config_path() == DEFAULT_CONFIG_PATH
@@ -52,13 +52,13 @@ def test_config_path_reads_the_env_var(monkeypatch, tmp_path):
     assert config_path() == tmp_path / "x.yaml"
 
 
-# req: viewer/config/refused
+# req: viewer, config, refused
 def test_a_missing_file_names_the_path(tmp_path):
     with pytest.raises(ConfigError, match="nope.yaml"):
         load_config(tmp_path / "nope.yaml")
 
 
-# req: viewer/config/refused
+# req: viewer, config, refused
 @pytest.mark.parametrize(
     "doc",
     [
@@ -79,7 +79,7 @@ def test_rejects_a_malformed_document(tmp_path, doc):
         load_config(_write(tmp_path, doc))
 
 
-# req: viewer/config/refused
+# req: viewer, config, refused
 @pytest.mark.parametrize("interval", [0, -5, "soon", True, None])
 def test_rejects_a_bad_interval(tmp_path, interval):
     doc = {"git": {**GIT, "sync_interval": interval}, "connections": [_sqlite(tmp_path)]}
@@ -87,7 +87,7 @@ def test_rejects_a_bad_interval(tmp_path, interval):
         load_config(_write(tmp_path, doc))
 
 
-# req: storage/files/strict/server-config
+# req: storage, files, strict, server config
 def test_rejects_an_unknown_key_by_name(tmp_path):
     conn = _sqlite(tmp_path)
     for doc, said in (
@@ -100,48 +100,48 @@ def test_rejects_an_unknown_key_by_name(tmp_path):
         assert str(e.value).endswith(said)
 
 
-# req: viewer/config/refused
+# req: viewer, config, refused
 def test_rejects_duplicate_names(tmp_path):
     doc = {"git": GIT, "connections": [_sqlite(tmp_path), _sqlite(tmp_path)]}
     with pytest.raises(ConfigError, match="connection 'local': duplicate name"):
         load_config(_write(tmp_path, doc))
 
 
-# req: viewer/config/refused
+# req: viewer, config, refused
 def test_rejects_an_unknown_type(tmp_path):
     doc = {"git": GIT, "connections": [{"name": "odd", "type": "oracle"}]}
     with pytest.raises(ConfigError, match="connection 'odd': unknown connection type: oracle"):
         load_config(_write(tmp_path, doc))
 
 
-# req: viewer/config/refused
+# req: viewer, config, refused
 def test_reports_the_drivers_own_validation(tmp_path):
     doc = {"git": GIT, "connections": [{"name": "nopath", "type": "sqlite"}]}
     with pytest.raises(ConfigError, match="connection 'nopath': path required"):
         load_config(_write(tmp_path, doc))
 
 
-# req: viewer/config/database
+# req: viewer, config, database
 def test_requires_a_database_where_the_driver_has_a_picker(tmp_path):
     pg = {"name": "sales", "type": "postgres", "host": "db.example.internal", "port": 5432}
     with pytest.raises(ConfigError, match="connection 'sales': database required"):
         load_config(_write(tmp_path, {"git": GIT, "connections": [pg]}))
 
 
-# req: viewer/config/duckdb-folder
+# req: viewer, config, duckdb folder
 def test_refuses_a_duckdb_folder(tmp_path):
     doc = {"git": GIT, "connections": [{"name": "files", "type": "duckdb", "path": str(tmp_path)}]}
     with pytest.raises(ConfigError, match="connection 'files': a DuckDB folder is not allowed on the server"):
         load_config(_write(tmp_path, doc))
 
 
-# req: viewer/config/duckdb-folder
+# req: viewer, config, duckdb folder
 def test_allows_a_duckdb_file(tmp_path):
     doc = {"git": GIT, "connections": [{"name": "duck", "type": "duckdb", "path": str(tmp_path / "d.duckdb")}]}
     assert load_config(_write(tmp_path, doc)).connections["duck"].type == "duckdb"
 
 
-# req: viewer/config/passwords
+# req: viewer, config, passwords
 def test_errors_never_echo_a_password(tmp_path):
     pg = {"name": "pg", "type": "postgres", "host": "h", "port": "x", "password": "s3cret-example", "database": "d"}
     with pytest.raises(ConfigError) as e:
@@ -149,7 +149,7 @@ def test_errors_never_echo_a_password(tmp_path):
     assert "s3cret-example" not in str(e.value) and "connection 'pg'" in str(e.value)
 
 
-# req: viewer/config/passwords
+# req: viewer, config, passwords
 def test_a_yaml_syntax_error_never_echoes_the_file(tmp_path):
     text = "git: {remote: r}\nconnections:\n  - name: pg\n    password: s3cret-example\n   bad: [\n"
     with pytest.raises(ConfigError) as e:

@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { api, expect, gitConfigured, sessionId, switchWorkspace, test, uid } from "./fixtures";
 
-// req: workspace/switch/own-dashboards
+// req: workspace, switch, own dashboards
 test("switcher isolates dashboards", async ({ page, baseURL }) => {
   // Uses a uniquely-named workspace and cleans it up so reruns are idempotent.
   const ws = `e2e-${uid(6)}`;
@@ -34,7 +34,9 @@ test("switcher isolates dashboards", async ({ page, baseURL }) => {
   }
 });
 
-// req: workspace/switch/own-dashboards, workspace/switch/reload, workspace/default/exists
+// req: workspace, switch, own dashboards
+// req: workspace, switch, reload
+// req: workspace, default, exists
 test("switching lists that workspace's dashboards only", async ({ page, baseURL }) => {
   const ws = `e2e-${uid(6)}`;
   const save = (name: string, workspace: string) =>
@@ -62,8 +64,12 @@ test("switching lists that workspace's dashboards only", async ({ page, baseURL 
   }
 });
 
-// req: workspace/manage/create, workspace/manage/rename, workspace/manage/taken, workspace/manage/token
-// req: workspace/delete/empty, workspace/delete/not-empty
+// req: workspace, manage, create
+// req: workspace, manage, rename
+// req: workspace, manage, taken
+// req: workspace, manage, token
+// req: workspace, delete, empty
+// req: workspace, delete, not empty
 test("the manage panel creates, renames and deletes a workspace", async ({ page, baseURL }) => {
   const [first, renamed] = [`e2e-${uid(6)}`, `e2e-${uid(6)}`];
   const switcher = page.getByTestId("workspace-switcher");
@@ -115,7 +121,7 @@ test("the manage panel creates, renames and deletes a workspace", async ({ page,
 // remote the backend fixture points the default workspace at, so the
 // save/restore round trip (acceptance.spec.ts) runs; on an unconfigured stack
 // that test skips and Restore renders disabled.
-// req: gitsync/remote/none
+// req: gitsync, remote, none
 test("git controls disabled when unconfigured", async ({ page, baseURL }) => {
   test.skip(await gitConfigured(baseURL!), "git sync is configured; disabled-state not applicable");
   await page.goto("/dashboard");
@@ -123,7 +129,9 @@ test("git controls disabled when unconfigured", async ({ page, baseURL }) => {
   await expect(page.getByTestId("git-commit")).toHaveCount(0); // Save commits
 });
 
-// req: gitsync/sync/imported, gitsync/conflict/kept, gitsync/conflict/settled
+// req: gitsync, sync, imported
+// req: gitsync, conflict, kept
+// req: gitsync, conflict, settled
 test("Sync from repo imports what is new and marks what differs", async ({ page, baseURL }) => {
   test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
   // Another workspace on the same remote and branch stands in for another QueryView.
@@ -165,7 +173,9 @@ test("Sync from repo imports what is new and marks what differs", async ({ page,
   }
 });
 
-// req: export/workspace, export/format/kind, export/format/all-or-nothing
+// req: export, workspace
+// req: export, format, kind
+// req: export, format, all or nothing
 test("a workspace exports and imports as YAML, a malformed file changing nothing", async ({ page, baseURL }, testInfo) => {
   const [ws, dash] = [`e2e-${uid(6)}`, `ws yaml ${uid(6)}`];
   const save = (html: string) =>
@@ -202,7 +212,8 @@ test("a workspace exports and imports as YAML, a malformed file changing nothing
   }
 });
 
-// req: app/popovers/close, app/popovers/unsaved
+// req: app, popovers, close
+// req: app, popovers, unsaved
 test("popovers close on outside click and escape", async ({ page }) => {
   // The header dropdowns close when the click (or Escape) lands outside them,
   // not only on their own trigger.

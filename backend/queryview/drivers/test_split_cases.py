@@ -13,8 +13,11 @@ from queryview.drivers.base import split_statements
 CASES = json.loads((Path(__file__).parent / "split_cases.json").read_text(encoding="utf-8"))
 
 
-# req: scripts/statements/same-split, scripts/statements/quoted/sql, scripts/statements/quoted/mysql
-# req: scripts/statements/quoted/cypher, scripts/statements/quoted/graphql
+# req: scripts, statements, same split
+# req: scripts, statements, quoted, sql
+# req: scripts, statements, quoted, mysql
+# req: scripts, statements, quoted, cypher
+# req: scripts, statements, quoted, graphql
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
 def test_split_statements_matches_the_shared_cases(case):
     assert split_statements(case["script"], case["dialect"]) == case["statements"]

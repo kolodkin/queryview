@@ -12,7 +12,11 @@ async function openChDraft(page: Page): Promise<FrameLocator> {
   return openNewQuery(page);
 }
 
-// req: query/values/collapse, query/values/array, query/values/map, query/values/tuple, query/values/array-of-tuples
+// req: query, values, collapse
+// req: query, values, array
+// req: query, values, map
+// req: query, values, tuple
+// req: query, values, array of tuples
 test("default views for array map tuple", async ({ page, seeds, shot }) => {
   // Array/Map/Tuple columns get a built-in default view: a vertical list,
   // collapsed to the first 3 items with an expander. Types come with the
@@ -52,7 +56,9 @@ test("default views for array map tuple", async ({ page, seeds, shot }) => {
   await shot("default views: array expanded");
 });
 
-// req: query/columns/pick, query/order, query/csv/every-column
+// req: query, columns, pick
+// req: query, order
+// req: query, csv, every column
 test("field pickers visibility and order by", async ({ duckPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items");
@@ -116,8 +122,11 @@ test("field pickers visibility and order by", async ({ duckPage: page, shot }) =
   await shot("ordered + limited results");
 });
 
-// req: query/long-values/width, query/long-values/popup, query/long-values/tree, query/long-values/label
-// req: query/long-values/raw
+// req: query, long values, width
+// req: query, long values, popup
+// req: query, long values, tree
+// req: query, long values, label
+// req: query, long values, raw
 test("long cells scroll and open in the cell popup", async ({ duckPage: page, shot }) => {
   // Columns fit their widest value up to a cap; a longer value scrolls in its
   // cell and gains a button that opens the full value, glyphed `{ }` for
@@ -174,7 +183,7 @@ test("long cells scroll and open in the cell popup", async ({ duckPage: page, sh
   await shot("cell popup - raw long text");
 });
 
-// req: query/long-values/label
+// req: query, long values, label
 test("a native map cell is labelled by its column type", async ({ page, seeds }) => {
   // A Map arrives from the driver as an object; the popup names it by its type.
   await seeds.testDb();
@@ -188,7 +197,7 @@ test("a native map cell is labelled by its column type", async ({ page, seeds })
   await expect(modal.getByTestId("cell-data-tree")).toContainText("service");
 });
 
-// req: query/columns/describe
+// req: query, columns, describe
 test("field menu keeps names beside long types", async ({ page, seeds }) => {
   // DESCRIBE spreads a named Tuple's long type over lines: the Fields menu
   // still shows the column's name, and the type keeps its real newlines.
@@ -209,7 +218,7 @@ test("field menu keeps names beside long types", async ({ page, seeds }) => {
   await expect(row).not.toHaveAttribute("title", /\\n/);
 });
 
-// req: query/paging/past-the-end
+// req: query, paging, past the end
 test("Next past the last row shows an empty page, not an error", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items ORDER BY id");
@@ -220,14 +229,14 @@ test("Next past the last row shows an empty page, not an error", async ({ duckPa
   await expect(frame.getByTestId("qv-error")).toHaveCount(0);
 });
 
-// req: query/read-only/wrapper
+// req: query, read only, wrapper
 test("SQL that closes the paging wrapper is refused", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT 1) AS a; CREATE TABLE escaped (id INTEGER); SELECT * FROM (SELECT 1 AS x");
   await expect(frame.getByTestId("qv-error")).toContainText("one read-only query");
 });
 
-// req: query/read-only/function
+// req: query, read only, function
 for (const id of ["postgres", "mysql"] as const) {
   test(`a query calling a function that writes is refused [${id}]`, async ({ page, seeds }) => {
     const c = caseById(id);
@@ -252,7 +261,7 @@ for (const id of ["postgres", "mysql"] as const) {
   });
 }
 
-// req: query/columns/new-column
+// req: query, columns, new column
 test("a column the last Fields call did not cover shows", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items");
@@ -266,7 +275,10 @@ test("a column the last Fields call did not cover shows", async ({ duckPage: pag
   await expect(headers).toContainText(["name", "extra"]);
 });
 
-// req: query/values/tuple, query/values/array-of-maps, query/values/nested, query/csv/collections
+// req: query, values, tuple
+// req: query, values, array of maps
+// req: query, values, nested
+// req: query, csv, collections
 test("unnamed tuples, lists of maps and deeper nesting; the CSV keeps the database's text", async ({ page, seeds }) => {
   await seeds.testDb();
   const frame = await openChDraft(page);
@@ -283,7 +295,8 @@ test("unnamed tuples, lists of maps and deeper nesting; the CSV keeps the databa
   expect(readFileSync(await download.path(), "utf-8")).toContain("\"['a','b']\"");
 });
 
-// req: query/values/template, query/long-values/template
+// req: query, values, template
+// req: query, long values, template
 test("a cell template replaces the default view, and the popup keeps the value", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "templated-list",
@@ -297,7 +310,7 @@ test("a cell template replaces the default view, and the popup keeps the value",
   await expect(frame.getByTestId("cell-data-tree")).toContainText("beta");
 });
 
-// req: query/long-values/scroll
+// req: query, long values, scroll
 test("a long value scrolls inside its cell while its button stays", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT repeat('long text ', 20) AS notes");
@@ -315,7 +328,7 @@ test("a long value scrolls inside its cell while its button stays", async ({ duc
   expect((await button.boundingBox())!.x).toBeCloseTo(before.x, 0);
 });
 
-// req: query/long-values/detection
+// req: query, long values, detection
 test("only containers count as JSON, only multi-line text as YAML", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(
@@ -331,7 +344,7 @@ test("only containers count as JSON, only multi-line text as YAML", async ({ duc
   await expect(frame.getByTestId("cell-data-format")).toHaveText("yaml");
 });
 
-// req: query/values/exact
+// req: query, values, exact
 test("64-bit integers and decimals show every digit", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT 9007199254740993 AS big, 12345678901234567.89::DECIMAL(20, 2) AS price");

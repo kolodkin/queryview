@@ -32,7 +32,7 @@ const open = async (page: Page, search = "") => {
   return dashboardFrame(page);
 };
 
-// req: viewer/render/params
+// req: viewer, render, params
 test("shows a dashboard from the repo, and a param re-runs its query", async ({ page, shot }) => {
   const frame = await open(page);
   await expect(page.getByTestId("viewer-connection")).toHaveValue("local");
@@ -44,7 +44,7 @@ test("shows a dashboard from the repo, and a param re-runs its query", async ({ 
   await shot("viewer server");
 });
 
-// req: viewer/render/widgets
+// req: viewer, render, widgets
 test("a widget pages through the server", async ({ page }) => {
   const frame = await open(page, "?connection=local&name=items");
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
@@ -55,7 +55,8 @@ test("a widget pages through the server", async ({ page }) => {
   await expect(rows.first()).toContainText("gamma");
 });
 
-// req: viewer/link/open, viewer/link/last-pick
+// req: viewer, link, open
+// req: viewer, link, last pick
 test("a link opens directly, the last pick reopens, and the connection can change", async ({ page }) => {
   const frame = await open(page, "?connection=other&name=items");
   await expect(page.getByTestId("viewer-connection")).toHaveValue("other");
@@ -70,7 +71,9 @@ test("a link opens directly, the last pick reopens, and the connection can chang
   await expect(dashboardFrame(page).locator("#v")).toHaveText("alpha");
 });
 
-// req: viewer/display-only/page, viewer/display-only/api, viewer/display-only/no-sql
+// req: viewer, display only, page
+// req: viewer, display only, api
+// req: viewer, display only, no sql
 test("there is nothing to edit with, and the app's API is absent", async ({ page }) => {
   await open(page, "?connection=local&name=items");
   for (const id of ["dashboard-save", "dashboard-edit-queries", "dashboard-new-query", "dash-sql", "connection-status"]) {
@@ -85,7 +88,7 @@ test("there is nothing to edit with, and the app's API is absent", async ({ page
   expect(shown).not.toContain("SELECT");
 });
 
-// req: viewer/sync
+// req: viewer, sync
 test("a push to the repo shows after the sync interval", async ({ page }) => {
   await viewer.push([{ ...ITEMS, name: "fresh" }]);
   await expect(async () => {
@@ -96,7 +99,7 @@ test("a push to the repo shows after the sync interval", async ({ page }) => {
   }).toPass();
 });
 
-// req: viewer/render/loading
+// req: viewer, render, loading
 test("leaving a dashboard while it loads clears the loading line", async ({ page }) => {
   await open(page);
   const release = await holdRoute(page, "**/api/run");
@@ -107,14 +110,14 @@ test("leaving a dashboard while it loads clears the loading line", async ({ page
   release();
 });
 
-// req: viewer/render/not-found
+// req: viewer, render, not found
 test("a dashboard that is gone says so", async ({ page }) => {
   await open(page, "?connection=local&name=gone");
   await expect(page.getByTestId("viewer-error")).toHaveText("Dashboard “gone” not found.");
   await expect(page.getByTestId("dashboard-frame")).toHaveCount(0);
 });
 
-// req: viewer/render/not-found
+// req: viewer, render, not found
 test("a dashboard deleted while open says so on the next param change", async ({ page }) => {
   const listed = async (status: number) =>
     expect(async () => {
@@ -131,7 +134,7 @@ test("a dashboard deleted while open says so on the next param change", async ({
   await expect(page.getByTestId("viewer-error")).toHaveText("Dashboard “doomed” not found.");
 });
 
-// req: viewer/render/snapshot
+// req: viewer, render, snapshot
 test("Snapshot downloads the dashboard as a static file", async ({ page }) => {
   const frame = await open(page, "?connection=local&name=items");
   await expect(frame.locator("#v")).toHaveText("alpha");
@@ -144,7 +147,7 @@ test("Snapshot downloads the dashboard as a static file", async ({ page }) => {
   expect(download.suggestedFilename()).toBe("items.html");
 });
 
-// req: viewer/federated
+// req: viewer, federated
 test("a federated dashboard runs on the configured connections it names", async ({ page }) => {
   const v = await startViewer([
     {

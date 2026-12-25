@@ -39,7 +39,8 @@ const dash = (name: string) => ({
   params: [{ name: `workspace.${name}`, kind: "text", readonly: true }],
 });
 
-// req: hooks/failure, hooks/failure/stale
+// req: hooks, failure
+// req: hooks, failure, stale
 test("a failing hook says why and keeps the value", async ({ page, seeds, baseURL, shot }) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
@@ -63,7 +64,8 @@ test("a failing hook says why and keeps the value", async ({ page, seeds, baseUR
   }
 });
 
-// req: hooks/rename, hooks/delete
+// req: hooks, rename
+// req: hooks, delete
 test("rename and delete", async ({ page, baseURL }) => {
   const name = `e2e_${uid(6)}`;
   const renamed = `${name}_2`;
@@ -84,7 +86,7 @@ test("rename and delete", async ({ page, baseURL }) => {
   }
 });
 
-// req: hooks/page/url
+// req: hooks, page, url
 test("the hook shown is in the URL", async ({ page, baseURL }) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
@@ -100,7 +102,7 @@ test("the hook shown is in the URL", async ({ page, baseURL }) => {
   }
 });
 
-// req: hooks/page/copy-name
+// req: hooks, page, copy name
 test("a saved hook's name can be copied", async ({ page, context, baseURL }) => {
   await openHooks(page);
   await expect(page.getByTestId("hook-copy")).toHaveCount(0); // a new hook has no name yet
@@ -115,7 +117,7 @@ test("a saved hook's name can be copied", async ({ page, context, baseURL }) => 
   }
 });
 
-// req: hooks/write/save
+// req: hooks, write, save
 test("a bad interval is refused before saving", async ({ page }) => {
   await openHooks(page);
   await page.getByTestId("hook-every").fill("30");
@@ -124,7 +126,7 @@ test("a bad interval is refused before saving", async ({ page }) => {
   await expect(page.getByTestId("hook-save")).toBeEnabled();
 });
 
-// req: hooks/write/run-now
+// req: hooks, write, run now
 test("Run now shows a value's lines as lines", async ({ page }) => {
   await openHooks(page);
   await page.getByTestId("hook-script").fill('async def hook():\n    return "alpha\\nbeta"\n');
@@ -135,7 +137,8 @@ test("Run now shows a value's lines as lines", async ({ page }) => {
   expect(await result.innerText()).toBe("alpha\nbeta");
 });
 
-// req: hooks/agent/new, hooks/agent/change
+// req: hooks, agent, new
+// req: hooks, agent, change
 test("an agent's push lands on the page as a draft", async ({ duckPage: page, baseURL, shot }) => {
   const name = `e2e_${uid(6)}`;
   // The agent toggle shows once a connection is open.
@@ -162,7 +165,7 @@ test("an agent's push lands on the page as a draft", async ({ duckPage: page, ba
   }
 });
 
-// req: gitsync/hooks/commit
+// req: gitsync, hooks, commit
 test("a synced workspace commits its hooks", async ({ page, baseURL }) => {
   test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
   const name = `e2e_${uid(6)}`;
@@ -179,7 +182,7 @@ test("a synced workspace commits its hooks", async ({ page, baseURL }) => {
   }
 });
 
-// req: export/hook
+// req: export, hook
 test("a hook exports and imports as YAML", async ({ page, baseURL, shot }, testInfo) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);

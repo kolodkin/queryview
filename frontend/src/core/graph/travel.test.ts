@@ -43,7 +43,7 @@ const star = () =>
   )
 
 describe('chips', () => {
-  // req: graph/chips/listed/order
+  // req: graph, chips, listed, order
   test('chips lists all, labels then types, in result order, with counts', () => {
     expect(chips(whole()).map(({ key, count }) => ({ key, count }))).toEqual([
       { key: 'all', count: 5 },
@@ -59,7 +59,7 @@ describe('chips', () => {
     expect(chips(g).map((c) => c.key)).toEqual(['all', 'label:Owner', 'label:Thing', 'type:Owner'])
   })
 
-  // req: graph/chips/listed/order
+  // req: graph, chips, listed, order
   test('a node with two labels counts under both', () => {
     const both = { id: 'x', labels: ['Person', 'Admin'], properties: {} }
     const g = extractGraph(rows({ n: 'Node' }, [both], [ada]))!
@@ -72,7 +72,7 @@ describe('chips', () => {
 })
 
 describe('openingChip', () => {
-  // req: graph/chips/opening/type
+  // req: graph, chips, opening, type
   test('openingChip is all under the cap, else the first label, else the first type', () => {
     expect(openingChip(whole())).toBe('all')
     expect(openingChip(whole(), 2)).toBe('label:Person')
@@ -85,7 +85,7 @@ describe('openingChip', () => {
 })
 
 describe('travel', () => {
-  // req: graph/chips/graph/most-linked
+  // req: graph, chips, graph, most linked
   test('travel on a label draws it, then neighbours most linked first, up to the cap', () => {
     const t = travel(star(), 'label:Person', new Set(), 5)
     expect(ids(t.drawn)).toEqual(['p1', 'p2', 'p3', 'c1', 'c2'])
@@ -94,7 +94,7 @@ describe('travel', () => {
     expect(t.drawn.edges.map((e) => e.id)).toEqual(['e1', 'e2', 'e3', 'e4'])
   })
 
-  // req: graph/travel/cap/no-neighbours
+  // req: graph, travel, cap, no neighbours
   test('a type over the cap draws its first nodes and no neighbours', () => {
     const p4 = node('p4', 'Person')
     const g = page(
@@ -109,7 +109,7 @@ describe('travel', () => {
     expect(t.neighbours).toEqual({ shown: 0, total: 0 })
   })
 
-  // req: graph/chips/graph/type
+  // req: graph, chips, graph, type
   test('a relationship type draws its relationships and their ends', () => {
     const t = travel(whole(), 'type:KNOWS', new Set())
     expect(ids(t.drawn)).toEqual(['n1', 'n2', 'n3'])

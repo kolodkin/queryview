@@ -22,7 +22,7 @@ import {
   uid,
 } from "./fixtures";
 
-// req: connect/add/form
+// req: connect, add, form
 test("connects to Neo4j and picks the database", async ({ page, seeds, shot }) => {
   await seeds.graph();
   await openConnect(page);
@@ -40,7 +40,8 @@ test("connects to Neo4j and picks the database", async ({ page, seeds, shot }) =
   await expect(page.getByTestId("connection-status")).toContainText("· neo4j");
 });
 
-// req: query/cypher/columns, query/cypher/paging
+// req: query, cypher, columns
+// req: query, cypher, paging
 test("runs Cypher as written and pages it", async ({ neo4jPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "MATCH (p:QvPerson) RETURN p.name ORDER BY p.name");
@@ -64,14 +65,15 @@ test("runs Cypher as written and pages it", async ({ neo4jPage: page, shot }) =>
   await expect(frame.getByTestId("qv-error")).toHaveCount(0);
 });
 
-// req: query/cypher/read-only
+// req: query, cypher, read only
 test("a query cannot write", async ({ neo4jPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "CREATE (:QvTmp)");
   await expect(frame.getByTestId("qv-error")).toContainText("read access mode");
 });
 
-// req: explorer/neo4j/labels, explorer/neo4j/nodes
+// req: explorer, neo4j, labels
+// req: explorer, neo4j, nodes
 test("the Explorer lists labels with node counts", async ({ neo4jPage: page, shot }) => {
   await page.getByTestId("nav-explorer").click();
   for (const [label, count] of [["QvPerson", 3], ["QvCompany", 2], ["QvProduct", 1]] as const) {
@@ -84,8 +86,11 @@ test("the Explorer lists labels with node counts", async ({ neo4jPage: page, sho
   await shot("neo4j explorer label");
 });
 
-// req: explorer/neo4j/graph, graph/neighbourhood/empty, graph/neighbourhood/pick, graph/neighbourhood/add
-// req: graph/neighbourhood/clear
+// req: explorer, neo4j, graph
+// req: graph, neighbourhood, empty
+// req: graph, neighbourhood, pick
+// req: graph, neighbourhood, add
+// req: graph, neighbourhood, clear
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvPerson").click();
@@ -127,7 +132,9 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await expect(empty).toBeVisible();
 });
 
-// req: graph/neighbourhood/add, graph/neighbourhood/cap, graph/neighbourhood/failed
+// req: graph, neighbourhood, add
+// req: graph, neighbourhood, cap
+// req: graph, neighbourhood, failed
 test("picks on one label page add up, keep the cap note, and show a failed fetch", async ({ neo4jPage: page, baseURL }) => {
   await page.getByTestId("nav-scripts").click();
   await page.getByTestId("scripts-input").fill(
@@ -183,7 +190,8 @@ test("picks on one label page add up, keep the cap note, and show a failed fetch
   await expect(note).toContainText("there may be more");
 });
 
-// req: scripts/neo4j/graph, graph/explorer
+// req: scripts, neo4j, graph
+// req: graph, explorer
 test("a script's nodes and relationships show as a graph beside their table", async ({ neo4jPage: page, shot }) => {
   await page.getByTestId("nav-scripts").click();
   await page.getByTestId("scripts-input").fill("MATCH (p:QvPerson)-[r:KNOWS]->(q) RETURN p, r, q");
@@ -198,7 +206,8 @@ test("a script's nodes and relationships show as a graph beside their table", as
   await expect(page.getByTestId("qv-graph")).toHaveCount(0);
 });
 
-// req: scripts/neo4j/status, scripts/neo4j/comments
+// req: scripts, neo4j, status
+// req: scripts, neo4j, comments
 test("a script writes and reports what changed", async ({ neo4jPage: page, shot }) => {
   await page.getByTestId("nav-scripts").click();
   const input = page.getByTestId("scripts-input");
@@ -216,7 +225,7 @@ test("a script writes and reports what changed", async ({ neo4jPage: page, shot 
   await expect(page.getByTestId("scripts-output").locator("tbody tr")).toHaveText("0");
 });
 
-// req: connect/agent/add
+// req: connect, agent, add
 test("the agent may add a Neo4j connection and run Cypher", async ({ neo4jPage: page, baseURL }) => {
   const sid = await sessionId(page);
   const name = `agent-neo-${uid(6)}`;
@@ -254,8 +263,12 @@ async function clickElement(page: Page, frame: Page | FrameLocator, baseURL: str
   await graph.click({ position: at });
 }
 
-// req: graph/view/opens, graph/view/once, graph/view/page, graph/table/rows, graph/table/side-by-side
-// req: graph/table/as-returned
+// req: graph, view, opens
+// req: graph, view, once
+// req: graph, view, page
+// req: graph, table, rows
+// req: graph, table, side by side
+// req: graph, table, as returned
 test("a graph result opens as a graph, with the table and the rows behind the toggle", async ({ neo4jPage: page, shot }) => {
   const frame = await openGraph(page, TRIPLES);
   const graph = frame.getByTestId("qv-graph");
@@ -305,7 +318,11 @@ test("a graph result opens as a graph, with the table and the rows behind the to
   await expect(graph).toHaveAttribute("data-edges", "1");
 });
 
-// req: graph/chips/listed, graph/chips/table, graph/chips/graph, graph/travel/note, graph/travel/click
+// req: graph, chips, listed
+// req: graph, chips, table
+// req: graph, chips, graph
+// req: graph, travel, note
+// req: graph, travel, click
 test("a chip picks what the graph and the table show", async ({ neo4jPage: page, baseURL, shot }) => {
   const frame = await openGraph(page, TRIPLES);
   const chips = frame.getByTestId("qv-chips").getByRole("button");
@@ -338,7 +355,7 @@ test("a chip picks what the graph and the table show", async ({ neo4jPage: page,
   await expect(frame.getByTestId("qv-chip-label-QvPerson")).toHaveAttribute("aria-pressed", "true");
 });
 
-// req: graph/chips/next-page
+// req: graph, chips, next page
 test("a chip the next page lacks gives way to the opening chip", async ({ neo4jPage: page }) => {
   const frame = await openNewQuery(page);
   await frame.getByTestId("qv-limit").fill("3");
@@ -356,7 +373,9 @@ test("a chip the next page lacks gives way to the opening chip", async ({ neo4jP
   await expect(frame.getByTestId("qv-chip-all")).toHaveAttribute("aria-pressed", "true");
 });
 
-// req: graph/pick/details, graph/pick/both, graph/pick/clear
+// req: graph, pick, details
+// req: graph, pick, both
+// req: graph, pick, clear
 test("clicking a node or a relationship shows its details", async ({ neo4jPage: page, baseURL, shot }) => {
   const frame = await openGraph(page, TRIPLES);
   const details = frame.getByTestId("qv-details");
@@ -406,7 +425,9 @@ test("clicking a node or a relationship shows its details", async ({ neo4jPage: 
   await expect(ben).not.toHaveAttribute("aria-current");
 });
 
-// req: graph/view/stand-in, graph/table/alone, graph/travel/stand-in
+// req: graph, view, stand-in
+// req: graph, table, alone
+// req: graph, travel, stand-in
 test("a relationship without its nodes still draws, and a scalar result stays a table", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openGraph(page, "MATCH (:QvPerson)-[r:KNOWS]->() RETURN r");
   const graph = frame.getByTestId("qv-graph");
@@ -441,8 +462,12 @@ test("a relationship without its nodes still draws, and a scalar result stays a 
   await expect(graph).toHaveAttribute("data-nodes", "3");
 });
 
-// req: graph/chips/opening, graph/travel/cap, graph/travel/note, graph/travel/click, graph/travel/rows
-// req: graph/travel/table-pick
+// req: graph, chips, opening
+// req: graph, travel, cap
+// req: graph, travel, note
+// req: graph, travel, click
+// req: graph, travel, rows
+// req: graph, travel, table pick
 test("a large page draws 300 nodes, and a click travels", async ({ neo4jPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await frame.getByTestId("qv-limit").fill("400");
@@ -481,7 +506,7 @@ test("a large page draws 300 nodes, and a click travels", async ({ neo4jPage: pa
   await shot("neo4j large page: a picked row is drawn too");
 });
 
-// req: graph/view/move
+// req: graph, view, move
 test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openGraph(page, "MATCH (p:QvPerson) RETURN p"); // no relationships to click by mistake
   const graph = frame.getByTestId("qv-graph");
@@ -527,7 +552,7 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
   }).toPass();
 });
 
-// req: graph/view/hidden
+// req: graph, view, hidden
 test("a graph in a hidden part of the page is drawn when shown", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: `hidden-${uid(6)}`,
@@ -545,7 +570,7 @@ test("a graph in a hidden part of the page is drawn when shown", async ({ neo4jP
   await expect(frame.getByTestId("qv-details")).toContainText("Ada");
 });
 
-// req: graph/view/snapshot
+// req: graph, view, snapshot
 test("a snapshot keeps the graph as an image", async ({ neo4jPage: page, baseURL, browser }) => {
   const name = `graph-${uid(6)}`;
   const frame = await openDashboard(page, baseURL, {
@@ -578,7 +603,7 @@ test("a snapshot keeps the graph as an image", async ({ neo4jPage: page, baseURL
   await context.close();
 });
 
-// req: dashboard/params/casts
+// req: dashboard, params, casts
 test("a Cypher map is not taken for a cast", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: `map-${uid(6)}`,

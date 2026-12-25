@@ -17,7 +17,8 @@ const test = base.extend<{ leftBehind: string }>({
   },
 });
 
-// req: session/remember/page, session/refresh/same
+// req: session, remember, page
+// req: session, refresh, same
 test("refresh keeps the page you were on", async ({ duckPage: page }) => {
   await page.getByTestId("nav-explorer").click();
   await expect(page).toHaveURL(/\/explorer/);
@@ -28,7 +29,7 @@ test("refresh keeps the page you were on", async ({ duckPage: page }) => {
   await expect(page).toHaveURL(/\/explorer/);
 });
 
-// req: session/refresh/own
+// req: session, refresh, own
 test("a second tab gets its own session", async ({ duckPage: page, context }) => {
   // The first tab holds its session, so a new tab starts a fresh one rather
   // than showing the same state twice.
@@ -43,7 +44,8 @@ test("a second tab gets its own session", async ({ duckPage: page, context }) =>
   }
 });
 
-// req: session/claim/greyed-out, session/claim/take-back
+// req: session, claim, greyed out
+// req: session, claim, take back
 test("a tab whose session is taken greys out until it takes it back", async ({ duckPage: page, baseURL }) => {
   // A backgrounded tab's claim can lapse and another tab take its session.
   // The tab must say so instead of silently moving to some other session.
@@ -64,7 +66,7 @@ test("a tab whose session is taken greys out until it takes it back", async ({ d
   }
 });
 
-// req: session/switch/new
+// req: session, switch, new
 test("the switcher opens a new session", async ({ duckPage: page }) => {
   await page.getByTestId("session-switcher").click();
   await expect(page.getByTestId("session-menu")).toBeVisible();
@@ -76,7 +78,8 @@ test("the switcher opens a new session", async ({ duckPage: page }) => {
   await expect(page.getByTestId("connection-status")).toHaveCount(0);
 });
 
-// req: session/name/rename, session/name/pinned
+// req: session, name, rename
+// req: session, name, pinned
 test("a renamed session keeps its name", async ({ duckPage: page }) => {
   await page.getByTestId("session-switcher").click();
   await page.getByTestId("session-rename").click();
@@ -90,7 +93,7 @@ test("a renamed session keeps its name", async ({ duckPage: page }) => {
   await expect(page.getByTestId("session-switcher")).toContainText("nightly audit");
 });
 
-// req: session/name/unchanged
+// req: session, name, unchanged
 test("leaving the rename box unchanged does not pin the automatic name", async ({ duckPage: page, baseURL }) => {
   const sid = await sessionId(page);
   await page.getByTestId("session-switcher").click();
@@ -102,7 +105,8 @@ test("leaving the rename box unchanged does not pin the automatic name", async (
   expect(row.pinned).toBe(false);
 });
 
-// req: session/name/rename, session/name/reserved
+// req: session, name, rename
+// req: session, name, reserved
 test("inline rename: Escape cancels, a reserved name is refused, focus-out saves", async ({ duckPage: page }) => {
   const switcher = page.getByTestId("session-switcher");
   const before = await switcher.textContent();
@@ -124,7 +128,7 @@ test("inline rename: Escape cancels, a reserved name is refused, focus-out saves
   await expect(switcher).toContainText("blurred name");
 });
 
-// req: session/switch/new
+// req: session, switch, new
 test("each test starts on a fresh session", async ({ leftBehind, page }) => {
   // `context` must seed a brand-new session, not resume the last one another
   // test released along with its saved script.
@@ -132,7 +136,7 @@ test("each test starts on a fresh session", async ({ leftBehind, page }) => {
   expect(await sessionId(page)).not.toBe(leftBehind);
 });
 
-// req: session/switch/elsewhere
+// req: session, switch, elsewhere
 test("a switch made elsewhere names the new connection", async ({ page, seeds, baseURL }) => {
   // A session connection opened outside this tab shows in the pill and the
   // pill's connection list (no badge: the user added it).
@@ -154,7 +158,9 @@ test("a switch made elsewhere names the new connection", async ({ page, seeds, b
   await expect(page.locator('[data-testid="pill-conn"][data-conn="duckdb"]')).toHaveAttribute("data-active", "false");
 });
 
-// req: session/link/url, session/link/explorer, session/link/open
+// req: session, link, url
+// req: session, link, explorer
+// req: session, link, open
 test("the explorer URL carries connection, columns and sort, and opens them in a new tab", async ({ duckPage: page, context }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "items").click();
@@ -183,7 +189,9 @@ test("the explorer URL carries connection, columns and sort, and opens them in a
   }
 });
 
-// req: session/link/url, session/link/open, session/link/bare
+// req: session, link, url
+// req: session, link, open
+// req: session, link, bare
 test("a link's database is selected and its page kept; a bare link lands on the Explorer", async ({ page, context, seeds }) => {
   await connect(page, CH, await seeds.testDb());
   await page.getByTestId("nav-scripts").click();
@@ -204,7 +212,7 @@ test("a link's database is selected and its page kept; a bare link lands on the 
   }
 });
 
-// req: session/link/no-db
+// req: session, link, no db
 test("a connection with a Database set carries no db in its links", async ({ page, seeds, baseURL }) => {
   await seeds.testDb();
   await openConnect(page);
@@ -219,7 +227,8 @@ test("a connection with a Database set carries no db in its links", async ({ pag
   await api(`${baseURL}/api/db/connections`, { method: "DELETE", json: { name }, ok: false });
 });
 
-// req: session/link/failed, session/link/failed-database
+// req: session, link, failed
+// req: session, link, failed database
 test("a link that fails to open says so", async ({ page, seeds }) => {
   await connect(page, CH, await seeds.testDb());
 
@@ -233,7 +242,7 @@ test("a link that fails to open says so", async ({ page, seeds }) => {
   await expect(page).toHaveURL(/\/connect$/);
 });
 
-// req: session/refresh/new-tab
+// req: session, refresh, new tab
 test("a new tab opens on the last named session", async ({ browser, baseURL, leftBehind }) => {
   // A context of its own: the shared one seeds every page with a fresh session.
   await api(`${baseURL}/api/sessions/${leftBehind}`, { method: "PATCH", json: { label: "left behind" } });
@@ -248,7 +257,10 @@ test("a new tab opens on the last named session", async ({ browser, baseURL, lef
   }
 });
 
-// req: session/switch/listed, session/switch/held, session/switch/pick, session/switch/delete
+// req: session, switch, listed
+// req: session, switch, held
+// req: session, switch, pick
+// req: session, switch, delete
 test("the dropdown switches to a free session and deletes one, never a held one", async ({ leftBehind, page, seeds, baseURL }) => {
   const seed = await seeds.duckdb();
   await connect(page, DUCK, seed);
@@ -285,7 +297,7 @@ test("the dropdown switches to a free session and deletes one, never a held one"
   }
 });
 
-// req: session/claim/new-session
+// req: session, claim, new session
 test("a tab whose session is taken can move to a new one", async ({ duckPage: page, baseURL }) => {
   const sid = await sessionId(page);
   const other = `e2e-thief-${crypto.randomUUID()}`;

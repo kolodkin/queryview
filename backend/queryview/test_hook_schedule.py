@@ -36,7 +36,9 @@ def _returns(text):
     return f"async def hook():\n    return {text!r}\n"
 
 
-# req: hooks/schedule/tick, hooks/schedule/due/first, hooks/value/store
+# req: hooks, schedule, tick
+# req: hooks, schedule, due, first
+# req: hooks, value, store
 def test_a_saved_hook_runs_on_the_next_tick_and_stores_its_value(default_ws_id):
     _save("sched_first", OK, workspace_id=default_ws_id)
     _run(hook_schedule.tick(now=1000))
@@ -44,7 +46,7 @@ def test_a_saved_hook_runs_on_the_next_tick_and_stores_its_value(default_ws_id):
     assert (hook_schedule.status(default_ws_id, "sched_first") or {}).get("value") == "alpha,beta"
 
 
-# req: hooks/schedule/due/interval
+# req: hooks, schedule, due, interval
 def test_it_runs_again_only_after_every_seconds(default_ws_id, monkeypatch):
     calls = []
 
@@ -61,7 +63,7 @@ def test_it_runs_again_only_after_every_seconds(default_ws_id, monkeypatch):
     assert len(calls) == 2
 
 
-# req: hooks/schedule/due/saved
+# req: hooks, schedule, due, saved
 def test_a_resaved_hook_runs_on_the_next_tick(default_ws_id):
     _save("sched_resave", _returns("one"), workspace_id=default_ws_id)
     _run(hook_schedule.tick(now=1000))
@@ -70,7 +72,7 @@ def test_a_resaved_hook_runs_on_the_next_tick(default_ws_id):
     assert _value("sched_resave") == "two"
 
 
-# req: hooks/schedule/order
+# req: hooks, schedule, order
 def test_due_hooks_run_one_after_another(default_ws_id, monkeypatch):
     events = []
 
@@ -87,7 +89,7 @@ def test_due_hooks_run_one_after_another(default_ws_id, monkeypatch):
     assert events == ["start", "end", "start", "end"]
 
 
-# req: hooks/failure/record
+# req: hooks, failure, record
 def test_a_failed_run_keeps_the_last_value_and_says_why(default_ws_id):
     _save("sched_fail", OK, workspace_id=default_ws_id)
     _run(hook_schedule.tick(now=1000))
@@ -101,7 +103,7 @@ def test_a_failed_run_keeps_the_last_value_and_says_why(default_ws_id):
     }
 
 
-# req: hooks/failure/clear
+# req: hooks, failure, clear
 def test_the_next_good_run_clears_the_error(default_ws_id):
     _save("sched_clear", BAD, workspace_id=default_ws_id)
     _run(hook_schedule.tick(now=1000))
@@ -113,7 +115,7 @@ def test_the_next_good_run_clears_the_error(default_ws_id):
     assert _value("sched_clear") == "fixed"
 
 
-# req: hooks/failure/isolation
+# req: hooks, failure, isolation
 def test_one_broken_hook_does_not_stop_the_others(default_ws_id, monkeypatch):
     real = hook_run.run_script
 
@@ -130,7 +132,7 @@ def test_one_broken_hook_does_not_stop_the_others(default_ws_id, monkeypatch):
     assert (hook_schedule.status(default_ws_id, "sched_a") or {}).get("error") == "not a HookError"
 
 
-# req: hooks/schedule/status
+# req: hooks, schedule, status
 def test_a_deleted_or_renamed_hook_is_forgotten(default_ws_id):
     _save("sched_gone", OK, workspace_id=default_ws_id)
     _save("sched_old", _returns("renamed"), workspace_id=default_ws_id)
@@ -144,7 +146,7 @@ def test_a_deleted_or_renamed_hook_is_forgotten(default_ws_id):
     assert _value("sched_new") == "renamed"
 
 
-# req: hooks/schedule/workspace-deleted
+# req: hooks, schedule, workspace deleted
 def test_a_hook_of_a_workspace_deleted_mid_tick_stores_nothing(monkeypatch):
     async def ghost():
         return [

@@ -18,7 +18,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-# req: storage/encryption/config
+# req: storage, encryption, config
 def test_save_then_load_round_trips_config_and_type():
     cfg = ChConfig("h", 8123, "u", "s3cret")
     _run(_save_active_connection("ch1", cfg, "clickhouse"))
@@ -28,7 +28,7 @@ def test_save_then_load_round_trips_config_and_type():
     assert stored.config == cfg
 
 
-# req: storage/encryption/config
+# req: storage, encryption, config
 def test_password_is_not_stored_in_plaintext():
     _run(_save_active_connection("ch2", ChConfig("h", 8123, "u", "TOPSECRET"), "clickhouse"))
     con = sqlite3.connect(_db_path())
@@ -39,14 +39,14 @@ def test_password_is_not_stored_in_plaintext():
     assert "TOPSECRET" not in blob
 
 
-# req: storage/encryption/key/env
+# req: storage, encryption, key, env
 def test_the_key_comes_from_the_environment_when_set(monkeypatch):
     raw = os.urandom(32)
     monkeypatch.setenv("DB_ENCRYPTION_KEY", base64.b64encode(raw).decode())
     assert connect._load_or_create_key() == raw
 
 
-# req: storage/encryption/key/file
+# req: storage, encryption, key, file
 def test_a_generated_key_is_kept_in_a_private_file(monkeypatch, tmp_path):
     monkeypatch.delenv("DB_ENCRYPTION_KEY", raising=False)
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
@@ -58,7 +58,7 @@ def test_a_generated_key_is_kept_in_a_private_file(monkeypatch, tmp_path):
     assert connect._load_or_create_key() == key
 
 
-# req: storage/encryption/key/changed
+# req: storage, encryption, key, changed
 def test_a_connection_saved_under_another_key_reads_as_disconnected(monkeypatch):
     _run(_save_active_connection("rekeyed", DuckConfig(":memory:"), "duckdb"))
     sid = _run(sessions.create_session()).id

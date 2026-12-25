@@ -28,7 +28,7 @@ async def _call(c: Client, method: str, **params: Any) -> dict[str, Any]:
     return (await c.session.send_request(types.Request[Any, Any](method=method, params=params), _Raw)).model_dump()
 
 
-# req: mcp/connect/skill
+# req: mcp, connect, skill
 def test_skill_is_listed_fetched_and_readable():
     async def go():
         async with Client(mcp) as c:

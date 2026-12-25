@@ -62,7 +62,10 @@ async function openScriptsPage(page: Page): Promise<void> {
 }
 
 for (const c of CASES) {
-  // req: scripts/run/all, scripts/rows/last, scripts/rows/count, scripts/run/current
+  // req: scripts, run, all
+  // req: scripts, rows, last
+  // req: scripts, rows, count
+  // req: scripts, run, current
   test(`run all writes and shows the last select [${c.id}]`, async ({ page, seeds, shot }) => {
     const seed = await seeds[c.seed]();
     const table = uniqueTable("qv_sql");
@@ -104,7 +107,7 @@ for (const c of CASES) {
     }
   });
 
-  // req: scripts/run/one-connection
+  // req: scripts, run, one connection
   test(`statements share the run's connection [${c.id}]`, async ({ page, seeds }) => {
     // A temporary table made by one statement is there for the next: the run
     // is one connection (one server session on ClickHouse).
@@ -121,7 +124,7 @@ for (const c of CASES) {
   });
 }
 
-// req: scripts/rows/subquery
+// req: scripts, rows, subquery
 test("clickhouse row cap leaves subqueries alone", async ({ page, seeds }) => {
   // The cap is a setting on the ClickHouse session; it must bound only the
   // statement's own result, never what a subquery feeds it.
@@ -133,7 +136,9 @@ test("clickhouse row cap leaves subqueries alone", async ({ page, seeds }) => {
   await expect(page.getByTestId("scripts-output")).toContainText("200000");
 });
 
-// req: scripts/errors/named, scripts/errors/marked, scripts/run/all
+// req: scripts, errors, named
+// req: scripts, errors, marked
+// req: scripts, run, all
 test("run all stops at the first failing statement", async ({ duckPage: page, shot }) => {
   await openScriptsPage(page);
 
@@ -158,7 +163,8 @@ test("run all stops at the first failing statement", async ({ duckPage: page, sh
   await expect(page.getByTestId("scripts-output")).toHaveCount(0);
 });
 
-// req: scripts/run/current, scripts/run/selection
+// req: scripts, run, current
+// req: scripts, run, selection
 test("run current runs the statement under the cursor", async ({ duckPage: page }) => {
   await openScriptsPage(page);
 
@@ -177,7 +183,8 @@ test("run current runs the statement under the cursor", async ({ duckPage: page 
   await expect(headers).toContainText(["a"]);
 });
 
-// req: scripts/session/text, scripts/session/results
+// req: scripts, session, text
+// req: scripts, session, results
 test("sql text is remembered and results are not", async ({ duckPage: page }) => {
   await openScriptsPage(page);
 
@@ -194,7 +201,7 @@ test("sql text is remembered and results are not", async ({ duckPage: page }) =>
   await expect(page.getByTestId("scripts-output")).toHaveCount(0);
 });
 
-// req: scripts/editor/sizes
+// req: scripts, editor, sizes
 test("textarea sizes collapse and expand", async ({ duckPage: page, shot }) => {
   // Min collapses the textbox so the results get the room; the other steps
   // set its height in rows. The text survives every step.
@@ -215,7 +222,9 @@ test("textarea sizes collapse and expand", async ({ duckPage: page, shot }) => {
   await expect(textarea).toHaveValue("SELECT 1 AS a");
 });
 
-// req: scripts/mysql/comments, scripts/mysql/cap, scripts/rows/cap
+// req: scripts, mysql, comments
+// req: scripts, mysql, cap
+// req: scripts, rows, cap
 test("mysql reads # comments and stops a capped select", async ({ page, seeds }) => {
   await connect(page, caseById("mysql"), await seeds.myDb());
   await openScriptsPage(page);
@@ -238,7 +247,7 @@ test("mysql reads # comments and stops a capped select", async ({ page, seeds })
   await expect(page.getByTestId("scripts-output")).toContainText("42");
 });
 
-// req: query/agent/server-files
+// req: query, agent, server files
 for (const id of ["mysql", "postgres"]) {
   test(`run_query refuses server file writes [${id}]`, async ({ page, seeds, baseURL }) => {
     const c = caseById(id);
@@ -255,7 +264,11 @@ for (const id of ["mysql", "postgres"]) {
 
 const scriptName = () => `s_${uid()}`;
 
-// req: scripts/save/pick, scripts/save/button, scripts/save/rename, scripts/save/delete, scripts/session/text
+// req: scripts, save, pick
+// req: scripts, save, button
+// req: scripts, save, rename
+// req: scripts, save, delete
+// req: scripts, session, text
 test("a script saves, reopens without running, renames and deletes", async ({ duckPage: page, baseURL, shot }) => {
   const name = scriptName();
   const renamed = scriptName();
@@ -303,7 +316,7 @@ test("a script saves, reopens without running, renames and deletes", async ({ du
   }
 });
 
-// req: scripts/save/confirm
+// req: scripts, save, confirm
 test("unsaved text is confirmed before a pick replaces it", async ({ duckPage: page, baseURL }) => {
   const name = scriptName();
   try {
@@ -328,7 +341,7 @@ test("unsaved text is confirmed before a pick replaces it", async ({ duckPage: p
   }
 });
 
-// req: scripts/save/name
+// req: scripts, save, name
 test("saving the scratchpad under a taken name is refused", async ({ duckPage: page, baseURL, shot }) => {
   const name = scriptName();
   try {
@@ -349,7 +362,7 @@ test("saving the scratchpad under a taken name is refused", async ({ duckPage: p
   }
 });
 
-// req: scripts/save/waiting
+// req: scripts, save, waiting
 test("the script list waits while a save is in flight", async ({ duckPage: page, baseURL }) => {
   const name = scriptName();
   try {
@@ -378,7 +391,7 @@ test("the script list waits while a save is in flight", async ({ duckPage: page,
   }
 });
 
-// req: scripts/save/gone
+// req: scripts, save, gone
 test("a script deleted elsewhere falls back to the scratchpad",async ({ duckPage: page, baseURL }) => {
   const name = scriptName();
   try {
@@ -398,7 +411,8 @@ test("a script deleted elsewhere falls back to the scratchpad",async ({ duckPage
   }
 });
 
-// req: scripts/save/gone, scripts/save/load-failure
+// req: scripts, save, gone
+// req: scripts, save, load failure
 for (const why of ["deleted elsewhere", "failing to load"]) {
   test(`picking a script ${why} keeps the text`, async ({ duckPage: page, baseURL, shot }) => {
     const deleted = why === "deleted elsewhere";
@@ -430,7 +444,7 @@ for (const why of ["deleted elsewhere", "failing to load"]) {
   });
 }
 
-// req: scripts/save/workspace
+// req: scripts, save, workspace
 test("a workspace switch moves the text to the scratchpad", async ({ page, seeds, baseURL, shot }) => {
   const name = scriptName();
   const other = scriptName();
@@ -466,7 +480,7 @@ test("a workspace switch moves the text to the scratchpad", async ({ page, seeds
   }
 });
 
-// req: scripts/agent/scratchpad
+// req: scripts, agent, scratchpad
 test("an agent push lands on the scratchpad", async ({ duckPage: page, baseURL, shot }) => {
   const name = scriptName();
   try {
@@ -487,7 +501,7 @@ test("an agent push lands on the scratchpad", async ({ duckPage: page, baseURL, 
   }
 });
 
-// req: gitsync/scripts/commit
+// req: gitsync, scripts, commit
 test("a synced workspace commits its scripts", async ({ page, seeds, baseURL }) => {
   test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
   const name = scriptName();
@@ -508,7 +522,7 @@ test("a synced workspace commits its scripts", async ({ page, seeds, baseURL }) 
   }
 });
 
-// req: export/script
+// req: export, script
 test("a script exports and imports as YAML", async ({ duckPage: page, baseURL }, testInfo) => {
   const name = scriptName();
   const sql = "DELETE FROM staging_orders";
@@ -536,7 +550,7 @@ test("a script exports and imports as YAML", async ({ duckPage: page, baseURL },
 });
 
 for (const c of [DUCK, caseById("postgres")]) {
-  // req: connect/read-only/refused
+  // req: connect, read only, refused
   test(`a read-only connection refuses a script write [${c.id}]`, async ({ page, seeds, shot }) => {
     const seed = await seeds[c.seed]();
     const table = uniqueTable("qv_ro");
@@ -582,7 +596,8 @@ const INSERT_STATUS: Record<string, string> = {
   sqlite: "2 statements · OK · ",
 };
 for (const c of CASES) {
-  // req: scripts/rows/status, scripts/rows/last
+  // req: scripts, rows, status
+  // req: scripts, rows, last
   test(`a write last shows the driver's status and no table [${c.id}]`, async ({ page, seeds }) => {
     const seed = await seeds[c.seed]();
     const table = uniqueTable("qv_status");
@@ -597,7 +612,7 @@ for (const c of CASES) {
     }
   });
 
-  // req: scripts/run/next-run
+  // req: scripts, run, next run
   test(`a temporary table is gone in the next run [${c.id}]`, async ({ page, seeds }) => {
     await connect(page, c, await seeds[c.seed]());
     await openScriptsPage(page);
@@ -611,7 +626,7 @@ for (const c of CASES) {
 }
 
 for (const c of ["postgres", "mysql", "duckdb", "sqlite"].map(caseById)) {
-  // req: scripts/run/transaction
+  // req: scripts, run, transaction
   test(`a failed script in a transaction applies nothing [${c.id}]`, async ({ page, seeds }) => {
     const seed = await seeds[c.seed]();
     const table = uniqueTable("qv_tx");
@@ -631,7 +646,8 @@ for (const c of ["postgres", "mysql", "duckdb", "sqlite"].map(caseById)) {
   });
 }
 
-// req: scripts/statements/blank, scripts/statements/unterminated
+// req: scripts, statements, blank
+// req: scripts, statements, unterminated
 test("blank statements are dropped and an open quote keeps the rest", async ({ duckPage: page }) => {
   await openScriptsPage(page);
   const status = page.getByTestId("scripts-status");
@@ -643,7 +659,7 @@ test("blank statements are dropped and an open quote keeps the rest", async ({ d
   await expect(page.getByTestId("scripts-failed-mark")).toHaveText("SELECT 'open; SELECT 3 AS c");
 });
 
-// req: scripts/clickhouse/format
+// req: scripts, clickhouse, format
 test("clickhouse output in its own FORMAT is text in the status line", async ({ page, seeds }) => {
   await connect(page, CH, await seeds.testDb());
   await openScriptsPage(page);
@@ -652,7 +668,7 @@ test("clickhouse output in its own FORMAT is text in the status line", async ({ 
   await expect(page.getByTestId("scripts-output")).toHaveCount(0);
 });
 
-// req: scripts/files/memory
+// req: scripts, files, memory
 test("a :memory: database is new on every run", async ({ page }) => {
   await connect(page, DUCK, ":memory:");
   await openScriptsPage(page);
@@ -662,7 +678,7 @@ test("a :memory: database is new on every run", async ({ page }) => {
   await expect(page.getByTestId("scripts-status")).toContainText("Statement #1 Failed - ");
 });
 
-// req: scripts/files/sqlite
+// req: scripts, files, sqlite
 test("sqlite keeps each statement as it runs, and a script's own transaction", async ({ page, seeds }) => {
   const sqlite = caseById("sqlite");
   const seed = await seeds.sqlite();
@@ -680,7 +696,8 @@ test("sqlite keeps each statement as it runs, and a script's own transaction", a
   }
 });
 
-// req: scripts/files/no-reach, scripts/files/folder
+// req: scripts, files, no reach
+// req: scripts, files, folder
 test("a duckdb script writes other files on a folder, not on a file", async ({ page, seeds }, testInfo) => {
   const status = page.getByTestId("scripts-status");
   const refused = testInfo.outputPath("refused.csv");
@@ -700,7 +717,7 @@ test("a duckdb script writes other files on a folder, not on a file", async ({ p
   expect(existsSync(written)).toBe(true);
 });
 
-// req: scripts/files/no-reach/locked
+// req: scripts, files, no reach, locked
 test("a duckdb script cannot turn external file access back on", async ({ duckPage: page }) => {
   await openScriptsPage(page);
   await runScript(page, "SET enable_external_access = true; SELECT 1 AS a");
@@ -708,7 +725,7 @@ test("a duckdb script cannot turn external file access back on", async ({ duckPa
   await expect(page.getByTestId("scripts-status")).toContainText("external access");
 });
 
-// req: scripts/files/attach
+// req: scripts, files, attach
 test("a sqlite script writes a file it attaches", async ({ page, seeds }, testInfo) => {
   const attached = testInfo.outputPath("attached.db");
   const own = testInfo.outputPath("own.db"); // a file in AGENT_FILE_PATHS, as the seeds are, refuses ATTACH
@@ -720,7 +737,7 @@ test("a sqlite script writes a file it attaches", async ({ page, seeds }, testIn
   expect(existsSync(attached)).toBe(true);
 });
 
-// req: scripts/session/database
+// req: scripts, session, database
 test("switching database clears the results and keeps the text", async ({ page, seeds }) => {
   await connect(page, CH, await seeds.testDb());
   await openScriptsPage(page);

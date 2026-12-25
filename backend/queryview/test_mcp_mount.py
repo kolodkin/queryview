@@ -21,7 +21,7 @@ from queryview.conftest import app
 MCP_METHODS = ["POST", "GET", "DELETE"]
 
 
-# req: mcp/connect/redirect
+# req: mcp, connect, redirect
 @pytest.mark.parametrize("method", MCP_METHODS)
 def test_slashless_mcp_redirects_to_canonical_path(method):
     c = TestClient(app, follow_redirects=False)
@@ -30,7 +30,7 @@ def test_slashless_mcp_redirects_to_canonical_path(method):
     assert r.headers["location"].endswith("/mcp/")
 
 
-# req: mcp/connect/redirect
+# req: mcp, connect, redirect
 @pytest.mark.parametrize("method", MCP_METHODS)
 def test_canonical_mcp_path_is_not_redirected(method):
     """The redirect must not shadow the mount itself."""

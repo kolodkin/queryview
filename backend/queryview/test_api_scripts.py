@@ -14,7 +14,7 @@ def client(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
 
 
-# req: scripts/save/api
+# req: scripts, save, api
 def test_save_get_list_rename_delete(client):
     assert client.post("/api/scripts", json={"name": "load", "script": "SELECT 1"}).json()["ok"]
     assert client.get("/api/scripts/load").json()["script"] == "SELECT 1"
@@ -25,7 +25,8 @@ def test_save_get_list_rename_delete(client):
     assert client.delete("/api/scripts/load2").status_code == 404
 
 
-# req: scripts/save/limits/api, scripts/save/rename/refused
+# req: scripts, save, limits, api
+# req: scripts, save, rename, refused
 def test_refusals(client):
     for body, said in (
         ({"name": "a b", "script": "SELECT 1"}, "script name is letters, digits and _"),

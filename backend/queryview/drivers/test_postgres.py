@@ -81,7 +81,7 @@ def test_run_query_builds_aliased_double_quoted_sql(monkeypatch):
     assert isinstance(csv, TextResult) and csv.text == "name\nalpha"
 
 
-# req: explorer/tables/estimates/drivers
+# req: explorer, tables, estimates, drivers
 def test_list_tables_queries_public_schema_with_estimates(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -197,7 +197,9 @@ def _fake_pg(monkeypatch, captured):
     monkeypatch.setattr("queryview.drivers.postgres._raw_connect", fake_connect)
 
 
-# req: scripts/run/one-connection/drivers, scripts/run/time-limit/drivers, scripts/rows/cap/drivers
+# req: scripts, run, one connection, drivers
+# req: scripts, run, time limit, drivers
+# req: scripts, rows, cap, drivers
 def test_execute_script_runs_statements_on_one_connection(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -218,7 +220,7 @@ def test_execute_script_runs_statements_on_one_connection(monkeypatch):
     assert results[1].rows.meta == [Column("id", "int4")] and results[1].rows.data == [[1], [2]]
 
 
-# req: scripts/errors/stop/drivers
+# req: scripts, errors, stop, drivers
 def test_execute_script_stops_at_the_first_error(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -232,7 +234,7 @@ def test_execute_script_stops_at_the_first_error(monkeypatch):
     assert captured["closed"] == 1
 
 
-# req: scripts/errors/stop/drivers
+# req: scripts, errors, stop, drivers
 def test_execute_script_reports_a_failed_connect_against_the_script(monkeypatch):
     d = PostgresDriver()
 
@@ -277,7 +279,8 @@ def test_to_rows_decodes_json_columns():
     assert _to_rows(attrs, records, decode_json=False).data[0][0] == records[0][0]
 
 
-# req: query/agent/read-only, query/agent/time-limit
+# req: query, agent, read only
+# req: query, agent, time limit
 def test_run_sql_runs_as_written_in_a_read_only_transaction(monkeypatch):
     captured = {}
 
@@ -350,7 +353,7 @@ def test_run_sql_refuses_copy_and_do_before_connecting(monkeypatch):
         assert isinstance(r, Err) and "refuses COPY and DO" in r.message
 
 
-# req: query/timeout/applies/drivers
+# req: query, timeout, applies, drivers
 def test_connects_within_the_query_timeout(monkeypatch):
     """Connecting and, unless a longer run asks otherwise, each statement take
     the session's query timeout."""
@@ -385,7 +388,7 @@ def test_bootstrap_stops_at_the_first_connect_timeout(monkeypatch):
     assert attempts == ["u"]
 
 
-# req: connect/add/named-database/only
+# req: connect, add, named database, only
 def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
     attempts = []
 

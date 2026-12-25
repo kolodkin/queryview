@@ -4,7 +4,7 @@ import { postLock } from './sessionLock'
 afterEach(() => vi.restoreAllMocks())
 
 describe('postLock', () => {
-  // req: query/edit-lock/taken
+  // req: query, edit lock, taken
   it('posts acquire with the session id', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) })
     vi.stubGlobal('fetch', fetchMock)
@@ -17,13 +17,13 @@ describe('postLock', () => {
     expect(body).toEqual({ session_id: 'abc', action: 'acquire' })
   })
 
-  // req: query/edit-lock/lost-post
+  // req: query, edit lock, lost post
   it('never throws on network error', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
     await expect(postLock('abc', 'release')).resolves.toBeUndefined()
   })
 
-  // req: query/edit-lock/lost-post
+  // req: query, edit lock, lost post
   it('no-ops without a session id', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

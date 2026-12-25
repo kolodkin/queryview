@@ -17,7 +17,7 @@ from queryview.dashboard_entries import (
 ORDERS = {"connection": "warehouse", "query": "SELECT 1"}
 
 
-# req: dashboard/federated/entry/checked
+# req: dashboard, federated, entry, checked
 def test_a_string_and_a_map_are_both_entries():
     assert queries_error({"sales": "SELECT 1", "orders": ORDERS, "blank": ""}) is None
     assert entry_query("SELECT 1") == entry_query(ORDERS) == "SELECT 1"
@@ -26,7 +26,7 @@ def test_a_string_and_a_map_are_both_entries():
     assert entry_connection({**ORDERS, "database": "reporting"}) == ("warehouse", "reporting")
 
 
-# req: dashboard/federated/entry/checked
+# req: dashboard, federated, entry, checked
 @pytest.mark.parametrize(
     "entry, why",
     [
@@ -48,7 +48,7 @@ def test_anything_else_is_not_a_queries_map(raw):
     assert queries_error(raw) == "queries must be a {name: SQL} map"
 
 
-# req: dashboard/federated/mixed/body
+# req: dashboard, federated, mixed, body
 def test_a_dashboard_is_one_kind():
     assert is_federated({"orders": ORDERS}, [{"name": "r", "options_query": "SELECT r", "connection": "warehouse"}])
     assert not is_federated({"sales": "SELECT 1"}, [{"name": "r", "options_query": "SELECT r"}])
@@ -78,7 +78,7 @@ def test_upgrade_renames_only_the_old_keys():
     assert upgrade(None, None) == (None, None)
 
 
-# req: dashboard/skip/line/compare
+# req: dashboard, skip, line, compare
 @pytest.mark.parametrize(
     "value, text, hit",
     [
@@ -95,7 +95,7 @@ def test_has_line(value, text, hit):
     assert has_line(value, text) is hit
 
 
-# req: dashboard/federated/entry/checked
+# req: dashboard, federated, entry, checked
 def test_on_error_and_when_are_entry_keys():
     when = {"param": "workspace.tenants", "has_line": "northwind"}
     params = [{"name": "workspace.tenants", "kind": "text"}]
@@ -105,7 +105,7 @@ def test_on_error_and_when_are_entry_keys():
     assert queries_error({"orders": {**ORDERS, "when": {**when, "x": 1}}}, params) is not None
 
 
-# req: dashboard/skip/undeclared/refused
+# req: dashboard, skip, undeclared, refused
 def test_when_names_a_declared_param():
     q = {"orders": {**ORDERS, "when": {"param": "workspace.tenants", "has_line": "northwind"}}}
     assert queries_error(q, []) == "query 'orders': when names undeclared param 'workspace.tenants'"

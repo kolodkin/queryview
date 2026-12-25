@@ -32,7 +32,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-# req: gitsync/layout/folder-name/encoded
+# req: gitsync, layout, folder name, encoded
 def test_slug_passthrough_and_encoding():
     assert slug("top_errors") == "top_errors"
     assert slug("top errors 2.0") == "top errors 2.0"
@@ -41,7 +41,7 @@ def test_slug_passthrough_and_encoding():
     assert slug("héllo") == "h%C3%A9llo"
 
 
-# req: gitsync/layout/folder-name/encoded
+# req: gitsync, layout, folder name, encoded
 def test_unslug_inverts_slug_and_refuses_other_spellings():
     for name in ["Sales 2026", ".hidden", "100% done", "a/b\\c", "销售", "x%41", ".."]:
         assert unslug(slug(name)) == name
@@ -50,7 +50,8 @@ def test_unslug_inverts_slug_and_refuses_other_spellings():
     assert unslug(" ") is None  # a blank name can't be saved or opened by name
 
 
-# req: gitsync/layout/case-twin/checked, gitsync/layout/too-long/checked
+# req: gitsync, layout, case twin, checked
+# req: gitsync, layout, too long, checked
 def test_name_error():
     assert name_error("x" * 255, []) is None
     too_long = name_error("x" * 256, [])
@@ -66,7 +67,7 @@ def test_name_error():
 # --- parse_document validation ---------------------------------------------
 
 
-# req: export/api/import-refused
+# req: export, api, import refused
 def test_parse_rejects_non_mapping_and_unknown_kind():
     with pytest.raises(YamlIOError):
         parse_document("- just\n- a list\n")
@@ -76,13 +77,13 @@ def test_parse_rejects_non_mapping_and_unknown_kind():
         parse_document("query_name: no kind\n")
 
 
-# req: export/api/import-refused
+# req: export, api, import refused
 def test_parse_rejects_invalid_yaml():
     with pytest.raises(YamlIOError):
         parse_document("kind: [unclosed\n")
 
 
-# req: export/format/saved-queries/refused
+# req: export, format, saved queries, refused
 def test_saved_queries_are_refused_not_ignored(default_ws_id):
     """The removed `query` kind, alone or inside a workspace bundle, fails
     with a message that says why — and writes nothing."""
@@ -104,7 +105,7 @@ def test_saved_queries_are_refused_not_ignored(default_ws_id):
     )
 
 
-# req: export/format/required
+# req: export, format, required
 def test_parse_dashboard_requires_fields():
     with pytest.raises(YamlIOError):
         parse_document("kind: dashboard\nname: d\nconnection: c\n")  # no html
@@ -112,7 +113,7 @@ def test_parse_dashboard_requires_fields():
         parse_document("kind: dashboard\nname: d\nconnection: c\nhtml: <p/>\nqueries: [notamap]\n")
 
 
-# req: export/format/required
+# req: export, format, required
 def test_parse_workspace_validates_entries():
     doc = "kind: workspace\ndashboards:\n  - name: missing html\n"
     with pytest.raises(YamlIOError):
@@ -121,7 +122,7 @@ def test_parse_workspace_validates_entries():
         parse_document("kind: workspace\ndashboards: notalist\n")
 
 
-# req: export/format/required
+# req: export, format, required
 def test_parse_empty_workspace_bundle_is_valid():
     kind, payload = parse_document("kind: workspace\n")
     assert kind == "workspace"
@@ -131,7 +132,7 @@ def test_parse_empty_workspace_bundle_is_valid():
 # --- Round trips ------------------------------------------------------------
 
 
-# req: export/dashboard/round-trip
+# req: export, dashboard, round trip
 def test_dashboard_export_import_round_trip(default_ws_id):
     _run(
         upsert_dashboard(
@@ -154,7 +155,7 @@ def test_dashboard_export_import_round_trip(default_ws_id):
     assert "v1" in d["html"] and d["queries"] == {"panel": "SELECT 1"}
 
 
-# req: export/workspace/round-trip
+# req: export, workspace, round trip
 def test_workspace_export_import_round_trip(default_ws_id, wipe_workspace_entities):
     """Export one workspace's whole content and import it into another."""
     from queryview.workspaces import create_workspace, delete_workspace, resolve
@@ -182,7 +183,7 @@ def test_workspace_export_import_round_trip(default_ws_id, wipe_workspace_entiti
         _run(delete_workspace("yio target"))
 
 
-# req: export/format/checked
+# req: export, format, checked
 def test_import_validates_before_writing(default_ws_id):
     """A workspace bundle with one bad entry writes nothing at all."""
     doc = "kind: workspace\ndashboards:\n  - name: good entry\n    html: <p/>\n  - name: bad entry\n"
@@ -191,7 +192,7 @@ def test_import_validates_before_writing(default_ws_id):
     assert _run(get_dashboard("good entry", default_ws_id)) is None
 
 
-# req: export/format/new-name/checked
+# req: export, format, new name, checked
 def test_import_refuses_a_case_twin(default_ws_id):
     _run(upsert_dashboard("imp sales", "<p>s</p>", {}, workspace_id=default_ws_id))
     doc = yaml.safe_dump({"kind": "dashboard", "name": "Imp sales", "html": "<p>x</p>", "queries": {}})
@@ -201,7 +202,7 @@ def test_import_refuses_a_case_twin(default_ws_id):
     assert _run(get_dashboard("Imp sales", default_ws_id)) is None
 
 
-# req: export/format/new-name/checked
+# req: export, format, new name, checked
 def test_import_refuses_twins_inside_one_bundle(default_ws_id):
     entries = [{"name": n, "html": "<p>x</p>", "queries": {}} for n in ("imp A", "imp a")]
     with pytest.raises(YamlIOError) as e:
@@ -213,7 +214,7 @@ def test_import_refuses_twins_inside_one_bundle(default_ws_id):
 _ORDERS = {"connection": "warehouse", "query": "SELECT 1"}
 
 
-# req: export/dashboard/round-trip
+# req: export, dashboard, round trip
 def test_dashboard_from_data_entries():
     def from_data(q):
         return dashboard_from_data({"name": "d", "html": "<p>", "queries": q})
@@ -236,7 +237,7 @@ def test_dashboard_from_data_entries():
 HOOK = "async def hook():\n    return 'a'\n"
 
 
-# req: export/hook/round-trip
+# req: export, hook, round trip
 def test_hook_round_trip(default_ws_id):
     _run(hooks.upsert_hook("yio_hook", HOOK, 120, ["A"], workspace_id=default_ws_id))
     ws = _run(resolve_ws(DEFAULT_WORKSPACE))
@@ -249,21 +250,21 @@ def test_hook_round_trip(default_ws_id):
     assert (got.get("script"), got.get("every"), got.get("env")) == (HOOK, 120, ["A"])
 
 
-# req: export/api/export-refused
+# req: export, api, export refused
 def test_export_missing_hook_404(default_ws_id):
     with pytest.raises(YamlIOError) as e:
         _run(export("hook", "yio_nohook", _run(resolve_ws(DEFAULT_WORKSPACE))))
     assert e.value.status == 404
 
 
-# req: export/workspace/round-trip
+# req: export, workspace, round trip
 def test_workspace_export_carries_hooks(default_ws_id):
     _run(hooks.upsert_hook("yio_ws_hook", HOOK, 60, [], workspace_id=default_ws_id))
     data = yaml.safe_load(_run(export_workspace(default_ws_id)))
     assert {"name": "yio_ws_hook", "script": HOOK, "every": 60, "env": []} in data["hooks"]
 
 
-# req: export/format/checked
+# req: export, format, checked
 def test_import_workspace_bad_hook_writes_nothing(default_ws_id):
     doc = (
         "kind: workspace\ndashboards:\n  - {name: yio good dash, html: <p/>}\n"
@@ -281,7 +282,7 @@ def test_import_workspace_bad_hook_writes_nothing(default_ws_id):
 SQL = "SELECT 1\nFROM staging_orders"
 
 
-# req: export/script/round-trip
+# req: export, script, round trip
 def test_script_round_trip(default_ws_id):
     _run(saved_scripts.upsert_script("yio_load", SQL, workspace_id=default_ws_id))
     filename, text = _run(export("script", "yio_load", _run(resolve_ws(DEFAULT_WORKSPACE))))
@@ -293,14 +294,14 @@ def test_script_round_trip(default_ws_id):
     assert got.get("script") == SQL
 
 
-# req: export/api/export-refused
+# req: export, api, export refused
 def test_export_missing_script_404(default_ws_id):
     with pytest.raises(YamlIOError) as e:
         _run(export("script", "yio_noscript", _run(resolve_ws(DEFAULT_WORKSPACE))))
     assert e.value.status == 404
 
 
-# req: export/workspace/round-trip
+# req: export, workspace, round trip
 def test_workspace_document_carries_scripts(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     assert "scripts" not in yaml.safe_load(_run(export_workspace(default_ws_id)))
@@ -312,7 +313,7 @@ def test_workspace_document_carries_scripts(default_ws_id, wipe_workspace_entiti
     assert (_run(saved_scripts.get_script("yio_ws_script", default_ws_id)) or {}).get("script") == SQL
 
 
-# req: export/format/checked
+# req: export, format, checked
 def test_import_refuses_bad_script(default_ws_id):
     for doc, msg in (
         ("kind: script\nname: a b\nscript: SELECT 1\n", "script name is letters, digits and _"),
@@ -336,7 +337,7 @@ def test_import_refuses_bad_script(default_ws_id):
     assert _run(saved_scripts.get_script("yio_ok", default_ws_id)) is None
 
 
-# req: storage/upgrade/old-keys/refused
+# req: storage, upgrade, old keys, refused
 def test_a_file_with_the_old_keys_is_refused_by_name(default_ws_id):
     old_query = {"queries": {"orders": {"connection": "warehouse", "sql": "SELECT 1"}}}
     old_param = {"params": [{"name": "region", "options_sql": "SELECT r"}]}
@@ -352,7 +353,7 @@ def test_a_file_with_the_old_keys_is_refused_by_name(default_ws_id):
     assert str(e.value) == "malformed script document: sql is now script"
 
 
-# req: storage/files/strict/import
+# req: storage, files, strict, import
 @pytest.mark.parametrize(
     "doc, said",
     [
