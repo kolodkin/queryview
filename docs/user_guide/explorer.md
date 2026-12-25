@@ -129,7 +129,8 @@ nodes and its foreign keys as relationships, read from the database's catalog:
   table with **Fields** and **Order by**.
 - **Picking a row** draws it, the rows it references and the rows that
   reference it; **clicking a drawn node** adds that row's the same way, across
-  tables. The limits, the note and the errors are those of
+  tables. **Aggregate** keeps the rows already drawn, as on a
+  [label page](./graph.md#a-nodes-neighbourhood). The limits, the note and the errors are those of
   [a node's neighbourhood](./graph.md#a-nodes-neighbourhood).
 - A node is labelled with its table and lists its columns. A relationship
   points from the referencing row to the referenced one and is named after the

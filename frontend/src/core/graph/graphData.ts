@@ -128,3 +128,11 @@ export function caption(node: GraphNode): string {
     own('name') ?? own('title') ?? Object.values(node.properties).find((v) => v !== null)
   return value != null ? cellText(value) : (node.labels[0] ?? '')
 }
+
+// The label a node is colored by: its first label that not every drawn node
+// has (Neo4j graphs often give every node a common `Node` label), else its first.
+export function colorLabel(graph: Graph): (node: GraphNode) => string {
+  const drawn = graph.nodes.filter((n) => !n.stub)
+  const shared = new Set(drawn[0]?.labels.filter((l) => drawn.every((n) => n.labels.includes(l))))
+  return (node) => node.labels.find((l) => !shared.has(l)) ?? node.labels[0] ?? ''
+}

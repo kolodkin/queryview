@@ -15,6 +15,12 @@ version, anything else the patch version.
   condition you type (`total > 100`, or `n.source = 'inferred'` on Neo4j). The
   URL carries it; opened from a link, it waits for Enter. See
   [explorer.md](./docs/user_guide/explorer.md#browsing-behavior).
+- Graph: **Fit** brings the drawing back into view, and captions keep their
+  size on screen at any zoom; relationship labels hide below 60% zoom. A
+  neighbourhood graph gets an **Aggregate** switch beside the view buttons and
+  says **Loading…** while a fetch runs. A node's color skips a label every
+  drawn node has, so Neo4j nodes that all carry `Node` differ by type. See
+  [graph.md](./docs/user_guide/graph.md#zoom-and-fit).
 - `<qv-coverage>`: a dashboard tag drawing how many of a total are filled (a
   bar, the percentage and `311 of 382`), as a `<qv-select-view>` column or
   bound to row 1 of a query. `color` sets the bar's colour.
@@ -47,6 +53,8 @@ version, anything else the patch version.
 
 ### Changed
 
+- Explorer: picking a row of a neighbourhood graph draws its neighbourhood in
+  place of what was drawn; turn on **Aggregate** to add to it, as before.
 - **Execute** on a federated dashboard re-runs every query, not only the edited
   ones, so the page's statuses cover the whole run.
 - A new connection under a name already saved asks before replacing it.
@@ -62,6 +70,8 @@ version, anything else the patch version.
 
 ### Fixed
 
+- Explorer: picking a row on a remote Postgres no longer takes a round trip
+  per foreign key: every linked row comes back in one statement.
 - A page picked in the nav just as the app finished opening is kept, not
   replaced by the landing page.
 - A Neo4j graph with many labels lists them in the Explorer in one round trip

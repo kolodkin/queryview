@@ -373,9 +373,10 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await shot("postgres explorer: a foreign key's details");
 
   // Ben's sale is one node though its table is partitioned, with the values its own page shows.
+  // Picking Ben draws his in place of Ada's.
   await output.locator("tbody tr", { hasText: "Ben" }).click();
-  await expect(graph).toHaveAttribute("data-nodes", "5");
-  await expect(graph).toHaveAttribute("data-edges", "3");
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+  await expect(graph).toHaveAttribute("data-edges", "1");
   await clickDrawn('["qv_sales","20"]');
   await expect(details).toContainText("9007199254740993");
   await expect(details).toContainText("1234.50");
@@ -399,10 +400,10 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
 
   // Tides brings its author; clicking the author brings her other book.
   await output.locator("tbody tr", { hasText: "Tides" }).click();
-  await expect(graph).toHaveAttribute("data-nodes", "3"); // Orphan, Tides, Ada
+  await expect(graph).toHaveAttribute("data-nodes", "2"); // Tides, Ada
   await expect(graph).toHaveAttribute("data-edges", "1");
   await clickDrawn('["qv_authors","1"]');
-  await expect(graph).toHaveAttribute("data-nodes", "4");
+  await expect(graph).toHaveAttribute("data-nodes", "3");
   await expect(graph).toHaveAttribute("data-edges", "2");
   await view("graph").click();
   await shot("postgres explorer: walked from a book to its author");

@@ -94,26 +94,35 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
   const graph = useMemo(() => (rows ? extractGraph(rows) : null), [rows])
   const latest = useRef(page)
   const asked = useRef<{ of: QueryRows | null; ids: Set<string> }>({ of: null, ids: new Set() })
+  // Bumped by a fetch that replaces the drawing: an answer to an older one is dropped.
+  const drawingNo = useRef(0)
+  const [waiting, setWaiting] = useState<{ of: QueryRows; n: number } | null>(null)
+  const wait = (of: QueryRows, step: number) =>
+    setWaiting((w) => ({ of, n: (w?.of === of ? w.n : 0) + step }))
   useEffect(() => {
     latest.current = page
   }, [page])
 
+  // `add`: keep what is drawn; otherwise the answer replaces it.
   const onExplore = useCallback(
-    async (id: string) => {
+    async (id: string, add: boolean) => {
       const of = page
       if (!of) return
-      if (asked.current.of !== of) asked.current = { of, ids: new Set() }
+      if (asked.current.of !== of || !add) asked.current = { of, ids: new Set() }
       if (asked.current.ids.has(id)) return
       asked.current.ids.add(id)
+      if (!add) drawingNo.current++
+      const mine = drawingNo.current
+      const empty: Fetched = { of, rows: null, capped: false, error: null }
       const land = (f: (prev: Fetched) => Fetched) =>
         latest.current === of &&
-        setFetched((prev) =>
-          f(prev && prev.of === of ? prev : { of, rows: null, capped: false, error: null }),
-        )
+        mine === drawingNo.current &&
+        setFetched((prev) => f(add && prev && prev.of === of ? prev : empty))
       const fail = (message: string) => {
         asked.current.ids.delete(id)
         land((p) => ({ ...p, error: message }))
       }
+      wait(of, 1)
       try {
         const res = sql
           ? await postJson('/api/db/around', { id, limit: AROUND_LIMIT })
@@ -141,19 +150,24 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
         })
       } catch (err) {
         fail(err instanceof Error ? err.message : 'request failed')
+      } finally {
+        wait(of, -1)
       }
     },
     [page, sql],
   )
-  const note = current?.error
-    ? { text: current.error, error: true }
-    : current?.capped
-      ? {
-          text: `A node reached the ${AROUND_LIMIT}-relationship limit; there may be more`,
-          error: false,
-        }
-      : null
-  return { graph, onExplore, note }
+  const loading = !!waiting && waiting.of === page && waiting.n > 0
+  const note = loading
+    ? { text: 'Loading…', error: false }
+    : current?.error
+      ? { text: current.error, error: true }
+      : current?.capped
+        ? {
+            text: `A node reached the ${AROUND_LIMIT}-relationship limit; there may be more`,
+            error: false,
+          }
+        : null
+  return { graph, onExplore, note, loading }
 }
 
 function ExplorerView({ connection }: { connection: Connection | null }) {
