@@ -84,6 +84,9 @@ An agent drafts hooks over MCP, with `run_hook` and `push_hook`.
 - **hooks, agent, blocked:** a push is refused with `blocked, user editing`
   while you type.
 
+Unlike **Run now**, the agent's run reads a DuckDB or SQLite file only inside the
+[agent file paths](./connect.md#agent-file-paths).
+
 Focus in the page holds the [edit lock](./query.md#co-edit--edit-lock). See
 [mcp.md](./mcp.md#naming-and-saving).
 

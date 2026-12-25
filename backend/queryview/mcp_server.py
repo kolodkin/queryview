@@ -39,7 +39,7 @@ from .dashboard_entries import Entry
 from .dashboard_params import parse_params
 from .dashboards import _dashboard_event, get_dashboard
 from .drivers import DRIVERS
-from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, agent_file_paths, in_agent_paths, is_inside
+from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, DriverConfig, agent_file_paths, in_agent_paths, is_inside
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
 
@@ -399,6 +399,11 @@ async def _file_refused(session_id: str, listed: dict[str, Any]) -> bool:
     return listed["type"] not in _AGENT_DRIVERS and _out_of_reach(
         listed["type"], await _resolve(session_id, listed["name"])
     )
+
+
+def _hook_refusal(type: str, config: DriverConfig) -> str | None:
+    """The agent's file rule, for a query() in a hook script it runs."""
+    return _FILE_REFUSED if _out_of_reach(type, (type, config)) else None
 
 
 async def _read_only(session_id: str, name: str) -> bool:
@@ -802,7 +807,8 @@ async def run_hook(
 ) -> dict[str, Any]:
     """Run a hook script once, as the Hooks page's **Run now** does, and return
     what `hook()` returned, or why it failed. Nothing is stored and nothing
-    reaches the browser.
+    reaches the browser. Unlike Run now, its query() is refused on a DuckDB or
+    SQLite file that is not reachable (see list_connections).
 
     Args:
         session_id: The session id shown in the QueryView popover.
@@ -825,7 +831,8 @@ async def run_hook(
     if why := hooks.hook_body_error(script, hooks.MIN_EVERY, env):
         return {"ok": False, "message": why}
     try:
-        return {"ok": True, "value": await hook_run.run_script(script, env, hook_run.make_host())}  # type: ignore[arg-type]  # checked above
+        host = hook_run.make_host(refusal=_hook_refusal)
+        return {"ok": True, "value": await hook_run.run_script(script, env, host)}  # type: ignore[arg-type]  # checked above
     except hook_run.HookError as e:
         return {"ok": False, "message": str(e)}
 

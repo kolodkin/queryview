@@ -74,6 +74,9 @@ connection config or an HTTP client.
   (`connection "warehouse" is locked`).
 - **hooks, query, unknown connection:** a name that is no saved connection is
   refused (`unknown connection "nowhere"`).
+- **hooks, query, any file:** **Run now** and the schedule read any saved DuckDB or
+  SQLite file; only the agent's `run_hook` is held to the
+  [agent file paths](./mcp.md#agent-file-paths).
 
 **Why refuse a locked connection:** a scheduled run has no tab to unlock it
 from, and **Run now** follows the same rule so that it predicts the schedule.

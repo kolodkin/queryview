@@ -98,6 +98,11 @@ version, anything else the patch version.
   `ATTACH` and create another file. List the file or its folder to let the agent
   work on it. See
   [connect.md](./docs/user_guide/connect.md#agent-file-paths).
+- The agent's `run_hook` no longer reads DuckDB and SQLite files outside
+  `AGENT_FILE_PATHS`: a script's `query()` on such a saved connection is now
+  refused, on every one when the variable is unset. **Run now** and scheduled
+  hooks still use any saved connection. See
+  [mcp.md](./docs/architecture/mcp.md#agent-file-paths).
 
 ## [0.1.0] - 2026-12-21
 

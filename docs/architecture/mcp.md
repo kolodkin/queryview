@@ -211,6 +211,8 @@ refused with `the agent may use only …`:
   `push_dashboard` and `open_explorer`, whoever opened the connection.
 - **connect, files, paths, session, info:** `session_info` names it, marked
   `reachable: false`, with no databases or tables.
+- **connect, files, paths, hook:** a `query()` in a `run_hook` script is refused the same
+  way, as an error raised in the script.
 - **connect, files, paths, resolved:** a file counts as inside an entry, a folder or the
   file itself, with its symlinks resolved; an unset variable has no entries.
 - **connect, files, paths, own data:** a file in QueryView's data folder never is,
