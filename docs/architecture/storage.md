@@ -78,8 +78,12 @@ secret-agnostic. The key is resolved once and memoized on first use.
   current key.
 
 A [workspace](../user_guide/workspace.md)'s git remote URL, which may embed a
-token, is encrypted with the same key, so a changed key also loses saved remote
-tokens until each remote is entered again.
+token, is encrypted with the same key.
+
+- **storage, encryption, key, changed, remote:** a workspace whose remote was saved under
+  another key works as one without a remote, and entering the remote again connects it.
+
+Its saves commit nothing until then.
 
 ## Workspace values
 

@@ -5,10 +5,12 @@ in test_workspaces.py."""
 from __future__ import annotations
 
 import asyncio
+import os
+import subprocess
 
 from fastapi.testclient import TestClient
 
-from queryview import sessions
+from queryview import connect, sessions
 from queryview.conftest import app
 
 
@@ -81,3 +83,30 @@ def test_put_a_workspace_value_refuses_bad_input():
     lone_surrogate = b'{"value": "\\ud800"}'  # JSON parses it; UTF-8 cannot store it
     assert c.put(url, content=lone_surrogate, headers={"content-type": "application/json"}).status_code == 400
     assert c.put("/api/workspaces/no_such_ws/values/pushed_list", json={"value": "x"}).status_code == 404
+
+
+# req: storage/encryption/key/changed/remote
+def test_a_remote_saved_under_another_key_is_entered_again(tmp_path, monkeypatch, clone_base):
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    c = TestClient(app, raise_server_exceptions=False)
+    name = "rekeyed"
+    assert c.post("/api/workspaces", json={"name": name, "remote": str(bare)}).json()["ok"] is True
+
+    monkeypatch.setattr(connect, "_key", os.urandom(32))
+    listed = {w["name"]: w for w in c.get("/api/workspaces").json()["workspaces"]}
+    assert (listed[name]["configured"], listed[name]["remote"]) == (False, None)
+    for path in ("dashboards", "hooks", "scripts"):
+        assert c.get(f"/api/{path}?workspace={name}").status_code == 200, path
+    script = {"name": "kept", "script": "SELECT 1", "workspace": name}
+    saved = c.post("/api/scripts", json=script)
+    assert saved.status_code == 200 and saved.json()["committed"] is False
+
+    again = c.patch(f"/api/workspaces/{name}", json={"remote": str(bare)})
+    assert again.status_code == 200 and again.json()["ok"] is True and "sync_error" not in again.json()
+    listed = {w["name"]: w for w in c.get("/api/workspaces").json()["workspaces"]}
+    assert listed[name]["configured"] is True
+    assert c.post("/api/scripts", json=script).json()["committed"] is True
+
+    assert c.delete(f"/api/scripts/kept?workspace={name}").json()["ok"] is True
+    assert c.delete(f"/api/workspaces/{name}").json()["ok"] is True

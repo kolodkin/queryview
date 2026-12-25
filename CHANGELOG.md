@@ -53,6 +53,9 @@ version, anything else the patch version.
   dropped, as documented.
 - A hook's `fetch` stops after 10 s in all; a server sending its answer slowly
   could hold it until the run's 60 s limit.
+- After a change of encryption key, a workspace with a git remote no longer
+  answers every request with a 500: it works as one without a remote until you
+  enter the remote again.
 
 ### Security
 
