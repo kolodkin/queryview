@@ -70,8 +70,8 @@
      left, see-through so the page's own color tints it. */
   .qv-graph-backdrop {
     background-image:
-      radial-gradient(ellipse at 30% 20%, rgb(26 29 38 / 0.6), transparent 60%),
-      linear-gradient(160deg, rgb(17 19 24 / 0.55), rgb(8 9 12 / 0.55));
+      radial-gradient(ellipse at 30% 20%, rgb(26 29 38 / 0.35), transparent 60%),
+      linear-gradient(160deg, rgb(17 19 24 / 0.3), rgb(8 9 12 / 0.3));
   }
 
   .glass-btn {
