@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 
 import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
-import { called, caption, colorLabel, type Graph, type GraphNode } from './graphData'
+import { called, caption, colorLabel, type Graph } from './graphData'
 import { GRAPH_CAP } from './travel'
 import { zoomText } from './zoomText'
 
@@ -25,19 +25,16 @@ const PALETTE = [
 ]
 const STUB = ['#94a3b8', '#475569', '#1e293b']
 
-// Cytoscape reads a list out of the data, which its types leave out.
-const STOPS = 'data(stops)' as never
-
 const STYLE: cytoscape.StylesheetJson = [
   {
     selector: 'node',
     style: {
       'background-fill': 'linear-gradient',
       'background-gradient-direction': 'to-bottom-right',
-      'background-gradient-stop-colors': STOPS,
+      'background-gradient-stop-colors': (n) => n.data('stops'),
       'background-gradient-stop-positions': [0, 55, 100],
       'border-width': 1,
-      'border-color': 'data(light)',
+      'border-color': 'data(stops.0)',
       'border-opacity': 0.5,
       width: 'data(size)',
       height: 'data(size)',
@@ -53,15 +50,15 @@ const STYLE: cytoscape.StylesheetJson = [
       width: 1.5,
       // Fades from the color of one end to that of the other.
       'line-fill': 'linear-gradient',
-      'line-gradient-stop-colors': STOPS,
+      'line-gradient-stop-colors': (e) => e.data('stops'),
       'line-opacity': 0.65,
-      'target-arrow-color': 'data(color)',
+      'target-arrow-color': 'data(stops.1)',
       'target-arrow-shape': 'triangle',
       'curve-style': 'bezier',
       label: 'data(label)',
       color: '#94a3b8',
       'text-rotation': 'autorotate',
-      'text-background-color': '#0a0c12',
+      'text-background-color': '#020617',
     },
   },
   {
@@ -128,41 +125,36 @@ export function GraphView({
   useEffect(() => {
     const el = box.current!
     const kind = colorLabel(graph)
-    const shades = (n: GraphNode) =>
-      n.stub ? STUB : PALETTE[Math.max(0, graph.labels.indexOf(kind(n))) % PALETTE.length]
-    const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+    // Each node's shades, by its id.
+    const shades = new Map(
+      graph.nodes.map((n) => [
+        n.id,
+        n.stub ? STUB : PALETTE[Math.max(0, graph.labels.indexOf(kind(n))) % PALETTE.length],
+      ]),
+    )
     const cy = (drawing.current = cytoscape({
       container: el,
       style: STYLE,
       minZoom: 0.1,
       maxZoom: 4,
       elements: [
-        ...graph.nodes.map((n) => {
-          const [light, color] = shades(n)
-          return {
-            data: {
-              id: n.id,
-              label: n.stub ? '' : caption(n),
-              light,
-              color,
-              stops: shades(n).join(' '),
-              size: n.stub ? 14 : 32,
-            },
-          }
-        }),
-        ...graph.edges.map((e) => {
-          const [from, to] = [e.start, e.end].map((id) => shades(byId.get(id)!)[1])
-          return {
-            data: {
-              id: e.id,
-              source: e.start,
-              target: e.end,
-              label: e.type,
-              color: to,
-              stops: `${from} ${to}`,
-            },
-          }
-        }),
+        ...graph.nodes.map((n) => ({
+          data: {
+            id: n.id,
+            label: n.stub ? '' : caption(n),
+            stops: shades.get(n.id)!,
+            size: n.stub ? 14 : 32,
+          },
+        })),
+        ...graph.edges.map((e) => ({
+          data: {
+            id: e.id,
+            source: e.start,
+            target: e.end,
+            label: e.type,
+            stops: [e.start, e.end].map((id) => shades.get(id)![1]),
+          },
+        })),
       ],
     }))
     // Text one size on screen whatever the zoom; data-zoom is for browser tests.
