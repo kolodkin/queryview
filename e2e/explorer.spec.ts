@@ -87,6 +87,96 @@ test("refresh reloads the rows from the database", async ({ page, seeds }) => {
   }
 });
 
+for (const c of CASES) {
+  // req: user_guide/explorer/where
+  test(`Where filters the rows in the database's SQL [${c.id}]`, async ({ page, seeds }) => {
+    await connect(page, c, await seeds[c.seed]());
+    await tableRow(page, "items").click();
+    const rows = page.getByTestId("explorer-output").locator("tbody tr");
+    await expect(rows).toHaveCount(3);
+    await page.getByTestId("explorer-where").fill("name LIKE '%et%' OR id = 3");
+    await page.getByTestId("explorer-where").press("Enter");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText("beta");
+  });
+}
+
+// req: user_guide/explorer/where
+test("Where starts at the first page, lasts through paging and sorting, and clears", async ({ duckPage: page, shot }) => {
+  await tableRow(page, "items").click();
+  const where = page.getByTestId("explorer-where");
+  const output = page.getByTestId("explorer-output");
+  const rows = output.locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  await page.getByTestId("explorer-limit").fill("1");
+  await page.getByTestId("explorer-limit").blur();
+  await expect(rows).toHaveCount(1);
+  await page.getByTestId("explorer-next").click();
+  await expect(page.getByTestId("explorer-offset")).toHaveText("offset 1");
+
+  await where.fill("id > 1");
+  await where.press("Enter");
+  await expect(page.getByTestId("explorer-offset")).toHaveText("offset 0");
+  await expect(rows).toContainText(["beta"]);
+  await page.getByTestId("explorer-next").click();
+  await expect(rows).toContainText(["gamma"]);
+  await page.getByTestId("explorer-prev").click();
+  await expect(rows).toContainText(["beta"]);
+  await page.getByTestId("orderby-menu").click();
+  await page.locator('[data-testid="orderby-add"][data-col="id"]').click();
+  await page.locator('[data-testid="orderby-chip"][data-col="id"]').getByTestId("orderby-dir").click();
+  await expect(rows).toContainText(["gamma"]);
+  await page.getByTestId("explorer-refresh").click();
+  await expect(rows).toContainText(["gamma"]);
+  await shot("explorer where");
+
+  // A refused condition keeps the rows on screen beside the error.
+  await where.fill("nope = 1");
+  await where.press("Enter");
+  await expect(page.getByTestId("explorer-error")).toContainText("nope");
+  await expect(rows).toContainText(["gamma"]);
+  await shot("explorer where error");
+
+  // A comment is refused: pasted over lines, it would hide those after it.
+  await where.fill("id > 1 -- AND id < 3");
+  await where.press("Enter");
+  await expect(page.getByTestId("explorer-error")).toContainText("syntax error");
+
+  await page.getByTestId("explorer-limit").fill("100");
+  await where.fill("");
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId("explorer-error")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/where=/);
+});
+
+// req: user_guide/explorer/where
+test("picking another table drops the condition", async ({ page, seeds }) => {
+  await connect(page, DUCK, await seeds.duckdbLongNames());
+  const tables = page.getByTestId("explorer-table");
+  await tables.nth(0).click();
+  const where = page.getByTestId("explorer-where");
+  await where.fill("1 = 0");
+  await where.press("Enter");
+  await expect(page).toHaveURL(/where=/);
+  await tables.nth(0).click(); // the open table: nothing changes
+  await expect(page).toHaveURL(/where=/);
+  await tables.nth(1).click();
+  await expect(where).toHaveValue("");
+  await expect(page).not.toHaveURL(/where=/);
+});
+
+// req: user_guide/explorer/where
+test("a filtered page shows its condition when the fields fail to load", async ({ duckPage: page }) => {
+  await tableRow(page, "items").click();
+  await page.getByTestId("explorer-where").fill("id = 2");
+  await page.getByTestId("explorer-where").press("Enter");
+  await expect(page).toHaveURL(/where=/);
+  await page.route("**/api/db/describe", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByTestId("explorer-output").locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByTestId("explorer-where")).toHaveValue("id = 2");
+});
+
 // Drivers that flag views: they follow the tables under a Views heading.
 for (const c of CASES.filter((c) => ["clickhouse", "postgres", "mysql"].includes(c.id))) {
   // req: user_guide/explorer/sidebar

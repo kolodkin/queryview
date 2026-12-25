@@ -11,6 +11,10 @@ version, anything else the patch version.
 
 ### Added
 
+- Explorer: a **Where** box beside **Order by** filters the table's rows by a
+  condition you type (`total > 100`, or `n.source = 'inferred'` on Neo4j). The
+  URL carries it; opened from a link, it waits for Enter. See
+  [explorer.md](./docs/user_guide/explorer.md#browsing-behavior).
 - Graph: **Fit** brings the drawing back into view, and captions keep their
   size on screen at any zoom; relationship labels hide below 60% zoom. A
   neighbourhood graph gets an **Aggregate** switch beside the view buttons and
