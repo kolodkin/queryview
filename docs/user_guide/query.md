@@ -9,14 +9,14 @@ the [explorer](./explorer.md), and the [Scripts](./scripts.md) page.
 
 You can run SQL, page through the rows, pick columns, and download CSV.
 
-- **query, run:** a query you run shows its rows under its column names.
+- A query you run shows its rows under its column names. <!-- req: query, run -->
 
 ## Pagination
 
-- **query, paging, step:** a page size (**Limit**) splits the rows into pages
-  you step through with **Previous** and **Next**.
-- **query, paging, past the end:** **Next** can page past the last row into an
-  empty result, since there is no total-row count.
+- A page size (**Limit**) splits the rows into pages you step through with **Previous**
+  and **Next**. <!-- req: query, paging, step -->
+- **Next** can page past the last row into an empty result, since there is no total-row
+  count. <!-- req: query, paging, past the end -->
 
 The backend paginates by wrapping the query:
 
@@ -32,30 +32,29 @@ So pages are stable only if the query defines its own order — include an
 A query only reads, on this page and in a [dashboard](./dashboard.md); writes
 go through [Scripts](./scripts.md).
 
-- **query, read only, function:** Postgres and MySQL run a query in a read-only
-  transaction, so a function that writes is refused.
-- **query, read only, wrapper:** SQL that closes the wrapper to add a statement
-  of its own is refused.
+- Postgres and MySQL run a query in a read-only transaction, so a function that writes
+  is refused. <!-- req: query, read only, function -->
+- SQL that closes the wrapper to add a statement of its own is refused.
+  <!-- req: query, read only, wrapper -->
 
 ## Cypher on Neo4j
 
 On a Neo4j connection the query is Cypher:
 
-- **query, cypher, columns:** columns are named as Cypher names them
-  (`p.name`), with no alias needed.
-- **query, cypher, paging:** the query runs exactly as written, and pages are
-  cut from its result as it streams.
-- **query, cypher, order:** **Order by** has the server sort and page the query
-  as a subquery.
-- **query, cypher, read only:** a query cannot write: `CREATE`, `SET`,
-  `DELETE`, index and constraint changes are refused (`Writing in read access
-  mode not allowed`), and so is `TERMINATE TRANSACTIONS`.
-- **query, cypher, values:** a node, relationship or path arrives as a
-  structured value, shown by the
-  [default views](#default-views-for-complex-types); dates, times, durations
-  and points arrive as text.
-- **query, cypher, types:** column types are named after the values (`Node`,
-  `String`, `Integer`, …), blank for a column of nulls.
+- A Cypher result's columns are named as Cypher names them (`p.name`), with no alias
+  needed. <!-- req: query, cypher, columns -->
+- A Cypher query runs exactly as written, and pages are cut from its result as it
+  streams. <!-- req: query, cypher, paging -->
+- **Order by** has the server sort and page a Cypher query as a subquery.
+  <!-- req: query, cypher, order -->
+- A Cypher query cannot write: `CREATE`, `SET`, `DELETE`, index and constraint changes
+  are refused (`Writing in read access mode not allowed`), and so is `TERMINATE
+  TRANSACTIONS`. <!-- req: query, cypher, read only -->
+- A node, relationship or path in a Cypher result arrives as a structured value, shown
+  by the [default views](#default-views-for-complex-types); dates, times, durations and
+  points arrive as text. <!-- req: query, cypher, values -->
+- A Cypher result's column types are named after the values (`Node`, `String`,
+  `Integer`, …), blank for a column of nulls. <!-- req: query, cypher, types -->
 
 Pages are stable only when the query has its own `ORDER BY`. **Order by** needs
 every returned column to carry an alias (`RETURN p.name AS name`), which Cypher
@@ -69,20 +68,20 @@ How the driver does it is in [neo4j.md](../architecture/neo4j.md).
 
 On a GraphQL connection the query is a GraphQL query, sent as written.
 
-- **query, graphql, rows:** the rows are the first list of objects in the
-  answer, a column per field, nested objects and lists showing as JSON; an
-  answer with no list is one row.
-- **query, graphql, read only:** only queries run here: a `mutation` or
-  `subscription` is refused before it is sent.
-- **query, graphql, paging:** the API pages the query when it declares paging
-  variables, which QueryView fills from the page shown.
-- **query, graphql, paging, cursor:** a cursor query shows only its first page
-  here; the [Explorer](./explorer.md) pages through it.
-- **query, graphql, paging, response:** a query declaring no paging variable is
-  fetched whole and paged afterwards.
-- **query, graphql, size:** an answer over 20 MB is refused.
-- **query, graphql, order:** **Order by** sorts the rows that arrived: one page
-  when the query declares a paging variable.
+- A GraphQL query's rows are the first list of objects in the answer, a column per
+  field, nested objects and lists showing as JSON; an answer with no list is one row.
+  <!-- req: query, graphql, rows -->
+- Only GraphQL queries run here: a `mutation` or `subscription` is refused before it is
+  sent. <!-- req: query, graphql, read only -->
+- The API pages a GraphQL query when it declares paging variables, which QueryView fills
+  from the page shown. <!-- req: query, graphql, paging -->
+- A cursor query shows only its first page here; the [Explorer](./explorer.md) pages
+  through it. <!-- req: query, graphql, paging, cursor -->
+- A GraphQL query declaring no paging variable is fetched whole and paged afterwards.
+  <!-- req: query, graphql, paging, response -->
+- A GraphQL answer over 20 MB is refused. <!-- req: query, graphql, size -->
+- On GraphQL, **Order by** sorts the rows that arrived: one page when the query declares
+  a paging variable. <!-- req: query, graphql, order -->
 
 | The API pages by | Declare | Example |
 | --- | --- | --- |
@@ -100,15 +99,15 @@ How the driver does it is in [graphql.md](../architecture/graphql.md).
 **Fields** describes the query without scanning data, and fills two searchable
 dropdowns, **Select fields** and **Order by**.
 
-- **query, columns, describe:** **Fields** lists the query's output columns,
-  names and types.
-- **query, columns, pick:** **Select fields** toggles which columns the table
-  shows, at once and without re-running the query; **All** and **None** flip
-  every toggle.
-- **query, columns, new column:** a column the last **Fields** call didn't cover
-  always shows, so a stale list can't blank the table.
-- **query, order:** **Order by** sorts by one or more columns, each **ASC**
-  (default) or **DESC**, on the server: a change re-runs the query.
+- **Fields** lists the query's output columns, names and types.
+  <!-- req: query, columns, describe -->
+- **Select fields** toggles which columns the table shows, at once and without
+  re-running the query; **All** and **None** flip every toggle.
+  <!-- req: query, columns, pick -->
+- A column the last **Fields** call didn't cover always shows, so a stale list can't
+  blank the table. <!-- req: query, columns, new column -->
+- **Order by** sorts by one or more columns, each **ASC** (default) or **DESC**, on the
+  server: a change re-runs the query. <!-- req: query, order -->
 
 ## Default views for complex types
 
@@ -117,25 +116,25 @@ Cells whose value is a collection — a ClickHouse **`Array`**, **`Map`**, or
 **default view** with no cell template: instead of the serialized text
 (`["a","b"]`, `{"x":1}`) the cell renders a **plain vertical list**.
 
-- **query, values, collapse:** a collection of more than 3 items starts
-  collapsed, showing the first 3 with a `… (+N more)` expander; expanding
-  reveals the rest plus a `▾ collapse` control.
-- **query, values, array:** an array shows one element per line.
-- **query, values, map:** a map shows one `key → value` per line.
-- **query, values, tuple:** a tuple shows one `name: value` per line for a named
-  tuple (`Tuple(id Int32, name String)` → `id: 1`), the positional index (`0:`,
-  `1:`) for an unnamed one.
-- **query, values, array of tuples:** an `Array(Tuple(...))` shows one tuple per
-  line (`id: 1, name: a`), so a list of records stays scannable.
-- **query, values, array of maps:** an `Array(Map(...))` shows one map per line
-  (`x → 1, y → 2`).
-- **query, values, nested:** nesting beyond those two cases (`Array(Array(...))`,
-  a complex `Tuple` field) shows the nested piece as JSON text.
-- **query, values, json:** a JSON array or object another driver returns, such as
-  a Postgres `jsonb`, gets the same views.
-- **query, values, template:** a
-  [`<template column>`](./dashboard_authoring.md#widgets) for a column takes
+- A collection of more than 3 items starts collapsed, showing the first 3 with a `… (+N
+  more)` expander; expanding reveals the rest plus a `▾ collapse` control.
+  <!-- req: query, values, collapse -->
+- An array shows one element per line. <!-- req: query, values, array -->
+- A map shows one `key → value` per line. <!-- req: query, values, map -->
+- A tuple shows one `name: value` per line for a named tuple (`Tuple(id Int32, name
+  String)` → `id: 1`), the positional index (`0:`, `1:`) for an unnamed one.
+  <!-- req: query, values, tuple -->
+- An `Array(Tuple(...))` shows one tuple per line (`id: 1, name: a`), so a list of
+  records stays scannable. <!-- req: query, values, array of tuples -->
+- An `Array(Map(...))` shows one map per line (`x → 1, y → 2`).
+  <!-- req: query, values, array of maps -->
+- Nesting beyond those two cases (`Array(Array(...))`, a complex `Tuple` field) shows
+  the nested piece as JSON text. <!-- req: query, values, nested -->
+- A JSON array or object another driver returns, such as a Postgres `jsonb`, gets the
+  same views. <!-- req: query, values, json -->
+- A [`<template column>`](./dashboard_authoring.md#widgets) for a column takes
   precedence over its default view, and is the way to opt out.
+  <!-- req: query, values, template -->
 
 Values arrive structured (see [Results & CSV](#results--csv)); the column type
 from the result's own metadata only decides map (`→`) versus tuple (`:`)
@@ -146,24 +145,24 @@ labelling.
 A table of short values fits on screen, and one long-text column can't push the
 others off-screen.
 
-- **query, long values, width:** each result column fits its header or its widest
-  value on the page, capped at 50 characters.
-- **query, long values, scroll:** a longer value scrolls inside its own cell, and
-  the button at the cell's left edge stays put.
-- **query, long values, popup:** that button opens the **cell popup** on the
-  whole value.
-- **query, long values, tree:** a value that parses as JSON or YAML has the
-  button `{ }`, and its popup opens on a collapsible tree, containers below the
-  top level folded, with a **Raw** toggle.
-- **query, long values, label:** the popup labels a value the database sent as a
-  collection by its column type, full type on hover, and text by the detected
-  format (`json`, `yaml`).
-- **query, long values, raw:** long text that is neither has the button `⤢`, and
-  its popup shows it as wrapped raw text.
-- **query, long values, detection:** JSON counts only when it parses to an
-  object or array, YAML only when the text already spans lines and yields one.
-- **query, long values, template:** the popup of a cell with a template shows
-  the underlying value.
+- Each result column fits its header or its widest value on the page, capped at 50
+  characters. <!-- req: query, long values, width -->
+- A longer value scrolls inside its own cell, and the button at the cell's left edge
+  stays put. <!-- req: query, long values, scroll -->
+- The button at a cell's left edge opens the **cell popup** on the whole value.
+  <!-- req: query, long values, popup -->
+- A value that parses as JSON or YAML has the button `{ }`, and its popup opens on a
+  collapsible tree, containers below the top level folded, with a **Raw** toggle.
+  <!-- req: query, long values, tree -->
+- The popup labels a value the database sent as a collection by its column type, full
+  type on hover, and text by the detected format (`json`, `yaml`).
+  <!-- req: query, long values, label -->
+- Long text that is neither has the button `⤢`, and its popup shows it as wrapped raw
+  text. <!-- req: query, long values, raw -->
+- JSON counts only when it parses to an object or array, YAML only when the text already
+  spans lines and yields one. <!-- req: query, long values, detection -->
+- The popup of a cell with a template shows the underlying value.
+  <!-- req: query, long values, template -->
 
 **Why so conservative:** almost any string is valid YAML, so `status: healthy`,
 a Windows path, or a line of prose must stay plain text.
@@ -177,14 +176,14 @@ Results come back as `{meta: [{name, type}], data: [[…]]}` — ClickHouse's
 Values are JSON as the database emitted them: arrays, maps, and tuples arrive as
 JSON arrays and objects (named tuples as objects).
 
-- **query, values, exact:** 64-bit integers and decimals show every digit,
-  nothing rounded in the browser.
-- **query, csv, page:** **Download CSV** saves the current page only, as
-  `query.csv`.
-- **query, csv, every column:** the CSV holds every column, whatever **Select
-  fields** hides.
-- **query, csv, collections:** the CSV keeps the database's own serialized value
-  of a collection.
+- 64-bit integers and decimals show every digit, nothing rounded in the browser.
+  <!-- req: query, values, exact -->
+- **Download CSV** saves the current page only, as `query.csv`.
+  <!-- req: query, csv, page -->
+- The CSV holds every column, whatever **Select fields** hides.
+  <!-- req: query, csv, every column -->
+- The CSV keeps the database's own serialized value of a collection.
+  <!-- req: query, csv, collections -->
 
 ## Co-edit & edit lock
 
@@ -192,13 +191,13 @@ An agent (via the [push tools](./mcp.md#let-an-agent-drive-the-tab)) and a human
 share a live session without clobbering each other, arbitrated by an **edit lock** on
 the session.
 
-- **query, edit lock:** while the focus is in a dashboard's
-  [SQL panel](./dashboard.md#the-sql-panel), an agent's push is refused with
-  `blocked, user editing`, and your text is kept.
-The [Scripts](./scripts.md) editor and the [Hooks](./hooks.md) page take the lock the
-same way, on focus, and release it on blur; a closed tab drops it. When a push lands, a
-[toast](./mcp.md#arming-a-session) says so. No push persists: only your **Save**
-writes to the store.
+- While the focus is in a dashboard's [SQL panel](./dashboard.md#the-sql-panel), an
+  agent's push is refused with `blocked, user editing`, and your text is kept. The
+  [Scripts](./scripts.md) editor and the [Hooks](./hooks.md) page take the lock the same
+  way, on focus, and release it on blur; a closed tab drops it. When a push lands, a
+  [toast](./mcp.md#arming-a-session) says so. No push persists: only your **Save**
+  writes to the store.
+  <!-- req: query, edit lock: a push is refused while you type in the SQL panel -->
 
 The lock and channels live in one process's memory (like the SSE relay), so this
 assumes a single backend process; multi-worker deployments would need a shared

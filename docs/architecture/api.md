@@ -12,59 +12,61 @@ boolean.
 [locked](../user_guide/connect.md#locked-connections) must also carry the tab's unlock
 token as `X-QV-Token`.
 
-- **connect, lock, rest, routes:** without the token every data route answers `403
-  {ok:false, message: "connection is locked"}`, and so do reading and replacing
-  the connection's config.
-- **connect, lock, card, hash:** the connection's `lock_hash` is a salted scrypt hash of
-  the passphrase, the only trace of it.
-- **connect, lock, guesses, backoff:** a second wrong guess waits 2 s, the next 4 s, up
-  to 30 s, whoever sends them; a right one resets the wait.
-- **connect, lock, asks, token:** `POST /api/db/unlock` exchanges the passphrase for a
-  token that opens the connection to that session alone, one token per session.
-- **connect, lock, tab, restart:** a restart forgets the tokens, never the lock.
-- **connect, lock, card, others:** a lock reaches the sessions already on the
-  connection.
+- Without the unlock token, every data route answers `403 {ok:false, message:
+  "connection is locked"}`, and so do reading and replacing the connection's config.
+  <!-- req: connect, lock, rest, routes -->
+- The connection's `lock_hash` is a salted scrypt hash of the passphrase, the only trace
+  of it. <!-- req: connect, lock, card, hash -->
+- A second wrong guess waits 2 s, the next 4 s, up to 30 s, whoever sends them; a right
+  one resets the wait. <!-- req: connect, lock, guesses, backoff -->
+- `POST /api/db/unlock` exchanges the passphrase for a token that opens the connection
+  to that session alone, one token per session. <!-- req: connect, lock, asks, token -->
+- A restart forgets the tokens, never the lock.
+  <!-- req: connect, lock, tab, restart -->
+- A lock reaches the sessions already on the connection.
+  <!-- req: connect, lock, card, others -->
 
 **Sessions:** every `/api/*` request names its session with an `X-QV-Session`
 header; there is no session cookie. A session is a persisted row holding one
 tab's UI state — route, connection, database, workspace, view settings — so two
 tabs can be on two different connections at once.
 
-- **session, api, header:** `/session`, `/connect`, `/open` and `/database` act on the
-  header's session, and every page request sends it.
-- **session, api, patch:** `PATCH /api/sessions/{id}` answers with the updated session,
-  and an unknown id is refused.
+- `/session`, `/connect`, `/open` and `/database` act on the header's session, and every
+  page request sends it. <!-- req: session, api, header -->
+- `PATCH /api/sessions/{id}` answers with the updated session, and an unknown id is
+  refused. <!-- req: session, api, patch -->
 
 Saved connections are shared (SQLite). See [session.md](../user_guide/session.md).
 
-- **connect, session only, save, route:** `POST /api/db/connections/save` saves this
-  session's own session connection, or the agent's: its config moves into the
-  saved store unchanged and leaves memory, so the tabs on it keep working; any other name
-  is a `404`.
-- **connect, session only, save, once:** a failed save keeps the session connection, and
-  of two saves at once one moves it and the other finds nothing to save.
-- **connect, edit, blank password, route:** `GET /api/db/connections/<name>` returns the
-  config with a blank password, and a re-save with a blank password keeps the
-  saved one.
-- **connect, names, unique:** a name is unique across the saved connections and every
-  session's own.
-- **connect, open, localhost:** a failed connect to `localhost` from inside a container
-  adds a hint to try `host.docker.internal`.
-- **connect, cards, listed:** `GET /api/db/connections` lists the most recently used
-  first, with metadata only, never the config.
-- **connect, open, relist, refresh:** listing a session's databases again keeps the
-  selected one, and keeps the old list when the listing fails.
-- **connect, open, relist, miss:** selecting a database not in the cached list lists
-  them once more before it is refused.
-- **connect, add, checked:** `connect` and `test` answer `400` to an unknown `type` or
-  a config the driver refuses.
-- **connect, add, replace, new:** a `connect` with `new: true` under a saved name, or a
-  blank one already taken, saves nothing and answers `exists`.
-- **connect, add, named database, reply:** `picks_database` is false when the config
-  names a **Database**.
+- `POST /api/db/connections/save` saves this session's own session connection, or the
+  agent's: its config moves into the saved store unchanged and leaves memory, so the
+  tabs on it keep working; any other name is a `404`.
+  <!-- req: connect, session only, save, route -->
+- A failed save keeps the session connection, and of two saves at once one moves it and
+  the other finds nothing to save. <!-- req: connect, session only, save, once -->
+- `GET /api/db/connections/<name>` returns the config with a blank password, and a
+  re-save with a blank password keeps the saved one.
+  <!-- req: connect, edit, blank password, route -->
+- A name is unique across the saved connections and every session's own.
+  <!-- req: connect, names, unique -->
+- A failed connect to `localhost` from inside a container adds a hint to try
+  `host.docker.internal`. <!-- req: connect, open, localhost -->
+- `GET /api/db/connections` lists the most recently used first, with metadata only,
+  never the config. <!-- req: connect, cards, listed -->
+- Listing a session's databases again keeps the selected one, and keeps the old list
+  when the listing fails. <!-- req: connect, open, relist, refresh -->
+- Selecting a database not in the cached list lists them once more before it is refused.
+  <!-- req: connect, open, relist, miss -->
+- `connect` and `test` answer `400` to an unknown `type` or a config the driver refuses.
+  <!-- req: connect, add, checked -->
+- A `connect` with `new: true` under a saved name, or a blank one already taken, saves
+  nothing and answers `exists`. <!-- req: connect, add, replace, new -->
+- `picks_database` is false when the config names a **Database**.
+  <!-- req: connect, add, named database, reply -->
 
-- **app, health, version:** `/api/health` reports the installed package's `version`.
-- **app, health, unknown route:** an unknown `/api/*` path is a JSON `404`.
+- `/api/health` reports the installed package's `version`.
+  <!-- req: app, health, version -->
+- An unknown `/api/*` path is a JSON `404`. <!-- req: app, health, unknown route -->
 
 A release's version is its tag and the latest [`CHANGELOG.md`](../../CHANGELOG.md)
 section; a build between releases carries a `.dev` suffix.
@@ -106,22 +108,22 @@ section; a build between releases carries a `.dev` suffix.
 
 ### Dashboards
 
-- **dashboard, save, api, routes:** `/api/dashboards` saves, lists, reads, renames and deletes a
-  workspace's dashboards by name, the list ordered by name and without their
-  payload.
-- **dashboard, save, api, refused:** a missing `name` or `html` is a `400`, an unknown
-  dashboard a `404`, a taken name a `409`.
-- **dashboard, save, api, entries:** federated entries, `when` included, are stored and
-  read back as sent; a malformed one is left out, and a mixed dashboard or a `when`
-  naming an undeclared param is a `400`.
-- **dashboard, save, api, push:** with `session_id` a save also pushes the dashboard to
-  that live session.
-- **dashboard, save, api, workspace:** two workspaces can each hold a dashboard of the
-  same name.
-- **dashboard, save, name, folder:** a new name or a rename too long for its folder is a
-  `400`, one differing from another's only by case a `409`.
-- **dashboard, agent, list:** `list_dashboards` lists the dashboards of the session's
-  workspace.
+- `/api/dashboards` saves, lists, reads, renames and deletes a workspace's dashboards by
+  name, the list ordered by name and without their payload.
+  <!-- req: dashboard, save, api, routes -->
+- A missing `name` or `html` is a `400`, an unknown dashboard a `404`, a taken name a
+  `409`. <!-- req: dashboard, save, api, refused -->
+- Federated entries, `when` included, are stored and read back as sent; a malformed one
+  is left out, and a mixed dashboard or a `when` naming an undeclared param is a `400`.
+  <!-- req: dashboard, save, api, entries -->
+- With `session_id` a save also pushes the dashboard to that live session.
+  <!-- req: dashboard, save, api, push -->
+- Two workspaces can each hold a dashboard of the same name.
+  <!-- req: dashboard, save, api, workspace -->
+- A new name or a rename too long for its folder is a `400`, one differing from
+  another's only by case a `409`. <!-- req: dashboard, save, name, folder -->
+- `list_dashboards` lists the dashboards of the session's workspace.
+  <!-- req: dashboard, agent, list -->
 
 ### Connecting
 
@@ -136,35 +138,35 @@ within the session's [query timeout](../user_guide/queryview.md#query-timeout).
 `/api/db/query` also takes `cursor`, for a
 [cursor-paged](./graphql.md#cursor) query.
 
-- **query, cursor, sent:** `/api/db/query` returns the page after the `cursor` it
-  is sent, the first page without one; `format:"csv"` and `connection` take it
-  the same way.
-- **query, cursor, next:** the answer to a cursor-paged query adds
-  `cursor_paged: true` and `next_cursor`, the value to send for the next page,
-  `null` on the last.
-- **query, cursor, other queries:** any other query's answer carries neither
-  field.
+- `/api/db/query` returns the page after the `cursor` it is sent, the first page without
+  one; `format:"csv"` and `connection` take it the same way.
+  <!-- req: query, cursor, sent -->
+- The answer to a cursor-paged query adds `cursor_paged: true` and `next_cursor`, the
+  value to send for the next page, `null` on the last. <!-- req: query, cursor, next -->
+- Any other query's answer carries neither field.
+  <!-- req: query, cursor, other queries -->
 
 ### Sorting and limits
 
-- **query, order, quoted:** a sort column is quoted with the driver's identifier
-  quote and its direction is `ASC` unless it says `DESC`, so `order_by` cannot
-  inject SQL.
-- **query, order, refused:** a sort column whose name holds the driver's quote
-  character, or a backslash where the dialect escapes with it, fails the query
-  rather than leaving it unsorted.
-- **query, timeout, applies, session:** a request runs within the session's
-  [query timeout](../user_guide/queryview.md#query-timeout), the connect probe
-  included; a stored value outside 1–600 counts as 30.
-- **query, timeout, applies, drivers:** ClickHouse, Postgres, SQLite and Neo4j end
-  a request at that limit.
+- A sort column is quoted with the driver's identifier quote and its direction is `ASC`
+  unless it says `DESC`, so `order_by` cannot inject SQL.
+  <!-- req: query, order, quoted -->
+- A sort column whose name holds the driver's quote character, or a backslash where the
+  dialect escapes with it, fails the query rather than leaving it unsorted.
+  <!-- req: query, order, refused -->
+- A request runs within the session's [query
+  timeout](../user_guide/queryview.md#query-timeout), the connect probe included; a
+  stored value outside 1–600 counts as 30.
+  <!-- req: query, timeout, applies, session -->
+- ClickHouse, Postgres, SQLite and Neo4j end a request at that limit.
+  <!-- req: query, timeout, applies, drivers -->
 
 ### Running a script
 
-- **scripts, run, all, route:** `/api/db/execute` answers one entry per statement
-  run, with its text, status or rows, and time.
-- **scripts, run, all, refused:** a blank script is a `400`; no session or no
-  selected database is a `409`.
+- `/api/db/execute` answers one entry per statement run, with its text, status or rows,
+  and time. <!-- req: scripts, run, all, route -->
+- A blank script is a `400`; no session or no selected database is a `409`.
+  <!-- req: scripts, run, all, refused -->
 
 **MCP:** an MCP server is mounted at `/mcp/` (Streamable HTTP) exposing
 `push_script` (push a script to a session's Scripts editor), `push_dashboard`
@@ -174,8 +176,8 @@ and `git_history` / `git_restore`. They delegate to the in-process
 hubs the matching REST endpoints call. See [mcp.md](../user_guide/mcp.md) and
 [dashboard_authoring.md](../user_guide/dashboard_authoring.md).
 
-- **mcp, connect, redirect:** a slashless `/mcp` redirects to `/mcp/` for every MCP
-  method (`POST`, `GET`, `DELETE`), and `/mcp/` itself is not redirected.
+- A slashless `/mcp` redirects to `/mcp/` for every MCP method (`POST`, `GET`,
+  `DELETE`), and `/mcp/` itself is not redirected. <!-- req: mcp, connect, redirect -->
 
 ## Rows as a graph
 
@@ -185,42 +187,43 @@ What the Explorer draws is in
 `POST /api/db/around` answers with columns `n`, `r`, `m`: the shape a Neo4j result
 has ([neo4j.md](./neo4j.md)).
 
-- **explorer, row graph, around, shape:** `n` is the row `id` names, and each result row
-  adds one relationship `r` and the row `m` at its other end, typed `Node`,
-  `Relationship`, `Node`.
-- **explorer, row graph, around, alone:** a row with no relationship is a single
-  `[n, null, null]`.
-- **explorer, row graph, around, node:** a node is `{id, labels: [table], properties}`,
-  its properties the row's columns in the table's order.
-- **explorer, row graph, around, node id:** a node's `id` is a compact JSON array of the
-  table name and the key values as text, in key order: `["orders","42"]`.
-- **explorer, row graph, around, relationship:** a relationship is `{id, type, start, end,
-  properties: {}}`: `type` is the foreign key's constraint name, `start` the
-  referencing row, `end` the referenced one.
-- **explorer, row graph, around, self:** a foreign key to its own table draws both the row
-  referenced and the rows referencing.
-- **explorer, row graph, around, composite:** every column of a composite key takes part,
-  in the picked row and in its links.
-- **explorer, row graph, around, values:** property values are written as `/api/db/query`
-  writes a row's.
-- **explorer, row graph, around, quoted:** the statements run read-only with identifiers
-  quoted, and no key value is written into them as sent.
-- **explorer, row graph, around, limit:** `limit` is clamped to 1..300, 300 by default.
-- **explorer, row graph, around, refused:** `{ok:false}` says `invalid node id` (not a JSON
-  array of two or more strings), `no such table or key`, `row not found`, or `this
-  connection has no row graph` on any other driver; no `id` is a `400`.
+- `n` is the row `id` names, and each result row adds one relationship `r` and the row
+  `m` at its other end, typed `Node`, `Relationship`, `Node`.
+  <!-- req: explorer, row graph, around, shape -->
+- A row with no relationship is a single `[n, null, null]`.
+  <!-- req: explorer, row graph, around, alone -->
+- A node is `{id, labels: [table], properties}`, its properties the row's columns in the
+  table's order. <!-- req: explorer, row graph, around, node -->
+- A node's `id` is a compact JSON array of the table name and the key values as text, in
+  key order: `["orders","42"]`. <!-- req: explorer, row graph, around, node id -->
+- A relationship is `{id, type, start, end, properties: {}}`: `type` is the foreign
+  key's constraint name, `start` the referencing row, `end` the referenced one.
+  <!-- req: explorer, row graph, around, relationship -->
+- A foreign key to its own table draws both the row referenced and the rows referencing.
+  <!-- req: explorer, row graph, around, self -->
+- Every column of a composite key takes part, in the picked row and in its links.
+  <!-- req: explorer, row graph, around, composite -->
+- Property values are written as `/api/db/query` writes a row's.
+  <!-- req: explorer, row graph, around, values -->
+- The statements run read-only with identifiers quoted, and no key value is written into
+  them as sent. <!-- req: explorer, row graph, around, quoted -->
+- `limit` is clamped to 1..300, 300 by default.
+  <!-- req: explorer, row graph, around, limit -->
+- `{ok:false}` says `invalid node id` (not a JSON array of two or more strings), `no
+  such table or key`, `row not found`, or `this connection has no row graph` on any
+  other driver; no `id` is a `400`. <!-- req: explorer, row graph, around, refused -->
 
 Only a table with a usable key is a node: a primary key whose columns are all of
 the driver's key types.
 
-- **explorer, row graph, key, listed:** `/api/db/tables` gives such a table its `key` when a
-  foreign key links it to another.
-- **explorer, row graph, key, unusable:** a foreign key to or from a table without a usable
-  key is left out.
-- **explorer, row graph, key, partitioned:** a partitioned table's foreign key is read once,
-  on the table itself.
-- **explorer, row graph, key, virtual:** a SQLite file with a virtual table whose module is
-  missing still lists its tables and their keys.
+- `/api/db/tables` gives a table with a usable key its `key` when a foreign key links it
+  to another. <!-- req: explorer, row graph, key, listed -->
+- A foreign key to or from a table without a usable key is left out.
+  <!-- req: explorer, row graph, key, unusable -->
+- A partitioned table's foreign key is read once, on the table itself.
+  <!-- req: explorer, row graph, key, partitioned -->
+- A SQLite file with a virtual table whose module is missing still lists its tables and
+  their keys. <!-- req: explorer, row graph, key, virtual -->
 
 Per driver:
 
@@ -240,20 +243,22 @@ Per driver:
 
 `POST /api/db/linked` takes the node ids of one table's rows:
 
-- **explorer, row graph, linked, page:** it returns those that `around` would give a
-  relationship, asked in one statement however many foreign keys there are.
-- **explorer, row graph, linked, composite:** every column of a composite key is matched.
-- **explorer, row graph, linked, cap:** at most 1000 ids are read.
-- **explorer, row graph, linked, none:** no ids, or a table no foreign key links, asks the
-  database nothing.
-- **explorer, row graph, linked, refused:** ids of two tables are an `invalid node id`; the
-  other messages are `around`'s, and no `ids` is a `400`.
+- The reply holds the ids that `around` would give a relationship, asked in one
+  statement however many foreign keys there are.
+  <!-- req: explorer, row graph, linked, page -->
+- Every column of a composite key is matched.
+  <!-- req: explorer, row graph, linked, composite -->
+- At most 1000 ids are read. <!-- req: explorer, row graph, linked, cap -->
+- No ids, or a table no foreign key links, asks the database nothing.
+  <!-- req: explorer, row graph, linked, none -->
+- Ids of two tables are an `invalid node id`; the other messages are `around`'s, and no
+  `ids` is a `400`. <!-- req: explorer, row graph, linked, refused -->
 
 The page is bound once, with a `UNION` branch per foreign key end.
 
-- **explorer, row graph, catalog:** the keys are read from the catalog once per database and
-  kept in the server's memory; `around` and `linked` use what was kept until the
-  table list (`/api/db/tables`) is loaded again.
+- The keys are read from the catalog once per database and kept in the server's memory;
+  `around` and `linked` use what was kept until the table list (`/api/db/tables`) is
+  loaded again. <!-- req: explorer, row graph, catalog -->
 
 A database is its host, port, user and name, or a SQLite file's path.
 
@@ -284,30 +289,30 @@ to its own git remote. See [workspace.md](../user_guide/workspace.md).
 Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 `workspace` name, defaulting to the fallback workspace.
 
-- **workspace, manage, routes:** `/api/workspaces` lists, creates, renames, reconfigures
-  and deletes workspaces; an unknown one is a `404`.
-- **workspace, manage, taken, conflict:** a taken name is a `409`; an empty one, or one
-  with a `/`, a `400`.
-- **workspace, manage, token, stripped:** the remote is encrypted at rest and listed
-  without its credential.
-- **workspace, manage, remote kept:** an absent `remote` leaves it unchanged, and a null
-  one clears it.
-- **workspace, manage, unreachable:** the settings are saved even when the remote can't
-  be reached, with the reason in `sync_error`.
-- **workspace, manage, rename, sessions:** a rename carries the sessions on it along.
-- **workspace, default, fallback, renamed:** the fallback is found by age, so renaming
-  `default` keeps it.
-- **workspace, delete, empty, sessions:** a delete moves its sessions to the fallback
-  workspace, which the reply names.
-- **workspace, delete, not empty, refused:** a workspace that still owns an entity is a
-  `409`, also when the entity is saved during the delete.
-- **workspace, delete, last, refused:** deleting the only workspace is a `409`.
-- **dashboard, workspace value, push, api:** `PUT
-  /api/workspaces/{name}/values/{param}` stores the value runs then read, a read-only
-  one's included.
-- **dashboard, workspace value, push, refused:** a `param` not of letters, digits and
-  `_`, or a `value` that is no string, cannot be stored as text or is over 10,000
-  characters, is a `400`.
+- `/api/workspaces` lists, creates, renames, reconfigures and deletes workspaces; an
+  unknown one is a `404`. <!-- req: workspace, manage, routes -->
+- A taken workspace name is a `409`; an empty one, or one with a `/`, a `400`.
+  <!-- req: workspace, manage, taken, conflict -->
+- A workspace's remote is encrypted at rest and listed without its credential.
+  <!-- req: workspace, manage, token, stripped -->
+- An absent `remote` leaves the workspace's remote unchanged, and a null one clears it.
+  <!-- req: workspace, manage, remote kept -->
+- A workspace's settings are saved even when the remote can't be reached, with the
+  reason in `sync_error`. <!-- req: workspace, manage, unreachable -->
+- A workspace's rename carries the sessions on it along.
+  <!-- req: workspace, manage, rename, sessions -->
+- The fallback workspace is found by age, so renaming `default` keeps it.
+  <!-- req: workspace, default, fallback, renamed -->
+- Deleting a workspace moves its sessions to the fallback workspace, which the reply
+  names. <!-- req: workspace, delete, empty, sessions -->
+- A workspace that still owns an entity is a `409`, also when the entity is saved during
+  the delete. <!-- req: workspace, delete, not empty, refused -->
+- Deleting the only workspace is a `409`. <!-- req: workspace, delete, last, refused -->
+- `PUT /api/workspaces/{name}/values/{param}` stores the value runs then read, a
+  read-only one's included. <!-- req: dashboard, workspace value, push, api -->
+- A `param` not of letters, digits and `_`, or a `value` that is no string, cannot be
+  stored as text or is over 10,000 characters, is a `400`.
+  <!-- req: dashboard, workspace value, push, refused -->
 
 | Method | Path                      | Body                          | Description |
 | ------ | ------------------------- | ----------------------------- | ----------- |
@@ -324,15 +329,16 @@ dashboard: `workspace` in the query string for GET and DELETE, in the body
 otherwise. In a workspace with a git remote, each save, rename and delete is
 one commit, as for a dashboard; a failed push → `502`, nothing changed.
 
-- **hooks, api, save:** `/api/hooks` saves, lists, renames and deletes a workspace's hooks
-  by name; without `env` a hook has none.
-- **hooks, api, refused:** a field breaking its rule is refused with the reason, `400`.
-- **hooks, api, rename, refused:** renaming to a taken name is a `409`, an unknown hook a
-  `404`.
-- **hooks, api, last run:** `last_run` is how the hook's last scheduled run ended,
-  `{at, value}` or `{at, error}` (`at` in unix ms), absent before its first run.
-- **hooks, api, run:** `/api/hooks/run` runs a script once and stores nothing; a failed run
-  is `{ok:false, message}`, a malformed body a `400`.
+- `/api/hooks` saves, lists, renames and deletes a workspace's hooks by name; without
+  `env` a hook has none. <!-- req: hooks, api, save -->
+- A field breaking its rule is refused with the reason, `400`.
+  <!-- req: hooks, api, refused -->
+- Renaming to a taken name is a `409`, an unknown hook a `404`.
+  <!-- req: hooks, api, rename, refused -->
+- `last_run` is how the hook's last scheduled run ended, `{at, value}` or `{at, error}`
+  (`at` in unix ms), absent before its first run. <!-- req: hooks, api, last run -->
+- `/api/hooks/run` runs a script once and stores nothing; a failed run is `{ok:false,
+  message}`, a malformed body a `400`. <!-- req: hooks, api, run -->
 
 | Method | Path                        | Body / params                        | Description |
 | ------ | --------------------------- | ------------------------------------ | ----------- |
@@ -348,12 +354,12 @@ one commit, as for a dashboard; a failed push → `502`, nothing changed.
 A [saved script](../user_guide/scripts.md#save-a-script) is scoped like a
 hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
 
-- **scripts, save, api:** `/api/scripts` saves, lists, renames and deletes a
-  workspace's scripts by name.
-- **scripts, save, limits, api:** a script or name breaking its rule is refused with
-  the reason, `400`.
-- **scripts, save, rename, refused:** renaming to a taken name is a `409`, an
-  unknown script a `404`.
+- `/api/scripts` saves, lists, renames and deletes a workspace's scripts by name.
+  <!-- req: scripts, save, api -->
+- A script or name breaking its rule is refused with the reason, `400`.
+  <!-- req: scripts, save, limits, api -->
+- Renaming to a taken name is a `409`, an unknown script a `404`.
+  <!-- req: scripts, save, rename, refused -->
 
 | Method | Path                          | Body / params                 | Description |
 | ------ | ----------------------------- | ----------------------------- | ----------- |
@@ -366,10 +372,11 @@ hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
 In a `/api/runqueries` reply, a resolved `workspace.<name>` parameter tells how the
 hook `<name>` of the session's workspace fares:
 
-- **hooks, failure, stale, reply:** it carries `hook_error`, the one-line message, while
-  the hook's last scheduled run failed.
-- **hooks, failure, stale, since:** it then carries `hook_value_at`, when the last good run
-  in this server process stored the value (unix ms; absent when none has).
+- The parameter carries `hook_error`, the one-line message, while the hook's last
+  scheduled run failed. <!-- req: hooks, failure, stale, reply -->
+- A stale parameter also carries `hook_value_at`, when the last good run in this server
+  process stored the value (unix ms; absent when none has).
+  <!-- req: hooks, failure, stale, since -->
 
 ## YAML export / import
 
@@ -377,24 +384,24 @@ Dashboards, hooks and scripts can be downloaded as self-describing YAML
 documents and imported back — one at a time or a whole workspace at once. See
 [export_import.md](../user_guide/export_import.md) for the document shapes.
 
-- **export, dashboard, round trip:** an exported dashboard imports unchanged, params and
-  federated entries included, under a filename of its name and kind.
-- **export, hook, round trip:** an exported hook imports unchanged.
-- **export, script, round trip:** an exported script imports unchanged.
-- **export, workspace, round trip:** a workspace document holds its dashboards, hooks and
-  scripts, names no workspace, and imports into another.
-- **export, api, export refused:** a bad argument is a `400`, an unknown entity or
-  workspace a `404`.
-- **export, api, import refused:** an empty body, invalid YAML or an unknown `kind` is a
-  `400`.
-- **export, format, checked:** an import checks every entry, a hook's and a script's
-  rules included, before it writes any.
-- **export, format, required:** an entry without a required field is refused; a workspace
-  document may be empty.
-- **export, format, saved queries, refused:** `kind: query`, or a non-empty `queries` list
-  in a workspace document, is refused.
-- **export, format, new name, checked:** a new name too long for a folder, or a case twin
-  of a saved dashboard or of another entry, is refused.
+- An exported dashboard imports unchanged, params and federated entries included, under
+  a filename of its name and kind. <!-- req: export, dashboard, round trip -->
+- An exported hook imports unchanged. <!-- req: export, hook, round trip -->
+- An exported script imports unchanged. <!-- req: export, script, round trip -->
+- A workspace document holds its dashboards, hooks and scripts, names no workspace, and
+  imports into another. <!-- req: export, workspace, round trip -->
+- A bad argument is a `400`, an unknown entity or workspace a `404`.
+  <!-- req: export, api, export refused -->
+- An empty body, invalid YAML or an unknown `kind` is a `400`.
+  <!-- req: export, api, import refused -->
+- An import checks every entry, a hook's and a script's rules included, before it writes
+  any. <!-- req: export, format, checked -->
+- An entry without a required field is refused; a workspace document may be empty.
+  <!-- req: export, format, required -->
+- `kind: query`, or a non-empty `queries` list in a workspace document, is refused.
+  <!-- req: export, format, saved queries, refused -->
+- A new name too long for a folder, or a case twin of a saved dashboard or of another
+  entry, is refused. <!-- req: export, format, new name, checked -->
 
 | Method | Path          | Body / params                              | Description |
 | ------ | ------------- | ------------------------------------------ | ----------- |

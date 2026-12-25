@@ -16,17 +16,17 @@ writes (queries, widgets, parameters) is in
 
 ## Open a dashboard
 
-- **dashboard, open, live:** opening a saved dashboard runs its queries again, so rows
-  added since it was saved appear.
-- **dashboard, open, listed:** a dropdown lists the saved dashboards.
-- **dashboard, open, link:** the open dashboard is in the URL (`?name=<name>`), which
-  opens it again on a reload or as a shared link.
-- **dashboard, open, isolated:** the dashboard's HTML cannot read the app's storage or
-  call its API.
-- **dashboard, open, copy:** the button beside the dropdown copies the open
-  dashboard's name.
-- **dashboard, federated, side by side:** one dashboard can show data from several
-  connections.
+- Opening a saved dashboard runs its queries again, so rows added since it was saved
+  appear. <!-- req: dashboard, open, live -->
+- A dropdown lists the saved dashboards. <!-- req: dashboard, open, listed -->
+- The open dashboard is in the URL (`?name=<name>`), which opens it again on a reload or
+  as a shared link. <!-- req: dashboard, open, link -->
+- The dashboard's HTML cannot read the app's storage or call its API.
+  <!-- req: dashboard, open, isolated -->
+- The button beside the dropdown copies the open dashboard's name.
+  <!-- req: dashboard, open, copy -->
+- One dashboard can show data from several connections.
+  <!-- req: dashboard, federated, side by side -->
 
 ## The page (`/dashboard`)
 
@@ -55,30 +55,30 @@ It has:
 
 ## Save, rename and delete
 
-- **dashboard, save, saved:** **Save** writes the open dashboard to the store, and reads
-  **Saved**, disabled, while there is nothing unsaved.
-- **dashboard, save, edits:** **Save** keeps the queries as the SQL panel shows them,
-  an edit not yet executed included, without running that edit.
-- **dashboard, save, rename:** **Rename** asks for the new name and keeps unsaved
-  SQL-panel edits.
-- **dashboard, save, delete:** **Delete** asks to confirm, then removes the dashboard
-  from the store.
-- **dashboard, save, name:** a new name
-  [its git-sync folder can't hold](./gitsync.md#repository-layout) is refused with
-  the reason.
+- **Save** writes the open dashboard to the store, and reads **Saved**, disabled, while
+  there is nothing unsaved. <!-- req: dashboard, save, saved -->
+- **Save** keeps the queries as the SQL panel shows them, an edit not yet executed
+  included, without running that edit. <!-- req: dashboard, save, edits -->
+- **Rename** asks for the new name and keeps unsaved SQL-panel edits.
+  <!-- req: dashboard, save, rename -->
+- **Delete** asks to confirm, then removes the dashboard from the store.
+  <!-- req: dashboard, save, delete -->
+- A new name [its git-sync folder can't hold](./gitsync.md#repository-layout) is refused
+  with the reason. <!-- req: dashboard, save, name -->
 
 Renaming and deleting are yours: no [MCP tool](./mcp.md#naming-and-saving) does
 either.
 
 ## New query
 
-- **dashboard, new query, draft:** `/dashboard?new` opens an unsaved dashboard holding
-  one [`<qv-select-view>`](./dashboard_authoring.md#widgets) over one query, for
-  ad-hoc SQL, with the [SQL panel](#the-sql-panel) open.
-- **dashboard, new query, save:** **Save** asks for its name.
-- **dashboard, new query, remembered:** the [session](./session.md) remembers the
-  draft's SQL, over a reload and a visit to another page.
-- **dashboard, new query, back:** the browser's Back leaves a draft opened by link.
+- `/dashboard?new` opens an unsaved dashboard holding one
+  [`<qv-select-view>`](./dashboard_authoring.md#widgets) over one query, for ad-hoc SQL,
+  with the [SQL panel](#the-sql-panel) open. <!-- req: dashboard, new query, draft -->
+- **Save** asks for the new query's name. <!-- req: dashboard, new query, save -->
+- The [session](./session.md) remembers the draft's SQL, over a reload and a visit to
+  another page. <!-- req: dashboard, new query, remembered -->
+- The browser's Back leaves a draft opened by link.
+  <!-- req: dashboard, new query, back -->
 
 Picking a dashboard discards the draft.
 
@@ -87,23 +87,23 @@ Picking a dashboard discards the draft.
 **Edit queries** opens a popup over the page, outside the frame, with a drop-down
 of the dashboard's queries (its `queries.yaml`).
 
-- **dashboard, sql panel, query:** the popup shows the picked query's SQL and its rows,
-  in a results table of its own.
-- **dashboard, sql panel, execute:** **Execute** runs the edited queries, in the popup's
-  table, on the page and in the widgets over them.
-- **dashboard, sql panel, state:** **Execute** does not reload the frame, so the page
-  keeps its state.
-- **dashboard, sql panel, edited only:** **Execute** re-runs only the queries you
-  edited, and a page of rows the popup and a widget both show runs once.
-- **dashboard, sql panel, every status:** on a
-  [federated](./dashboard_authoring.md#federated-dashboards) dashboard **Execute**
+- The popup shows the picked query's SQL and its rows, in a results table of its own.
+  <!-- req: dashboard, sql panel, query -->
+- **Execute** runs the edited queries, in the popup's table, on the page and in the
+  widgets over them. <!-- req: dashboard, sql panel, execute -->
+- **Execute** does not reload the frame, so the page keeps its state.
+  <!-- req: dashboard, sql panel, state -->
+- **Execute** re-runs only the queries you edited, and a page of rows the popup and a
+  widget both show runs once. <!-- req: dashboard, sql panel, edited only -->
+- On a [federated](./dashboard_authoring.md#federated-dashboards) dashboard **Execute**
   re-runs every query, so the page's statuses cover the whole run.
-- **dashboard, sql panel, until executed:** until **Execute**, the page and its widgets
-  run the SQL as last executed.
-- **dashboard, sql panel, failed:** a page query that fails on **Execute** shows its
-  error above the frame, and the page stays up.
-- **dashboard, sql panel, federated:** ticking **Federated** lets each query pick its
-  connection; unticking it puts the dashboard back on the session's.
+  <!-- req: dashboard, sql panel, every status -->
+- Until **Execute**, the page and its widgets run the SQL as last executed.
+  <!-- req: dashboard, sql panel, until executed -->
+- A page query that fails on **Execute** shows its error above the frame, and the page
+  stays up. <!-- req: dashboard, sql panel, failed -->
+- Ticking **Federated** lets each query pick its connection; unticking it puts the
+  dashboard back on the session's. <!-- req: dashboard, sql panel, federated -->
 
 With nothing edited, **Execute** re-runs everything, as it does after a change of
 kind. Ticking **Federated** gives every query and `options_query` the session's
@@ -123,20 +123,23 @@ A page holding Neo4j nodes, relationships or paths opens as a graph; see
 
 **Snapshot** downloads the open dashboard as a file. Print the file for a PDF.
 
-- **dashboard, snapshot, file:** it is one static `<name>.html`, the dashboard as it
-  stands at the current parameters.
-- **dashboard, snapshot, rows:** each widget shows every row it holds, without controls
-  or a scroll box, under a caption of its row count, limit and order.
-- **dashboard, snapshot, wrap:** a long value wraps between words; a word is broken
-  only when it is wider than its cell.
-- **dashboard, snapshot, chart:** a canvas chart becomes an image.
-- **dashboard, snapshot, dropdown:** a dropdown becomes its chosen value.
-- **dashboard, snapshot, loading:** it is refused while the dashboard or a widget is
-  still loading.
-- **dashboard, snapshot, unknown tag:** a `qv-` tag QueryView does not know does not
-  hold it up.
-- **dashboard, snapshot, no script:** the file runs no script, whatever the
-  dashboard's HTML contains.
+- A snapshot is one static `<name>.html`, the dashboard as it stands at the current
+  parameters. <!-- req: dashboard, snapshot, file -->
+- Each widget in a snapshot shows every row it holds, without controls or a scroll box,
+  under a caption of its row count, limit and order.
+  <!-- req: dashboard, snapshot, rows -->
+- A long value in a snapshot wraps between words; a word is broken only when it is wider
+  than its cell. <!-- req: dashboard, snapshot, wrap -->
+- A canvas chart becomes an image in a snapshot.
+  <!-- req: dashboard, snapshot, chart -->
+- A dropdown becomes its chosen value in a snapshot.
+  <!-- req: dashboard, snapshot, dropdown -->
+- A snapshot is refused while the dashboard or a widget is still loading.
+  <!-- req: dashboard, snapshot, loading -->
+- A `qv-` tag QueryView does not know does not hold a snapshot up.
+  <!-- req: dashboard, snapshot, unknown tag -->
+- A snapshot file runs no script, whatever the dashboard's HTML contains.
+  <!-- req: dashboard, snapshot, no script -->
 
 What else to know:
 

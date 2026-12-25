@@ -13,11 +13,12 @@ plus a **Where** box to narrow the rows.
 
 You can browse tables and page through their rows without typing SQL.
 
-- **explorer, tables, listed:** the sidebar lists the connected database's tables.
-- **explorer, tables, estimates:** each has its row estimate and size, where the
-  database keeps them.
-- **explorer, rows, open:** picking a table shows its rows and puts the table in the
-  URL.
+- The sidebar lists the connected database's tables.
+  <!-- req: explorer, tables, listed -->
+- Each table in the sidebar has its row estimate and size, where the database keeps
+  them. <!-- req: explorer, tables, estimates -->
+- Picking a table shows its rows and puts the table in the URL.
+  <!-- req: explorer, rows, open -->
 
 ## What's on the page
 
@@ -36,18 +37,18 @@ You can browse tables and page through their rows without typing SQL.
 +------------------------------------------------------------+
 ```
 
-- **explorer, tables, views:** views follow the tables, under a **Views** heading of
-  their own.
-- **explorer, tables, copy:** a copy icon copies a table's name without opening the
-  table.
-- **explorer, sidebar, search:** the box above the list filters it by part of a name,
-  in any case; Enter opens the first match, and no match says so.
-- **explorer, sidebar, width:** dragging the panel's right edge, or ←/→ on it,
-  makes room for long names, and **Reset width** goes back to the default.
-- **explorer, sidebar, remembered:** the width is kept with the session, over a
-  reload.
-- **explorer, rows, loading:** panels show *Loading tables…* and *Loading rows…*
-  until the data arrives.
+- Views follow the tables, under a **Views** heading of their own.
+  <!-- req: explorer, tables, views -->
+- A copy icon copies a table's name without opening the table.
+  <!-- req: explorer, tables, copy -->
+- The box above the list filters it by part of a name, in any case; Enter opens the
+  first match, and no match says so. <!-- req: explorer, sidebar, search -->
+- Dragging the panel's right edge, or ←/→ on it, makes room for long names, and **Reset
+  width** goes back to the default. <!-- req: explorer, sidebar, width -->
+- The width is kept with the session, over a reload.
+  <!-- req: explorer, sidebar, remembered -->
+- Panels show *Loading tables…* and *Loading rows…* until the data arrives.
+  <!-- req: explorer, rows, loading -->
 
 The sidebar is 256px wide by default and 200–600px when dragged; Home or a
 double-click on the edge resets it too. A name that still overflows truncates,
@@ -69,15 +70,16 @@ connection adds a **Union by name** checkbox beside the heading
 Selecting a table describes `SELECT * FROM "<table>"` to populate the pickers,
 then loads the first page. **Fields** and **Order by** are the query panel's.
 
-- **explorer, rows, fields:** **Fields** hides and shows columns without running the
-  query again.
-- **explorer, rows, order:** adding an **Order by** column or flipping its direction
-  re-runs the query at once: there is no Run button.
-- **explorer, rows, pages:** **Limit** applies on blur, and **Previous** and **Next**
-  page through the rows.
-- **explorer, rows, newest:** when runs overlap, the rows shown are the newest run's.
-- **explorer, refresh:** the ↻ after the table name runs the query again and shows
-  the loader meanwhile.
+- **Fields** hides and shows columns without running the query again.
+  <!-- req: explorer, rows, fields -->
+- Adding an **Order by** column or flipping its direction re-runs the query at once:
+  there is no Run button. <!-- req: explorer, rows, order -->
+- **Limit** applies on blur, and **Previous** and **Next** page through the rows.
+  <!-- req: explorer, rows, pages -->
+- When runs overlap, the rows shown are the newest run's.
+  <!-- req: explorer, rows, newest -->
+- The ↻ after the table name runs the query again and shows the loader meanwhile.
+  <!-- req: explorer, refresh -->
 
 A re-run keeps the rows on screen, dimmed, with a spinner by the table name. A
 refresh stays at the current offset. Columns fit their widest value, capped at 50
@@ -87,18 +89,19 @@ parsed/raw [cell popup](./query.md#long-values).
 The **Where** box beside them takes a condition in the connection's own language,
 without the word `WHERE`:
 
-- **explorer, where, sql:** in SQL (`total > 100`), Enter filters the whole table, not just
-  the loaded rows.
-- **explorer, where, cypher:** on Neo4j it is Cypher (`n.source = 'inferred'`), where `n` is
-  the node.
-- **explorer, where, kept:** the filter starts at the first page, and paging, **Order by**
-  and **Refresh** keep it.
-- **explorer, where, cleared:** emptying the box drops the condition.
-- **explorer, where, other table:** picking another table drops it.
-- **explorer, where, refused:** a condition the database refuses, or one with a line comment
-  (`--`, `//`), shows its error, and the earlier rows stay.
-- **explorer, where, shown:** a filtered page shows its condition, also when its columns
-  fail to load.
+- A **Where** condition in SQL (`total > 100`) filters, on Enter, the whole table, not
+  just the loaded rows. <!-- req: explorer, where, sql -->
+- On Neo4j the **Where** condition is Cypher (`n.source = 'inferred'`), where `n` is the
+  node. <!-- req: explorer, where, cypher -->
+- The **Where** filter starts at the first page, and paging, **Order by** and
+  **Refresh** keep it. <!-- req: explorer, where, kept -->
+- Emptying the **Where** box drops its condition. <!-- req: explorer, where, cleared -->
+- Picking another table drops the **Where** condition.
+  <!-- req: explorer, where, other table -->
+- A **Where** condition the database refuses, or one with a line comment (`--`, `//`),
+  shows its error, and the earlier rows stay. <!-- req: explorer, where, refused -->
+- A filtered page shows its condition, also when its columns fail to load.
+  <!-- req: explorer, where, shown -->
 
 A condition from a link [waits for Enter](./session.md#links-carry-the-connection).
 
@@ -106,17 +109,17 @@ The browse SELECT always selects `*`, quoted for the connection's driver; where
 each driver's names and estimates come from is in
 [overview.md](../architecture/overview.md#table-listing-per-driver).
 
-- **explorer, agent:** an [agent](./mcp.md) can send an armed tab to the Explorer, onto
-  a table of the session's database.
+- An [agent](./mcp.md) can send an armed tab to the Explorer, onto a table of the
+  session's database. <!-- req: explorer, agent -->
 
 ## Neo4j labels
 
-- **explorer, neo4j, labels:** on a Neo4j connection the sidebar lists the
-  database's node labels, each with its node count.
-- **explorer, neo4j, nodes:** opening a label shows its nodes in a table.
-- **explorer, neo4j, graph:** a label page opens with its table on the left and an
-  empty graph on the right, which draws a picked node's
-  [neighbourhood](./graph.md#a-nodes-neighbourhood).
+- On a Neo4j connection the sidebar lists the database's node labels, each with its node
+  count. <!-- req: explorer, neo4j, labels -->
+- Opening a label shows its nodes in a table. <!-- req: explorer, neo4j, nodes -->
+- A label page opens with its table on the left and an empty graph on the right, which
+  draws a picked node's [neighbourhood](./graph.md#a-nodes-neighbourhood).
+  <!-- req: explorer, neo4j, graph -->
 
 The query is ``MATCH (n:`Label`) RETURN n``. Relationship types are not listed;
 query them on the [Dashboard page](./query.md#cypher-on-neo4j).
@@ -127,23 +130,24 @@ On a Postgres, MySQL or SQLite connection, a table with a primary key that a
 foreign key links to another such table, in either direction, shows its rows as
 nodes and its foreign keys as relationships, read from the database's catalog:
 
-- **explorer, row graph, opens:** its page opens on **Table**, the usual table, beside
-  **Graph** and **Side by side**.
-- **explorer, row graph, pick:** picking a row draws it, the rows it references and the rows
-  that reference it.
-- **explorer, row graph, click:** clicking a drawn node adds that row's the same way, across
-  tables.
-- **explorer, row graph, node:** a node is labelled with its table and lists its columns, in
-  the table's order.
-- **explorer, row graph, relationship:** a relationship points from the referencing row to
-  the referenced one and is named after the foreign key constraint.
-- **explorer, row graph, sqlite name:** SQLite keeps no foreign key names: a relationship is
-  named after its table and columns, `books_author_id_fkey`.
-- **explorer, row graph, table alone:** a table no foreign key links, or without a primary
-  key, keeps the table alone.
-- **explorer, row graph, mark:** a row that has linked rows, in either direction, carries a
-  small graph icon before its first column.
-- **explorer, row graph, unlinked:** a row without linked rows has no icon and draws alone.
+- A linked table's page opens on **Table**, the usual table, beside **Graph** and **Side
+  by side**. <!-- req: explorer, row graph, opens -->
+- Picking a row draws it, the rows it references and the rows that reference it.
+  <!-- req: explorer, row graph, pick -->
+- Clicking a drawn node adds that row's linked rows the same way, across tables.
+  <!-- req: explorer, row graph, click -->
+- A row's node is labelled with its table and lists its columns, in the table's order.
+  <!-- req: explorer, row graph, node -->
+- A relationship points from the referencing row to the referenced one and is named
+  after the foreign key constraint. <!-- req: explorer, row graph, relationship -->
+- SQLite keeps no foreign key names: a relationship is named after its table and
+  columns, `books_author_id_fkey`. <!-- req: explorer, row graph, sqlite name -->
+- A table no foreign key links, or without a primary key, keeps the table alone.
+  <!-- req: explorer, row graph, table alone -->
+- A row that has linked rows, in either direction, carries a small graph icon before its
+  first column. <!-- req: explorer, row graph, mark -->
+- A row without linked rows has no icon and draws alone.
+  <!-- req: explorer, row graph, unlinked -->
 
 A view, and a table whose key is not made of integer or text columns (or uuid on
 Postgres), keep the table alone too, and are not drawn as a neighbour either. Only
@@ -161,28 +165,32 @@ fetched is in [api.md](../architecture/api.md#rows-as-a-graph).
 
 ## GraphQL fields
 
-- **explorer, graphql, fields:** on a GraphQL connection the sidebar lists the API's
-  root query fields.
-- **explorer, graphql, rows:** picking a field runs a query of its plain values; a
-  field that only wraps a list shows the list's rows.
-- **explorer, graphql, refused:** an API that does not allow introspection shows an
-  error there, and its queries still run on the
-  [Dashboard page](./query.md#graphql).
-- **explorer, graphql, no where:** there is no **Where** box: GraphQL has no such clause.
+- On a GraphQL connection the sidebar lists the API's root query fields.
+  <!-- req: explorer, graphql, fields -->
+- Picking a field runs a query of its plain values; a field that only wraps a list shows
+  the list's rows. <!-- req: explorer, graphql, rows -->
+- An API that does not allow introspection shows an error in the sidebar, and its
+  queries still run on the [Dashboard page](./query.md#graphql).
+  <!-- req: explorer, graphql, refused -->
+- A GraphQL field has no **Where** box: GraphQL has no such clause.
+  <!-- req: explorer, graphql, no where -->
 
 ## Cursor paging
 
 Some GraphQL fields page by cursor: the API hands out an opaque marker for the
 next page and cannot jump to a page or go back. On such a result:
 
-- **explorer, cursor, next:** **Next** fetches the page after this one, and is
-  disabled on the last.
-- **explorer, cursor, previous:** **Previous** is disabled.
-- **explorer, cursor, label:** `offset N` reads `cursor …` and the cursor's last 5
+- On a cursor-paged result, **Next** fetches the page after this one, and is disabled on
+  the last. <!-- req: explorer, cursor, next -->
+- On a cursor-paged result, **Previous** is disabled.
+  <!-- req: explorer, cursor, previous -->
+- On a cursor-paged result, `offset N` reads `cursor …` and the cursor's last 5
   characters, with the whole value on hover; the first page reads `cursor`.
-- **explorer, cursor, restart:** **Refresh**, a new **Limit** and a change of **Order
-  by** start again from the first page.
-- **explorer, cursor, offset:** a field that pages by offset keeps the usual pager.
+  <!-- req: explorer, cursor, label -->
+- On a cursor-paged result, **Refresh**, a new **Limit** and a change of **Order by**
+  start again from the first page. <!-- req: explorer, cursor, restart -->
+- A field that pages by offset keeps the usual pager.
+  <!-- req: explorer, cursor, offset -->
 
 The last 5 characters are the part that changes from page to page.
 
@@ -206,28 +214,29 @@ root; reopening the connection does too.
 +------------------------------------------------+
 ```
 
-- **explorer, folder, root:** connecting lands on the root and lists its files, with
-  no picker.
-- **explorer, folder, pill:** the pill reads `<connection> · <folder name>`, with the
-  full path as its tooltip.
-- **explorer, folder, menu:** the pill menu shows the selected folder's full path, its
-  subfolders and, below the root, **..**; picking one enters it.
-- **explorer, folder, files:** the sidebar lists the folder's data files, and picking
-  one browses its rows.
-- **explorer, folder, path:** beside a selected file's name is its path from the root
-  (`sub/nested.csv.gz`).
-- **explorer, folder, glob:** an extension with two or more files also gets a
-  **`*.<ext>`** entry, which browses them together.
-- **explorer, folder, union:** **Union by name** keeps a column only some of those
-  files have, NULL elsewhere.
-- **explorer, folder, max entries:** **Max entries** is the most subfolders and files
-  listed per folder, 1000 by default; a cut list says "More than N files" or "More
-  than N folders".
-- **explorer, folder, max entries, remembered:** it is kept with the session.
-- **explorer, folder, reach:** a dashboard, a link or an agent can select any folder
-  under the root, also one past the limit, and none outside it.
-- **explorer, folder, gone:** a selected folder that is gone falls back to its nearest
-  parent; a root that is gone leaves the session disconnected.
+- Connecting to a DuckDB folder lands on the root and lists its files, with no picker.
+  <!-- req: explorer, folder, root -->
+- The pill reads `<connection> · <folder name>`, with the full path as its tooltip.
+  <!-- req: explorer, folder, pill -->
+- The pill menu shows the selected folder's full path, its subfolders and, below the
+  root, **..**; picking one enters it. <!-- req: explorer, folder, menu -->
+- The sidebar lists the folder's data files, and picking one browses its rows.
+  <!-- req: explorer, folder, files -->
+- Beside a selected file's name is its path from the root (`sub/nested.csv.gz`).
+  <!-- req: explorer, folder, path -->
+- An extension with two or more files also gets a **`*.<ext>`** entry, which browses
+  them together. <!-- req: explorer, folder, glob -->
+- **Union by name** keeps a column only some of those files have, NULL elsewhere.
+  <!-- req: explorer, folder, union -->
+- **Max entries** is the most subfolders and files listed per folder, 1000 by default; a
+  cut list says "More than N files" or "More than N folders".
+  <!-- req: explorer, folder, max entries -->
+- The **Max entries** limit is kept with the session.
+  <!-- req: explorer, folder, max entries, remembered -->
+- A dashboard, a link or an agent can select any folder under the root, also one past
+  the limit, and none outside it. <!-- req: explorer, folder, reach -->
+- A selected folder that is gone falls back to its nearest parent; a root that is gone
+  leaves the session disconnected. <!-- req: explorer, folder, gone -->
 
 Data files are named `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson`,
 the non-parquet ones also with a `.gz` or `.zst` suffix. The path has a copy

@@ -20,16 +20,18 @@ endpoints. For how dashboards reach the repo see [gitsync.md](gitsync.md).
 
 Dashboards render as in the app:
 
-- **viewer, render, params:** picking a [parameter](dashboard_authoring.md#dashboard-parameters)
-  re-runs its queries.
-- **viewer, render, widgets:** a [widget](dashboard_authoring.md#widgets) loads its rows a
-  page at a time from the server, which [sorts them and exports CSV](../architecture/viewer_server_api.md#running)
-  too.
-- **viewer, render, snapshot:** [**Snapshot**](dashboard.md#snapshot) downloads the
-  dashboard as a static file.
-- **viewer, render, not found:** a dashboard that is not in the repo, or that leaves it
-  while open, says **Dashboard “…” not found.**
-- **viewer, render, loading:** leaving a dashboard while it loads clears its loading line.
+- Picking a [parameter](dashboard_authoring.md#dashboard-parameters) re-runs the
+  dashboard's queries. <!-- req: viewer, render, params -->
+- A [widget](dashboard_authoring.md#widgets) loads its rows a page at a time from the
+  server, which [sorts them and exports
+  CSV](../architecture/viewer_server_api.md#running) too.
+  <!-- req: viewer, render, widgets -->
+- [**Snapshot**](dashboard.md#snapshot) downloads the dashboard as a static file.
+  <!-- req: viewer, render, snapshot -->
+- A dashboard that is not in the repo, or that leaves it while open, says **Dashboard
+  “…” not found.** <!-- req: viewer, render, not found -->
+- Leaving a dashboard while it loads clears its loading line.
+  <!-- req: viewer, render, loading -->
 
 A [workspace parameter](dashboard_authoring.md#workspace-parameters) is the exception: the
 server keeps no workspace values, so its box opens on `default` and an edit lasts the
@@ -37,16 +39,17 @@ visit (a read-only one takes none).
 
 What the page shows is in its link:
 
-- **viewer, link, open:** `?connection=<name>&name=<dashboard>` opens a dashboard on a
-  connection.
-- **viewer, link, last pick:** without it the page reopens the browser's last pick, else
-  the first connection.
+- `?connection=<name>&name=<dashboard>` opens a dashboard on a connection.
+  <!-- req: viewer, link, open -->
+- Without those parameters, the page reopens the browser's last pick, else the first
+  connection. <!-- req: viewer, link, last pick -->
 
 Which database a dashboard runs on:
 
-- **viewer, federated:** a [federated dashboard](./dashboard_authoring.md#federated-dashboards)
-  names its connections from the config file's `connections`, so the connection picker is
-  hidden and the page lists them (without **Unlock**; there are no locks).
+- A [federated dashboard](./dashboard_authoring.md#federated-dashboards) names its
+  connections from the config file's `connections`, so the connection picker is hidden
+  and the page lists them (without **Unlock**; there are no locks).
+  <!-- req: viewer, federated -->
 - **An unfederated dashboard runs on the picked connection.** It names none, as
   in the app, so one written for another database fails with that database's
   error.
@@ -86,8 +89,8 @@ connections:
 The server shows the repo's latest commit and never merges, commits or pushes. It shows
 dashboards only: the repo's [hooks](./hooks.md) never run here.
 
-- **viewer, sync:** what a QueryView app saves to the repo appears within
-  `sync_interval`, with nothing to click.
+- What a QueryView app saves to the repo appears within `sync_interval`, with nothing to
+  click. <!-- req: viewer, sync -->
 - A failed fetch or a broken dashboard
   [does not stop the others](../architecture/viewer_server_api.md#sync).
 - A folder is one dashboard, [named by the folder](gitsync.md#repository-layout):
@@ -102,11 +105,12 @@ dashboards only: the repo's [hooks](./hooks.md) never run here.
   every configured connection. Put a reverse proxy or your platform's
   single sign-on in front, and keep the port private otherwise.
 - **Display only by construction.** The server is a separate app:
-  - **viewer, display only, page:** the page has nothing to edit, connect or run SQL with.
-  - **viewer, display only, api:** the routes that save, connect or run SQL, and the
-    [MCP](mcp.md) endpoint, don't exist on it.
-  - **viewer, display only, no sql:** the browser sends dashboard, query and connection
-    names plus parameter values; the SQL never leaves the server.
+  - The viewer page has nothing to edit, connect or run SQL with.
+    <!-- req: viewer, display only, page -->
+  - The routes that save, connect or run SQL, and the [MCP](mcp.md) endpoint, don't
+    exist on the viewer server. <!-- req: viewer, display only, api -->
+  - The browser sends dashboard, query and connection names plus parameter values; the
+    SQL never leaves the server. <!-- req: viewer, display only, no sql -->
 - **Values are checked.** A parameter value the dashboard's options don't
   offer falls back to the default and never reaches the SQL. A `text`
   parameter is free input by design: what a viewer types reaches the SQL only

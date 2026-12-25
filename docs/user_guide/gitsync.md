@@ -14,9 +14,9 @@ Set a workspace's remote URL and branch in its
 [manage panel](./workspace.md#set-a-git-remote). There is no environment-variable
 fallback, and new workspaces start on branch `main`.
 
-- **gitsync, remote, none:** without a remote git sync is off: **Restore** is disabled,
-  and nothing is committed.
-- **gitsync, remote, own:** a workspace commits to its own remote only.
+- Without a remote git sync is off: **Restore** is disabled, and nothing is committed.
+  <!-- req: gitsync, remote, none -->
+- A workspace commits to its own remote only. <!-- req: gitsync, remote, own -->
 
 A remote URL may embed a credential (`https://x-access-token:<token>@host/...`). Git
 never asks for one: a missing credential, a key passphrase or an unknown host fails
@@ -39,18 +39,20 @@ remote, each is one commit and push:
 A hook's or a script's commits read `store hook <name>`, `store script <name>` and so
 on.
 
-- **gitsync, commit, dashboard:** each **Save** of a changed dashboard is one commit on
-  the workspace's remote.
-- **gitsync, commit, rename:** **Rename** moves its folder in one commit.
-- **gitsync, commit, delete:** **Delete** removes its folder in one commit.
-- **gitsync, commit, failed:** when the remote can't be reached or refuses the push,
-  the error shows and nothing changes locally either.
-- **gitsync, commit, raced:** a push another instance beat is tried again on top of
-  theirs.
-- **gitsync, hooks, commit:** **Save** and **Delete** on the Hooks page commit the hook
-  the same way.
-- **gitsync, scripts, commit:** **Save** and **Delete** on the Scripts page commit the
-  script the same way.
+- Each **Save** of a changed dashboard is one commit on the workspace's remote.
+  <!-- req: gitsync, commit, dashboard -->
+- **Rename** moves the dashboard's folder in one commit.
+  <!-- req: gitsync, commit, rename -->
+- **Delete** removes the dashboard's folder in one commit.
+  <!-- req: gitsync, commit, delete -->
+- When the remote can't be reached or refuses the push, the error shows and nothing
+  changes locally either. <!-- req: gitsync, commit, failed -->
+- A push another instance beat is tried again on top of theirs.
+  <!-- req: gitsync, commit, raced -->
+- **Save** and **Delete** on the Hooks page commit the hook the same way.
+  <!-- req: gitsync, hooks, commit -->
+- **Save** and **Delete** on the Scripts page commit the script the same way.
+  <!-- req: gitsync, scripts, commit -->
 
 A script the repo lacks reaches it on its next **Save**.
 
@@ -59,13 +61,14 @@ A script the repo lacks reaches it on its next **Save**.
 **Restore**, next to the dashboard page's **Save**, opens the dashboard's
 revision list (10 at a time, scroll for more). Hooks and scripts have none.
 
-- **gitsync, restore, list:** the list holds the dashboard's commits, newest first.
-- **gitsync, restore, pick:** picking a revision asks, then overwrites the local copy
-  with it.
-- **gitsync, restore, current:** an arrow marks the revision the local copy holds; none
-  is marked while it is `not in git`.
-- **gitsync, status, not in git:** with a remote, the dashboard picker marks a dashboard
-  no commit holds as `<name> · not in git`, until a **Save** or a **Restore**.
+- The revision list holds the dashboard's commits, newest first.
+  <!-- req: gitsync, restore, list -->
+- Picking a revision asks, then overwrites the local copy with it.
+  <!-- req: gitsync, restore, pick -->
+- An arrow marks the revision the local copy holds; none is marked while it is `not in
+  git`. <!-- req: gitsync, restore, current -->
+- With a remote, the dashboard picker marks a dashboard no commit holds as `<name> · not
+  in git`, until a **Save** or a **Restore**. <!-- req: gitsync, status, not in git -->
 
 ## Merge-in
 
@@ -78,19 +81,20 @@ A sync fetches the repo and merges its head into the workspace. It runs:
 
 Opening or refreshing the app never syncs. The merge only adds, never overwrites:
 
-- **gitsync, sync, imported:** what the repo has and the workspace lacks is imported.
-- **gitsync, sync, removed here:** what was removed here stays removed while the repo's
-  copy is unchanged.
-- **gitsync, sync, local edit:** a dashboard you edited locally is an uncommitted
-  change, not a conflict, while the repo's copy is unchanged.
-- **gitsync, conflict, kept:** a dashboard changed both here and in the repo keeps the
-  local copy, and is listed under a **⚠** next to the workspace switcher.
-- **gitsync, conflict, settled:** **Save** (push yours) or **Restore** (take the repo's)
-  takes it off that list.
-- **gitsync, hooks, sync:** a hook the workspace lacks is imported; one you have is
-  never overwritten or listed as a conflict.
-- **gitsync, scripts, sync:** a script the workspace lacks is imported; one you have is
-  never overwritten or listed as a conflict.
+- A sync imports what the repo has and the workspace lacks.
+  <!-- req: gitsync, sync, imported -->
+- A sync keeps what was removed here removed while the repo's copy is unchanged.
+  <!-- req: gitsync, sync, removed here -->
+- A dashboard you edited locally is an uncommitted change, not a conflict, while the
+  repo's copy is unchanged. <!-- req: gitsync, sync, local edit -->
+- A dashboard changed both here and in the repo keeps the local copy, and is listed
+  under a **⚠** next to the workspace switcher. <!-- req: gitsync, conflict, kept -->
+- **Save** (push yours) or **Restore** (take the repo's) takes a dashboard off the
+  conflict list. <!-- req: gitsync, conflict, settled -->
+- A sync imports a hook the workspace lacks; one you have is never overwritten or listed
+  as a conflict. <!-- req: gitsync, hooks, sync -->
+- A sync imports a script the workspace lacks; one you have is never overwritten or
+  listed as a conflict. <!-- req: gitsync, scripts, sync -->
 
 ## Repository layout
 
@@ -107,15 +111,16 @@ scripts/{name}/script.sql          # the text, verbatim
 [federated](./dashboard_authoring.md#federated-dashboards) map, so an untouched repo
 produces no diff. A folder mixing the two is refused.
 
-- **gitsync, layout, folder name:** the folder is the name, percent-encoded where
-  needed, and names what it holds.
-- **gitsync, layout, broken folder:** a folder that misses a required file, or holds a
-  key QueryView [does not use](../architecture/storage.md#strict-yaml), is skipped by a
-  sync, and a **Restore** of it says what is missing.
-- **gitsync, layout, too long:** a new name over 255 bytes once encoded is refused.
-- **gitsync, layout, case twin:** a new name differing only by letter case from another
-  dashboard's, or from a folder the repo holds, is refused: the two would share a
-  folder on a case-insensitive disk.
+- A folder is the dashboard's, hook's or script's name, percent-encoded where needed,
+  and names what it holds. <!-- req: gitsync, layout, folder name -->
+- A folder that misses a required file, or holds a key QueryView [does not
+  use](../architecture/storage.md#strict-yaml), is skipped by a sync, and a **Restore**
+  of it says what is missing. <!-- req: gitsync, layout, broken folder -->
+- A new name over 255 bytes once encoded is refused.
+  <!-- req: gitsync, layout, too long -->
+- A new name differing only by letter case from another dashboard's, or from a folder
+  the repo holds, is refused: the two would share a folder on a case-insensitive disk.
+  <!-- req: gitsync, layout, case twin -->
 
 Both refusals hold with or without a remote.
 

@@ -11,17 +11,17 @@ Your agent pushes a dashboard **draft** to your [armed](./mcp.md) tab with
 [`push_dashboard`](../architecture/mcp.md#tools); the tab navigates to it and
 renders it.
 
-- **dashboard, agent, push:** a push shows in the armed tab as a draft and saves
-  nothing: only your **Save** writes to the store.
-- **dashboard, agent, name:** a push without a name is a new draft, and one naming a
-  saved dashboard edits it; any other name is refused.
-- **dashboard, agent, run:** the agent can test a draft's queries with
-  `run_dashboard` before it pushes.
-- **dashboard, run, viewing connection:** an unfederated dashboard (its queries are
-  plain SQL strings) names no [connection](./connect.md): it runs on the viewing
-  session's, and asks a disconnected session to connect.
-- **dashboard, run, failed:** when a query fails, an error naming it shows instead of
-  the dashboard.
+- A push shows in the armed tab as a draft and saves nothing: only your **Save** writes
+  to the store. <!-- req: dashboard, agent, push -->
+- A dashboard push without a name is a new draft, and one naming a saved dashboard edits
+  it; any other name is refused. <!-- req: dashboard, agent, name -->
+- The agent can test a draft's queries with `run_dashboard` before it pushes.
+  <!-- req: dashboard, agent, run -->
+- An unfederated dashboard (its queries are plain SQL strings) names no
+  [connection](./connect.md): it runs on the viewing session's, and asks a disconnected
+  session to connect. <!-- req: dashboard, run, viewing connection -->
+- When a query fails, an error naming it shows instead of the dashboard.
+  <!-- req: dashboard, run, failed -->
 
 So a dashboard is portable across sessions, instances and git sync. Select a
 database first, or fully-qualify tables as `db.table`.
@@ -38,19 +38,22 @@ orders:
   query: SELECT day, count(*) AS orders FROM orders GROUP BY day
 ```
 
-- **dashboard, federated, entry:** `connection` and `query` are required; `database`,
-  `on_error` and `when` are optional; any other key is malformed.
-- **dashboard, federated, param:** a param with `options_query` may carry `connection`
-  and `database` the same way.
-- **dashboard, federated, database:** the database is the entry's `database`; else the
-  session's selected one when the name is its active connection; else the saved
-  connection's own; else the one its config pins.
-- **dashboard, federated, lookup:** a query whose connection is unknown, is locked or
-  has no database fails with `orders: unknown connection "warehouse"`, `orders:
-  connection "warehouse" is locked` or `orders: no database selected on "warehouse"`.
-- **dashboard, federated, mixed:** every query, widget queries and `options_query`
-  included, names a connection or none does; a mixed dashboard is refused.
-- **dashboard, federated, no session:** it needs no connected session.
+- A federated entry's `connection` and `query` are required; `database`, `on_error` and
+  `when` are optional; any other key is malformed.
+  <!-- req: dashboard, federated, entry -->
+- A param with `options_query` may carry `connection` and `database` the same way.
+  <!-- req: dashboard, federated, param -->
+- A federated query's database is the entry's `database`; else the session's selected
+  one when the name is its active connection; else the saved connection's own; else the
+  one its config pins. <!-- req: dashboard, federated, database -->
+- A query whose connection is unknown, is locked or has no database fails with `orders:
+  unknown connection "warehouse"`, `orders: connection "warehouse" is locked` or
+  `orders: no database selected on "warehouse"`.
+  <!-- req: dashboard, federated, lookup -->
+- Every query, widget queries and `options_query` included, names a connection or none
+  does; a mixed dashboard is refused. <!-- req: dashboard, federated, mixed -->
+- A federated dashboard needs no connected session.
+  <!-- req: dashboard, federated, no session -->
 
 A locked connection runs only in a tab that unlocked it. The page's
 [pill](./queryview.md#whats-on-the-page) lists the connections.
@@ -59,11 +62,11 @@ A locked connection runs only in a tab that unlocked it. The page's
 
 By default one failing query or connection fails the whole run.
 
-- **dashboard, status, report:** an entry with `on_error: report` fails alone: the run
-  goes on, and the entry is left out of `window.queries` with its message in
-  `window.queryStatus`.
-- **dashboard, status, report, all failed:** a run where every query that ran failed
-  still fails as a whole.
+- An entry with `on_error: report` fails alone: the run goes on, and the entry is left
+  out of `window.queries` with its message in `window.queryStatus`.
+  <!-- req: dashboard, status, report -->
+- A run where every query that ran failed still fails as a whole.
+  <!-- req: dashboard, status, report, all failed -->
 
 An entry without it on the same unknown or locked connection still fails the run,
 so give it to every entry on that connection.
@@ -73,17 +76,17 @@ so give it to every entry on that connection.
 `when: {param: <name>, has_line: <text>}` runs an entry only while a line of
 that param's value is `<text>`.
 
-- **dashboard, skip, line:** lines are compared whole, after trimming spaces and
-  ignoring case: `acme` does not match an `acmecorp` line, and an empty value
-  matches nothing.
-- **dashboard, skip, status:** a skipped entry is left out of `window.queries` and reads
-  `skipped` in `window.queryStatus`.
-- **dashboard, skip, widget:** a [`<qv-select-view>`](#widgets) over a skipped entry says
-  so.
-- **dashboard, skip, safe:** a skipped entry opens no connection and cannot fail the
-  run.
-- **dashboard, skip, undeclared:** a dashboard whose `when` names an undeclared param is
-  refused.
+- The lines of a `when` value are compared whole, after trimming spaces and ignoring
+  case: `acme` does not match an `acmecorp` line, and an empty value matches nothing.
+  <!-- req: dashboard, skip, line -->
+- A skipped entry is left out of `window.queries` and reads `skipped` in
+  `window.queryStatus`. <!-- req: dashboard, skip, status -->
+- A [`<qv-select-view>`](#widgets) over a skipped entry says so.
+  <!-- req: dashboard, skip, widget -->
+- A skipped entry opens no connection and cannot fail the run.
+  <!-- req: dashboard, skip, safe -->
+- A dashboard whose `when` names an undeclared param is refused.
+  <!-- req: dashboard, skip, undeclared -->
 
 ```yaml
 orders_northwind:
@@ -109,20 +112,20 @@ sales-overview/
   meta.yaml        optional: params
 ```
 
-- **dashboard, agent, folder:** a push with `dir` reads the draft from a folder laid out
-  like a dashboard's in [workspace git](./gitsync.md).
-- **dashboard, agent, folder, name:** a pushed folder is an unnamed draft whatever its
-  name; `name` edits a saved dashboard.
-- **dashboard, agent, folder, params:** inline `params` win over `meta.yaml`; `dir`
-  together with `html` or `queries` is refused.
-- **dashboard, agent, folder, own files:** `dir` is an absolute path outside
-  QueryView's data directory; only these three names are read, and none through a
-  symlink.
+- A push with `dir` reads the draft from a folder laid out like a dashboard's in
+  [workspace git](./gitsync.md). <!-- req: dashboard, agent, folder -->
+- A pushed folder is an unnamed draft whatever its name; `name` edits a saved dashboard.
+  <!-- req: dashboard, agent, folder, name -->
+- Inline `params` win over `meta.yaml`; `dir` together with `html` or `queries` is
+  refused. <!-- req: dashboard, agent, folder, params -->
+- `dir` is an absolute path outside QueryView's data directory; only these three names
+  are read, and none through a symlink.
+  <!-- req: dashboard, agent, folder, own files -->
 
 ## The `window.queries` contract for HTML authors
 
-- **dashboard, run, queries:** before the dashboard HTML runs, the page injects the
-  results as `window.queries`, a map of each query to its columns' values.
+- Before the dashboard HTML runs, the page injects the results as `window.queries`, a
+  map of each query to its columns' values. <!-- req: dashboard, run, queries -->
 
 ```js
 window.queries = {
@@ -139,14 +142,14 @@ tuples are JSON arrays and objects.
 
 A federated dashboard also gets two more:
 
-- **dashboard, status, queries:** `window.queryStatus` is `{<query_name>: {status,
-  message?}}`, with `status` `ok`, `failed` or `skipped`.
-- **dashboard, status, connections:** `window.connections` has one `{name, database,
-  status, queries, message?}` per connection, `status` `ok`, `failed`, `locked`,
-  `unknown` or `skipped`.
+- `window.queryStatus` is `{<query_name>: {status, message?}}`, with `status` `ok`,
+  `failed` or `skipped`. <!-- req: dashboard, status, queries -->
+- `window.connections` has one `{name, database, status, queries, message?}` per
+  connection, `status` `ok`, `failed`, `locked`, `unknown` or `skipped`.
+  <!-- req: dashboard, status, connections -->
 
-- **dashboard, status, stale:** a re-run that fails takes the earlier rows of the queries
-  that failed or were skipped off the page, and keeps the others'.
+- A re-run that fails takes the earlier rows of the queries that failed or were skipped
+  off the page, and keeps the others'. <!-- req: dashboard, status, stale -->
 
 A failed or skipped query is never in `window.queries`, so check its status
 before reading it:
@@ -174,13 +177,14 @@ Load any chart library from a CDN inside the HTML. A minimal dashboard:
 
 An element can show one value of a query, so a KPI needs no script:
 
-- **dashboard, bound values, column:** an element with `data-qv-query` shows row 1 of
-  that query's `data-qv-column`, by default its first column, as text.
-- **dashboard, bound values, follows:** the text follows each re-run.
-- **dashboard, bound values, none:** `—` stands for no rows or a query with no results
-  in `window.queries`.
-- **dashboard, bound values, unknown column:** a column the query lacks shows `Unknown
-  column “…”`.
+- An element with `data-qv-query` shows row 1 of that query's `data-qv-column`, by
+  default its first column, as text. <!-- req: dashboard, bound values, column -->
+- A bound value's text follows each re-run.
+  <!-- req: dashboard, bound values, follows -->
+- A bound value of `—` stands for no rows or a query with no results in
+  `window.queries`. <!-- req: dashboard, bound values, none -->
+- A bound value whose column the query lacks shows `Unknown column “…”`.
+  <!-- req: dashboard, bound values, unknown column -->
 
 ```html
 <span class="chip">Revenue <b data-qv-query="totals" data-qv-column="revenue"></b></span>
@@ -212,21 +216,23 @@ names: **Fields** (the select-fields and order-by pickers), **Limit**,
 [default views](./query.md#default-views-for-complex-types) and
 [long-value popup](./query.md#long-values) of every results grid.
 
-- **dashboard, widget, opens:** its `limit`, `order-by` (`col` or `col desc`,
-  comma-separated) and `fields` (the columns shown at first) set how it opens.
-- **dashboard, widget, pages:** **Previous**, **Next**, **Limit** and **Offset** page the
-  query; a typed limit or offset applies on Enter.
-- **dashboard, widget, newest:** a slow page never overwrites one asked for later.
-- **dashboard, widget, fields:** **Fields** hides and shows columns, starting from the
-  ones shown.
-- **dashboard, widget, csv failed:** a failed **Download CSV** says why above the
-  dashboard.
-- **dashboard, widget, owns query:** a query the widget names is its own: it runs per
-  page and is not in `window.queries`.
-- **dashboard, widget, own error:** its query's failure shows in the widget, leaving
-  the rest of the dashboard up.
-- **dashboard, widget, unknown query:** a name the dashboard doesn't declare shows
-  `Unknown query “…”`.
+- A `<qv-select-view>`'s `limit`, `order-by` (`col` or `col desc`, comma-separated) and
+  `fields` (the columns shown at first) set how it opens.
+  <!-- req: dashboard, widget, opens -->
+- **Previous**, **Next**, **Limit** and **Offset** page the query; a typed limit or
+  offset applies on Enter. <!-- req: dashboard, widget, pages -->
+- A slow page never overwrites one asked for later.
+  <!-- req: dashboard, widget, newest -->
+- **Fields** hides and shows columns, starting from the ones shown.
+  <!-- req: dashboard, widget, fields -->
+- A failed **Download CSV** says why above the dashboard.
+  <!-- req: dashboard, widget, csv failed -->
+- A query a widget names is the widget's own: it runs per page and is not in
+  `window.queries`. <!-- req: dashboard, widget, owns query -->
+- A widget query's failure shows in the widget, leaving the rest of the dashboard up.
+  <!-- req: dashboard, widget, own error -->
+- A widget query the dashboard doesn't declare shows `Unknown query “…”`.
+  <!-- req: dashboard, widget, unknown query -->
 
 `limit` is 1–1000, 100 by default. Changes made in the widget last for the visit.
 It sends the app a query name, never SQL; on a federated query it pages on that
@@ -234,12 +240,12 @@ query's connection.
 
 **`<template column>`** designs one column's cells. Its HTML is used per row:
 
-- **dashboard, widget, cell template:** `{cell}` is this column's value and
-  `{row.<column>}` another column's.
-- **dashboard, widget, cell template, escaped:** values are HTML-escaped, and
-  URL-encoded inside `href` / `src`.
-- **dashboard, widget, cell template, unknown:** an unknown `{row.<column>}` is left as
-  written.
+- In a column template, `{cell}` is this column's value and `{row.<column>}` another
+  column's. <!-- req: dashboard, widget, cell template -->
+- Values in a column template are HTML-escaped, and URL-encoded inside `href` / `src`.
+  <!-- req: dashboard, widget, cell template, escaped -->
+- An unknown `{row.<column>}` is left as written.
+  <!-- req: dashboard, widget, cell template, unknown -->
 
 Use placeholders in text, in `href` / `src`, and in the `value` / `total` of a
 [`<qv-coverage>`](#coverage) only: other attributes (`style`, `on…`) get no URL
@@ -250,11 +256,12 @@ itself, since its `://` is encoded too; build the link around an id instead.
 [dashboard parameter](#dashboard-parameters): a dropdown, or a checkbox for a
 `dimension`, a text box for a `text`.
 
-- **dashboard, params, selector:** choosing a value re-runs the dashboard with it.
-- **dashboard, params, typed:** a text box sends what is typed on Enter or on leaving
-  it, and keeps it when another selector changes.
-- **dashboard, params, lines:** with `multiline`, or a value with line breaks, a text box
-  takes several lines, sent on leaving it.
+- Choosing a value re-runs the dashboard with it.
+  <!-- req: dashboard, params, selector -->
+- A text box sends what is typed on Enter or on leaving it, and keeps it when another
+  selector changes. <!-- req: dashboard, params, typed -->
+- With `multiline`, or a value with line breaks, a text box takes several lines, sent on
+  leaving it. <!-- req: dashboard, params, lines -->
 
 `<qv-param name="workspace.tenants" multiline>` suits a list a
 [`when`](#skipping-a-query-by-a-parameter) reads.
@@ -268,13 +275,17 @@ itself, since its `://` is encoded too; build the link around an id instead.
 
 **`<qv-coverage>`** draws how many of a total are filled:
 
-- **dashboard, coverage, cell:** a bar, the percentage and `311 of 382` under it, the same
-  as a column of a `<qv-select-view>` or bound to row 1 of a query.
-- **dashboard, coverage, follows:** a bound one follows each re-run.
-- **dashboard, coverage, no total:** a total of 0 shows `empty-text`, with no bar.
-- **dashboard, coverage, color:** `color` sets the bar's colour.
-- **dashboard, coverage, label:** the tooltip and `aria-label` read `311 of 382 (81.4%),
-  71 missing`.
+- A `<qv-coverage>` draws a bar, the percentage and `311 of 382` under it, the same as a
+  column of a `<qv-select-view>` or bound to row 1 of a query.
+  <!-- req: dashboard, coverage, cell -->
+- A bound `<qv-coverage>` follows each re-run.
+  <!-- req: dashboard, coverage, follows -->
+- A `<qv-coverage>` with a total of 0 shows `empty-text`, with no bar.
+  <!-- req: dashboard, coverage, no total -->
+- A `<qv-coverage>`'s `color` sets its bar's colour.
+  <!-- req: dashboard, coverage, color -->
+- A `<qv-coverage>`'s tooltip and `aria-label` read `311 of 382 (81.4%), 71 missing`.
+  <!-- req: dashboard, coverage, label -->
 
 ```html
 <qv-select-view query="coverage">
@@ -328,8 +339,8 @@ SELECT {field} AS value, {category} AS category, count() AS cnt
 FROM {table} GROUP BY value, category
 ```
 
-- **dashboard, params, kinds:** each kind substitutes its value as the table says,
-  quoted for the connection the query runs on.
+- Each param kind substitutes its value as the table says, quoted for the connection the
+  query runs on. <!-- req: dashboard, params, kinds -->
 
 | kind | substitutes as | example |
 | --- | --- | --- |
@@ -339,23 +350,24 @@ FROM {table} GROUP BY value, category
 | `text` | whatever was typed, as a quoted string literal | `{note}` → `'o''k'` |
 | `each` | every option in turn, as a `value` does: see [below](#a-query-run-once-per-value) | `{region}` → `'eu'`, then `'us'` |
 
-- **dashboard, params, text:** a `text` param is free input that stays one string, so
-  typed SQL is never run.
-- **dashboard, params, text, limits:** it takes up to 10,000 characters, opens on its
-  `default` string (empty without one), and an empty one still substitutes, as `''`.
-- **dashboard, params, options:** a selector lists its `options` or the rows of its
-  `options_query`, and starts on the first.
-- **dashboard, params, default none:** with **`default: none`** a selector starts empty,
-  and every query that needs it is held back until a choice is made.
-- **dashboard, params, depends:** an `options_query` may reference another param, so a
-  field list can follow the selected table; a cycle is an error.
-- **dashboard, params, casts:** **`{table:literal}`** and **`{table:identifier}`** override
-  the kind in one spot; any other `{name:…}` is left as written, so a Cypher map
-  such as `{name:name}` stays a map.
-- **dashboard, params, refused identifier:** an identifier containing the quote
-  character, or a backslash on ClickHouse, is refused.
-- **dashboard, params, malformed:** a stored dashboard's malformed declaration is left
-  out when it opens, and the page names it above the dashboard.
+- A `text` param is free input that stays one string, so typed SQL is never run.
+  <!-- req: dashboard, params, text -->
+- A `text` param takes up to 10,000 characters, opens on its `default` string (empty
+  without one), and an empty one still substitutes, as `''`.
+  <!-- req: dashboard, params, text, limits -->
+- A selector lists its `options` or the rows of its `options_query`, and starts on the
+  first. <!-- req: dashboard, params, options -->
+- With **`default: none`** a selector starts empty, and every query that needs it is
+  held back until a choice is made. <!-- req: dashboard, params, default none -->
+- An `options_query` may reference another param, so a field list can follow the
+  selected table; a cycle is an error. <!-- req: dashboard, params, depends -->
+- **`{table:literal}`** and **`{table:identifier}`** override the kind in one spot; any
+  other `{name:…}` is left as written, so a Cypher map such as `{name:name}` stays a
+  map. <!-- req: dashboard, params, casts -->
+- An identifier containing the quote character, or a backslash on ClickHouse, is
+  refused. <!-- req: dashboard, params, refused identifier -->
+- A stored dashboard's malformed declaration is left out when it opens, and the page
+  names it above the dashboard. <!-- req: dashboard, params, malformed -->
 
 `options` and `options_query` are mutually exclusive, and a `dimension` needs
 neither. `options_query` runs on the viewing session's connection and database,
@@ -371,8 +383,8 @@ An **`each`** param is a list nobody picks from. A heavy query over many
 partitions (a database per tenant, a table per region) becomes several small
 ones:
 
-- **dashboard, each, stacked:** a query that names an `each` param runs once per option,
-  and its result is the rows of every run, stacked in the list's order.
+- A query that names an `each` param runs once per option, and its result is the rows of
+  every run, stacked in the list's order. <!-- req: dashboard, each, stacked -->
 
 ```yaml
 params:
@@ -385,21 +397,23 @@ params:
 SELECT {region} AS region, count() AS orders FROM orders WHERE region = {region}
 ```
 
-- **dashboard, each, options:** it needs `options` or `options_query`; at most 100
-  options, and a repeated one runs once.
-- **dashboard, each, alone:** its `options_query` may reference other params, never
-  another `each`; no other param's `options_query` may reference it, and a query
-  names at most one.
-- **dashboard, each, columns:** the runs must return the same columns, in name and
-  order.
-- **dashboard, each, failed:** a failing run fails the query, named with its value:
-  `sales[eu]: …`.
-- **dashboard, each, empty:** no options give an empty result with no columns.
-- **dashboard, each, cap:** the stacked rows keep the first 1,000, and values past a
-  full cap are not run.
-- **dashboard, each, waits:** while its list waits on another param's choice, the query
-  waits too.
-- **dashboard, each, no widget:** a [widget](#widgets) cannot page such a query.
+- An `each` param needs `options` or `options_query`; it takes at most 100 options, and
+  a repeated one runs once. <!-- req: dashboard, each, options -->
+- An `each` param's `options_query` may reference other params, never another `each`; no
+  other param's `options_query` may reference it, and a query names at most one.
+  <!-- req: dashboard, each, alone -->
+- An `each` param's runs must return the same columns, in name and order.
+  <!-- req: dashboard, each, columns -->
+- A failing run of an `each` param fails the query, named with its value: `sales[eu]:
+  …`. <!-- req: dashboard, each, failed -->
+- An `each` param with no options gives an empty result with no columns.
+  <!-- req: dashboard, each, empty -->
+- An `each` param's stacked rows keep the first 1,000, and values past a full cap are
+  not run. <!-- req: dashboard, each, cap -->
+- While an `each` list waits on another param's choice, the query waits too.
+  <!-- req: dashboard, each, waits -->
+- A [widget](#widgets) cannot page a query with an `each` param.
+  <!-- req: dashboard, each, no widget -->
 
 It takes no `default` and holds no value: `<qv-param>` draws nothing for it. Up to
 five values run at a time. List only the values the query can run on.
@@ -410,16 +424,17 @@ A `text` param named **`workspace.<name>`** belongs to the
 [workspace](./workspace.md), not to the dashboard. Queries read it as
 `{workspace.<name>}`:
 
-- **dashboard, workspace value, shared:** its box opens on the value last typed on any
-  dashboard of the workspace that declares the name.
-- **dashboard, workspace value, default:** its `default` shows until someone types a
-  value.
-- **dashboard, workspace value, behind:** a page opened before someone else's edit
-  never writes its old text back: its next re-run shows the newer value.
-- **dashboard, workspace value, read only:** with **`readonly: true`** its box shows the
-  value but takes no typing.
-- **dashboard, workspace value, push:** a script outside QueryView sets the value with
-  [`PUT /api/workspaces/{name}/values/{param}`](../architecture/api.md#workspaces).
+- A workspace parameter's box opens on the value last typed on any dashboard of the
+  workspace that declares the name. <!-- req: dashboard, workspace value, shared -->
+- A workspace parameter's `default` shows until someone types a value.
+  <!-- req: dashboard, workspace value, default -->
+- A page opened before someone else's edit never writes its old text back: its next
+  re-run shows the newer value. <!-- req: dashboard, workspace value, behind -->
+- With **`readonly: true`** a workspace parameter's box shows the value but takes no
+  typing. <!-- req: dashboard, workspace value, read only -->
+- A script outside QueryView sets a workspace parameter's value with [`PUT
+  /api/workspaces/{name}/values/{param}`](../architecture/api.md#workspaces).
+  <!-- req: dashboard, workspace value, push -->
 
 ```yaml
 params:
@@ -460,17 +475,18 @@ The resolved selectors are injected next to the results:
 window.params = [{ name, kind, options: [...], value }, …]
 ```
 
-- **dashboard, params, set params:** `window.setParams({ field: 'city', category: true
-  })` re-runs the queries with those values and hands the new results to
-  `window.onQueryResults(queries, params, message)`, without reloading the frame.
-- **dashboard, loading, mark:** while a re-run is in flight, however it started, the
-  page's `<html>` carries **`data-qv-loading`** and a thin bar runs across the top of
-  the frame.
-- **dashboard, loading, dims:** what is now stale fades to half: each block in the
-  page's top three levels that holds no control.
-- **dashboard, loading, keep:** controls, with whatever wraps them, stay lit, and so
-  does anything marked `data-qv-keep`.
-- **dashboard, loading, own style:** the dashboard's own CSS overrides the dimming.
+- `window.setParams({ field: 'city', category: true })` re-runs the queries with those
+  values and hands the new results to `window.onQueryResults(queries, params, message)`,
+  without reloading the frame. <!-- req: dashboard, params, set params -->
+- While a re-run is in flight, however it started, the page's `<html>` carries
+  **`data-qv-loading`** and a thin bar runs across the top of the frame.
+  <!-- req: dashboard, loading, mark -->
+- During a re-run, what is now stale fades to half: each block in the page's top three
+  levels that holds no control. <!-- req: dashboard, loading, dims -->
+- During a re-run, controls, with whatever wraps them, stay lit, and so does anything
+  marked `data-qv-keep`. <!-- req: dashboard, loading, keep -->
+- The dashboard's own CSS overrides the dimming.
+  <!-- req: dashboard, loading, own style -->
 
 `message` is set when the run failed; the previous results are then kept, less the
 federated queries that failed or were skipped. Controls

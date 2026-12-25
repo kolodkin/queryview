@@ -38,17 +38,19 @@ An agent works in browser tabs of its own, one per task, and leaves your
 sessions alone unless you hand it an id. `new_script`, `new_dashboard`, `new_hook`
 and `new_explorer` each open one:
 
-- **mcp, tab, opens:** one call creates a [session](./session.md#tabs) of the agent's
-  own on the `connection` and `database` it names, and fills it as the matching push
-  tool would.
-- **mcp, tab, link:** the reply carries the tab's `session_id` and its link,
+- One call of these tools creates a [session](./session.md#tabs) of the agent's own on
+  the `connection` and `database` it names, and fills it as the matching push tool
+  would. <!-- req: mcp, tab, opens -->
+- The reply to a `new_*` call carries the tab's `session_id` and its link,
   `<origin>/?session=<id>`; opening it shows the tab, armed, with the work in it.
-- **mcp, tab, named:** the tab lists as **Agent › orders**, after its `session_name`.
-- **mcp, tab, later push:** a later push to its `session_id` lands in the open tab, and
-  your own tab is untouched.
-- **mcp, session, never switched:** the agent never switches the connection or database
-  of a session, yours or its own: a run that names another connection reads there and
-  leaves the session as it is.
+  <!-- req: mcp, tab, link -->
+- An agent's tab lists as **Agent › orders**, after its `session_name`.
+  <!-- req: mcp, tab, named -->
+- A later push to an agent tab's `session_id` lands in the open tab, and your own tab is
+  untouched. <!-- req: mcp, tab, later push -->
+- The agent never switches the connection or database of a session, yours or its own: a
+  run that names another connection reads there and leaves the session as it is.
+  <!-- req: mcp, session, never switched -->
 
 The agent opens the link in your browser (`open` on macOS, `xdg-open` on Linux) or
 gives it to you. A push made before that waits for it, a minute at most, and the tab
@@ -60,16 +62,16 @@ is gone once closed. For another connection the agent opens another tab. A
 Remote control is **opt-in**, per browser session, and off by default. Once a
 database is selected, an **agent icon** sits next to the connection status pill.
 
-- **mcp, arm, prompt:** clicking the icon arms the session and copies a prompt naming
-  the session's **id**, with the toast **Agent access enabled (prompt copied to
-  clipboard)**.
-- **mcp, arm, blocked clipboard:** where the browser blocks the clipboard (plain `http`
-  on another host), the toast shows the prompt instead, to copy by hand.
-- **mcp, arm, failed:** when the server cannot be reached the toast says **Agent access
-  failed** and the session stays unarmed.
-- **mcp, arm, disarm:** clicking the icon again, or closing the tab, disarms the session
-  with the toast **Agent access disabled**, and pushes to its id are then reported as
-  not delivered.
+- Clicking the agent icon arms the session and copies a prompt naming the session's
+  **id**, with the toast **Agent access enabled (prompt copied to clipboard)**.
+  <!-- req: mcp, arm, prompt -->
+- Where the browser blocks the clipboard (plain `http` on another host), the toast shows
+  the prompt instead, to copy by hand. <!-- req: mcp, arm, blocked clipboard -->
+- When the server cannot be reached the toast says **Agent access failed** and the
+  session stays unarmed. <!-- req: mcp, arm, failed -->
+- Clicking the agent icon again, or closing the tab, disarms the session with the toast
+  **Agent access disabled**, and pushes to its id are then reported as not delivered.
+  <!-- req: mcp, arm, disarm -->
 
 The prompt reads:
 
@@ -77,9 +79,9 @@ The prompt reads:
 
 A toast sits in the bottom-right corner:
 
-- **mcp, toast, gone:** it goes after 3 seconds.
-- **mcp, toast, held:** the pointer over it holds it open.
-- **mcp, toast, close:** its **✕** closes it sooner.
+- A toast goes after 3 seconds. <!-- req: mcp, toast, gone -->
+- The pointer over a toast holds it open. <!-- req: mcp, toast, held -->
+- A toast's **✕** closes it sooner. <!-- req: mcp, toast, close -->
 
 Without a copied id the agent works in a [tab](#let-the-agent-open-its-own-tabs)
 of its own. How a push travels to the tab is in

@@ -16,10 +16,10 @@ decision goes). This skill holds only what is particular to QueryView. When a
 | Architecture and design | `docs/architecture/` | System and integration | `backend/queryview/**/test_*.py`, `frontend/src/**/*.test.ts(x)` naming an architecture statement |
 | Implementation | the module's docstring (Python) or leading comment (TypeScript) | Unit | the test file beside the module, named after it, naming no statement |
 
-The docs root is `docs/`. `docs/user_guide/hooks.md` states
-`- **hooks, schedule:** …`, `docs/architecture/hooks.md` states
-`- **hooks, schedule, tick:** …` below it, and a test names the second with its tags
-as written, `# req: hooks, schedule, tick` (`//` in TypeScript), one statement a line.
+The docs root is `docs/`. A statement carries its tags in a hidden marker,
+at its end by convention. `docs/user_guide/hooks.md` marks one `<!-- req: hooks, schedule -->`,
+`docs/architecture/hooks.md` marks one `<!-- req: hooks, schedule, tick -->` below it, and
+a test names the second with its tags as written, `# req: hooks, schedule, tick` (`//` in TypeScript), one statement a line.
 `e2e/acceptance.spec.ts` holds one journey per user goal a guide page opens with.
 
 ## Docs layout

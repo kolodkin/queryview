@@ -9,20 +9,22 @@ are never exported, since their config holds credentials.
 
 ## Export and import
 
-- **export, dashboard:** **Export**, next to the dashboard page's **Restore**, downloads
-  the saved dashboard as a YAML file.
-- **export, dashboard, import:** **Import** saves the file's dashboard as it was
-  exported, over any copy of the same name.
-- **export, workspace:** the workspace manage panel (header dropdown → *Manage
-  workspaces…*) has the same pair for the whole active workspace.
-- **export, hook:** the Hooks page has the same pair for the hook shown.
-- **export, script:** the Scripts page has the same pair for the
-  [saved script](./scripts.md) shown.
+- **Export**, next to the dashboard page's **Restore**, downloads the saved dashboard as
+  a YAML file. <!-- req: export, dashboard -->
+- **Import** saves the file's dashboard as it was exported, over any copy of the same
+  name. <!-- req: export, dashboard, import -->
+- The workspace manage panel (header dropdown → *Manage workspaces…*) has the same
+  **Export** and **Import** for the whole active workspace.
+  <!-- req: export, workspace -->
+- The Hooks page has the same **Export** and **Import** for the hook shown.
+  <!-- req: export, hook -->
+- The Scripts page has the same **Export** and **Import** for the [saved
+  script](./scripts.md) shown. <!-- req: export, script -->
 
 ## The file format
 
-- **export, format, kind:** every exported file says what it holds in a top-level
-  `kind`, and import goes by the file's content, never its name.
+- Every exported file says what it holds in a top-level `kind`, and import goes by the
+  file's content, never its name. <!-- req: export, format, kind -->
 
 ```yaml
 # kind: dashboard — one dashboard
@@ -69,12 +71,12 @@ Import overwrites dashboards, hooks and scripts of the same name in the workspac
 import into. A workspace document names no workspace, so it imports into whichever
 one you choose.
 
-- **export, format, all or nothing:** the whole file is checked before anything is
-  written, so a malformed file changes nothing.
-- **export, format, saved queries:** a file carrying saved queries is refused with
-  `saved queries are no longer supported`.
-- **export, format, new name:** a new name its
-  [git-sync folder](./gitsync.md#repository-layout) can't hold is refused.
+- The whole file is checked before anything is written, so a malformed file changes
+  nothing. <!-- req: export, format, all or nothing -->
+- A file carrying saved queries is refused with `saved queries are no longer supported`.
+  <!-- req: export, format, saved queries -->
+- A new name its [git-sync folder](./gitsync.md#repository-layout) can't hold is
+  refused. <!-- req: export, format, new name -->
 
 A query entry is written as stored: a SQL string, or a
 [federated](./dashboard_authoring.md#federated-dashboards) map

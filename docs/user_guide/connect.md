@@ -13,13 +13,14 @@ whichever one it was last on. How credentials are kept is in
 You can save a connection to a ClickHouse, Postgres, MySQL, Neo4j, DuckDB or
 SQLite database, or to a GraphQL API.
 
-- **connect, add, form:** each of the seven drivers has a new-connection form: host,
-  port and credentials, a URL for GraphQL, or a file path for DuckDB and SQLite.
-- **connect, add, saved:** connecting saves the connection under the name given; it
-  is listed among the saved connections when you come back.
-- **connect, add, replace:** a new connection under a name already saved asks before
-  it replaces that one.
-- **connect, add, back:** **← Connections** goes back to the cards without saving.
+- Each of the seven drivers has a new-connection form: host, port and credentials, a URL
+  for GraphQL, or a file path for DuckDB and SQLite. <!-- req: connect, add, form -->
+- Connecting saves the connection under the name given; it is listed among the saved
+  connections when you come back. <!-- req: connect, add, saved -->
+- A new connection under a name already saved asks before it replaces that one.
+  <!-- req: connect, add, replace -->
+- **← Connections** goes back to the cards without saving.
+  <!-- req: connect, add, back -->
 
 A **New connection** card shows its driver's form in place of the cards
 (ClickHouse below).
@@ -35,24 +36,23 @@ A **New connection** card shows its driver's form in place of the cards
 | Database | *(empty)*   | The only database listed, opened on connect.   |
 | Read-only| off         | Scripts cannot write: see [Read-only connections](#read-only-connections). |
 
-- **connect, add, test:** **Test connection** shows a pass or fail message inline
-  and saves nothing.
-- **connect, add, named database:** a named **Database** is the only one listed, and
-  connecting opens on it.
+- **Test connection** shows a pass or fail message inline and saves nothing.
+  <!-- req: connect, add, test -->
+- A named **Database** is the only one listed, and connecting opens on it.
+  <!-- req: connect, add, named database -->
 
 ## A link that fills the form
 
 An [agent](./mcp.md) opens this link for you when you would rather type the
 password yourself.
 
-- **connect, link, fills:** `/connect?new=<type>` opens that driver's new-connection
-  form, filled from the link's other parameters, each named after a field:
-  `name`, `port`, `username`, `database`, or `path` for a file.
-- **connect, link, host:** **Host** and **Password** are never read from a link and
-  start blank, so a link cannot choose the host the password you type is sent
-  to.
-- **connect, link, spent:** opening the link removes its parameters from the
-  address, so a reload shows the cards.
+- `/connect?new=<type>` opens that driver's new-connection form, filled from the link's
+  other parameters, each named after a field: `name`, `port`, `username`, `database`, or
+  `path` for a file. <!-- req: connect, link, fills -->
+- **Host** and **Password** are never read from a link and start blank, so a link cannot
+  choose the host the password you type is sent to. <!-- req: connect, link, host -->
+- Opening the link removes its parameters from the address, so a reload shows the cards.
+  <!-- req: connect, link, spent -->
 
 ```
 /connect?new=postgres&name=sales_reporting&port=5432&username=reporting
@@ -60,26 +60,26 @@ password yourself.
 
 ## Open a database
 
-- **connect, open, pick:** opening a connection to a server lists its databases to
-  pick from, narrowed by typing.
-- **connect, open, ready:** picking a database opens its tables and shows `🟢
-  <connection> · <database>` in the top-left corner.
-- **connect, open, again:** opening the app again reconnects to the same connection
-  and database.
-- **connect, open, active:** the connection in use is marked on its card, which
-  reopens it on the same database.
-- **connect, open, switch:** the database can be switched from any page, in the
-  pill's menu.
-- **connect, open, relist:** the picker and the menu list the databases afresh when
-  opened, so one created since the connect appears.
-- **connect, open, copy:** a database name copies from its row, without selecting it,
-  and from the pill.
-- **connect, open, back:** **← Connections** on the picker returns to the cards,
-  leaving the connection open.
-- **connect, open, parameter:** `/?connection=<name>` opens that connection, as its
-  card does.
-- **connect, open, failed:** a saved card that fails to open shows the error under the
-  cards.
+- Opening a connection to a server lists its databases to pick from, narrowed by typing.
+  <!-- req: connect, open, pick -->
+- Picking a database opens its tables and shows `🟢 <connection> · <database>` in the
+  top-left corner. <!-- req: connect, open, ready -->
+- Opening the app again reconnects to the same connection and database.
+  <!-- req: connect, open, again -->
+- The connection in use is marked on its card, and the card reopens it on the same
+  database. <!-- req: connect, open, active -->
+- The database can be switched from any page, in the pill's menu.
+  <!-- req: connect, open, switch -->
+- The picker and the menu list the databases afresh when opened, so one created since
+  the connect appears. <!-- req: connect, open, relist -->
+- A database name copies from its row, without selecting it, and from the pill.
+  <!-- req: connect, open, copy -->
+- **← Connections** on the picker returns to the cards, leaving the connection open.
+  <!-- req: connect, open, back -->
+- `/?connection=<name>` opens that connection, as its card does.
+  <!-- req: connect, open, parameter -->
+- A saved card that fails to open shows the error under the cards.
+  <!-- req: connect, open, failed -->
 
 The picker highlights the last database used. In both lists the filter matches any
 part of a name, **Enter** selects the first match left, and no match says so.
@@ -106,21 +106,21 @@ today 5.26 LTS (until June 2028) and the latest calendar release (2026.11).
 GraphQL takes the API's **URL**. Its queries are GraphQL
 ([query.md](./query.md#graphql)).
 
-- **connect, graphql, no picker:** connecting to a GraphQL API goes straight to the
-  explorer: there is no database to pick.
-- **connect, graphql, header:** a **Secret** is sent as the value of the **Header**
-  named, e.g. `Authorization` and `Bearer …`, or `X-Api-Key` and the key.
-- **connect, graphql, oauth:** with a **Token URL** and **Client ID**, QueryView
-  exchanges the client ID and the **Secret** for an access token (OAuth client
-  credentials), with **Scope** and **Audience** when filled, and sends that
-  instead.
+- Connecting to a GraphQL API goes straight to the explorer: there is no database to
+  pick. <!-- req: connect, graphql, no picker -->
+- A **Secret** is sent as the value of the **Header** named, e.g. `Authorization` and
+  `Bearer …`, or `X-Api-Key` and the key. <!-- req: connect, graphql, header -->
+- With a **Token URL** and **Client ID**, QueryView exchanges the client ID and the
+  **Secret** for an access token (OAuth client credentials), with **Scope** and
+  **Audience** when filled, and sends that instead.
+  <!-- req: connect, graphql, oauth -->
 
 DuckDB takes a **path** (or `:memory:`) and SQLite a **path** to an existing file.
 
-- **connect, drivers, file:** a `.duckdb` or SQLite file has no picker: connecting
-  goes straight to the explorer.
-- **connect, drivers, sqlite:** SQLite refuses `:memory:`, since every request opens a
-  fresh connection, and never creates a missing file.
+- A `.duckdb` or SQLite file has no picker: connecting goes straight to the explorer.
+  <!-- req: connect, drivers, file -->
+- SQLite refuses `:memory:`, since every request opens a fresh connection, and never
+  creates a missing file. <!-- req: connect, drivers, sqlite -->
 
 When QueryView runs in a container and a connect to `localhost` or `127.0.0.1`
 fails, the error suggests `host.docker.internal`
@@ -137,15 +137,15 @@ instead.
 
 Each saved card has **✎** and **✕**; a session connection has **💾** and **✕**.
 
-- **connect, edit, form:** **✎** reopens the driver form on the saved values, with the
-  name fixed.
-- **connect, edit, saved:** saving the form replaces the connection under its name
-  and opens it.
-- **connect, edit, blank password:** the form shows no password, and a blank one
-  keeps the saved one, so a host or user can change alone.
-- **connect, delete, confirm:** **✕** deletes the connection after a confirm.
-- **connect, delete, sessions:** deleting a connection disconnects every session on
-  it.
+- **✎** reopens the driver form on the saved values, with the name fixed.
+  <!-- req: connect, edit, form -->
+- Saving the form replaces the connection under its name and opens it.
+  <!-- req: connect, edit, saved -->
+- The form shows no password, and a blank one keeps the saved one, so a host or user can
+  change alone. <!-- req: connect, edit, blank password -->
+- **✕** deletes the connection after a confirm. <!-- req: connect, delete, confirm -->
+- Deleting a connection disconnects every session on it.
+  <!-- req: connect, delete, sessions -->
 
 ## From the cards to a database
 
@@ -166,14 +166,14 @@ cards -- saved card --> opens <name>, activates it --> last visited database
 
 ## Read-only connections
 
-- **connect, read only, saved:** every driver's form has a **Read-only** checkbox, off
-  by default and saved with the connection.
-- **connect, read only, refused:** on a read-only connection a
-  [Scripts](./scripts.md) run is refused its writes, and the error shows on the
-  statement.
-- **connect, read only, open tabs:** ticking or unticking it reaches every tab
-  already on the connection.
-- **connect, read only, agent:** an agent's script on it is refused its writes too.
+- Every driver's form has a **Read-only** checkbox, off by default and saved with the
+  connection. <!-- req: connect, read only, saved -->
+- On a read-only connection a [Scripts](./scripts.md) run is refused its writes, and the
+  error shows on the statement. <!-- req: connect, read only, refused -->
+- Ticking or unticking **Read-only** reaches every tab already on the connection.
+  <!-- req: connect, read only, open tabs -->
+- An agent's script on a read-only connection is refused its writes too.
+  <!-- req: connect, read only, agent -->
 
 Every other page reads only, so the whole connection is then read-only. It
 guards against slips (a script run on the wrong connection, an agent's script
@@ -191,26 +191,26 @@ the agent's `run_query` would refuse is refused. The
 A **session connection** lives only in memory: gone when its session is deleted or
 the backend restarts (the session then reads as disconnected).
 
-- **connect, session only, add:** **Session only — don't save** on the new-connection
-  form adds one for this session, which no other session sees.
-- **connect, session only, save:** **💾** on its card makes it a saved connection of
-  yours, under the same name.
+- **Session only — don't save** on the new-connection form adds one for this session,
+  which no other session sees. <!-- req: connect, session only, add -->
+- **💾** on its card makes it a saved connection of yours, under the same name.
+  <!-- req: connect, session only, save -->
 
 A name is unique across the saved connections and every session's own.
 
 A cooperating agent stays in a lane of its own
 ([MCP tools](../architecture/mcp.md#tools)):
 
-- **connect, agent, add:** a connection the agent adds is never saved: every tab lists
-  it until it is removed or the backend restarts.
-- **connect, agent, badge:** a connection the agent added has an `agent` badge on its
-  card; yours have none.
-- **connect, agent, use:** the agent opens tabs on, and queries, any unlocked
-  connection it can [reach](#agent-file-paths), without switching yours.
-- **connect, agent, remove:** the agent removes only connections it added; saving one
-  makes it yours.
-- **connect, agent, refresh:** when the agent adds or removes a connection, an armed
-  tab's lists refresh.
+- A connection the agent adds is never saved: every tab lists it until it is removed or
+  the backend restarts. <!-- req: connect, agent, add -->
+- A connection the agent added has an `agent` badge on its card; yours have none.
+  <!-- req: connect, agent, badge -->
+- The agent opens tabs on, and queries, any unlocked connection it can
+  [reach](#agent-file-paths), without switching yours. <!-- req: connect, agent, use -->
+- The agent removes only connections it added; saving one makes it yours.
+  <!-- req: connect, agent, remove -->
+- When the agent adds or removes a connection, an armed tab's lists refresh.
+  <!-- req: connect, agent, refresh -->
 
 This is not a security boundary. For one, lock the connection, and give a
 connection the agent may use a login without file privileges
@@ -221,11 +221,11 @@ connection the agent may use a login without file privileges
 DuckDB and SQLite read local files. The agent uses one only inside the
 folders and files you list in `AGENT_FILE_PATHS`.
 
-- **connect, files, paths:** the agent adds, opens and queries a DuckDB or SQLite file
-  inside those paths like any other connection, and is refused one outside them;
-  unset, it is refused all.
-- **connect, files, attach:** a SQLite file inside them refuses `ATTACH` in your
-  scripts too.
+- The agent adds, opens and queries a DuckDB or SQLite file inside the listed paths like
+  any other connection, and is refused one outside them; unset, it is refused all.
+  <!-- req: connect, files, paths -->
+- A SQLite file inside the listed paths refuses `ATTACH` in your scripts too.
+  <!-- req: connect, files, attach -->
 
 Arming a session does not widen the list: on a file outside it, or an in-memory DuckDB,
 the agent can neither query nor push to your tab.
@@ -239,23 +239,24 @@ AGENT_FILE_PATHS=/home/user/analytics:/data/sales_reporting.duckdb queryview
 
 ## Locked connections
 
-- **connect, lock, card:** the lock on a saved connection's card asks for a passphrase
-  and locks it.
-- **connect, lock, agent:** on a locked connection every MCP tool that reads or writes
-  data answers `connection is locked`, and `session_info` gives no name, type,
-  database or tables.
-- **connect, lock, hidden:** the agent's connection lists leave a locked connection
-  out, even while a tab has it unlocked.
-- **connect, lock, rest:** a REST call without the tab's unlock token is refused too
-  (`403`).
-- **connect, lock, tab:** the locking tab keeps working, and a reload keeps it
-  unlocked.
-- **connect, lock, asks:** a tab without the token is asked for the passphrase before
-  it can use the connection; a wrong one is refused.
-- **connect, lock, edit:** editing a locked connection asks for the passphrase first.
-- **connect, lock, delete:** deleting a locked connection takes its passphrase.
-- **connect, lock, remove:** removing the lock takes the passphrase and lets the agent
-  back in.
+- The lock on a saved connection's card asks for a passphrase and locks it.
+  <!-- req: connect, lock, card -->
+- On a locked connection every MCP tool that reads or writes data answers `connection is
+  locked`, and `session_info` gives no name, type, database or tables.
+  <!-- req: connect, lock, agent -->
+- The agent's connection lists leave a locked connection out, even while a tab has it
+  unlocked. <!-- req: connect, lock, hidden -->
+- A REST call without the tab's unlock token is refused too (`403`).
+  <!-- req: connect, lock, rest -->
+- The locking tab keeps working, and a reload keeps it unlocked.
+  <!-- req: connect, lock, tab -->
+- A tab without the token is asked for the passphrase before it can use the connection;
+  a wrong one is refused. <!-- req: connect, lock, asks -->
+- Editing a locked connection asks for the passphrase first.
+  <!-- req: connect, lock, edit -->
+- Deleting a locked connection needs its passphrase. <!-- req: connect, lock, delete -->
+- Removing the lock takes the passphrase and lets the agent back in.
+  <!-- req: connect, lock, remove -->
 
 The lock is the connection's stored state, an unlock only that tab's. Session
 connections are never locked. A lock holds against the API only: an agent's

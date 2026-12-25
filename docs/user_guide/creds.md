@@ -23,8 +23,8 @@ after a restart ([graphql.md](../architecture/graphql.md#connection)).
 
 ## The agent never reads credentials
 
-- **connect, agent, metadata:** the agent's tools return a connection's name, type,
-  scope, creator and settings, never its host, username or password.
+- The agent's tools return a connection's name, type, scope, creator and settings, never
+  its host, username or password. <!-- req: connect, agent, metadata -->
 
 A saved password never leaves the server: the edit form shows it blank.
 
@@ -37,8 +37,8 @@ sees).
 
 Only the passphrase's scrypt hash is stored, never the passphrase.
 
-- **connect, lock, guesses:** after a wrong passphrase each further attempt on the
-  connection waits, longer each time.
+- After a wrong passphrase each further attempt on the connection waits, longer each
+  time. <!-- req: connect, lock, guesses -->
 
 ## Why
 
@@ -90,11 +90,11 @@ SQL reaches into the filesystem differs by driver, below.
 
 ## DuckDB
 
-- **query, files, duckdb:** a query on a DuckDB file or `:memory:` connection reads and
-  writes no other file: external file access is off, which blocks `read_text`,
-  `read_csv`, `glob`, `ATTACH` and `COPY`.
-- **scripts, files, no reach, locked:** a script cannot turn external file access back
-  on: DuckDB refuses that at runtime.
+- A query on a DuckDB file or `:memory:` connection reads and writes no other file:
+  external file access is off, which blocks `read_text`, `read_csv`, `glob`, `ATTACH`
+  and `COPY`. <!-- req: query, files, duckdb -->
+- A script cannot turn external file access back on: DuckDB refuses that at runtime.
+  <!-- req: scripts, files, no reach, locked -->
 
 A folder connection must keep external access on to read its own data files,
 and DuckDB 2.0.1 enforces no runtime directory scope, so it can read any local
@@ -107,8 +107,9 @@ stolen config, or the key itself, is worth little.
 
 ## SQLite
 
-- **query, files, sqlite:** a query on a SQLite connection cannot reach another file:
-  the file is opened read-only, with `ATTACH` and `VACUUM INTO` disabled.
+- A query on a SQLite connection cannot reach another file: the file is opened
+  read-only, with `ATTACH` and `VACUUM INTO` disabled.
+  <!-- req: query, files, sqlite -->
 
 SQLite has no `read_text`-style function, so there is nothing to read an
 arbitrary file with. The Scripts page opens the file read-write so a script's

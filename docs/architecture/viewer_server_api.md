@@ -3,18 +3,21 @@
 The [viewer server](../user_guide/viewer_server.md) (`queryview-server`) is a separate app with
 its own, smaller API. No session header.
 
-- **viewer, display only, api, routes:** none of the app's [routes](api.md) exist on it.
-- **viewer, api, page:** `/` serves the viewer page and `/widgets.js` its bundle, and no
-  other page.
-- **viewer, api, health:** `/api/health` reports `version`, as [the app's](api.md) does.
-- **viewer, api, lists:** the lists hold names, and a connection's type; never a config.
-- **viewer, display only, no sql, replies:** a dashboard's reply names its queries and
-  carries no SQL, nor does a run's.
-- **viewer, api, not found:** a body names a `dashboard` and, for an unfederated one, a
-  `connection`, never SQL; an unknown dashboard, query or connection is a `404`
-  `{ok:false, message}`.
-- **viewer, api, bad body:** a body of the wrong shape is a `400` or a `404`, never a
-  `500`.
+- None of the app's [routes](api.md) exist on the viewer server.
+  <!-- req: viewer, display only, api, routes -->
+- `/` serves the viewer page and `/widgets.js` its bundle, and no other page.
+  <!-- req: viewer, api, page -->
+- `/api/health` reports `version`, as [the app's](api.md) does.
+  <!-- req: viewer, api, health -->
+- The viewer server's lists hold names, and a connection's type; never a config.
+  <!-- req: viewer, api, lists -->
+- A dashboard's reply names its queries and carries no SQL, nor does a run's.
+  <!-- req: viewer, display only, no sql, replies -->
+- A request body names a `dashboard` and, for an unfederated one, a `connection`, never
+  SQL; an unknown dashboard, query or connection is a `404` `{ok:false, message}`.
+  <!-- req: viewer, api, not found -->
+- A request body of the wrong shape is a `400` or a `404`, never a `500`.
+  <!-- req: viewer, api, bad body -->
 
 | Method | Path                     | Body                                             | Description |
 | ------ | ------------------------ | ------------------------------------------------ | ----------- |
@@ -28,41 +31,42 @@ its own, smaller API. No session header.
 
 ## Running
 
-- **viewer, api, run:** `/api/run` runs the dashboard's own queries, or only the named
-  ones, and returns its resolved `params`.
-- **viewer, api, run, failed:** a failing query is a `400` with the driver's message and
-  still returns `params`; the server and its other connections keep working.
-- **viewer, api, page of rows:** `/api/query` pages and sorts one query, `limit` and
-  `offset` clamped, or returns it all as CSV; `/api/describe` names its columns.
-- **viewer, api, page of rows, sort:** sorting by a name that is no output column is
-  refused.
-- **viewer, api, page of rows, options:** only the `options_query` of the params the query
-  uses run.
-- **viewer, api, waiting:** a query waiting on a choice is left out of a run, and is a
-  `400` when asked for alone.
+- `/api/run` runs the dashboard's own queries, or only the named ones, and returns its
+  resolved `params`. <!-- req: viewer, api, run -->
+- A failing query is a `400` with the driver's message and still returns `params`; the
+  server and its other connections keep working. <!-- req: viewer, api, run, failed -->
+- `/api/query` pages and sorts one query, `limit` and `offset` clamped, or returns it
+  all as CSV; `/api/describe` names its columns. <!-- req: viewer, api, page of rows -->
+- Sorting by a name that is no output column is refused.
+  <!-- req: viewer, api, page of rows, sort -->
+- Only the `options_query` of the params the query uses run.
+  <!-- req: viewer, api, page of rows, options -->
+- A query waiting on a choice is left out of a run, and is a `400` when asked for alone.
+  <!-- req: viewer, api, waiting -->
 
 A federated dashboard's body needs no `connection`; one sent is ignored.
 `/api/run` also returns `connections: [{name, database, status, queries,
 message?}]`, `status` being `ok`, `failed` or `unknown`.
 
-- **viewer, federated, run:** a query entry that names a `connection` runs on that
-  connection of the server's config, and so does its widget.
-- **viewer, federated, unknown:** a name the config lacks fails its query as
-  `orders: unknown connection "nope"` (`400`).
-- **viewer, federated, listed:** `connections` on `GET /api/dashboards/{name}` lists the
-  names its queries, then its `options_query` params, use, each once.
-- **viewer, federated, mixed:** a dashboard mixing named and unnamed queries is not
-  served.
+- A query entry that names a `connection` runs on that connection of the server's
+  config, and so does its widget. <!-- req: viewer, federated, run -->
+- A name the config lacks fails its query as `orders: unknown connection "nope"`
+  (`400`). <!-- req: viewer, federated, unknown -->
+- `connections` on `GET /api/dashboards/{name}` lists the names its queries, then its
+  `options_query` params, use, each once. <!-- req: viewer, federated, listed -->
+- A dashboard mixing named and unnamed queries is not served.
+  <!-- req: viewer, federated, mixed -->
 
 ## Values
 
 Every POST resolves the selectors first.
 
-- **viewer, values, options:** a value outside a param's options falls back to its default
-  and never reaches the SQL.
-- **viewer, values, text:** a `text` value reaches the SQL only as a quoted string.
-- **viewer, values, malformed:** a value that is no text, or can't be encoded, is dropped
-  for the default.
+- A value outside a param's options falls back to its default and never reaches the SQL.
+  <!-- req: viewer, values, options -->
+- A `text` value reaches the SQL only as a quoted string.
+  <!-- req: viewer, values, text -->
+- A value that is no text, or can't be encoded, is dropped for the default.
+  <!-- req: viewer, values, malformed -->
 
 [Why a value is matched as the page's text](./mcp.md#why-a-param-value-is-matched-as-the-pages-text).
 
@@ -70,27 +74,28 @@ Every POST resolves the selectors first.
 
 The server fetches the branch on a timer and reads the dashboards at its head.
 
-- **viewer, sync, head:** it serves each dashboard as the branch's last commit has it:
-  added, edited or gone.
-- **viewer, sync, failed fetch:** a failed fetch or sync keeps the last good copy serving,
-  and the next one is still tried.
-- **viewer, sync, first clone:** the first clone must succeed, or the server does not
-  start; a clone left by another remote is replaced.
-- **viewer, sync, malformed:** a dashboard whose files don't parse is skipped; the others
-  still show.
-- **viewer, sync, folder name:** a dashboard is named by its folder, so a copied folder is
-  its own dashboard.
-- **viewer, sync, hooks:** hooks in the repo are ignored.
-- **viewer, sync, token:** a git error never shows the remote's token.
+- The viewer server serves each dashboard as the branch's last commit has it: added,
+  edited or gone. <!-- req: viewer, sync, head -->
+- A failed fetch or sync keeps the last good copy serving, and the next one is still
+  tried. <!-- req: viewer, sync, failed fetch -->
+- The first clone must succeed, or the server does not start; a clone left by another
+  remote is replaced. <!-- req: viewer, sync, first clone -->
+- A dashboard whose files don't parse is skipped; the others still show.
+  <!-- req: viewer, sync, malformed -->
+- A dashboard is named by its folder, so a copied folder is its own dashboard.
+  <!-- req: viewer, sync, folder name -->
+- Hooks in the repo are ignored. <!-- req: viewer, sync, hooks -->
+- A git error never shows the remote's token. <!-- req: viewer, sync, token -->
 
 ## The config file
 
-- **viewer, config, read:** `QV_CONFIG` names the file, `/etc/queryview/server.yaml`
-  when unset; `branch` is `main` and
-  `sync_interval` 60 seconds unless set.
-- **viewer, config, refused:** a malformed file, a duplicate name, an unknown type or a
-  driver's own check stops the start, naming the connection.
-- **viewer, config, database:** a driver with a database picker needs a `database`.
-- **viewer, config, duckdb folder:** a DuckDB connection on a folder is refused; one on a
-  file is not.
-- **viewer, config, passwords:** an error never echoes a password or the file's text.
+- `QV_CONFIG` names the file, `/etc/queryview/server.yaml` when unset; `branch` is
+  `main` and `sync_interval` 60 seconds unless set. <!-- req: viewer, config, read -->
+- A malformed file, a duplicate name, an unknown type or a driver's own check stops the
+  start, naming the connection. <!-- req: viewer, config, refused -->
+- A driver with a database picker needs a `database`.
+  <!-- req: viewer, config, database -->
+- A DuckDB connection on a folder is refused; one on a file is not.
+  <!-- req: viewer, config, duckdb folder -->
+- An error never echoes a password or the file's text.
+  <!-- req: viewer, config, passwords -->

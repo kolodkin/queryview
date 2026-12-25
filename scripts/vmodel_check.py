@@ -1,7 +1,7 @@
 """Tie every test to the doc statement it proves by the statement's tags.
 
-A doc states `- **tag 1, tag 2:** text`; its tags are its ID. A test names them as
-written, `// req: tag 1, tag 2` or `# req: tag 1, tag 2`, one statement a line. A
+A doc marks a statement with a hidden `<!-- req: tag 1, tag 2 -->`, optionally with
+`: short description` after the tags; the tags are its ID. A test names them as written, `// req: tag 1, tag 2` or `# req: tag 1, tag 2`, one statement a line. A
 statement whose tags start another's needs no test of its own.
 The rules live in the `devpowers:vmodel` skill and its project extension,
 `.claude/skills/vmodel/SKILL.md`. Errors (bad, duplicate,
@@ -19,10 +19,10 @@ from pathlib import Path
 
 # Architecture and design share one folder and one test location.
 LAYER_DIRS = {"user_guide": "acceptance", "architecture": "system/integration"}
-# Two tags or more, which tells a statement from any other bold bullet.
+# Two tags or more; the marker sits anywhere in its bullet, paragraph or table row.
 TAGS = r"[a-z0-9][a-z0-9 -]*(?:, [a-z0-9][a-z0-9 -]*)+"
 ID_RE = re.compile(TAGS)
-STATEMENT_RE = re.compile(rf"^\s*- \*\*({TAGS}):\*\*\s")
+STATEMENT_RE = re.compile(r"<!--\s*req:\s*(.*?)\s*-->")
 MARKER_RE = re.compile(r"^\s*(?://|#)\s*req:\s*(.*?)\s*$")
 # Guide pages no test here can prove (running the image); exempt from the untagged-page gap.
 UNTESTED = {"user_guide/docker.md", "user_guide/viewer_server_docker.md"}
@@ -40,9 +40,9 @@ def named_id(line: str) -> str | None:
     return m.group(1) if m else None
 
 
-def statement_id(line: str) -> str | None:
-    m = STATEMENT_RE.match(line)
-    return m.group(1) if m else None
+def statement_ids(line: str) -> list[str]:
+    """The tags of each marker on a doc's line, without its description."""
+    return [m.split(":")[0].rstrip() for m in STATEMENT_RE.findall(line)]
 
 
 def _read(path: Path) -> str:
@@ -93,14 +93,15 @@ def _definitions(root: Path, report: Report) -> tuple[dict[str, str], set[str]]:
                     fenced = not fenced
                 if fenced:
                     continue
-                if not (id_ := statement_id(line)):
-                    continue
-                tagged = True
-                if id_ in defined:
-                    report.errors.append(f"{rel}:{n}: {id_!r} defined twice (first in {defined[id_]})")
-                else:
-                    defined[id_] = rel
-                    report.matrix[layer][id_] = []
+                for id_ in statement_ids(line):
+                    tagged = True
+                    if not ID_RE.fullmatch(id_):
+                        report.errors.append(f"{rel}:{n}: malformed tags {id_!r}, two or more in lowercase")
+                    elif id_ in defined:
+                        report.errors.append(f"{rel}:{n}: {id_!r} defined twice (first in {defined[id_]})")
+                    else:
+                        defined[id_] = rel
+                        report.matrix[layer][id_] = []
             if not tagged and _rel(root / "docs", page) not in UNTESTED:
                 report.gaps.append(f"{rel}: no tagged statement")
     parents = {i for i in defined if any(j.startswith(i + ", ") for j in defined)}

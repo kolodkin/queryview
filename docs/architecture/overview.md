@@ -40,34 +40,34 @@ Stated on the page that owns them:
 - How a dashboard's HTML is isolated: [below](#isolation--security).
 - The redirect onto the MCP mount: [api.md](./api.md).
 
-- **query, drivers, contract:** every driver takes the same calls (parse, config round
-  trip, tables, fields, rows, text, databases, script) and answers with the same
-  typed results, or an error.
+- Every driver takes the same calls (parse, config round trip, tables, fields, rows,
+  text, databases, script) and answers with the same typed results, or an error.
+  <!-- req: query, drivers, contract -->
 
-- **app, serving, files:** the backend serves the built SPA's files, answers client-side
-  routes with `index.html`, and a missing file with a `404`.
-- **app, serving, cached:** only a file whose URL carries its content hash is cached for
-  good; `index.html` never is.
-- **app, serving, no build:** without a build on disk every page is a `404`.
-- **app, serving, viewer page:** the viewer server's page has no client-side routes, so
-  any other path is a `404`.
-- **app, serving, api only:** the API-only app has the same routes without the frontend,
-  and importing the module builds neither.
-- **connect, add, named database, only:** a config naming a **Database** makes the driver
-  test and list that one alone.
+- The backend serves the built SPA's files, answers client-side routes with
+  `index.html`, and a missing file with a `404`. <!-- req: app, serving, files -->
+- Only a file whose URL carries its content hash is cached for good; `index.html` never
+  is. <!-- req: app, serving, cached -->
+- Without a build on disk every page is a `404`. <!-- req: app, serving, no build -->
+- The viewer server's page has no client-side routes, so any other path is a `404`.
+  <!-- req: app, serving, viewer page -->
+- The API-only app has the same routes without the frontend, and importing the module
+  builds neither. <!-- req: app, serving, api only -->
+- A config naming a **Database** makes the driver test and list that one alone.
+  <!-- req: connect, add, named database, only -->
 
 ## Table listing per driver
 
 [`GET /api/db/tables`](./api.md) lists tables through the driver's
 `list_tables`.
 
-- **explorer, tables, listed, query:** the session layer attaches each entry's
-  `query`, the browse SELECT quoted with the driver's own identifier quote, so the
-  frontend never guesses dialect quoting.
-- **explorer, tables, listed, no database:** a driver with a database picker answers
-  `no-database` until one is selected.
-- **explorer, tables, estimates, drivers:** each driver's names and estimates come from
-  the source in the table below.
+- The session layer attaches each entry's `query`, the browse SELECT quoted with the
+  driver's own identifier quote, so the frontend never guesses dialect quoting.
+  <!-- req: explorer, tables, listed, query -->
+- A driver with a database picker answers `no-database` until one is selected.
+  <!-- req: explorer, tables, listed, no database -->
+- Each driver's table names and estimates come from the source in the table below.
+  <!-- req: explorer, tables, estimates, drivers -->
 
 Rows and bytes are cheap engine estimates, never a `COUNT(*)` scan, and null
 when the engine doesn't track them:
@@ -88,29 +88,30 @@ when the engine doesn't track them:
 A DuckDB connection on a folder opens `:memory:` with `file_search_path` set to
 the root ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)).
 
-- **explorer, folder, menu, one level:** a listing holds the selected folder, its
-  parents and its own subfolders, never the whole tree; hidden entries and symlinks
-  are skipped.
-- **explorer, folder, files, reader:** a file's browse query is the matching reader,
-  e.g. `SELECT * FROM read_csv('items.csv')`, with the compression named.
-- **explorer, folder, files, from root:** queries name a file by its path from the
-  root, so SQL reads the same file whichever folder is selected.
-- **explorer, folder, files, skipped:** hidden files, symlinks and names with `*`, `?`
-  or `[` are not listed.
-- **explorer, folder, glob, named files:** a `*.<ext>` entry's query names the listed
-  files one by one, so it never reads a skipped or cut one.
-- **explorer, folder, union, globs only:** the union flag changes only the `*.<ext>`
-  queries.
-- **explorer, folder, max entries, level:** the limit, read from the session, cuts the
-  level shown, never the path to the selected folder.
-- **explorer, folder, reach, checked:** a path is checked one step at a time: a hidden,
-  `..` or empty step refuses it, and a symlink or a missing one ends it there.
-- **explorer, folder, gone, nearest:** a rebuilt session whose folder is gone stops at
-  the nearest parent, and its row is updated to match.
-- **explorer, folder, gone, root:** a root that is gone is an error, never a new
-  database file in its place.
-- **connect, folder, comma:** **Test** and connecting both refuse a root with a comma,
-  which DuckDB reads as a list.
+- A listing holds the selected folder, its parents and its own subfolders, never the
+  whole tree; hidden entries and symlinks are skipped.
+  <!-- req: explorer, folder, menu, one level -->
+- A file's browse query is the matching reader, e.g. `SELECT * FROM
+  read_csv('items.csv')`, with the compression named.
+  <!-- req: explorer, folder, files, reader -->
+- Queries name a file by its path from the root, so SQL reads the same file whichever
+  folder is selected. <!-- req: explorer, folder, files, from root -->
+- Hidden files, symlinks and names with `*`, `?` or `[` are not listed.
+  <!-- req: explorer, folder, files, skipped -->
+- A `*.<ext>` entry's query names the listed files one by one, so it never reads a
+  skipped or cut one. <!-- req: explorer, folder, glob, named files -->
+- The union flag changes only the `*.<ext>` queries.
+  <!-- req: explorer, folder, union, globs only -->
+- The **Max entries** limit, read from the session, cuts the level shown, never the path
+  to the selected folder. <!-- req: explorer, folder, max entries, level -->
+- A path is checked one step at a time: a hidden, `..` or empty step refuses it, and a
+  symlink or a missing one ends it there. <!-- req: explorer, folder, reach, checked -->
+- A rebuilt session whose folder is gone stops at the nearest parent, and its row is
+  updated to match. <!-- req: explorer, folder, gone, nearest -->
+- A root that is gone is an error, never a new database file in its place.
+  <!-- req: explorer, folder, gone, root -->
+- **Test** and connecting both refuse a root with a comma, which DuckDB reads as a list.
+  <!-- req: connect, folder, comma -->
 
 ## Isolation & security
 
@@ -123,14 +124,14 @@ assets, but has neither the session id nor any credential. A link the page opens
 through the injected `window.queries` and the
 [widget](../user_guide/dashboard_authoring.md#widgets) replies.
 
-- **dashboard, run, queries, escaped:** the `window.queries` JSON has `<` escaped, so
-  result data containing `</script>` can't break out of the prologue.
-- **dashboard, status, queries, prologue:** a federated run's statuses are injected with
-  the results, as `window.queryStatus` and `window.connections`.
-- **dashboard, snapshot, no script, policy:** the host puts a script-blocking policy
-  ahead of the frame's text and neutralizes every `http-equiv` the frame sent.
-- **dashboard, widget, only when used:** the widget bundle loads only for dashboards
-  that use a tag.
+- The `window.queries` JSON has `<` escaped, so result data containing `</script>` can't
+  break out of the prologue. <!-- req: dashboard, run, queries, escaped -->
+- A federated run's statuses are injected with the results, as `window.queryStatus` and
+  `window.connections`. <!-- req: dashboard, status, queries, prologue -->
+- The host puts a script-blocking policy ahead of the frame's text and neutralizes every
+  `http-equiv` the frame sent. <!-- req: dashboard, snapshot, no script, policy -->
+- The widget bundle loads only for dashboards that use a tag.
+  <!-- req: dashboard, widget, only when used -->
 
 Persisted dashboards are shared via SQLite and keyed by name within their
 [workspace](../user_guide/workspace.md). The agent HTML
@@ -139,15 +140,15 @@ the session id.
 
 ## Read-only connections
 
-- **connect, read only, config:** every driver config carries `read_only`, off unless
-  the body sends JSON `true`; a value that is no boolean is refused.
-- **connect, read only, run sql:** with it on, the driver's script run hands each
-  statement to its own `run_sql` ([mcp.md](./mcp.md)), so it is refused what
-  `run_query` is.
-- **connect, read only, refused, file:** on a DuckDB or SQLite file the reads of a
-  read-only script run and its first write is refused.
-- **connect, read only, open tabs, re-save:** a re-save drops the cached state of every
-  session on the connection, so each rebuilds from the saved row.
+- Every driver config carries `read_only`, off unless the body sends JSON `true`; a
+  value that is no boolean is refused. <!-- req: connect, read only, config -->
+- With `read_only` on, the driver's script run hands each statement to its own `run_sql`
+  ([mcp.md](./mcp.md)), so it is refused what `run_query` is.
+  <!-- req: connect, read only, run sql -->
+- On a DuckDB or SQLite file the reads of a read-only script run and its first write is
+  refused. <!-- req: connect, read only, refused, file -->
+- A re-save drops the cached state of every session on the connection, so each rebuilds
+  from the saved row. <!-- req: connect, read only, open tabs, re-save -->
 
 Every other driver method is read-only already. What a user sees of it is in
 [connect.md](../user_guide/connect.md#read-only-connections). What each `run_sql`
