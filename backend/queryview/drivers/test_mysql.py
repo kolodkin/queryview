@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
+import pytest
 from pymysql.constants import COMMAND, FIELD_TYPE
 from pymysql.err import OperationalError
 
@@ -23,7 +24,7 @@ from queryview.drivers.base import (
     TextResult,
 )
 from queryview.drivers.held import close_all, owner
-from queryview.drivers.mysql import _CONV, MySqlConfig, MySqlDriver, _raw_connect
+from queryview.drivers.mysql import _CONV, MySqlConfig, MySqlDriver, _raw_connect, _reset
 
 CFG = MySqlConfig("h", 3306, "u", "")
 
@@ -402,3 +403,46 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
 
     assert asyncio.run(go()) == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
     assert resets == [30, SCRIPT_TIMEOUT_SECONDS] * 2
+
+
+# req: architecture/overview/held-connections, architecture/overview/held-dropped
+def test_a_reset_restores_the_connection_and_refuses_one_with_an_unread_result():
+    sent = []
+
+    class _Conn:
+        _result: SimpleNamespace | None = None
+
+        async def _execute_command(self, command, payload):
+            sent.append(command)
+
+        async def _read_ok_packet(self):
+            pass
+
+        async def _read_packet(self):
+            pass
+
+        async def autocommit(self, on):
+            sent.append(("autocommit", on))
+
+        async def set_charset(self, name):
+            sent.append(name)
+
+        async def select_db(self, name):
+            sent.append(name)
+
+        async def query(self, sql):
+            sent.append(sql)
+
+    conn = _Conn()
+    asyncio.run(_reset(conn, 30, "shop"))
+    assert sent == [
+        0x1F,  # COM_RESET_CONNECTION: transaction, temporary tables, settings
+        ("autocommit", True),
+        "utf8mb4",  # the reset dropped it
+        "shop",  # a script's USE may have left another
+        COMMAND.COM_SET_OPTION,  # one statement a call, still
+        "SET SESSION max_execution_time = 30000",
+    ]
+    conn._result = SimpleNamespace(unbuffered_active=True)
+    with pytest.raises(RuntimeError):  # closed instead of drained
+        asyncio.run(_reset(conn, 30, "shop"))
