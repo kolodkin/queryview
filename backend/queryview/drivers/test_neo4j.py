@@ -15,6 +15,7 @@ from neo4j.spatial import CartesianPoint
 from neo4j.time import Date, DateTime, Duration
 
 import queryview.drivers.neo4j as module
+from queryview.drivers import held
 from queryview.drivers.base import (
     RUN_SQL_TIMEOUT_SECONDS,
     SCRIPT_ROW_CAP,
@@ -447,8 +448,7 @@ def test_a_session_holds_its_driver_between_calls(monkeypatch):
         owner.set("s1")
         for _ in range(2):
             await DRIVER.test(CFG)
-            await asyncio.sleep(0)
-            await asyncio.sleep(0)
+            await asyncio.gather(*held._tasks)  # the reset, then back to idle
         made, closed = len(log.uri), log.closed
         await close_all()
         return made, closed, log.closed

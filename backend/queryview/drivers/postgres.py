@@ -106,6 +106,8 @@ async def _reset(conn: Any) -> None:
     # and a cached plan or type would not survive a schema change either.
     await conn.reload_schema_state()
     await conn.execute("DISCARD ALL")  # refused inside a transaction, so sent alone
+    # They are gone: the next call would otherwise spend a round trip closing each.
+    conn._stmts_to_close.clear()
 
 
 def _connect(c: PgConfig, database: str | None, command_timeout: float | None = None, write: bool = False):

@@ -143,8 +143,9 @@ A held connection is closed, and the next call opens a fresh one, when its
 call fails or is cancelled, when it holds an unread result, when the server
 closed it, when its reset fails, after two idle minutes, when its session
 disconnects or is deleted (after the call, if one is using it), and at
-shutdown. A session keeps six idle at most: past that the longest idle closes. A changed connection config or
-database is a different connection; the old one idles out.
+shutdown. Re-saving or removing a saved connection closes those of every
+session on it. A session keeps six idle at most: past that the longest idle
+closes. Another database is another connection; the old one idles out.
 
 ### Why per session, and why one
 

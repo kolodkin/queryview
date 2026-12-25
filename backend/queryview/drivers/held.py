@@ -46,12 +46,11 @@ async def _quietly(close: Close, conn: Any) -> None:
         await close(conn)
 
 
-def _take(full: tuple[Any, ...]) -> tuple[Any, Close] | None:
+def _take(full: tuple[Any, ...]) -> tuple[Any, Close, asyncio.TimerHandle] | None:
     entry = _idle.pop(full, None)
-    if entry is None:
-        return None
-    entry[2].cancel()
-    return entry[0], entry[1]
+    if entry:
+        entry[2].cancel()
+    return entry
 
 
 def _expire(full: tuple[Any, ...]) -> None:
@@ -61,19 +60,23 @@ def _expire(full: tuple[Any, ...]) -> None:
 
 
 async def _put_back(full: tuple[Any, ...], conn: Any, close: Close, reset: Close | None, drops: int) -> None:
+    def wanted() -> bool:
+        # Not when a concurrent call's connection got there first, or the session went meanwhile.
+        return full not in _idle and _drops.get(full[1], 0) == drops
+
+    kept = False
     try:
-        if reset:
-            await reset(conn)
-    except BaseException as e:
-        await _quietly(close, conn)
-        if not isinstance(e, Exception):
-            raise
-        return
-    # A concurrent call's connection got there first, or the session went meanwhile.
-    if full in _idle or _drops.get(full[1], 0) != drops:
-        await _quietly(close, conn)
-        return
-    _idle[full] = (conn, close, asyncio.get_running_loop().call_later(IDLE_SECONDS, _expire, full))
+        if wanted():  # asked before the reset too: it is round trips
+            if reset:
+                await reset(conn)
+            if wanted():
+                _idle[full] = (conn, close, asyncio.get_running_loop().call_later(IDLE_SECONDS, _expire, full))
+                kept = True
+    except Exception:  # noqa: BLE001 - a connection its reset fails on is closed
+        pass
+    finally:
+        if not kept:
+            await _quietly(close, conn)
     mine = [k for k in _idle if k[:2] == full[:2]]
     if len(mine) > MAX_IDLE:
         _expire(mine[0])  # the longest idle

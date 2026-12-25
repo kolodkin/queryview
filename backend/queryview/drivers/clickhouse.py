@@ -28,6 +28,7 @@ from .base import (
     error_message,
     parse_host_port_config,
     query_timeout,
+    resend_once,
     run_read_only_script,
     run_script,
     shared_client,
@@ -146,14 +147,7 @@ async def ch_fetch(
         timeout=timeout or query_timeout.get(),
     )
     try:
-        try:
-            res = await shared_client().send(request, auth=auth)
-        except httpx.RemoteProtocolError:
-            # A kept-alive connection the server closed as we wrote to it. A
-            # read is safe to send again; a write may have run, so it is not.
-            if write:
-                raise
-            res = await shared_client().send(request, auth=auth)
+        res = await resend_once(lambda: shared_client().send(request, auth=auth), safe=not write)
     except httpx.TimeoutException:
         return Err(f"connection timed out (query_id {query_id})")
     except httpx.HTTPError as err:

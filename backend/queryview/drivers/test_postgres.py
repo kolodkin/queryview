@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from queryview.drivers import held
 from queryview.drivers.base import (
     SCRIPT_ROW_CAP,
     SCRIPT_TIMEOUT_SECONDS,
@@ -762,6 +763,8 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
         async def execute(self, sql):
             executed.append((self.n, sql))
 
+        _stmts_to_close = {"gone"}
+
         async def reload_schema_state(self):
             pass
 
@@ -780,8 +783,7 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
         for _ in range(2):
             await d.run_query(cfg, "SELECT 1", "shop", 10, 0, None)
             await d.execute_script(cfg, "BEGIN", "shop")
-            await asyncio.sleep(0)  # the reset, then back to idle
-            await asyncio.sleep(0)
+            await asyncio.gather(*held._tasks)  # the reset, then back to idle
         await close_all()
 
     asyncio.run(go())

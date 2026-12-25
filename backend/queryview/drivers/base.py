@@ -546,3 +546,15 @@ async def close_client() -> None:
     if _shared is not None and _shared[0] is asyncio.get_running_loop():
         client, _shared = _shared[1], None
         await client.aclose()
+
+
+async def resend_once(send: Callable[[], Awaitable[Any]], safe: bool = True) -> Any:
+    """`send()`, once more when the shared client's kept-alive connection was
+    closed by the server as we wrote to it. A read is `safe` to send again; a
+    write may have run, so it is not."""
+    try:
+        return await send()
+    except httpx.RemoteProtocolError:
+        if not safe:
+            raise
+        return await send()

@@ -11,8 +11,6 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any
 
-import httpx
-
 from .base import (
     DEFAULT_LIST_LIMIT,
     RUN_SQL_TIMEOUT_SECONDS,
@@ -33,6 +31,7 @@ from .base import (
     page_cursor,
     parse_read_only,
     query_timeout,
+    resend_once,
     run_read_only_script,
     run_script,
     shared_client,
@@ -108,10 +107,7 @@ async def access_token(config: GraphqlConfig, timeout: float, fresh: bool = Fals
         return held[0]
     form = {"grant_type": "client_credentials", "client_id": config.client_id, "client_secret": config.password}
     form |= {k: v for k, v in (("scope", config.scope), ("audience", config.audience)) if v}
-    try:
-        r = await shared_client().post(config.token_url, data=form, timeout=timeout)
-    except httpx.RemoteProtocolError:  # a kept-alive connection the server closed: ask once more
-        r = await shared_client().post(config.token_url, data=form, timeout=timeout)
+    r = await resend_once(lambda: shared_client().post(config.token_url, data=form, timeout=timeout))
     try:
         answer = r.json()
         token = answer["access_token"]
@@ -146,17 +142,13 @@ async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], tim
     """The response's `data`. Raises when the request or the sign-in fails,
     the body is too large, it carries `errors`, or it is not a GraphQL answer.
     An OAuth connection answered 401 signs in afresh and asks once more."""
-    payload = {"query": query, "variables": variables}
-    try:
-        status, body = await _send(config, payload, timeout, fresh=False)
-    except httpx.RemoteProtocolError:
-        # A kept-alive connection the server closed as we wrote to it. A read
-        # is safe to send again; a mutation may have run, so it is not.
-        if operation_refusal(query):
-            raise
-        status, body = await _send(config, payload, timeout, fresh=False)
+    asked = {"query": query, "variables": variables}
+    # A mutation may have run, so it is not sent again.
+    status, body = await resend_once(
+        lambda: _send(config, asked, timeout, fresh=False), safe=not operation_refusal(query)
+    )
     if status == 401 and config.token_url:
-        status, body = await _send(config, payload, timeout, fresh=True)
+        status, body = await _send(config, asked, timeout, fresh=True)
     try:
         payload = json.loads(body)
     except ValueError:

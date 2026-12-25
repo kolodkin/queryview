@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from pymysql.constants import COMMAND, FIELD_TYPE
 from pymysql.err import OperationalError
 
+from queryview.drivers import held
 from queryview.drivers.base import (
     RUN_SQL_TIMEOUT_SECONDS,
     SCRIPT_ROW_CAP,
@@ -394,8 +395,7 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
         for _ in range(2):
             await MySqlDriver().run_query(CFG, "SELECT 1", "shop", 10, 0, None)
             await MySqlDriver().execute_script(CFG, "SELECT 1", "shop")
-            await asyncio.sleep(0)  # the reset, then back to idle
-            await asyncio.sleep(0)
+            await asyncio.gather(*held._tasks)  # the reset, then back to idle
         opened = list(log["timeouts"])
         await close_all()
         return opened

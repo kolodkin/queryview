@@ -512,6 +512,7 @@ def _drop_cached(name: str) -> None:
     """Forget every session's cached state of the saved connection `name`."""
     for sid in [k for k, state in _sessions.items() if state.name == name]:
         _sessions.pop(sid)
+        drop(sid)
 
 
 def _set_session_entry(sid: str, state: _SessionState) -> None:
