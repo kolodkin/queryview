@@ -61,7 +61,7 @@ const STYLE: cytoscape.StylesheetJson = [
       label: 'data(label)',
       color: '#94a3b8',
       'text-rotation': 'autorotate',
-      'text-background-color': '#020617',
+      'text-background-color': '#0b0d12',
     },
   },
   {
@@ -239,7 +239,7 @@ export function GraphView({
         data-nodes={graph.nodes.length}
         data-edges={graph.edges.length}
         data-picked={picked ?? undefined}
-        className="h-96 w-full rounded-xl border border-white/10 bg-[radial-gradient(ellipse_at_center,rgb(148_163_184/0.1),transparent_75%)]"
+        className="h-96 w-full rounded-xl border border-white/10 qv-graph-sky"
       />
       <button
         type="button"
