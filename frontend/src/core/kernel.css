@@ -66,6 +66,14 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--qv-accent-strong) 30%, transparent);
   }
 
+  /* The graph drawing's backdrop: a dark gray wash, lighter towards the top
+     left, see-through so the page's own color tints it. */
+  .qv-graph-backdrop {
+    background-image:
+      radial-gradient(ellipse at 30% 20%, rgb(26 29 38 / 0.6), transparent 60%),
+      linear-gradient(160deg, rgb(17 19 24 / 0.55), rgb(8 9 12 / 0.55));
+  }
+
   .glass-btn {
     border-radius: 0.75rem;
     border: 1px solid rgba(255, 255, 255, 0.12);

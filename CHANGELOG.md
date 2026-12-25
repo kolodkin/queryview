@@ -50,7 +50,8 @@ version, anything else the patch version.
 ### Changed
 
 - Graph: nodes are drawn with a diagonal gradient of their color, and a
-  relationship fades from the color of one end to that of the other.
+  relationship fades from the color of one end to that of the other, on a dark gray
+  wash over the page's color.
 - Explorer: picking a row of a neighbourhood graph draws its neighbourhood in
   place of what was drawn; turn on **Aggregate** to add to it, as before.
 - **Execute** on a federated dashboard re-runs every query, not only the edited
