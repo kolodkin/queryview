@@ -448,7 +448,7 @@ def test_a_session_holds_its_driver_between_calls(monkeypatch):
         owner.set("s1")
         for _ in range(2):
             await DRIVER.test(CFG)
-            await asyncio.gather(*held._tasks)  # the reset, then back to idle
+            await asyncio.gather(*held._tasks)  # back to idle
         made, closed = len(log.uri), log.closed
         await close_all()
         return made, closed, log.closed

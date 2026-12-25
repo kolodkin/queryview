@@ -512,15 +512,20 @@ def _get_session_entry(sid: str) -> _SessionState | None:
 def _drop_cached(name: str) -> None:
     """Forget every session's cached state of the saved connection `name`."""
     for sid in [k for k, state in _sessions.items() if state.name == name]:
-        _sessions.pop(sid)
-        drop(sid)
+        _evict(sid)
+
+
+def _evict(sid: str) -> None:
+    """Forget a session's cached state, its held connections with it."""
+    _sessions.pop(sid, None)
+    drop(sid)
 
 
 def _set_session_entry(sid: str, state: _SessionState) -> None:
     _sessions[sid] = state
     _sessions.move_to_end(sid)
     while len(_sessions) > MAX_SESSIONS:
-        _sessions.popitem(last=False)
+        _evict(next(iter(_sessions)))
 
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -769,8 +774,7 @@ async def open_saved(sid: str, name: str, database: str | None = None) -> dict[s
 async def disconnect(sid: str) -> dict[str, Any]:
     """Drop this session's active connection. Saved connections are left intact
     — the Connect page still reopens them."""
-    _sessions.pop(sid, None)
-    drop(sid)
+    _evict(sid)
     await sessions.set_connection(sid, None)
     return {"ok": True}
 
@@ -927,8 +931,7 @@ async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
 def forget_session(sid: str) -> None:
     """Drop a deleted session's in-memory state, its session connections too."""
     _session_conns.pop(sid, None)
-    _sessions.pop(sid, None)
-    drop(sid)
+    _evict(sid)
     _unlocked.pop(sid, None)
     _tokens.pop(sid, None)
 

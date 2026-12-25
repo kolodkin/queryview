@@ -17,7 +17,7 @@ import time
 from collections.abc import Awaitable, Callable, Coroutine, Hashable
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
-from typing import Any
+from typing import Any, NamedTuple
 
 # Under the idle time a load balancer or NAT drops a quiet connection after
 # without a word (four minutes is common): that one would look open and hang.
@@ -29,9 +29,17 @@ MAX_IDLE = 6  # per session: each database visited would otherwise leave its own
 owner: ContextVar[str | None] = ContextVar("owner", default=None)
 
 Close = Callable[[Any], Awaitable[None]]
-# (loop, session, *key) -> (connection, its close, its idle timer, the wall
-# time it went idle). A connection belongs to the loop that opened it.
-_idle: dict[tuple[Any, ...], tuple[Any, Close, asyncio.TimerHandle, float]] = {}
+
+
+class _Idle(NamedTuple):
+    conn: Any
+    close: Close
+    timer: asyncio.TimerHandle
+    since: float  # wall time
+
+
+# By (loop, session, *key): a connection belongs to the loop that opened it.
+_idle: dict[tuple[Any, ...], _Idle] = {}
 _tasks: set[asyncio.Task[None]] = set()
 # How often each session was dropped: a call that began before a drop closes its connection.
 # shortcut: one int per session ever dropped, never forgotten; prune if sessions churn by the million.
@@ -49,17 +57,17 @@ async def _quietly(close: Close, conn: Any) -> None:
         await close(conn)
 
 
-def _take(full: tuple[Any, ...]) -> tuple[Any, Close, asyncio.TimerHandle, float] | None:
+def _take(full: tuple[Any, ...]) -> _Idle | None:
     entry = _idle.pop(full, None)
     if entry:
-        entry[2].cancel()
+        entry.timer.cancel()
     return entry
 
 
 def _expire(full: tuple[Any, ...]) -> None:
     taken = _take(full)
     if taken:
-        _spawn(_quietly(taken[1], taken[0]))
+        _spawn(_quietly(taken.close, taken.conn))
 
 
 async def _put_back(full: tuple[Any, ...], conn: Any, close: Close, reset: Close | None, drops: int) -> None:
@@ -74,7 +82,7 @@ async def _put_back(full: tuple[Any, ...], conn: Any, close: Close, reset: Close
                 await asyncio.wait_for(reset(conn), RESET_SECONDS)
             if wanted():
                 timer = asyncio.get_running_loop().call_later(IDLE_SECONDS, _expire, full)
-                _idle[full] = (conn, close, timer, time.time())
+                _idle[full] = _Idle(conn, close, timer, time.time())
                 kept = True
     except Exception:  # noqa: BLE001 - a connection its reset fails on is closed
         pass
@@ -103,10 +111,10 @@ async def held(
     taken = _take(full) if sid else None
     # The idle timer's clock stops while the machine sleeps, and the link is gone by
     # the time it wakes: the wall clock tells.
-    if taken and (time.time() - taken[3] > IDLE_SECONDS or (alive and not alive(taken[0]))):
-        await _quietly(close, taken[0])
+    if taken and (time.time() - taken.since > IDLE_SECONDS or (alive and not alive(taken.conn))):
+        await _quietly(close, taken.conn)
         taken = None
-    conn = taken[0] if taken else await open()
+    conn = taken.conn if taken else await open()
     try:
         yield conn
     # shortcut: any error closes it, a SQL typo too; keep it on errors the
