@@ -145,9 +145,9 @@ A held connection is closed, and the next call opens a fresh one:
 - when the server closed it, or its reset fails or takes over ten seconds;
 - after two idle minutes, by the wall clock too, so a machine that slept
   wakes to none;
-- when its session disconnects, is deleted or selects another database (after
-  the call, if one is using it), and when a saved connection is re-saved or removed, for every session
-  on it;
+- when its session disconnects, is deleted or selects another database
+  (after the call, if one is using it);
+- when its saved connection is re-saved or removed, for every session on it;
 - when its session already holds six idle: the longest idle goes;
 - at shutdown.
 

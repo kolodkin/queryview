@@ -446,3 +446,5 @@ def test_a_reset_restores_the_connection_and_refuses_one_with_an_unread_result()
     conn._result = SimpleNamespace(unbuffered_active=True)
     with pytest.raises(RuntimeError):  # closed instead of drained
         asyncio.run(_reset(conn, 30, "shop"))
+    with pytest.raises(RuntimeError):  # opened on no database: never held
+        asyncio.run(_reset(_Conn(), 30, None))
