@@ -44,7 +44,8 @@ from .drivers.base import (
     query_timeout,
     select_all_sql,
 )
-from .drivers.held import drop, owner
+from .drivers.held import drop
+from .drivers.held import owner as held_for
 
 # --- Storage (SQLite, lazily opened) --------------------------------------
 
@@ -551,7 +552,7 @@ def _apply_settings(rec: SessionRec | None) -> int:
     """Set the drivers' per-request timeout to the session's **Query timeout**
     (docs/user_guide/queryview.md) and return its Explorer **Max entries** (docs/user_guide/explorer.md):
     the two settings a driver call needs, read from one row."""
-    owner.set(rec.id if rec else None)  # whose held connections a driver call uses
+    held_for.set(rec.id if rec else None)  # whose held connections a driver call uses
     ui = rec.ui if rec else {}
     app, explorer = ui.get("app"), ui.get("explorer")
     timeout = app.get("queryTimeout") if isinstance(app, dict) else None

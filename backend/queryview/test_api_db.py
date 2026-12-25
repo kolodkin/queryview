@@ -17,6 +17,7 @@ from queryview.dashboard_queries import SKIPPED
 from queryview.drivers import DRIVERS
 from queryview.drivers.base import Column, QueryRows, RowsResult
 from queryview.drivers.clickhouse import ChConfig
+from queryview.drivers.held import owner
 
 
 def _row(sid: str) -> sessions.SessionRec:
@@ -310,6 +311,26 @@ def test_requests_run_within_the_session_query_timeout(monkeypatch, tmp_path):
         asyncio.run(sessions.patch_session(sid, ui={"app": {"queryTimeout": bad}}))
         assert c.post("/api/db/query", json={"query": "SELECT 1", "limit": 1, "offset": 0}).json()["ok"] is True
     assert seen == [("test", 45), ("list", 45), ("query", 45), *[("query", 30)] * 4]
+
+
+# req: architecture/overview/held-connections
+def test_a_driver_call_runs_for_the_session_that_asked(monkeypatch, tmp_path):
+    """Each session's query reaches the driver naming that session, which is
+    whose held connection it may use."""
+    seen = []
+
+    async def run_query(config, sql, database, limit, offset, order_by):
+        seen.append(owner.get())
+        return RowsResult(QueryRows(meta=[Column("x", "INTEGER")], data=[[1]]))
+
+    monkeypatch.setattr(DRIVERS["duckdb"], "run_query", run_query)
+    sids = [asyncio.run(sessions.create_session()).id for _ in range(2)]
+    for sid in sids:
+        c = TestClient(app, headers={"X-QV-Session": sid})
+        body = {"type": "duckdb", "name": f"own-{sid}", "path": str(tmp_path / f"{sid}.duckdb"), "session": True}
+        assert c.post("/api/db/connect", json=body).json()["ok"] is True
+        assert c.post("/api/db/query", json={"query": "SELECT 1", "limit": 1, "offset": 0}).json()["ok"] is True
+    assert seen == sids
 
 
 # --- Dashboard params: substituted here, not in the browser (docs/user_guide/dashboard_authoring.md#dashboard-parameters) ---
