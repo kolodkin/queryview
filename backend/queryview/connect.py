@@ -44,6 +44,7 @@ from .drivers.base import (
     query_timeout,
     select_all_sql,
 )
+from .drivers.held import drop, owner
 
 # --- Storage (SQLite, lazily opened) --------------------------------------
 
@@ -549,6 +550,7 @@ def _apply_settings(rec: SessionRec | None) -> int:
     """Set the drivers' per-request timeout to the session's **Query timeout**
     (docs/user_guide/queryview.md) and return its Explorer **Max entries** (docs/user_guide/explorer.md):
     the two settings a driver call needs, read from one row."""
+    owner.set(rec.id if rec else None)  # whose held connections a driver call uses
     ui = rec.ui if rec else {}
     app, explorer = ui.get("app"), ui.get("explorer")
     timeout = app.get("queryTimeout") if isinstance(app, dict) else None
@@ -766,6 +768,7 @@ async def disconnect(sid: str) -> dict[str, Any]:
     """Drop this session's active connection. Saved connections are left intact
     — the Connect page still reopens them."""
     _sessions.pop(sid, None)
+    drop(sid)
     await sessions.set_connection(sid, None)
     return {"ok": True}
 
@@ -923,6 +926,7 @@ def forget_session(sid: str) -> None:
     """Drop a deleted session's in-memory state, its session connections too."""
     _session_conns.pop(sid, None)
     _sessions.pop(sid, None)
+    drop(sid)
     _unlocked.pop(sid, None)
     _tokens.pop(sid, None)
 

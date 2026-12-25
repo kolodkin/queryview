@@ -1,4 +1,5 @@
-"""Postgres driver (asyncpg). Short-lived connections per request; the picker
+"""Postgres driver (asyncpg). A session's connection is held between its
+requests (drivers/held.py); the picker
 lists real databases and the selected one is where queries run.
 
 Rows as a graph (docs/architecture/api.md, "Rows as a graph"): the
@@ -44,6 +45,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
+from .held import held
 from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 _BOOTSTRAP_DBS = ("postgres", "template1")
@@ -94,14 +96,31 @@ async def _raw_connect_bootstrap(c: PgConfig):
     raise last if last is not None else RuntimeError("could not connect")
 
 
-@asynccontextmanager
-async def _connect(c: PgConfig, database: str | None, command_timeout: float | None = None):
-    """Short-lived connection to a specific database, closed on exit."""
-    conn = await _raw_connect(c, database, command_timeout)
-    try:
-        yield conn
-    finally:
-        await conn.close()
+# What DISCARD ALL does, less its DEALLOCATE ALL and DISCARD PLANS: asyncpg
+# keeps prepared statements of its own.
+_RESET = (
+    "CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; "
+    "SELECT pg_advisory_unlock_all(); DISCARD TEMP; DISCARD SEQUENCES"
+)
+
+
+async def _reset(conn: Any) -> None:
+    """Leave nothing of a call on a held connection: an open transaction is
+    rolled back, as closing it did."""
+    await conn.execute(("ROLLBACK; " if conn.is_in_transaction() else "") + _RESET)
+
+
+def _connect(c: PgConfig, database: str | None, command_timeout: float | None = None, write: bool = False):
+    """A connection to a specific database: the session's held one for this
+    timeout and `write` (a script's), else a short-lived one."""
+    timeout = query_timeout.get() if command_timeout is None else command_timeout
+    return held(
+        ("postgres", c, database, timeout, write),
+        lambda: _raw_connect(c, database, command_timeout),
+        lambda conn: conn.close(),
+        _reset,
+        lambda conn: not conn.is_closed(),
+    )
 
 
 # `COPY … TO '<file>'` / `TO PROGRAM` write a file or run a command on the server
@@ -400,7 +419,7 @@ class PostgresDriver:
         if config.read_only:
             return await run_read_only_script(self, config, sql, database)
         try:
-            async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS) as conn:
+            async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS, write=True) as conn:
 
                 async def run_one(stmt: str) -> StatementResult:
                     try:

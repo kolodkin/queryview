@@ -23,6 +23,7 @@ from queryview.drivers.base import (
     TextResult,
     query_timeout,
 )
+from queryview.drivers.held import close_all, owner
 from queryview.drivers.postgres import PgConfig, PostgresDriver, _raw_connect, _raw_connect_bootstrap
 
 
@@ -718,3 +719,69 @@ def test_the_catalog_is_read_once_until_the_table_list_reloads(monkeypatch):
     asyncio.run(d.list_tables(cfg, "shop"))  # a reload reads it afresh
     asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
     assert captured["catalog"] == 3
+
+
+# req: architecture/overview/held-connections
+def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkeypatch):
+    opened, executed = [], []
+
+    class _Stmt:
+        def get_attributes(self):
+            return ()
+
+        async def fetch(self):
+            return []
+
+        def get_statusmsg(self):
+            return "BEGIN"
+
+    class _Txn:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class _Conn:
+        def __init__(self, n):
+            self.n, self.in_transaction = n, False
+
+        def is_closed(self):
+            return False
+
+        def is_in_transaction(self):
+            return self.in_transaction
+
+        def transaction(self, readonly=False):
+            return _Txn()
+
+        async def prepare(self, sql):
+            self.in_transaction = sql == "BEGIN"
+            return _Stmt()
+
+        async def execute(self, sql):
+            executed.append((self.n, sql))
+
+        async def close(self):
+            pass
+
+    async def fake_connect(c, database, command_timeout=None):
+        opened.append(command_timeout)
+        return _Conn(len(opened))
+
+    monkeypatch.setattr("queryview.drivers.postgres._raw_connect", fake_connect)
+    d, cfg = PostgresDriver(), PgConfig("h", 5432, "u", "")
+
+    async def go():
+        owner.set("s1")
+        for _ in range(2):
+            await d.run_query(cfg, "SELECT 1", "shop", 10, 0, None)
+            await d.execute_script(cfg, "BEGIN", "shop")
+            await asyncio.sleep(0)  # the reset, then back to idle
+            await asyncio.sleep(0)
+        await close_all()
+
+    asyncio.run(go())
+    assert opened == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
+    # The script's open transaction is rolled back before its connection is used again.
+    assert [(n, sql.split(";")[0]) for n, sql in executed] == [(1, "CLOSE ALL"), (2, "ROLLBACK")] * 2

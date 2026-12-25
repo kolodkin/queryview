@@ -4,6 +4,7 @@ backend/storage concerns here."""
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import datetime as dt
 import io
@@ -17,8 +18,11 @@ from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol, TypeAlias, runtime_checkable
+
+import httpx
 
 
 class Column(NamedTuple):
@@ -517,3 +521,28 @@ def rows_to_columns(rows: QueryRows) -> dict[str, list[Any]]:
         for i, name in enumerate(names):
             cols[name].append(row[i] if i < len(row) else None)
     return cols
+
+
+# One HTTP client (ClickHouse, GraphQL), so requests reuse its open connections:
+# a new connection per request is a round trip each, a second on a slow link. It belongs to the loop that
+# made it; a later loop (a test's asyncio.run) gets its own.
+_shared: tuple[asyncio.AbstractEventLoop, httpx.AsyncClient] | None = None
+
+
+def shared_client() -> httpx.AsyncClient:
+    global _shared
+    loop = asyncio.get_running_loop()
+    if _shared is None or _shared[0] is not loop:
+        # Every session shares it, so it keeps no cookies: one a proxy set for
+        # one user must not ride along with another's query.
+        no_cookies = CookieJar(DefaultCookiePolicy(allowed_domains=[]))
+        _shared = (loop, httpx.AsyncClient(cookies=no_cookies))
+    return _shared[1]
+
+
+async def close_client() -> None:
+    """Close the shared client, at shutdown."""
+    global _shared
+    if _shared is not None and _shared[0] is asyncio.get_running_loop():
+        client, _shared = _shared[1], None
+        await client.aclose()

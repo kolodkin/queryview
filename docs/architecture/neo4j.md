@@ -7,7 +7,7 @@ in [query.md](../user_guide/query.md) and
 ## Connection
 
 The driver talks Bolt through the official `neo4j` package: `bolt://host:port`,
-one connection per request, closed after. A blank username connects without a
+the driver [held per session](./overview.md#held-connections). A blank username connects without a
 login. Every request but a script opens its session in read access mode.
 
 ## Values

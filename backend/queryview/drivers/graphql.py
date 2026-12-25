@@ -11,8 +11,6 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any
 
-import httpx
-
 from .base import (
     DEFAULT_LIST_LIMIT,
     RUN_SQL_TIMEOUT_SECONDS,
@@ -35,6 +33,7 @@ from .base import (
     query_timeout,
     run_read_only_script,
     run_script,
+    shared_client,
     to_csv,
     to_json_value,
 )
@@ -107,8 +106,7 @@ async def access_token(config: GraphqlConfig, timeout: float, fresh: bool = Fals
         return held[0]
     form = {"grant_type": "client_credentials", "client_id": config.client_id, "client_secret": config.password}
     form |= {k: v for k, v in (("scope", config.scope), ("audience", config.audience)) if v}
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        r = await client.post(config.token_url, data=form)
+    r = await shared_client().post(config.token_url, data=form, timeout=timeout)
     try:
         answer = r.json()
         token = answer["access_token"]
@@ -128,16 +126,15 @@ async def _send(config: GraphqlConfig, payload: dict[str, Any], timeout: float, 
     else:
         headers = {config.header: config.password} if config.password else {}
     body = bytearray()
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream("POST", config.url, json=payload, headers=headers) as r:
-            async for chunk in r.aiter_bytes():
-                body += chunk
-                if len(body) > MAX_RESPONSE_BYTES:
-                    raise GraphqlError(
-                        f"response over {MAX_RESPONSE_BYTES // 2**20} MB: add the API's limit argument, "
-                        "or declare $limit and $offset"
-                    )
-            return r.status_code, bytes(body)
+    async with shared_client().stream("POST", config.url, json=payload, headers=headers, timeout=timeout) as r:
+        async for chunk in r.aiter_bytes():
+            body += chunk
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise GraphqlError(
+                    f"response over {MAX_RESPONSE_BYTES // 2**20} MB: add the API's limit argument, "
+                    "or declare $limit and $offset"
+                )
+        return r.status_code, bytes(body)
 
 
 async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], timeout: float) -> dict[str, Any]:

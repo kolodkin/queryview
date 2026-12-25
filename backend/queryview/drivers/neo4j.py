@@ -1,5 +1,5 @@
-"""Neo4j driver (the official `neo4j` package, over Bolt). A short-lived
-connection per request; the picker lists the server's databases, the Explorer
+"""Neo4j driver (the official `neo4j` package, over Bolt). A session's driver
+is held between its requests (drivers/held.py); the picker lists the server's databases, the Explorer
 lists the selected one's node labels. Queries are Cypher; nodes, relationships
 and paths come back as plain JSON (docs/architecture/neo4j.md)."""
 
@@ -41,6 +41,7 @@ from .base import (
     to_csv,
     to_json_value,
 )
+from .held import held
 
 
 @dataclass(frozen=True)
@@ -206,18 +207,24 @@ def status_text(counters: Any) -> str:
 async def _session(config: Neo4jConfig, database: str | None, write: bool = False):
     """A session on `database` (blank: the server's default), read-only unless
     `write`: the server then refuses writes and schema changes."""
-    driver = AsyncGraphDatabase.driver(
-        f"bolt://{config.host}:{config.port}",
-        auth=(config.username, config.password) if config.username else None,
-        connection_timeout=query_timeout.get(),
-    )
-    try:
-        async with driver.session(
+    timeout = query_timeout.get()
+
+    async def driver_() -> Any:
+        return AsyncGraphDatabase.driver(
+            f"bolt://{config.host}:{config.port}",
+            auth=(config.username, config.password) if config.username else None,
+            connection_timeout=timeout,
+        )
+
+    # The driver is what a session holds (drivers/held.py): it has no access
+    # mode, and resets a Bolt connection itself before the next session uses it.
+    async with (
+        held(("neo4j", config, timeout), driver_, lambda driver: driver.close()) as driver,
+        driver.session(
             database=database or None, default_access_mode=WRITE_ACCESS if write else READ_ACCESS
-        ) as session:
-            yield session
-    finally:
-        await driver.close()
+        ) as session,
+    ):
+        yield session
 
 
 def _query(text: str, timeout: float) -> Query:

@@ -5,6 +5,7 @@ run_sql. Registry conformance and config validation are in test_contract."""
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 from pymysql.constants import COMMAND, FIELD_TYPE
 from pymysql.err import OperationalError
@@ -20,6 +21,7 @@ from queryview.drivers.base import (
     TablesResult,
     TextResult,
 )
+from queryview.drivers.held import close_all, owner
 from queryview.drivers.mysql import _CONV, MySqlConfig, MySqlDriver, _raw_connect
 
 CFG = MySqlConfig("h", 3306, "u", "")
@@ -50,6 +52,8 @@ def _fake(monkeypatch, results):
                 raise log["close_error"]
 
     class _Conn:
+        closed, _reader = False, SimpleNamespace(at_eof=lambda: False)
+
         def thread_id(self):
             return 7
 
@@ -373,3 +377,28 @@ def test_mysql_reads_the_catalog_once_until_the_table_list_reloads(monkeypatch):
     assert sum("CONSTRAINT_NAME = 'PRIMARY'" in s for s in log["sql"]) == 1
     asyncio.run(d.list_tables(CFG, "shop"))
     assert sum("CONSTRAINT_NAME = 'PRIMARY'" in s for s in log["sql"]) == 2
+
+
+# req: architecture/overview/held-connections
+def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkeypatch):
+    log = _fake(monkeypatch, lambda sql: None if sql.startswith("SET") else (ID, [(1,)]))
+    resets = []
+
+    async def reset(conn, timeout):
+        resets.append(timeout)
+
+    monkeypatch.setattr("queryview.drivers.mysql._reset", reset)
+
+    async def go():
+        owner.set("s1")
+        for _ in range(2):
+            await MySqlDriver().run_query(CFG, "SELECT 1", "shop", 10, 0, None)
+            await MySqlDriver().execute_script(CFG, "SELECT 1", "shop")
+            await asyncio.sleep(0)  # the reset, then back to idle
+            await asyncio.sleep(0)
+        opened = list(log["timeouts"])
+        await close_all()
+        return opened
+
+    assert asyncio.run(go()) == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
+    assert resets == [30, SCRIPT_TIMEOUT_SECONDS] * 2

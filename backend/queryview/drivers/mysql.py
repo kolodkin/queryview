@@ -1,4 +1,5 @@
-"""MySQL driver (aiomysql). Short-lived connections per request; the
+"""MySQL driver (aiomysql). A session's connection is held between its
+requests (drivers/held.py); the
 picker lists the server's databases and the selected one is where queries run.
 
 Rows as a graph (docs/architecture/api.md, "Rows as a graph"): keys come from
@@ -11,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import re
 import struct
-from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -46,6 +46,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
+from .held import held
 from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 
@@ -135,28 +136,54 @@ async def _raw_connect(c: MySqlConfig, database: str | None, timeout: float | No
         connect_timeout=query_timeout.get(),
         conv=_CONV,
     )
-    # aiomysql always negotiates multi-statements; one call must run one statement,
-    # or `SET SESSION TRANSACTION READ WRITE; DELETE ...` escapes run_sql's read-only session.
     try:
-        await conn._execute_command(COMMAND.COM_SET_OPTION, _MULTI_STATEMENTS_OFF)
-        await conn._read_packet()
-        # Not init_command, which adds a COMMIT round trip.
-        await conn.query(f"SET SESSION max_execution_time = {int(timeout * 1000)}")
+        await _setup(conn, timeout)
     except BaseException:
         conn.close()
         raise
     return conn
 
 
-@asynccontextmanager
-async def _connect(c: MySqlConfig, database: str | None, timeout: float | None = None):
-    """Short-lived connection, closed on exit. close() drops the socket rather
-    than draining an unread result."""
-    conn = await _raw_connect(c, database, timeout)
-    try:
-        yield conn
-    finally:
-        conn.close()
+async def _setup(conn: Any, timeout: float) -> None:
+    # aiomysql always negotiates multi-statements; one call must run one statement,
+    # or `SET SESSION TRANSACTION READ WRITE; DELETE ...` escapes run_sql's read-only session.
+    await conn._execute_command(COMMAND.COM_SET_OPTION, _MULTI_STATEMENTS_OFF)
+    await conn._read_packet()
+    # Not init_command, which adds a COMMIT round trip.
+    await conn.query(f"SET SESSION max_execution_time = {int(timeout * 1000)}")
+
+
+_COM_RESET_CONNECTION = 0x1F  # not among pymysql's COMMAND constants
+
+
+async def _reset(conn: Any, timeout: float) -> None:
+    """Leave nothing of a call on a held connection: the server rolls back an
+    open transaction and drops temporary tables and session settings, as
+    closing it did. One with an unread result is closed instead of drained."""
+    if conn._result is not None and conn._result.unbuffered_active:
+        raise RuntimeError("unread result")
+    await conn._execute_command(_COM_RESET_CONNECTION, b"")
+    await conn._read_ok_packet()
+    await conn.autocommit(True)
+    await _setup(conn, timeout)
+
+
+async def _close(conn: Any) -> None:
+    conn.close()  # drops the socket rather than draining an unread result
+
+
+def _connect(c: MySqlConfig, database: str | None, timeout: float | None = None, write: bool = False):
+    """A connection: the session's held one for this timeout and `write` (a
+    script's), else a short-lived one."""
+    seconds = query_timeout.get() if timeout is None else timeout
+    return held(
+        ("mysql", c, database, seconds, write),
+        lambda: _raw_connect(c, database, timeout),
+        _close,
+        lambda conn: _reset(conn, seconds),
+        # The server's FIN reaches the reader while the connection sits idle.
+        lambda conn: not conn.closed and not conn._reader.at_eof(),
+    )
 
 
 _INTERRUPTED = 1317
@@ -504,7 +531,7 @@ class MySqlDriver:
         if config.read_only:
             return await run_read_only_script(self, config, sql, database, "mysql")
         try:
-            async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS) as conn:
+            async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS, write=True) as conn:
 
                 async def run_one(stmt: str) -> StatementResult:
                     try:

@@ -21,7 +21,9 @@ from queryview.drivers.base import (
     RowsResult,
     TablesResult,
     TextResult,
+    close_client,
     query_timeout,
+    shared_client,
 )
 from queryview.drivers.clickhouse import (
     JSON_COMPACT_SETTINGS,
@@ -30,9 +32,7 @@ from queryview.drivers.clickhouse import (
     ChRows,
     ChText,
     ClickHouseDriver,
-    _client,
     ch_fetch,
-    close_client,
 )
 
 JSON_COMPACT = (
@@ -296,7 +296,7 @@ def test_run_sql_sends_statement_as_written_with_server_limits(monkeypatch):
 def _transport(monkeypatch, handler) -> None:
     """Answer the driver's HTTP requests with `handler`."""
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr("queryview.drivers.clickhouse._client", lambda: client)
+    monkeypatch.setattr("queryview.drivers.clickhouse.shared_client", lambda: client)
 
 
 def test_ch_fetch_sends_query_id_and_names_it_in_errors(monkeypatch):
@@ -367,7 +367,7 @@ def test_queries_share_one_connection_and_no_cookies():
         cfg = ChConfig("127.0.0.1", server.sockets[0].getsockname()[1], "u", "p")
         try:
             out = [await ch_fetch(cfg, "SELECT 1"), await ch_fetch(cfg, "SELECT 1")]
-            assert not _client().cookies.jar
+            assert not shared_client().cookies.jar
             return out
         finally:
             await close_client()
