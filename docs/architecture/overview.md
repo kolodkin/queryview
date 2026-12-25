@@ -123,7 +123,7 @@ stays open, idle, between a session's calls:
 | --- | --- | --- |
 | Postgres, MySQL | the connection | session, database, timeout, and read or script |
 | Neo4j | the Bolt driver; its sessions still open per call, each in its own access mode | session and timeout |
-| ClickHouse, GraphQL | one HTTP client, which keeps no cookies | process |
+| ClickHouse, GraphQL | one HTTP client, which keeps no cookies; a GraphQL mutation opens its own connection | process |
 | DuckDB, SQLite | nothing: a file opens per call | |
 
 - No session uses another's held connection, and a script never runs on the
@@ -142,15 +142,16 @@ queries never wait on each other; one is kept afterwards and the rest closed.
 A held connection is closed, and the next call opens a fresh one:
 
 - when its call fails or is cancelled, or leaves an unread result;
-- when the server closed it, or its reset fails;
-- after two idle minutes;
-- when its session disconnects or is deleted (after the call, if one is using
-  it), and when a saved connection is re-saved or removed, for every session
+- when the server closed it, or its reset fails or takes over ten seconds;
+- after two idle minutes, by the wall clock too, so a machine that slept
+  wakes to none;
+- when its session disconnects, is deleted or selects another database (after
+  the call, if one is using it), and when a saved connection is re-saved or removed, for every session
   on it;
 - when its session already holds six idle: the longest idle goes;
 - at shutdown.
 
-Another database is another connection; the old one idles out.
+A MySQL connection opened on no database is never held.
 
 **Why per session, and why one:** a connection costs TCP, TLS and login round
 trips, a second on a slow link, on every query. A pool shared by sessions

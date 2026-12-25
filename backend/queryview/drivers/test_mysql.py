@@ -273,7 +273,7 @@ def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
     assert log["database"] == "sales_reporting"
     r = asyncio.run(MySqlDriver().list_databases(cfg))
     assert r == DatabasesResult(["sales_reporting"], current="sales_reporting")
-    assert log["sql"] == ["SELECT 1"]  # no SHOW DATABASES
+    assert log["sql"] == ["SELECT 1", "SELECT 1"]  # the test, then the listing's own check: no SHOW DATABASES
 
 
 def test_a_saved_config_with_a_dropped_key_still_loads():

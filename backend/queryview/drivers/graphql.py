@@ -8,8 +8,11 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from typing import Any
+
+import httpx
 
 from .base import (
     DEFAULT_LIST_LIMIT,
@@ -120,14 +123,16 @@ async def access_token(config: GraphqlConfig, timeout: float, fresh: bool = Fals
     return token
 
 
-async def _send(config: GraphqlConfig, payload: dict[str, Any], timeout: float, fresh: bool) -> tuple[int, bytes]:
+async def _send(
+    config: GraphqlConfig, payload: dict[str, Any], timeout: float, fresh: bool, client: httpx.AsyncClient
+) -> tuple[int, bytes]:
     """One POST: its status and body, read as it arrives and abandoned past MAX_RESPONSE_BYTES."""
     if config.token_url:
         headers = {"Authorization": f"Bearer {await access_token(config, timeout, fresh)}"}
     else:
         headers = {config.header: config.password} if config.password else {}
     body = bytearray()
-    async with shared_client().stream("POST", config.url, json=payload, headers=headers, timeout=timeout) as r:
+    async with client.stream("POST", config.url, json=payload, headers=headers, timeout=timeout) as r:
         async for chunk in r.aiter_bytes():
             body += chunk
             if len(body) > MAX_RESPONSE_BYTES:
@@ -143,12 +148,13 @@ async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], tim
     the body is too large, it carries `errors`, or it is not a GraphQL answer.
     An OAuth connection answered 401 signs in afresh and asks once more."""
     asked = {"query": query, "variables": variables}
-    # A mutation may have run, so it is not sent again.
-    status, body = await resend_once(
-        lambda: _send(config, asked, timeout, fresh=False), safe=not operation_refusal(query)
-    )
-    if status == 401 and config.token_url:
-        status, body = await _send(config, asked, timeout, fresh=True)
+    # A mutation is not sent again, so not on a kept-alive connection the
+    # server may be closing either: it gets its own.
+    safe = not operation_refusal(query)
+    async with nullcontext(shared_client()) if safe else httpx.AsyncClient() as client:
+        status, body = await resend_once(lambda: _send(config, asked, timeout, False, client), safe)
+        if status == 401 and config.token_url:
+            status, body = await _send(config, asked, timeout, True, client)
     try:
         payload = json.loads(body)
     except ValueError:

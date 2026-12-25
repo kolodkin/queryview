@@ -333,6 +333,21 @@ def test_a_driver_call_runs_for_the_session_that_asked(monkeypatch, tmp_path):
     assert seen == sids
 
 
+# req: architecture/overview/held-dropped
+def test_selecting_another_database_closes_the_sessions_held_connections(monkeypatch, tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "c.csv").write_text("id\n1\n")
+    sid = asyncio.run(sessions.create_session()).id
+    c = TestClient(app, headers={"X-QV-Session": sid})
+    body = {"type": "duckdb", "name": "held-duck", "path": str(tmp_path), "session": True}
+    assert c.post("/api/db/connect", json=body).json()["ok"]
+    dropped = []
+    monkeypatch.setattr(connect, "drop", dropped.append)
+    assert c.post("/api/db/database", json={"database": "sub"}).json()["ok"]
+    assert c.post("/api/db/database", json={"database": "sub"}).json()["ok"]  # the same one: nothing to close
+    assert dropped == [sid]
+
+
 # --- Dashboard params: substituted here, not in the browser (docs/user_guide/dashboard_authoring.md#dashboard-parameters) ---
 
 REGION = [{"name": "r", "options": ["eu", "us"]}]

@@ -993,6 +993,8 @@ async def select_database(sid: str, database: str) -> dict[str, Any]:
         _keep(s, listed)
         if database not in s.databases:
             return unknown
+    if s.database != database:
+        drop(sid)  # an idle connection would block a DROP DATABASE of the one just left
     s.database = database
     if _session_conn(sid, s.name) is None:
         await _save_selected_database(s.name, database)

@@ -160,15 +160,17 @@ async def _reset(conn: Any, timeout: float, database: str | None) -> None:
     """Leave nothing of a call on a held connection: the server rolls back an
     open transaction and drops temporary tables and session settings, as
     closing it did; the charset it also drops and a database a script's USE
-    left are set again. One with an unread result is closed instead of drained."""
+    left are set again. One with an unread result is closed instead of drained,
+    and so is one opened on no database."""
     if conn._result is not None and conn._result.unbuffered_active:
         raise RuntimeError("unread result")
+    if not database:  # nothing to set it back to after a script's USE
+        raise RuntimeError("no database")
     await conn._execute_command(_COM_RESET_CONNECTION, b"")
     await conn._read_ok_packet()
     await conn.autocommit(True)
     await conn.set_charset("utf8mb4")
-    if database:
-        await conn.select_db(database)
+    await conn.select_db(database)
     await _setup(conn, timeout)
 
 
@@ -363,7 +365,9 @@ class MySqlDriver:
     ) -> DatabasesResult | Err:
         try:
             if config.database:  # connecting checks it is reachable
-                async with _connect(config, config.database):
+                async with _connect(config, config.database) as conn:
+                    # A held connection proves nothing by opening.
+                    await _fetch(conn, "SELECT 1", None, query_timeout.get())
                     return DatabasesResult([config.database], current=config.database)
             async with _connect(config, None) as conn:
                 _, rows, _ = await _fetch(conn, "SHOW DATABASES", None, query_timeout.get())

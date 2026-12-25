@@ -187,3 +187,36 @@ def test_a_session_keeps_a_bounded_number_of_idle_connections(monkeypatch):
         return await _call(log, "s1", ("c",))
 
     assert _run(scenario) == 3
+
+
+# req: architecture/overview/held-dropped
+def test_a_connection_idle_past_the_idle_time_by_the_wall_clock_is_replaced(monkeypatch):
+    log = Log()
+
+    async def scenario():
+        first = await _call(log, "s1")
+        now = held_module.time.time()
+        # The machine slept: the idle timer's clock stood still, the wall clock did not.
+        monkeypatch.setattr(held_module.time, "time", lambda: now + held_module.IDLE_SECONDS + 1)
+        return first, await _call(log, "s1")
+
+    assert _run(scenario) == (1, 2)
+    assert log.closed[0] == 1
+
+
+# req: architecture/overview/held-dropped
+def test_a_reset_that_does_not_end_closes_the_connection(monkeypatch):
+    log = Log()
+    monkeypatch.setattr(held_module, "RESET_SECONDS", 0.01)
+
+    async def stuck(conn):
+        await asyncio.sleep(60)
+
+    async def scenario():
+        owner.set("s1")
+        async with held(("db",), log.open, log.close, stuck):
+            pass
+        await _settle()
+        assert log.closed == [1]
+
+    _run(scenario)

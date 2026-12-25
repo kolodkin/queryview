@@ -245,7 +245,8 @@ class PostgresDriver:
     ) -> DatabasesResult | Err:
         try:
             if config.database:  # connecting checks it is reachable
-                async with _connect(config, config.database):
+                async with _connect(config, config.database) as conn:
+                    await conn.execute("SELECT 1")  # a held connection proves nothing by opening
                     return DatabasesResult([config.database], current=config.database)
             async with _connect_bootstrap(config) as conn:
                 rows = await conn.fetch(

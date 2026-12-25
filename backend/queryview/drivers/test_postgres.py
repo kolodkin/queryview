@@ -392,6 +392,9 @@ def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
         async def fetchval(self, sql):
             return 1
 
+        async def execute(self, sql):
+            pass
+
         async def close(self):
             pass
 
