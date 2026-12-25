@@ -72,8 +72,9 @@ workspace with a git remote, Save, Rename and Delete each commit, as
 
 <!-- req: agent-push -->
 An agent drafts hooks over MCP: `run_hook` runs a script for it as **Run
-now** does, and `push_hook` opens `/hooks` on its draft, unsaved. A push
-without a name is a new hook you name on **Save**; a push naming a saved hook
+now** does, but reads a DuckDB or SQLite file only inside the
+[agent file paths](./connect.md#agent-file-paths); `push_hook` opens `/hooks`
+on its draft, unsaved. A push without a name is a new hook you name on **Save**; a push naming a saved hook
 shows it with the agent's changes, and **Save** keeps them. Focus in the page
 holds the [edit lock](./query.md#co-edit--edit-lock), so a push is refused
 with `blocked, user editing` while you type. See [mcp.md](./mcp.md#naming-and-saving).

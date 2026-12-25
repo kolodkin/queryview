@@ -119,7 +119,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   <!-- req: run-hook -->
 - `run_hook(session_id, script?, env?, dir?)` — run a hook once, as **Run
   now** does, returning `{ok, value}` or `{ok: false, message}` to the agent.
-  Nothing is stored and nothing reaches the browser.
+  Nothing is stored and nothing reaches the browser. Unlike **Run now**, its
+  `query()` is held to the [agent file paths](#agent-file-paths).
 - `list_dashboards()` — list saved dashboards: `{dashboards: [{name, updated_at}]}`.
 - `list_hooks()` — list saved hooks: `{hooks: [{name, every, updated_at}]}`.
   <!-- req: git-tools -->
@@ -152,8 +153,9 @@ lies inside an entry of
 resolved, and outside QueryView's data folder, whose `db.sqlite` holds the
 connections and their locks. A DuckDB folder and `:memory:` never are; every
 other driver always is. Every tool that opens, queries or pushes to a
-connection refuses an unreachable one with `the agent may switch only to …`;
-the listings show it, marked `reachable: false`, without opening it.
+connection, a `query()` in a `run_hook` script included, refuses an
+unreachable one with `the agent may switch only to …`; the listings show it,
+marked `reachable: false`, without opening it.
 
 The check runs at each use, the agent's own connections included, so a file
 moved out of the paths is refused again. Nothing reaches past the file: a
