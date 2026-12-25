@@ -116,45 +116,47 @@ run's.
 ## Held connections
 
 <!-- req: held-connections -->
-A session's requests reuse a connection instead of opening one each. What is
-held, idle, between a session's calls:
+A session's requests reuse a connection instead of opening one each. What
+stays open, idle, between a session's calls:
 
 | Driver | Held | One per |
 | --- | --- | --- |
-| Postgres | the connection | session, database, timeout, and read or script |
-| MySQL | the connection | session, database, timeout, and read or script |
-| Neo4j | the Bolt driver, whose sessions still open per call in their own access mode | session and timeout |
-| ClickHouse, GraphQL | one HTTP client for the whole process, which keeps no cookies | process |
+| Postgres, MySQL | the connection | session, database, timeout, and read or script |
+| Neo4j | the Bolt driver; its sessions still open per call, each in its own access mode | session and timeout |
+| ClickHouse, GraphQL | one HTTP client, which keeps no cookies | process |
 | DuckDB, SQLite | nothing: a file opens per call | |
 
-No session uses another's held connection, a script never runs on the one
-reads use, and a call outside a session (the agent's, the viewer server's)
-opens and closes its own. Before a held connection serves its next call it is
-reset: an open transaction is rolled back, and temporary tables, session
-settings, prepared statements and locks are gone, as when it was closed after each call.
+- No session uses another's held connection, and a script never runs on the
+  one reads use.
+- A call outside a session (the agent's, the viewer server's) opens and
+  closes its own.
+- A held connection is reset before its next call: an open transaction is
+  rolled back, and temporary tables, session settings, prepared statements and
+  locks are gone, as when each call closed its connection.
 
 <!-- req: held-busy -->
-A call that finds its session's connection in use opens one of its own, so
-parallel queries never wait on each other; one of them is kept afterwards and
-the rest are closed.
+A call that finds its session's connection in use opens its own, so parallel
+queries never wait on each other; one is kept afterwards and the rest closed.
 
 <!-- req: held-dropped -->
-A held connection is closed, and the next call opens a fresh one, when its
-call fails or is cancelled, when it holds an unread result, when the server
-closed it, when its reset fails, after two idle minutes, when its session
-disconnects or is deleted (after the call, if one is using it), and at
-shutdown. Re-saving or removing a saved connection closes those of every
-session on it. A session keeps six idle at most: past that the longest idle
-closes. Another database is another connection; the old one idles out.
+A held connection is closed, and the next call opens a fresh one:
 
-### Why per session, and why one
+- when its call fails or is cancelled, or leaves an unread result;
+- when the server closed it, or its reset fails;
+- after two idle minutes;
+- when its session disconnects or is deleted (after the call, if one is using
+  it), and when a saved connection is re-saved or removed, for every session
+  on it;
+- when its session already holds six idle: the longest idle goes;
+- at shutdown.
 
-A connection costs a TCP, TLS and login round trip each, a second on a slow
-link, on every query. A pool shared by sessions would save the same, but a
-shared connection carries one session's leftover state into another's query;
-per session, a missed reset stays with the tab that caused it. One idle
-connection per key, not a pool, bounds what a server holds open while a
+Another database is another connection; the old one idles out.
+
+**Why per session, and why one:** a connection costs TCP, TLS and login round
+trips, a second on a slow link, on every query. A pool shared by sessions
+would save the same, but carries one session's leftover state into another's
+query; per session, a missed reset stays with the tab that caused it. One idle
+connection per key, not a pool, bounds what a server holds open, and a
 dashboard's burst still runs in parallel. Two idle minutes is under the idle
-time a load balancer or NAT commonly drops a quiet connection after, silently:
-that connection would look open and hang the next query.
-
+time after which a load balancer or NAT commonly drops a quiet connection
+without a word: that one would look open and hang the next query.
