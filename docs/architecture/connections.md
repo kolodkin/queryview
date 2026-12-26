@@ -63,7 +63,8 @@ session's calls:
 
 | Driver | Held | One per | Read and write |
 | --- | --- | --- | --- |
-| Postgres, MySQL | the connection | session, database, timeout, and read or script | a script never runs on the connection reads use |
+| Postgres | one `asyncpg` connection: a socket (TLS when the server offers it) logged in to one database, with its server process | session, database, timeout, and read or script | a script never runs on the connection reads use |
+| MySQL | one `aiomysql` connection: a socket logged in on one database, with its server thread | as Postgres | as Postgres |
 | Neo4j | the Bolt driver | session and timeout | one driver; each call opens its own Neo4j session, in read or write mode |
 | ClickHouse, GraphQL | one HTTP client, which keeps no cookies | process | a read on a connection the server closed is sent again once, a write never; a GraphQL mutation opens its own connection |
 | DuckDB, SQLite | nothing: a file opens per call | | |
