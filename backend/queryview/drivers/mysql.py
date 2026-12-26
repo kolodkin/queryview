@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import re
 import struct
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import aiomysql
@@ -164,9 +164,10 @@ class _MyHeld(Held):
     database: str | None
     timeout: float
     write: bool
+    asked: float | None = field(default=None, compare=False)  # the timeout as the caller gave it
 
     async def open(self) -> Any:
-        return await _raw_connect(self.c, self.database, self.timeout)
+        return await _raw_connect(self.c, self.database, self.asked)
 
     async def close(self, conn: Any) -> None:
         conn.close()  # drops the socket rather than draining an unread result
@@ -193,7 +194,7 @@ class _MyHeld(Held):
 
 def _connect(c: MySqlConfig, database: str | None, timeout: float | None = None, write: bool = False):
     """A connection: the session's held one, else a short-lived one."""
-    return connections.use(_MyHeld(c, database, query_timeout.get() if timeout is None else timeout, write))
+    return connections.use(_MyHeld(c, database, query_timeout.get() if timeout is None else timeout, write, timeout))
 
 
 _INTERRUPTED = 1317

@@ -206,7 +206,7 @@ def test_each_connection_gets_its_timeout_server_side(monkeypatch):
     asyncio.run(MySqlDriver().run_sql(CFG, "SELECT 1", "shop", 10))
     asyncio.run(MySqlDriver().execute_script(CFG, "SELECT 1", "shop"))
     asyncio.run(MySqlDriver().run_query(CFG, "SELECT 1", "shop", 10, 0, None))
-    assert log["timeouts"] == [RUN_SQL_TIMEOUT_SECONDS, SCRIPT_TIMEOUT_SECONDS, 30]  # a page: the query timeout
+    assert log["timeouts"] == [RUN_SQL_TIMEOUT_SECONDS, SCRIPT_TIMEOUT_SECONDS, None]
 
 
 def test_errors_become_err(monkeypatch):
@@ -400,7 +400,7 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
         await connections.close_all()
         return opened
 
-    assert asyncio.run(go()) == [30, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
+    assert asyncio.run(go()) == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
     assert resets == [30, SCRIPT_TIMEOUT_SECONDS] * 2
 
 

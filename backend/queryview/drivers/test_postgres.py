@@ -789,6 +789,6 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
         await connections.close_all()
 
     asyncio.run(go())
-    assert opened == [30, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
+    assert opened == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
     # The script's open transaction is rolled back before its connection is used again.
     assert executed == [(1, "DISCARD ALL"), (2, "ROLLBACK"), (2, "DISCARD ALL")] * 2

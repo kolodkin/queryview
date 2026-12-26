@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from typing import Any
 
@@ -104,9 +104,10 @@ class _PgHeld(Held):
     database: str | None
     timeout: float
     write: bool
+    asked: float | None = field(default=None, compare=False)  # the timeout as the caller gave it
 
     async def open(self) -> Any:
-        return await _raw_connect(self.c, self.database, self.timeout)
+        return await _raw_connect(self.c, self.database, self.asked)
 
     async def reset(self, conn: Any) -> None:
         # An open transaction is rolled back, as closing it did; temporary
@@ -130,7 +131,7 @@ class _PgHeld(Held):
 def _connect(c: PgConfig, database: str | None, command_timeout: float | None = None, write: bool = False):
     """A connection to a specific database: the session's held one, else a short-lived one."""
     timeout = query_timeout.get() if command_timeout is None else command_timeout
-    return connections.use(_PgHeld(c, database, timeout, write))
+    return connections.use(_PgHeld(c, database, timeout, write, command_timeout))
 
 
 # `COPY … TO '<file>'` / `TO PROGRAM` write a file or run a command on the server
