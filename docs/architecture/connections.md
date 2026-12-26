@@ -56,10 +56,8 @@ run's.
 ## Held connections
 
 <!-- req: held-connections -->
-A session's requests reuse a connection instead of opening one each. Each
-driver describes the connections it wants held (how to open, close, reset and
-test one), and one holder keeps them. What stays open, idle, between a
-session's calls:
+A session's requests reuse a connection instead of opening one each
+([how](#the-holder)). What stays open, idle, between a session's calls:
 
 | Driver | Held | One per | Read and write |
 | --- | --- | --- | --- |
@@ -106,3 +104,25 @@ connection per key, not a pool, bounds what a server holds open, and a
 dashboard's burst still runs in parallel. Two idle minutes is under the idle
 time after which a load balancer or NAT commonly drops a quiet connection
 without a word: that one would look open and hang the next query.
+
+## The holder
+
+Two parts, in `backend/queryview/drivers/held.py`:
+
+- **A description**, written by each driver that holds something (Postgres,
+  MySQL, Neo4j): how to open a connection, close it, reset it and tell that
+  the server closed it, and which database an idle one keeps from being
+  dropped. Its fields are what the "One per" column lists after the session,
+  so two calls with equal descriptions share a connection.
+- **The holder**, one for the process: it keeps each session's idle
+  connections by description. A call takes one out, or opens one, and the
+  holder resets it and puts it back after; the idle time, the cap of six and
+  every close in the list above are its.
+
+The session layer tells the holder which session a call runs for, and when
+one goes; it knows no driver. ClickHouse and GraphQL are outside it: their
+shared HTTP client holds nothing of a session.
+
+**Why a description, not a pool per driver:** the rules on when a connection
+may be reused are the same for every driver and easy to get wrong, so they
+are written once; a driver adds only what differs, its reset.
