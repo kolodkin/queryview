@@ -5,15 +5,13 @@ table of its nodes and relationships, in the [dashboard](./dashboard.md)
 widget, the [Explorer](./explorer.md#neo4j-labels) and
 [Scripts](./scripts.md). How the query runs is in
 [query.md](./query.md#cypher-on-neo4j); how graph values arrive in the rows is
-in [neo4j.md](../architecture/neo4j.md).
+in [specs/neo4j.md](../specs/neo4j.md).
 
 ## Graph results
 
-<!-- req: graph-view -->
 When the page of rows holds a node, a relationship or a path (a
 [Neo4j](./query.md#cypher-on-neo4j) result), the dashboard widget shows the
-same nodes and relationships as a graph, as a table, or as both side by side,
-and opens on the graph:
+same nodes and relationships as a graph, as a table, or as both side by side:
 
 ```
 +----------------------------------------------------------------------+
@@ -34,79 +32,86 @@ and opens on the graph:
 +----------------------------------------------------------------------+
 ```
 
-- **Graph** draws every distinct node and relationship of the page once,
-  wherever it sits: in a cell, a list or a path.
-  - A node is a circle colored by its first label that not every drawn node
-    has (so a `Node` label they all carry is passed over), and captioned with
-    its `name`, else its `title`, else its first property, else its label.
-  - A relationship is an arrow labelled with its type. One whose end is not
-    in the page gets a small grey node there.
-  - Drag a node to move it, the background to pan; scroll to zoom. See
-    [Zoom and fit](#zoom-and-fit).
-  - At most 300 nodes are drawn and placed by their relationships; past
-    that, as when clicks add more, they are set out in rows.
-  - A widget in a hidden part of the page draws its graph when it is shown.
-- **Table** lists the picked chip: a row per node (its **labels**, then
-  a column per property those nodes have) or a row per relationship
-  (**type**, **from**, **to**, then its properties); **All** lists both.
+- The widget opens a page holding nodes or relationships on **Graph**.
+  <!-- req: graph, view, opens -->
+- The graph draws every distinct node and relationship of the page once, wherever it
+  sits. <!-- req: graph, view, once -->
+- A node is captioned with its `name`, else its `title`, else its first property, else
+  its label. <!-- req: graph, view, caption -->
+- A relationship whose end is not in the page gets a small grey node there.
+  <!-- req: graph, view, stand-in -->
+- Drag a node to move it. <!-- req: graph, view, move -->
+- Drag the background to pan the graph. <!-- req: graph, view, pan -->
+- Scroll over the graph to zoom (see [Zoom and fit](#zoom-and-fit)).
+  <!-- req: graph, view, scroll -->
+- A widget in a hidden part of the page draws its graph when it is shown.
+  <!-- req: graph, view, hidden -->
+- A [snapshot](./dashboard.md#snapshot) keeps the graph as an image, with what was
+  picked. <!-- req: graph, view, snapshot -->
+- The graph draws the current page only: **Limit**, **Previous** and **Next** redraw it.
+  <!-- req: graph, view, page -->
+- **Table** has a row per node (its **labels**, then its properties) and a row per
+  relationship (**type**, **from**, **to**, then its properties).
+  <!-- req: graph, table, rows -->
 - **Side by side** puts the table on the left and the graph on the right.
+  <!-- req: graph, table, side by side -->
 - **Rows** is the result as returned, a column per `RETURN` item.
-- **Click** a node or a relationship, drawn or as a table row, to pick it: it
-  is outlined in the graph, highlighted in the table, and its labels (or type
-  and two ends) and properties are listed underneath. It stays picked when you
-  change view; click the graph's background to clear.
-- The chips above the panes pick what both show; see
-  [Travelling the graph](#travelling-the-graph).
-- The view and the chip last across pages; a chip the next page lacks falls
-  back to the opening chip.
-- **Limit**, **Offset**, **Previous** and **Next** page the query: the
-  graph is the current page. **Order by** and **Download CSV** act on the rows
-  as returned, in every view; **Fields** picks the columns of **Rows**.
-- Rows without a node or relationship get the table alone: no toggle, no
-  chips.
+  <!-- req: graph, table, as returned -->
+- Rows without a node or relationship get the table alone: no toggle, no chips.
+  <!-- req: graph, table, alone -->
+- Clicking a node or a relationship lists its labels (or type and two ends) and its
+  properties underneath. <!-- req: graph, pick, details -->
+- What is picked in the graph is picked in the table, and the other way round, also
+  after a change of view. <!-- req: graph, pick, both -->
+- Clicking the graph's background clears the pick. <!-- req: graph, pick, clear -->
+- The [Explorer](./explorer.md#neo4j-labels) and [Scripts](./scripts.md) open a graph
+  page **Side by side**, with no **Rows**. <!-- req: graph, explorer -->
 
-The Explorer and Scripts show a graph page the same way, opening
-**Side by side**, with **Table**, **Graph** and **Side by side** and no
-**Rows**. An Explorer label page draws a picked node's neighbourhood instead;
-see [A node's neighbourhood](#a-nodes-neighbourhood). So does a
-[Postgres, MySQL or SQLite table page](./explorer.md#rows-as-a-graph), whose nodes are
-rows.
+A node is a circle colored by its first label that not every drawn node has, so a
+`Node` label they all carry is passed over; a relationship is an arrow labelled
+with its type. The view and the chip last across pages. **Order by** and
+**Download CSV** act on the rows as returned, in every view; **Fields** picks the
+columns of **Rows**. An Explorer label page draws a picked node's neighbourhood
+instead; see [A node's neighbourhood](#a-nodes-neighbourhood). So does a
+[Postgres, MySQL or SQLite table page](./explorer.md#rows-as-a-graph), whose nodes
+are rows.
 
 ## Zoom and fit
 
-<!-- req: zoom-fit -->
-- **Fit**, at the graph's top right, brings the whole drawing back into view,
-  never larger than its natural size.
-- Captions keep their size on screen at any zoom. Relationship labels hide
-  below 60% zoom, where they would cover each other.
+- **Fit**, at the graph's top right, brings the whole drawing back into view, never
+  larger than its natural size. <!-- req: graph, zoom, fit -->
+
+Captions keep their size on screen at any zoom. Relationship labels hide below 60%
+zoom, where they would cover each other.
 
 ## Travelling the graph
 
-<!-- req: travel -->
 A page can hold a thousand nodes. The graph and the table show one part of it
 at a time, the same part, and clicking moves through the rest:
 
-- **Chips** above the panes: **All**, then each label, then each relationship
-  type, in the order the page first holds them, each with its count. **All**
-  counts every node and relationship.
-- The page opens on **All** when its nodes fit under 300, otherwise on its
-  first label (its first relationship type when it holds no label).
-- The **table** lists only the picked chip's nodes or relationships, with
-  their own columns.
-- The **graph** draws the picked chip first: a label's nodes, or a
-  relationship type's relationships and their two ends. It then adds their
-  neighbours on the page, those linked to the most picked nodes first, up to
-  300 nodes, and draws every relationship between the nodes drawn. A chip
-  with more than 300 nodes draws its first 300 and no neighbours.
-- A **note** under the graph says what is shown:
-  `QvPerson 212 · neighbours 88 of 1,950`, or `QvPerson 300 of 412 nodes`
-  (for a relationship type, the nodes at its ends).
-- **Clicking a node** in the graph adds its neighbours on the page, past
-  300, and switches the chip to the node's first label (from **All** it
-  stays on **All**). Clicked nodes stay until you pick a chip or the page
-  changes. A grey node, an end the page lacks, adds nothing.
-- A row **picked in the table** is drawn too, when the graph left it out: a
-  node, or a relationship with its two ends.
+- Chips above the panes list **All**, each label and each relationship type, each with
+  its count. <!-- req: graph, chips, listed -->
+- The table lists only the picked chip's nodes or relationships, with their own columns.
+  <!-- req: graph, chips, table -->
+- The graph draws the picked chip first, then its neighbours on the page.
+  <!-- req: graph, chips, graph -->
+- The page opens on **All** when its nodes fit under 300, otherwise on its first label.
+  <!-- req: graph, chips, opening -->
+- A chip the next page lacks gives way to the opening chip.
+  <!-- req: graph, chips, next page -->
+- At most 300 nodes are drawn. <!-- req: graph, travel, cap -->
+- A note under the graph says what is shown: `QvPerson 212 · neighbours 88 of 1,950`, or
+  `QvPerson 300 of 412 nodes`. <!-- req: graph, travel, note -->
+- Clicking a node adds its neighbours on the page, past 300, and switches the chip to
+  the node's first label (**All** stays). <!-- req: graph, travel, click -->
+- Past 300 nodes, the nodes are set out in rows, not placed by their relationships.
+  <!-- req: graph, travel, rows -->
+- A row picked in the table is drawn too, when the graph left it out.
+  <!-- req: graph, travel, table pick -->
+- Clicking a grey node adds nothing. <!-- req: graph, travel, stand-in -->
+
+Clicked nodes stay until you pick a chip or the page changes. Which nodes are
+drawn first is in [specs/neo4j.md](../specs/neo4j.md#the-graph).
 
 **Why:** everything comes from the page already fetched, so it works for any
 Cypher and costs the server nothing; past the page, page or change the query.
@@ -114,24 +119,29 @@ Cypher and costs the server nothing; past the page, page or change the query.
 
 ## A node's neighbourhood
 
-<!-- req: neighbourhood -->
 An Explorer label page lists one label's nodes and no relationships, so its
 graph starts empty and is drawn around the nodes you pick:
 
-- The graph is empty until you pick a row; there are no chips.
-- **Picking a row** draws that node, its relationships and the nodes at their
-  other end, fetched from Neo4j, in place of what was drawn: up to 300
-  relationships, and with 300 the note says there may be more. While the fetch
-  runs, the graph says **Loading…**.
-- **Clicking a drawn node** adds that node's relationships the same way. The
-  drawing itself has no cap: past 300 nodes they are set out in rows, as in
-  [Graph results](#graph-results).
-- The drawing clears when the label, the page or the connection changes.
+- The graph is empty until you pick a row, and there are no chips.
+  <!-- req: graph, neighbourhood, empty -->
+- Picking a row draws that node, its relationships and the nodes at their other end.
+  <!-- req: graph, neighbourhood, pick -->
+- While the fetch runs, the graph says **Loading…**.
+  <!-- req: graph, neighbourhood, loading -->
+- Picking another row draws it in place of what was drawn.
+  <!-- req: graph, neighbourhood, replace -->
+- Clicking a drawn node adds that node's relationships the same way.
+  <!-- req: graph, neighbourhood, add -->
+- **Aggregate**, beside the view buttons and off by default, keeps what is drawn: each
+  picked row adds its relationships. <!-- req: graph, neighbourhood, aggregate -->
+- A pick fetches up to 300 relationships, and with 300 the note says there may be more.
+  <!-- req: graph, neighbourhood, cap -->
+- The drawing clears when another label opens. <!-- req: graph, neighbourhood, clear -->
 - A fetch that fails shows its error under the graph; the table stays usable.
+  <!-- req: graph, neighbourhood, failed -->
 
-<!-- req: aggregate -->
-**Aggregate**, beside the view buttons and off by default, keeps what is
-drawn: each picked row adds its relationships, as a clicked node does.
+The drawing itself has no cap: past 300 nodes they are set out in rows. A new
+page or connection clears it too.
 
 **Why:** a label page holds no relationships, so drawing it alone draws
 unlinked dots.

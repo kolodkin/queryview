@@ -5,7 +5,7 @@ The script defines `async def hook()`; a run feeds it followed by
 an environment holding only what `HOOK_ENV_VARS` and the hook's `env` both
 name, and the host functions the caller passes (`make_host`: `query` and
 `fetch`). It has no file, socket or process of the server. See
-docs/architecture/hooks.md, "The sandbox" and "What a script can call".
+docs/specs/hooks.md, "The sandbox" and "What a script can call".
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import pydantic_monty as pm
 from .connect import saved_target
 from .dashboard_queries import value_error
 from .drivers import DRIVERS
-from .drivers.base import Err, RowsResult
+from .drivers.base import DriverConfig, Err, RowsResult
 
 CPU_SECONDS = 10
 MEMORY_BYTES = 64 * 1024 * 1024
@@ -54,9 +54,13 @@ def _names(var: str) -> set[str]:
     return {n.strip() for n in os.environ.get(var, "").split(",")} - {""}
 
 
-def make_host(transport: httpx.AsyncBaseTransport | None = None) -> Host:
+def make_host(
+    transport: httpx.AsyncBaseTransport | None = None,
+    refusal: Callable[[str, DriverConfig], str | None] | None = None,
+) -> Host:
     """The functions a script can call. A refusal raises in the script.
-    `transport` replaces the network in tests."""
+    `transport` replaces the network in tests; `refusal` says why `query` may
+    not use a connection's (type, config), None when it may."""
 
     async def query(connection: object, query: object, database: object = None) -> list[list[Any]]:
         if not isinstance(connection, str) or not isinstance(query, str):
@@ -67,6 +71,8 @@ def make_host(transport: httpx.AsyncBaseTransport | None = None) -> Host:
         if len(target) == 2:
             raise RuntimeError(target[1])
         conn_type, config, db = target
+        if refusal is not None and (why := refusal(conn_type, config)):
+            raise RuntimeError(why)
         result = await DRIVERS[conn_type].run_sql(config, query.rstrip().rstrip(";"), db, QUERY_ROWS)
         if isinstance(result, Err):
             raise RuntimeError(result.message)
@@ -88,6 +94,7 @@ def make_host(transport: httpx.AsyncBaseTransport | None = None) -> Host:
             raise TypeError("fetch's headers is a dict")
         try:
             async with (
+                asyncio.timeout(FETCH_SECONDS),  # the whole request; httpx's own timeout is per read
                 httpx.AsyncClient(transport=transport, follow_redirects=False, timeout=FETCH_SECONDS) as client,
                 client.stream("GET", url, params=params, headers=headers) as r,
             ):
@@ -101,7 +108,7 @@ def make_host(transport: httpx.AsyncBaseTransport | None = None) -> Host:
                     if len(body) > FETCH_BYTES:
                         raise RuntimeError("response is larger than 1 MB")
                 content_type = r.headers.get("content-type", "")
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, TimeoutError) as e:
             raise RuntimeError(f"fetch failed: {type(e).__name__}") from None
         text = body.decode(errors="replace")
         return json.loads(text) if "json" in content_type else text
@@ -123,7 +130,7 @@ async def run_script(script: str, env: list[str], host: Host) -> str:
                 script + "\nawait hook()",
                 external_lookup=dict(host),
                 os=pm.OSAccess(environ=environ),
-                print_callback=pm.CollectString(max_bytes=1024),
+                print_callback=lambda _stream, _text: None,
             )
             value = await asyncio.wait_for(feed, RUN_SECONDS)
     except TimeoutError:

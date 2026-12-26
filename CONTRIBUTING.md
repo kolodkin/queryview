@@ -12,7 +12,7 @@ working on it; [README.md](README.md) covers running it.
 ├── backend/         # Python FastAPI + SQLModel app exposing /api/* (queryview package)
 ├── frontend/        # Vite + React + TS + Tailwind v4 SPA (npm workspace)
 ├── e2e/             # Playwright (TypeScript) browser tests
-├── docs/            # Docs by V-model layer: user_guide, architecture (with design)
+├── docs/            # Docs: user_guide (requirements) and specs (architecture and design)
 ├── pyproject.toml   # Backend deps + console script + `test` group (uv)
 └── package.json     # npm workspace root: dev orchestration, frontend build, e2e
 ```
@@ -22,20 +22,25 @@ working on it; [README.md](README.md) covers running it.
 The user guide is listed in [README.md](README.md#documentation); the
 layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 
-### Architecture
+### Specs
 
-- [overview.md](docs/architecture/overview.md) — the components, the contracts between them, and dashboard isolation.
-- [connections.md](docs/architecture/connections.md) — table listing per driver, read-only connections, and the connections a session holds open.
-- [api.md](docs/architecture/api.md) — the full HTTP endpoint reference.
-- [viewer_server_api.md](docs/architecture/viewer_server_api.md) — the viewer server's endpoints.
-- [storage.md](docs/architecture/storage.md) — the data directory, migrations, connection table, encryption.
-- [mcp.md](docs/architecture/mcp.md) — the MCP tools, what a locked connection refuses, and the channel a push travels to the tab.
-- [sessions.md](docs/architecture/sessions.md) — how a session is stored and how a tab claims one.
-- [dashboards.md](docs/architecture/dashboards.md) — running a dashboard's queries, and which connection each uses.
-- [scripts.md](docs/architecture/scripts.md) — how the Scripts page and the server split a script alike.
-- [hooks.md](docs/architecture/hooks.md) — how a hook's script runs in a sandbox.
-- [neo4j.md](docs/architecture/neo4j.md) — how the Neo4j driver turns a graph into rows.
-- [graphql.md](docs/architecture/graphql.md) — how the GraphQL driver turns a response into rows and pages it.
+- [specs/overview.md](docs/specs/overview.md) — the components and the contracts between them.
+- [specs/api.md](docs/specs/api.md) — the rules every endpoint shares, and the endpoint list.
+- [specs/connect.md](docs/specs/connect.md) — how a connection is saved, checked, locked, kept read-only and held open.
+- [specs/query.md](docs/specs/query.md) — cursor paging, sorting and time limits.
+- [specs/explorer.md](docs/specs/explorer.md) — what each driver lists, DuckDB folders, and rows as a graph.
+- [specs/workspace.md](docs/specs/workspace.md) — the workspace endpoints.
+- [specs/export_import.md](docs/specs/export_import.md) — the YAML endpoints.
+- [specs/viewer_server.md](docs/specs/viewer_server.md) — the viewer server's endpoints.
+- [specs/storage.md](docs/specs/storage.md) — the data directory, migrations, connection table, encryption.
+- [specs/mcp.md](docs/specs/mcp.md) — the MCP tools, what a locked connection refuses, and the channel a push travels to the tab.
+- [specs/session.md](docs/specs/session.md) — how a session is stored and how a tab claims one.
+- [specs/dashboard.md](docs/specs/dashboard.md) — running a dashboard's queries, which connection each uses, and how its HTML is isolated.
+- [specs/scripts.md](docs/specs/scripts.md) — how the Scripts page and the server split a script alike.
+- [specs/gitsync.md](docs/specs/gitsync.md) — the clone, commits and merges behind workspace git sync.
+- [specs/hooks.md](docs/specs/hooks.md) — how a hook's script runs in a sandbox.
+- [specs/neo4j.md](docs/specs/neo4j.md) — how the Neo4j driver turns a graph into rows.
+- [specs/graphql.md](docs/specs/graphql.md) — how the GraphQL driver turns a response into rows and pages it.
 
 ## Prerequisites
 
@@ -121,7 +126,8 @@ To test a server you started yourself (e.g. `npm run dev`, or a built preview),
 point at it with `BASE_URL=http://localhost:5173 npx playwright test`; it then
 runs on one worker. That server must run with `DATA_DIR` set to a scratch
 folder: the suite writes dashboards, connections and sessions, and refuses a
-backend on the default `~/.queryview`.
+backend on the default `~/.queryview`. Set its `AGENT_FILE_PATHS` to `qv-e2e-agent`
+in the system temp folder, where the seeded files are.
 
 CI splits the suite over shards by `e2e/shard-weights.txt`, a share of the tests per
 shard. `test-py-nightly.yml` opens a PR with new weights when the shards have drifted
@@ -144,8 +150,8 @@ CLAUDEAI_ALLOW_LOCAL=1 claudeai/run.sh stop
 
 [pre-commit](https://pre-commit.com) runs ruff (lint + format) and pyright, the
 same checks CI's `lint` job runs, and the vmodel check
-(`scripts/vmodel_check.py`). A vmodel failure means a `req:` ID with no proving
-test, a test naming an unknown ID, or an untagged page or test file; the rules
+(`scripts/vmodel_check.py`). A vmodel failure means a doc statement (marked
+`<!-- req: tag 1, tag 2 -->`) with no proving test, malformed or duplicate tags, a test naming an unknown ID, or an untagged page or test file; the rules
 are in the `devpowers:vmodel` skill and `.claude/skills/vmodel/SKILL.md`. Pyright resolves imports from the project's
 `.venv`, so sync first:
 

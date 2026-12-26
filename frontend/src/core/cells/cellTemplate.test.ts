@@ -8,12 +8,14 @@ const renderCellTemplate = (t: string, raw: string, row: string[], columns: stri
 const cols = ['id', 'name']
 
 describe('renderCellTemplate', () => {
+  // req: dashboard, widget, cell template, escaped, values
   it('escapes substituted values as HTML', () => {
     expect(renderCellTemplate('<strong>{cell}</strong>', '<b>&', ['1', '<b>&'], cols)).toBe(
       '<strong>&lt;b&gt;&amp;</strong>',
     )
   })
 
+  // req: dashboard, widget, cell template, escaped, values
   it('URL-encodes inside href and src', () => {
     expect(
       renderCellTemplate(
@@ -25,6 +27,7 @@ describe('renderCellTemplate', () => {
     ).toBe('<a href="https://example.internal/i/1%2F2?q=a%20b">a b</a>')
   })
 
+  // req: dashboard, widget, cell template, unknown, single pass
   it('is single pass and keeps unknown columns', () => {
     expect(renderCellTemplate('{cell} {row.nope}', '{row.id}', ['1', '{row.id}'], cols)).toBe(
       '{row.id} {row.nope}',

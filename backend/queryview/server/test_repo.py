@@ -23,6 +23,7 @@ def _repo(dash_repo) -> Repo:
     return Repo(str(dash_repo.remote), "main")
 
 
+# req: viewer, sync, head
 def test_reads_the_dashboards_at_the_head(dash_repo):
     dash_repo.commit([SALES, OPS])
     repo = _repo(dash_repo)
@@ -32,6 +33,7 @@ def test_reads_the_dashboards_at_the_head(dash_repo):
     assert repo.get("nope") is None
 
 
+# req: viewer, sync, head
 def test_refresh_is_false_when_nothing_moved(dash_repo):
     dash_repo.commit([SALES])
     repo = _repo(dash_repo)
@@ -39,6 +41,7 @@ def test_refresh_is_false_when_nothing_moved(dash_repo):
     assert _run(repo.refresh()) is False
 
 
+# req: viewer, sync, head
 def test_picks_up_a_new_commit(dash_repo):
     dash_repo.commit([SALES])
     repo = _repo(dash_repo)
@@ -48,6 +51,7 @@ def test_picks_up_a_new_commit(dash_repo):
     assert repo.names() == ["ops/eu"]
 
 
+# req: viewer, sync, head
 def test_an_edit_replaces_the_dashboard(dash_repo):
     dash_repo.commit([SALES])
     repo = _repo(dash_repo)
@@ -57,6 +61,7 @@ def test_an_edit_replaces_the_dashboard(dash_repo):
     assert (repo.get("sales") or {}).get("html") == "<p>new</p>"
 
 
+# req: viewer, sync, head
 def test_an_empty_remote_lists_nothing(dash_repo):
     repo = _repo(dash_repo)
     _run(repo.refresh())
@@ -65,6 +70,7 @@ def test_an_empty_remote_lists_nothing(dash_repo):
     assert _run(repo.refresh()) is True and repo.names() == ["sales"]
 
 
+# req: viewer, sync, folder name
 def test_a_dashboard_without_meta_yaml_is_named_by_its_folder(dash_repo):
     plain = {"dashboards/plain%2Feu/dashboard.html": "<p>p</p>", "dashboards/plain%2Feu/queries.yaml": "{}\n"}
     dash_repo.commit(raw=plain)
@@ -73,6 +79,7 @@ def test_a_dashboard_without_meta_yaml_is_named_by_its_folder(dash_repo):
     assert repo.get("plain/eu") == {"name": "plain/eu", "html": "<p>p</p>", "queries": {}, "params": []}
 
 
+# req: viewer, sync, malformed
 def test_a_malformed_dashboard_is_skipped(dash_repo):
     bad = {
         "dashboards/bad/meta.yaml": "params: [",
@@ -85,6 +92,7 @@ def test_a_malformed_dashboard_is_skipped(dash_repo):
     assert repo.names() == ["sales"]
 
 
+# req: viewer, sync, failed fetch
 def test_a_failed_fetch_keeps_the_last_copy(dash_repo):
     dash_repo.commit([SALES])
     repo = _repo(dash_repo)
@@ -95,6 +103,7 @@ def test_a_failed_fetch_keeps_the_last_copy(dash_repo):
     assert repo.names() == ["sales"]
 
 
+# req: viewer, sync, other remote
 def test_a_start_re_clones_over_a_clone_left_by_another_remote(dash_repo, tmp_path):
     dash_repo.commit([SALES])
     _run(_repo(dash_repo).refresh())
@@ -105,6 +114,7 @@ def test_a_start_re_clones_over_a_clone_left_by_another_remote(dash_repo, tmp_pa
     assert fresh.names() == ["sales"]
 
 
+# req: viewer, sync, token
 def test_fetch_errors_hide_the_token(clone_base):
     repo = Repo("https://user:tok-example@127.0.0.1:1/dashboards.git", "main")
     with pytest.raises(GitSyncError) as e:
@@ -112,6 +122,7 @@ def test_fetch_errors_hide_the_token(clone_base):
     assert "tok-example" not in str(e.value)
 
 
+# req: viewer, sync, folder name
 def test_a_copied_folder_is_its_own_dashboard(dash_repo):
     """The folder is the name, so a copy can't share one with its source."""
     files = dashboard_to_files({**SALES, "html": "<p>copy</p>"})
@@ -122,6 +133,7 @@ def test_a_copied_folder_is_its_own_dashboard(dash_repo):
     assert repo.get("sales_copy") == {**SALES, "name": "sales_copy", "html": "<p>copy</p>"}
 
 
+# req: viewer, sync, hooks
 def test_hooks_beside_the_dashboards_are_ignored(dash_repo):
     hook = {"hooks/watch/hook.py": "async def hook():\n    return 'a'\n", "hooks/watch/meta.yaml": "every: 600\n"}
     dash_repo.commit([SALES], raw=hook)

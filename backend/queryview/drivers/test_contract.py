@@ -3,7 +3,7 @@ driver to the registry (with a SAMPLES entry) automatically extends these
 checks. Driver-specific behavior (dialect SQL, real-DB queries) lives in the
 per-driver test modules."""
 
-# req: architecture/overview/driver-contract
+# req: query, drivers, contract
 
 from __future__ import annotations
 
@@ -108,6 +108,7 @@ def test_parse_valid_body_and_config_round_trip(type_):
     assert d.config_from_dict(d.config_to_dict(sample.config)) == sample.config
 
 
+# req: connect, add, checked
 @pytest.mark.parametrize("type_", NETWORK)
 def test_network_driver_rejects_missing_host_and_bad_port(type_):
     d = DRIVERS[type_]
@@ -146,6 +147,8 @@ def test_list_tables_accepts_union_flag(type_):
     assert "current" in inspect.signature(DRIVERS[type_].list_databases).parameters
 
 
+# req: query, order, refused
+# req: query, graphql, order, refused
 @pytest.mark.parametrize("method", ["run_query", "export_csv"])
 @pytest.mark.parametrize("type_", ALL)
 def test_sorting_by_a_name_with_the_quote_character_is_an_error(type_, method):
@@ -156,7 +159,8 @@ def test_sorting_by_a_name_with_the_quote_character_is_an_error(type_, method):
     assert isinstance(r, Err) and "cannot sort by" in r.message, r
 
 
-# req: architecture/connections/read-only-connection
+# req: connect, read only, config
+# req: connect, read only, not boolean
 @pytest.mark.parametrize("name", ALL)
 def test_read_only_takes_only_a_boolean_and_round_trips(name):
     d, sample = DRIVERS[name], SAMPLES[name]
@@ -173,7 +177,7 @@ def test_read_only_takes_only_a_boolean_and_round_trips(name):
     assert d.config_from_dict(stored).read_only is False
 
 
-# req: architecture/connections/read-only-connection
+# req: connect, read only, run sql
 @pytest.mark.parametrize("name", ALL)
 def test_execute_script_on_a_read_only_config_uses_run_sql(name, monkeypatch):
     d, sample = DRIVERS[name], SAMPLES[name]

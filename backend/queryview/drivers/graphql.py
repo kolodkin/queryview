@@ -1,7 +1,7 @@
 """GraphQL driver (`httpx`, one POST per page). No database picker; the
 Explorer lists the root query fields. A response's first list of objects is
 the rows, nested values stay JSON, and paging rides on variables the query
-declares (docs/architecture/graphql.md)."""
+declares (docs/specs/graphql.md)."""
 
 from __future__ import annotations
 

@@ -15,29 +15,30 @@ encrypted, never in the clear, with a key kept in `encryption.key` in the data
 directory (`~/.queryview` by default) or supplied as `DB_ENCRYPTION_KEY`. Keep
 that file as private as the credentials: whoever reads it can decrypt them. The
 cipher and what happens when the key changes are in
-[storage.md](../architecture/storage.md#config-encryption).
+[specs/storage.md](../specs/storage.md#config-encryption).
 
 A GraphQL connection's **Secret** is stored the same way. The access token an
 OAuth sign-in returns is never stored: it is kept in memory and fetched again
-after a restart ([graphql.md](../architecture/graphql.md#connection)).
+after a restart ([specs/graphql.md](../specs/graphql.md#connection)).
 
 ## The agent never reads credentials
 
-The agent's tools return connection metadata only — name, type, scope,
-creator, selected database. No tool returns a stored config. The edit form's
-endpoint blanks the password before sending it, so a saved password leaves the
-server only as an empty string. A connection the agent adds itself with
-`add_connection` is held in memory and is never readable back.
+- The agent's tools return a connection's name, type, scope, creator and settings, never
+  its host, username or password. <!-- req: connect, agent, metadata -->
+
+A saved password never leaves the server: the edit form shows it blank.
 
 ## Locked connections
 
-<!-- req: locked-until-unlocked -->
-A saved connection can be locked behind a passphrase. Only its scrypt hash is
-stored, never the passphrase. Unlocking exchanges the passphrase for a
-per-session token; wrong attempts back off exponentially, up to 30 seconds. A
-locked connection is hidden from the agent's tools and cannot be queried
-until a tab unlocks it; what a REST caller still sees is in
-[connect.md](./connect.md#locked-connections).
+A saved connection can be locked behind a passphrase, which hides it from the
+agent's tools and refuses its queries until a tab unlocks it
+([connect.md](./connect.md#locked-connections) says what a REST caller still
+sees).
+
+Only the passphrase's scrypt hash is stored, never the passphrase.
+
+- After a wrong passphrase each further attempt on the connection waits, longer each
+  time. <!-- req: connect, lock, guesses -->
 
 ## Why
 
@@ -83,18 +84,17 @@ username, but the password is never interpolated into a message.
 
 ## Disk-access connections
 
-DuckDB and SQLite read local files, unlike the network drivers. The agent
-cannot switch to or create either — only a tab can open one. How far their SQL
-reaches into the filesystem differs by driver, below.
+DuckDB and SQLite read local files, unlike the network drivers. Which files the
+agent may use is in [connect.md](./connect.md#agent-file-paths). How far their
+SQL reaches into the filesystem differs by driver, below.
 
 ## DuckDB
 
-A file or in-memory connection runs with external file access turned off, which
-blocks `read_text`, `read_blob`, `read_csv`, `glob`, `ATTACH`, and `COPY` —
-every external read or write. Queries and writes to the connection's own
-database still work, and DuckDB refuses to re-enable external access at
-runtime, so a script cannot turn it back on; each query reopens the connection
-fresh.
+- A query on a DuckDB file or `:memory:` connection reads and writes no other file:
+  external file access is off, which blocks `read_text`, `read_csv`, `glob`, `ATTACH`
+  and `COPY`. <!-- req: query, files, duckdb -->
+- A script cannot turn external file access back on: DuckDB refuses that at runtime.
+  <!-- req: scripts, files, no reach, locked -->
 
 A folder connection must keep external access on to read its own data files,
 and DuckDB 2.0.1 enforces no runtime directory scope, so it can read any local
@@ -107,8 +107,10 @@ stolen config, or the key itself, is worth little.
 
 ## SQLite
 
-Browsing and queries open the database file read-only, with `ATTACH` and
-`VACUUM INTO` disabled so unwrapped SQL cannot reach or write another file.
+- A query on a SQLite connection cannot reach another file: the file is opened
+  read-only, with `ATTACH` and `VACUUM INTO` disabled.
+  <!-- req: query, files, sqlite -->
+
 SQLite has no `read_text`-style function, so there is nothing to read an
 arbitrary file with. The Scripts page opens the file read-write so a script's
 own statements can write; `ATTACH` is available there.

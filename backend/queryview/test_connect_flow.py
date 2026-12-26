@@ -101,6 +101,7 @@ def test_disconnect_clears_session_and_suppresses_reconnect(monkeypatch):
     assert _run(connect.get_session(sid))["connected"] is True
 
 
+# req: connect, cards, listed
 def test_list_connection_names_orders_by_recency(monkeypatch):
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
     _run(connect.connect_new("s-a", "alpha", {"v": 1}, "fake"))
@@ -110,6 +111,7 @@ def test_list_connection_names_orders_by_recency(monkeypatch):
     assert names[:2] == ["beta", "alpha"]
 
 
+# req: connect, cards, listed
 def test_list_connections_carries_card_metadata(monkeypatch):
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
     _run(connect.connect_new("s-c", "gamma", {"secret": "x"}, "fake"))
@@ -123,7 +125,7 @@ def test_list_connections_carries_card_metadata(monkeypatch):
     assert cards[0]["name"] == "gamma"
 
 
-# req: architecture/connections/table-listing
+# req: explorer, tables, listed, query
 def test_list_tables_routes_to_driver_and_skips_db_gate(monkeypatch):
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
     sid = "s-tables"
@@ -150,7 +152,7 @@ def test_run_query_requires_database_when_picker_present(monkeypatch):
     assert out["ok"] is False and out["reason"] == "no-database"
 
 
-# req: architecture/connections/table-listing
+# req: explorer, tables, listed, no database
 def test_list_tables_requires_database_when_picker_present(monkeypatch):
     class _WithDbs(_FakeDriver):
         type = "fakedb2"
@@ -172,7 +174,7 @@ def test_list_tables_requires_database_when_picker_present(monkeypatch):
     ]
 
 
-# req: architecture/sessions/row-is-durable
+# req: session, store, durable
 def test_connect_writes_through_to_the_session_row(monkeypatch):
     """The session row, not the in-memory map, is what survives a restart."""
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
@@ -183,7 +185,7 @@ def test_connect_writes_through_to_the_session_row(monkeypatch):
     assert again.connection_name == "reporting"
 
 
-# req: architecture/sessions/row-is-durable
+# req: session, store, durable
 def test_session_state_rebuilds_from_the_row_after_the_cache_is_dropped(monkeypatch):
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
     rec = _run(sessions.create_session())
@@ -196,7 +198,7 @@ def test_session_state_rebuilds_from_the_row_after_the_cache_is_dropped(monkeypa
     assert "ident_quote" not in out and "backslash_escapes" not in out
 
 
-# req: architecture/sessions/row-is-durable
+# req: session, store, durable
 def test_disconnect_clears_the_connection_durably(monkeypatch):
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
     rec = _run(sessions.create_session())
@@ -206,7 +208,7 @@ def test_disconnect_clears_the_connection_durably(monkeypatch):
     assert _run(connect.get_session(rec.id)) == {"connected": False}
 
 
-# req: architecture/sessions/row-is-durable
+# req: session, store, own connection
 def test_two_sessions_keep_their_own_connections(monkeypatch):
     """The old store reconnected whichever connection was globally latest, so
     two sessions could not differ. Each session now resolves its own row."""
@@ -221,6 +223,7 @@ def test_two_sessions_keep_their_own_connections(monkeypatch):
     assert _run(connect.get_session(b.id))["name"] == "warehouse"
 
 
+# req: connect, open, localhost
 def test_build_session_err_keeps_localhost_hint(monkeypatch):
     class _Down(_FakeDriver):
         type = "down"
@@ -250,6 +253,7 @@ class _GrowingDriver(_FakeDriver):
         return DatabasesResult(list(self.databases))
 
 
+# req: connect, open, relist, refresh
 def test_refresh_databases_relists_and_keeps_the_selected_database(monkeypatch):
     """Databases created after connecting show up on refresh, and the selected
     database survives the re-list."""
@@ -267,6 +271,7 @@ def test_refresh_databases_relists_and_keeps_the_selected_database(monkeypatch):
     assert state["database"] == "beta"
 
 
+# req: connect, open, relist, refresh
 def test_refresh_databases_keeps_the_old_list_when_listing_fails(monkeypatch):
     driver = _GrowingDriver()
     monkeypatch.setitem(DRIVERS, "growing", driver)
@@ -279,6 +284,7 @@ def test_refresh_databases_keeps_the_old_list_when_listing_fails(monkeypatch):
     assert _run(connect.get_session(rec.id))["databases"] == ["alpha", "beta"]
 
 
+# req: connect, open, relist, miss
 def test_select_database_relists_on_a_miss(monkeypatch):
     """A database created after connecting can be selected without a reconnect:
     a miss on the cached list re-lists once before failing."""
@@ -298,7 +304,7 @@ def test_select_database_relists_on_a_miss(monkeypatch):
     assert out["ok"] is False and out["message"] == "listing failed"
 
 
-# req: architecture/sessions/row-is-durable
+# req: session, store, unlisted database
 def test_rebuild_keeps_an_unlisted_database_on_the_row_for_picker_drivers(monkeypatch):
     # Only DuckDB folder mode falls back to its root; a ClickHouse/Postgres row
     # keeps its selection, as refresh_databases does, even if no longer listed.
@@ -317,7 +323,7 @@ def test_rebuild_keeps_an_unlisted_database_on_the_row_for_picker_drivers(monkey
     assert _row(rec.id).database == "gone"
 
 
-# req: architecture/sessions/row-is-durable
+# req: session, store, last visited, reopen
 def test_reopening_a_connection_goes_back_to_its_last_database_and_table(monkeypatch):
     # A picker driver: reopening skips the picker for the database last visited
     # in this session, and offers its table back.
@@ -345,7 +351,7 @@ def test_reopening_a_connection_goes_back_to_its_last_database_and_table(monkeyp
     assert r["database"] is None and "table" not in r
 
 
-# req: architecture/connections/held-dropped
+# req: connect, held, closed, re-save
 def test_dropping_a_saved_connections_cached_state_closes_its_sessions_held_connections(monkeypatch):
     dropped = []
     monkeypatch.setattr(connect.connections, "drop", dropped.append)

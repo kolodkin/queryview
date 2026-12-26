@@ -2,7 +2,7 @@
 requests (drivers/held.py); the picker
 lists real databases and the selected one is where queries run.
 
-Rows as a graph (docs/architecture/api.md, "Rows as a graph"): the
+Rows as a graph (docs/specs/explorer.md, "Rows as a graph"): the
 `public` schema's primary and foreign keys are read from `pg_constraint`;
 `around` fetches the picked row, then one SELECT per foreign key end joining
 it to the rows at the other end, each read as a page row is; `linked` asks,

@@ -64,6 +64,7 @@ def test_parses_a_dimension_param_which_needs_no_options():
     assert parse_params([{"name": "category", "kind": "dimension"}]) == [Param(name="category", kind="dimension")]
 
 
+# req: dashboard, params, malformed, warning
 @pytest.mark.parametrize(
     "raw",
     [
@@ -79,6 +80,7 @@ def test_drops_what_it_cannot_read(raw):
     assert parse_params(raw) == []
 
 
+# req: dashboard, federated, param, own connection
 def test_reads_a_connection_and_database_beside_options_query_only():
     raw = [
         {"name": "t", "options_query": "SELECT 1", "connection": "warehouse", "database": "sales_reporting"},
@@ -113,6 +115,7 @@ def test_option_text_matches_the_browser():
     assert [option_text(v) for v in ["a", 1, 1.0, 1.5, True, None]] == ["a", "1", "1", "1.5", "true", "null"]
 
 
+# req: dashboard, params, default none, waits
 def test_default_none_starts_unselected():
     assert parse_params([{"name": "table", "kind": "identifier", "options": ["a"], "default": "none"}]) == [
         Param(name="table", kind="identifier", options=("a",), auto_select=False)
@@ -132,52 +135,61 @@ PARAMS = parse_params(
 )
 
 
+# req: dashboard, params, kinds, identifier
 def test_substitutes_an_identifier_as_a_quoted_identifier():
     assert _sub("SELECT {field} FROM {table}", PARAMS, {"field": "city", "table": "events"}) == (
         "SELECT `city` FROM `events`"
     )
 
 
+# req: dashboard, params, kinds, literal
 def test_escapes_backslashes_only_where_the_dialect_does():
     user = parse_params([{"name": "user", "options": ["CORP\\alice"]}])
     assert _sub("WHERE u = {user}", user, {"user": "CORP\\alice"}) == "WHERE u = 'CORP\\\\alice'"
     assert substitute("WHERE u = {user}", user, {"user": "CORP\\alice"}, PG) == "WHERE u = 'CORP\\alice'"
 
 
+# req: dashboard, params, kinds, literal
 def test_graphql_strings_are_double_quoted():
     user = parse_params([{"name": "user", "options": ["a\"b\\c'd"]}])
     out = substitute("{ item(id: {user}) { id } }", user, {"user": "a\"b\\c'd"}, GRAPHQL)
     assert out == '{ item(id: "a\\"b\\\\c\'d") { id } }'
 
 
+# req: dashboard, params, kinds, literal
 def test_cypher_escapes_a_quote_with_a_backslash():
     user = parse_params([{"name": "user", "options": ["it's a\\b"]}])
     assert substitute("WHERE n.name = {user}", user, {"user": "it's a\\b"}, CYPHER) == "WHERE n.name = 'it\\'s a\\\\b'"
     assert _sub("WHERE u = {user}", user, {"user": "it's a\\b"}) == "WHERE u = 'it''s a\\\\b'"  # unchanged
 
 
+# req: dashboard, params, refused identifier, characters
 def test_rejects_a_backslash_in_an_identifier_only_where_the_dialect_escapes():
     with pytest.raises(ParamError, match=r"^invalid identifier for \{field\}: a\\$"):
         _sub("SELECT {field}", PARAMS, {"field": "a\\"})
     assert substitute("SELECT {field}", PARAMS, {"field": "a\\"}, PG) == 'SELECT "a\\"'
 
 
+# req: dashboard, params, kinds, literal
 def test_substitutes_a_value_as_a_quoted_literal():
     assert _sub("WHERE region = {region}", PARAMS, {"region": "eu"}) == "WHERE region = 'eu'"
     assert _sub("WHERE region = {region}", PARAMS, {"region": "o'brien"}) == "WHERE region = 'o''brien'"
 
 
+# req: dashboard, params, refused identifier, characters
 def test_rejects_an_identifier_containing_the_quote():
     with pytest.raises(ParamError, match="invalid identifier for {field}: a`b"):
         _sub("SELECT {field}", PARAMS, {"field": "a`b"})
 
 
+# req: dashboard, params, kinds, dimension
 def test_a_dimension_is_its_column_when_checked_and_empty_when_not():
     assert _sub("GROUP BY {category}", PARAMS, {"category": "on"}) == "GROUP BY `category`"
     assert _sub("GROUP BY {category}", PARAMS, {"category": ""}) == "GROUP BY ''"
     assert substitute("GROUP BY {category}", PARAMS, {"category": "0"}, PG) == "GROUP BY ''"
 
 
+# req: dashboard, params, casts, one spot
 def test_casts_override_the_kind_in_one_spot():
     assert _sub("WHERE table = {table:literal} FROM {table}", PARAMS, {"table": "events"}) == (
         "WHERE table = 'events' FROM `events`"
@@ -185,11 +197,13 @@ def test_casts_override_the_kind_in_one_spot():
     assert _sub("SELECT {region:identifier}", PARAMS, {"region": "eu"}) == "SELECT `eu`"
 
 
+# req: dashboard, params, not a placeholder, unknown
 def test_leaves_a_cypher_map_untouched():
     assert _sub("RETURN {field:field}, {field}", PARAMS, {"field": "city"}) == "RETURN {field:field}, `city`"
     assert placeholders_in("RETURN {field:field}") == []
 
 
+# req: dashboard, params, not a placeholder, unknown
 def test_leaves_an_unknown_placeholder_untouched():
     assert _sub("SELECT {nope}", PARAMS, {}) == "SELECT {nope}"
 
@@ -208,6 +222,7 @@ def test_placeholders_in():
     assert placeholders_in("SELECT 1") == []
 
 
+# req: dashboard, params, depends, order
 def test_orders_a_dependent_param_after_its_dependency():
     params = parse_params(
         [
@@ -227,6 +242,7 @@ def test_keeps_declaration_order_when_nothing_depends():
     assert [p.name for p in resolve_order(params)] == ["a", "b"]
 
 
+# req: dashboard, params, cycle, named
 def test_raises_on_a_dependency_cycle():
     params = parse_params(
         [
@@ -292,11 +308,13 @@ def test_resolves_the_dependent_options_once_the_dependency_has_a_value():
     }
 
 
+# req: dashboard, params, options, offered
 def test_keeps_a_chosen_value_only_while_it_is_still_offered():
     assert _resolve(DEPENDENT, {"table": "events", "field": "city"}, _tables_run)[1]["value"] == "city"
     assert _resolve(DEPENDENT, {"table": "events", "field": "gone"}, _tables_run)[1]["value"] == ""
 
 
+# req: dashboard, params, options, offered
 def test_auto_selects_the_first_option_unless_the_param_opts_out():
     auto = parse_params([{"name": "table", "kind": "identifier", "options_query": "SELECT name FROM system.tables"}])
     assert _resolve(auto, {}, _tables_run)[0]["value"] == "events"
@@ -355,17 +373,20 @@ def test_text_parses_with_an_optional_default():
     assert parse_params([{"name": "q", "kind": "text", "default": "none"}])[0].text == ""
 
 
+# req: dashboard, params, text, limits, cap
 def test_text_takes_what_was_sent_and_the_default_until_something_is():
     assert [p["value"] for p in _resolve(TEXT, {}, _text_run)] == ["", "abc", "latest"]
     typed = _resolve(TEXT, {"note": "o'k\\d", "seeded": ""}, _text_run)
     assert [p["value"] for p in typed] == ["o'k\\d", "", "typed"]
 
 
+# req: dashboard, params, text, limits, cap
 def test_a_text_is_capped():
     out = _resolve(parse_params([{"name": "n", "kind": "text"}]), {"n": "x" * 20_000}, dialect=PG)
     assert len(out[0]["value"]) == MAX_TEXT_PARAM
 
 
+# req: dashboard, params, text, literal only
 def test_text_substitutes_as_a_literal_and_never_as_an_identifier():
     assert _sub("SELECT {note}", TEXT, {"note": "o'k\\d"}) == "SELECT 'o''k\\\\d'"
     assert substitute("SELECT {note}", TEXT, {"note": "o'k\\d"}, PG) == "SELECT 'o''k\\d'"
@@ -375,6 +396,7 @@ def test_text_substitutes_as_a_literal_and_never_as_an_identifier():
         _sub("SELECT {note:identifier}", TEXT, {"note": "a"})
 
 
+# req: dashboard, params, text, limits, cap
 def test_an_empty_text_is_a_value():
     assert missing("SELECT {note}", TEXT, {"note": ""}) == []
 
@@ -413,23 +435,27 @@ def test_an_each_param_resolves_to_its_list_and_no_value():
     ]
 
 
+# req: dashboard, params, kinds, each
 def test_a_query_naming_an_each_param_becomes_one_sql_per_option():
     out = _apply({"sales": "SELECT {region} FROM {region:identifier}", "totals": "SELECT 1"}, [REGION])
     assert out == {"sales": {"eu": "SELECT 'eu' FROM `eu`", "us": "SELECT 'us' FROM `us`"}, "totals": "SELECT 1"}
 
 
+# req: dashboard, each, alone, refused
 def test_a_query_naming_two_each_params_is_an_error():
     params = [REGION, Param("year", "each", options=("2025",))]
     with pytest.raises(ParamError, match="sales: one each param per query"):
         _apply({"sales": "SELECT {region}, {year}"}, params)
 
 
+# req: dashboard, each, limit, refused
 def test_more_than_a_hundred_values_is_an_error():
     many = Param("n", "each", options=tuple(str(i) for i in range(MAX_EACH + 1)))
     with pytest.raises(ParamError, match="n: more than 100 values"):
         _resolve([many], {})
 
 
+# req: dashboard, each, unreferenced, refused
 def test_an_options_query_cannot_use_an_each_param():
     picker = Param("city", "value", options_query="SELECT city FROM t WHERE region = {region}")
     with pytest.raises(ParamError, match="city: options_query cannot use the each param region"):
@@ -446,6 +472,7 @@ def test_an_each_param_lists_from_other_params():
     assert out[1]["options"] == ["eu"]
 
 
+# req: dashboard, each, options, malformed
 def test_parses_an_each_param():
     assert parse_params([{"name": "region", "kind": "each", "options": ["eu", "us"]}]) == [REGION]
     assert parse_params([{"name": "region", "kind": "each"}]) == []
@@ -456,10 +483,12 @@ def test_an_empty_option_is_a_value_like_any_other():
     assert out == {"sales": {"": "SELECT ''", "eu": "SELECT 'eu'"}}
 
 
+# req: dashboard, each, repeated, dropped
 def test_a_repeated_option_runs_once():
     assert _resolve([Param("region", "each", options=("eu", "eu", "us"))], {})[0]["options"] == ["eu", "us"]
 
 
+# req: dashboard, each, waits, list
 def test_a_query_waits_while_its_each_list_waits_on_a_choice():
     country = Param("country", "value", options=("de",), auto_select=False)
     each = Param("region", "each", options_query="SELECT region FROM t WHERE country = {country}")

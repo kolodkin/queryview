@@ -11,24 +11,31 @@ import { GRAPH_CAP } from './travel'
 import { zoomText } from './zoomText'
 
 // One color per label (colorLabel's), by the label's place in the page's
-// sorted list: a label keeps its color whichever chip is picked.
+// sorted list: a label keeps its color whichever chip is picked. Each is a
+// highlight, the color and its shade, the stops of the circle's diagonal gradient.
 const PALETTE = [
-  '#60a5fa',
-  '#f472b6',
-  '#34d399',
-  '#fbbf24',
-  '#a78bfa',
-  '#fb923c',
-  '#22d3ee',
-  '#f87171',
+  ['#bfdbfe', '#60a5fa', '#2563eb'],
+  ['#fbcfe8', '#f472b6', '#db2777'],
+  ['#a7f3d0', '#34d399', '#059669'],
+  ['#fde68a', '#fbbf24', '#d97706'],
+  ['#ddd6fe', '#a78bfa', '#7c3aed'],
+  ['#fed7aa', '#fb923c', '#ea580c'],
+  ['#a5f3fc', '#22d3ee', '#0891b2'],
+  ['#fecaca', '#f87171', '#dc2626'],
 ]
-const STUB = '#475569'
+const STUB = ['#94a3b8', '#475569', '#1e293b']
 
 const STYLE: cytoscape.StylesheetJson = [
   {
     selector: 'node',
     style: {
-      'background-color': 'data(color)',
+      'background-fill': 'linear-gradient',
+      'background-gradient-direction': 'to-bottom-right',
+      'background-gradient-stop-colors': (n) => n.data('stops'),
+      'background-gradient-stop-positions': [0, 55, 100],
+      'border-width': 1,
+      'border-color': 'data(stops.0)',
+      'border-opacity': 0.5,
       width: 'data(size)',
       height: 'data(size)',
       label: 'data(label)',
@@ -41,8 +48,11 @@ const STYLE: cytoscape.StylesheetJson = [
     selector: 'edge',
     style: {
       width: 1.5,
-      'line-color': '#64748b',
-      'target-arrow-color': '#64748b',
+      // Fades from the color of one end to that of the other.
+      'line-fill': 'linear-gradient',
+      'line-gradient-stop-colors': (e) => e.data('stops'),
+      'line-opacity': 0.65,
+      'target-arrow-color': 'data(stops.1)',
       'target-arrow-shape': 'triangle',
       'curve-style': 'bezier',
       label: 'data(label)',
@@ -51,10 +61,23 @@ const STYLE: cytoscape.StylesheetJson = [
       'text-background-color': '#020617',
     },
   },
-  { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#f8fafc' } },
+  {
+    selector: 'node:selected',
+    style: {
+      'border-width': 3,
+      'border-color': '#f8fafc',
+      'border-opacity': 1,
+    },
+  },
   {
     selector: 'edge:selected',
-    style: { width: 3, 'line-color': '#f8fafc', 'target-arrow-color': '#f8fafc' },
+    style: {
+      width: 3,
+      'line-fill': 'solid',
+      'line-color': '#f8fafc',
+      'line-opacity': 1,
+      'target-arrow-color': '#f8fafc',
+    },
   },
 ]
 
@@ -102,6 +125,13 @@ export function GraphView({
   useEffect(() => {
     const el = box.current!
     const kind = colorLabel(graph)
+    // Each node's shades, by its id.
+    const shades = new Map(
+      graph.nodes.map((n) => [
+        n.id,
+        n.stub ? STUB : PALETTE[Math.max(0, graph.labels.indexOf(kind(n))) % PALETTE.length],
+      ]),
+    )
     const cy = (drawing.current = cytoscape({
       container: el,
       style: STYLE,
@@ -112,14 +142,18 @@ export function GraphView({
           data: {
             id: n.id,
             label: n.stub ? '' : caption(n),
-            color: n.stub
-              ? STUB
-              : PALETTE[Math.max(0, graph.labels.indexOf(kind(n))) % PALETTE.length],
+            stops: shades.get(n.id)!,
             size: n.stub ? 14 : 32,
           },
         })),
         ...graph.edges.map((e) => ({
-          data: { id: e.id, source: e.start, target: e.end, label: e.type },
+          data: {
+            id: e.id,
+            source: e.start,
+            target: e.end,
+            label: e.type,
+            stops: [e.start, e.end].map((id) => shades.get(id)![1]),
+          },
         })),
       ],
     }))
@@ -197,7 +231,7 @@ export function GraphView({
         data-nodes={graph.nodes.length}
         data-edges={graph.edges.length}
         data-picked={picked ?? undefined}
-        className="h-96 w-full rounded-xl border border-white/10"
+        className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop"
       />
       <button
         type="button"

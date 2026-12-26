@@ -1,8 +1,6 @@
 """The SPA catch-all: real files, the index.html fallback for client routes,
 and a 404 for a missing file, so a broken build fails loudly."""
 
-# req: architecture/overview/static-spa
-
 import asyncio
 
 import pytest
@@ -22,6 +20,7 @@ def static_root(tmp_path, monkeypatch):
     serving.static_root.cache_clear()
 
 
+# req: app, serving, files
 def test_static_serves_files_routes_and_404s_missing_files(static_root):
     tmp_path = static_root
 
@@ -36,6 +35,7 @@ def test_static_serves_files_routes_and_404s_missing_files(static_root):
     assert serve("../outside.js").status_code == 404
 
 
+# req: app, serving, cached
 def test_only_content_addressed_files_are_cached_for_good(static_root):
     (static_root / "assets").mkdir()
     (static_root / "assets" / "index-abc123.js").write_text("// app")
@@ -50,6 +50,7 @@ def test_only_content_addressed_files_are_cached_for_good(static_root):
     assert cache("dashboard") is None  # index.html must never be cached for good
 
 
+# req: app, serving, viewer page
 def test_a_page_without_client_routes_serves_files_only(static_root):
     (static_root / "viewer.html").write_text("<!doctype html>")
 
@@ -62,6 +63,7 @@ def test_a_page_without_client_routes_serves_files_only(static_root):
     assert serve("").status_code == 404
 
 
+# req: app, serving, no build
 def test_a_route_with_no_build_on_disk_is_a_404(tmp_path, monkeypatch):
     monkeypatch.setenv("STATIC_ROOT", str(tmp_path))  # empty: nothing was built
     serving.static_root.cache_clear()

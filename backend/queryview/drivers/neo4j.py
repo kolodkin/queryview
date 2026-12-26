@@ -1,7 +1,7 @@
 """Neo4j driver (the official `neo4j` package, over Bolt). A session's driver
 is held between its requests (drivers/held.py); the picker lists the server's databases, the Explorer
 lists the selected one's node labels. Queries are Cypher; nodes, relationships
-and paths come back as plain JSON (docs/architecture/neo4j.md)."""
+and paths come back as plain JSON (docs/specs/neo4j.md)."""
 
 from __future__ import annotations
 

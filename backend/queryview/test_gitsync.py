@@ -29,10 +29,12 @@ def _run(coro):
     return asyncio.run(coro)
 
 
+# req: gitsync, layout, folder name, encoded
 def test_relpaths():
     assert dashboard_reldir("sales/eu") == "dashboards/sales%2Feu"
 
 
+# req: gitsync, layout, files
 def test_dashboard_files_round_trip():
     d = {
         "name": "sales",
@@ -46,6 +48,7 @@ def test_dashboard_files_round_trip():
     assert dashboard_from_files(files) == {**d, "name": None}
 
 
+# req: gitsync, layout, broken folder, malformed
 def test_dashboard_from_files_rejects_malformed_meta():
     with pytest.raises(GitSyncError):
         dashboard_from_files({"meta.yaml": "params: [", "dashboard.html": "", "queries.yaml": ""})
@@ -97,6 +100,7 @@ def _html(name: str, ws_id: int | None = None) -> str | None:
     return d["html"] if d else None
 
 
+# req: gitsync, restore, api
 @pytest.mark.parametrize("kind", ["dashbord", "query"])
 def test_unknown_kind_is_400(kind):
     """Dashboards are the only kind; the removed 'query' kind is refused too."""
@@ -107,6 +111,7 @@ def test_unknown_kind_is_400(kind):
         assert "kind" in str(e.value)
 
 
+# req: gitsync, commit, dashboard, own folder
 def test_store_commits_and_pushes(git_env):
     _save("gs top", "<html>1</html>")
     r = _run(_astore(_default_ws(), "gs top"))
@@ -116,6 +121,7 @@ def test_store_commits_and_pushes(git_env):
     assert "store dashboard gs top" in log
 
 
+# req: gitsync, commit, dashboard, unchanged
 def test_store_no_change_makes_no_commit(git_env):
     _save("gs same", "<html>2</html>")
     r1 = _run(_astore(_default_ws(), "gs same"))
@@ -125,6 +131,8 @@ def test_store_no_change_makes_no_commit(git_env):
     assert _remote_log(git_env).count("\n") == 1  # exactly one commit
 
 
+# req: gitsync, commit, dashboard, own folder
+# req: gitsync, layout, files
 def test_store_dashboard_touches_only_its_dir(git_env):
     from queryview.dashboards import upsert_dashboard
 
@@ -143,6 +151,7 @@ def test_store_dashboard_touches_only_its_dir(git_env):
     assert set(files) == {"dashboards/gs dash/dashboard.html", "dashboards/gs dash/queries.yaml"}
 
 
+# req: gitsync, commit, failed, rolled back
 def test_store_unreachable_remote_raises_without_init(tmp_path, clone_base):
     from queryview.workspaces import DEFAULT_WORKSPACE, update_workspace
 
@@ -179,6 +188,7 @@ def _store_versions(name: str, htmls: list[str]) -> list[str]:
     return shas
 
 
+# req: gitsync, restore, list, own
 def test_history_pages_newest_first(git_env):
     shas = _store_versions("gs hist", ["<p>1</p>", "<p>2</p>", "<p>3</p>"])
     page1 = _run(gitsync.history(_default_ws(), "dashboard", "gs hist", limit=2))
@@ -193,6 +203,7 @@ def test_history_pages_newest_first(git_env):
     assert page3 == {"revisions": [], "has_more": False}
 
 
+# req: gitsync, restore, list, unknown
 def test_history_garbage_before_is_404(git_env):
     _store_versions("gs badbefore", ["<p>1</p>"])
     with pytest.raises(GitSyncError) as e:
@@ -200,6 +211,7 @@ def test_history_garbage_before_is_404(git_env):
     assert e.value.status == 404
 
 
+# req: gitsync, restore, list, own
 def test_history_only_sees_own_entity(git_env):
     _store_versions("gs mine", ["<p>1</p>"])
     _store_versions("gs other", ["<p>9</p>"])
@@ -207,6 +219,7 @@ def test_history_only_sees_own_entity(git_env):
     assert len(h["revisions"]) == 1
 
 
+# req: gitsync, restore, pick, head
 def test_restore_old_version_overwrites_db_without_moving_head(git_env):
     shas = _store_versions("gs restore", ["<p>1</p>", "<p>2</p>"])
     head_before = _clone_head()
@@ -216,6 +229,7 @@ def test_restore_old_version_overwrites_db_without_moving_head(git_env):
     assert _clone_head() == head_before  # HEAD never moves
 
 
+# req: gitsync, restore, pick, head
 def test_restore_default_ref_is_remote_head(git_env):
     _store_versions("gs latest", ["<p>1</p>", "<p>2</p>"])
     _save("gs latest", "<p>999</p>")  # local drift
@@ -223,6 +237,7 @@ def test_restore_default_ref_is_remote_head(git_env):
     assert _html("gs latest") == "<p>2</p>"
 
 
+# req: gitsync, restore, pick, head
 def test_restore_dashboard_round_trip(git_env):
     from queryview.dashboards import get_dashboard, upsert_dashboard
 
@@ -246,6 +261,8 @@ def _sha(name: str, ws_id: int | None = None) -> str | None:
     return d["commit_sha"]
 
 
+# req: gitsync, status, commit sha
+# req: gitsync, status, commit sha, set
 def test_commit_sha_follows_the_content_the_row_holds(git_env):
     """Save, a no-op Save, Restore and a plain edit each leave the row's commit_sha right."""
     shas = _store_versions("gs sha", ["<p>1</p>", "<p>2</p>"])
@@ -259,6 +276,7 @@ def test_commit_sha_follows_the_content_the_row_holds(git_env):
     assert _sha("gs sha") is None
 
 
+# req: gitsync, status, commit sha, set
 def test_commit_sha_of_an_imported_or_renamed_dashboard(other_instance):
     _save("gs sha in", "<p>1</p>", other_instance.id)
     sha = _run(_astore(other_instance, "gs sha in"))["sha"]
@@ -268,6 +286,7 @@ def test_commit_sha_of_an_imported_or_renamed_dashboard(other_instance):
     assert r["committed"] and _sha("gs sha moved") == r["sha"]
 
 
+# req: gitsync, status, commit sha, set
 def test_renaming_a_locally_changed_dashboard_keeps_it_not_in_git(git_env):
     """The rename commit moves the repo's copy, not the row's changed content."""
     _store_versions("gs sha drift", ["<p>1</p>"])
@@ -276,6 +295,7 @@ def test_renaming_a_locally_changed_dashboard_keeps_it_not_in_git(git_env):
     assert r["committed"] and _sha("gs sha drift2") is None
 
 
+# req: gitsync, restore, pick, missing
 def test_restore_missing_at_ref_is_404(git_env):
     _store_versions("gs exists", ["<p>1</p>"])
     with pytest.raises(GitSyncError) as e:
@@ -293,6 +313,8 @@ def _bare(tmp_path, name):
     return remote
 
 
+# req: gitsync, remote, own, isolated
+# req: gitsync, remote, none, refused
 def test_store_is_isolated_per_workspace(tmp_path, clone_base):
     """A commit in workspace A lands only in A's remote; B's stays empty; a
     workspace without a remote is 409."""
@@ -324,6 +346,7 @@ def test_store_is_isolated_per_workspace(tmp_path, clone_base):
     assert "no git remote" in str(e.value)
 
 
+# req: gitsync, remote, no git
 def test_git_missing_binary_is_gitsync_error(tmp_path, monkeypatch):
     # An empty PATH means no `git` executable: report it as a GitSyncError
     # (502, like any other git failure) rather than leaking FileNotFoundError.
@@ -337,6 +360,7 @@ def test_git_missing_binary_is_gitsync_error(tmp_path, monkeypatch):
 # --- Credentials and non-interactive behaviour -----------------------------
 
 
+# req: gitsync, remote, credential
 def test_split_credential_separates_http_userinfo():
     url = "https://x-access-token:ghp_tok@github.com/acme/repo.git"
     assert workspaces.split_credential(url) == (
@@ -345,17 +369,20 @@ def test_split_credential_separates_http_userinfo():
     )
 
 
+# req: gitsync, remote, credential
 def test_split_credential_handles_a_bare_token_and_a_port():
     sanitized, cred = workspaces.split_credential("https://ghp_tok@git.example.internal:8443/a/b.git")
     assert sanitized == "https://git.example.internal:8443/a/b.git"
     assert cred == ("ghp_tok", "")
 
 
+# req: gitsync, remote, credential
 def test_split_credential_percent_decodes():
     _, cred = workspaces.split_credential("https://user:p%40ss%2Fword@example.internal/r.git")
     assert cred == ("user", "p@ss/word")
 
 
+# req: gitsync, remote, credential
 def test_split_credential_leaves_ssh_and_plain_urls_alone():
     """`git@host` is an SSH login, not a secret — stripping it breaks the URL."""
     for url in (
@@ -367,6 +394,7 @@ def test_split_credential_leaves_ssh_and_plain_urls_alone():
         assert workspaces.split_credential(url) == (url, None)
 
 
+# req: gitsync, remote, credential, clone
 def test_credential_never_reaches_the_clone_config(monkeypatch, clone_base):
     """The URL git records must be the sanitized one, so a backup of the data
     dir carries no working credential."""
@@ -388,6 +416,7 @@ def test_credential_never_reaches_the_clone_config(monkeypatch, clone_base):
     assert not any("tok" in part for call in calls for part in call)
 
 
+# req: gitsync, remote, credential, clone
 def test_credential_helper_answers_git_from_the_environment():
     """Wiring check against real git: the helper must return what we put in the
     child's environment, for a host it has never seen."""
@@ -412,6 +441,7 @@ def test_credential_helper_answers_git_from_the_environment():
     assert "password=s3cr3t" in out
 
 
+# req: gitsync, remote, never asks
 def test_git_runs_with_a_closed_stdin():
     """Nothing git asks for can be answered, so stdin must be /dev/null rather
     than the server's — otherwise a prompt blocks the request."""
@@ -419,6 +449,7 @@ def test_git_runs_with_a_closed_stdin():
     assert _run(gitsync._git("hash-object", "--stdin")).strip() == empty_blob
 
 
+# req: gitsync, remote, timeout
 def test_git_times_out_instead_of_hanging(monkeypatch):
     monkeypatch.setattr(gitsync, "_GIT_TIMEOUT_S", 0.2)
     with pytest.raises(GitSyncError) as e:
@@ -444,6 +475,7 @@ def other_instance(git_env, wipe_workspace_entities):
     gitsync.forget(ws.id)
 
 
+# req: gitsync, commit, raced, retried
 def test_store_retries_once_when_another_instance_pushes_first(other_instance, monkeypatch, git_env):
     _save("gs racer", "<p>1</p>", other_instance.id)
     _save("gs mine", "<p>2</p>")
@@ -466,6 +498,7 @@ def test_store_retries_once_when_another_instance_pushes_first(other_instance, m
     assert "store dashboard gs racer" in log and "store dashboard gs mine" in log
 
 
+# req: gitsync, sync, imported, reply
 def test_sync_imports_what_the_repo_has(other_instance):
     from queryview.dashboards import get_dashboard, upsert_dashboard
 
@@ -481,6 +514,7 @@ def test_sync_imports_what_the_repo_has(other_instance):
     assert set(r) == {"imported", "conflicts"}
 
 
+# req: gitsync, sync, imported, folders
 def test_sync_ignores_a_leftover_queries_dir(git_env, tmp_path):
     """Files from the removed saved-queries layout are neither imported nor an error."""
 
@@ -494,6 +528,8 @@ def test_sync_ignores_a_leftover_queries_dir(git_env, tmp_path):
     assert _run(gitsync.sync(_default_ws())) == {"imported": [], "conflicts": []}
 
 
+# req: gitsync, conflict, kept, stored
+# req: gitsync, conflict, settled, either way
 def test_sync_never_overwrites_and_reports_the_conflict(other_instance):
     from queryview.dashboards import get_dashboard, upsert_dashboard
 
@@ -514,6 +550,7 @@ def test_sync_never_overwrites_and_reports_the_conflict(other_instance):
     assert clash not in gitsync.conflicts(_default_ws())
 
 
+# req: gitsync, conflict, settled, either way
 def test_restoring_settles_a_conflict(other_instance):
     from queryview.dashboards import get_dashboard, upsert_dashboard
 
@@ -529,6 +566,7 @@ def test_restoring_settles_a_conflict(other_instance):
     assert all(c["name"] != "gs clash2" for c in gitsync.conflicts(_default_ws()))
 
 
+# req: gitsync, sync, local edit, agreed
 def test_a_local_edit_on_an_unchanged_repo_copy_is_not_a_conflict(git_env):
     from queryview.dashboards import upsert_dashboard
 
@@ -541,7 +579,8 @@ def test_a_local_edit_on_an_unchanged_repo_copy_is_not_a_conflict(git_env):
     assert all(c["name"] != "gs edited" for c in r["conflicts"])
 
 
-# req: architecture/storage/strict-yaml
+# req: gitsync, layout, files
+# req: storage, files, strict, folder
 @pytest.mark.parametrize(
     "meta, said", [("name: other\n", "meta.yaml: unknown key 'name'"), ("- x\n", "meta.yaml must be a mapping")]
 )
@@ -555,6 +594,7 @@ def test_a_meta_yaml_holds_params_only(meta, said):
     assert "meta.yaml" not in dashboard_to_files(d)
 
 
+# req: gitsync, layout, files
 def test_dashboard_params_round_trip_through_meta_yaml():
     params = [
         {"name": "table", "kind": "identifier", "default": "none", "options_query": "SELECT name FROM system.tables"},
@@ -568,12 +608,14 @@ def test_dashboard_params_round_trip_through_meta_yaml():
     assert "meta.yaml" not in dashboard_to_files({**d, "params": []})
 
 
+# req: gitsync, layout, broken folder, malformed
 def test_malformed_dashboard_params_are_rejected():
     files = {"meta.yaml": "name: p\nparams:\n- name: x\n  kind: nope\n", "dashboard.html": "", "queries.yaml": ""}
     with pytest.raises(GitSyncError):
         dashboard_from_files(files)
 
 
+# req: gitsync, sync, removed here, agreed
 def test_a_dashboard_removed_here_is_not_imported_back(git_env):
     """Gone locally while the repo's copy is the one we last agreed on: a local
     change, so a sync leaves it gone."""
@@ -595,6 +637,7 @@ def test_a_dashboard_removed_here_is_not_imported_back(git_env):
     assert _html("gs gone") is None
 
 
+# req: gitsync, restore, pick, head
 def test_restore_by_branch_name_reads_remote_not_stale_local(git_env, tmp_path):
     """A branch *name* resolves against origin/: the local branch only moves
     on store, so after an outside push it is behind the fetched remote."""
@@ -626,6 +669,7 @@ def _remove_from_remote(remote, tmp_path, relpath: str) -> None:
     _hand_edit(remote, tmp_path, lambda wd: (wd / relpath).unlink())
 
 
+# req: gitsync, layout, broken folder, missing
 def test_restore_of_a_dashboard_missing_a_file_is_404(git_env, tmp_path):
     """A dashboard dir is readable only with both required files: a hand-edited
     repo missing one must not restore the rest over the local dashboard."""
@@ -645,6 +689,7 @@ def test_restore_of_a_dashboard_missing_a_file_is_404(git_env, tmp_path):
     assert d is not None and d["html"] == "<html>v2</html>" and d["queries"] == {"q": "SELECT 2"}
 
 
+# req: gitsync, layout, broken folder, missing
 def test_sync_skips_a_dashboard_missing_a_file(git_env, other_instance, tmp_path):
     from queryview.dashboards import get_dashboard, upsert_dashboard
 
@@ -658,6 +703,8 @@ def test_sync_skips_a_dashboard_missing_a_file(git_env, other_instance, tmp_path
     assert _run(get_dashboard("gs halfdash", _default_ws_id())) is None
 
 
+# req: gitsync, layout, files
+# req: gitsync, restore, pick, missing
 def test_restore_reads_a_dashboard_without_meta_yaml(git_env, tmp_path):
     from queryview.dashboards import upsert_dashboard
 
@@ -678,6 +725,7 @@ def test_restore_reads_a_dashboard_without_meta_yaml(git_env, tmp_path):
     assert e.value.status == 404 and str(e.value) == "dashboard 'gs nometa' not found at no-such-ref"
 
 
+# req: gitsync, conflict, kept, old kind
 def test_conflicts_of_a_kind_that_no_longer_exists_are_not_reported(git_env):
     """A state file from before only dashboards synced may list other kinds;
     nothing could settle those, so they must not show under the warning."""
@@ -723,6 +771,7 @@ def _dash(name: str, html: str) -> dict:
     return {"name": name, "html": html, "queries": {"q": "SELECT 1"}, "params": []}
 
 
+# req: gitsync, commit, dashboard, own folder
 def test_save_commits_current_content(git_env):
     r = _run(gitsync.save(_default_ws(), _dash("ua save", "<p>v1</p>")))
     assert r["committed"] is True
@@ -730,12 +779,14 @@ def test_save_commits_current_content(git_env):
     assert _html("ua save") == "<p>v1</p>"
 
 
+# req: gitsync, remote, none, row alone
 def test_save_unconfigured_only_writes_db():
     r = _run(gitsync.save(_default_ws(), _dash("ua local", "<p>l</p>")))
     assert r["committed"] is False
     assert _html("ua local") == "<p>l</p>"
 
 
+# req: gitsync, commit, failed, rolled back
 def test_save_push_refused_leaves_db_and_clone(git_env):
     _run(gitsync.save(_default_ws(), _dash("ua refused", "<p>old</p>")))
     _refuse_pushes(git_env)
@@ -745,6 +796,7 @@ def test_save_push_refused_leaves_db_and_clone(git_env):
     assert _clone_matches_origin()
 
 
+# req: gitsync, commit, rename, moved
 def test_rename_moves_folder_in_one_commit(git_env):
     _run(gitsync.save(_default_ws(), _dash("ua sales", "<p>s</p>")))
     before = _remote_log(git_env).count("\n")
@@ -762,6 +814,7 @@ def test_rename_moves_folder_in_one_commit(git_env):
     assert _html("ua sales") is None and _html("ua sales 2026") == "<p>s</p>"
 
 
+# req: gitsync, commit, rename, moved
 def test_rename_changing_only_the_case(git_env):
     """A case-insensitive filesystem (macOS, Windows) refuses that `git mv` outright."""
     _run(gitsync.save(_default_ws(), _dash("ua coverage", "<p>c</p>")))
@@ -773,6 +826,7 @@ def test_rename_changing_only_the_case(git_env):
     assert _html("ua coverage") is None and _html("UA Coverage") == "<p>c</p>"
 
 
+# req: gitsync, commit, rename, moved
 def test_case_only_rename_leaves_a_dashboard_named_like_its_temp_folder(git_env):
     _run(gitsync.save(_default_ws(), _dash("ua reach", "<p>c</p>")))
     _run(gitsync.save(_default_ws(), _dash("ua reach.renaming", "<p>other</p>")))
@@ -789,6 +843,7 @@ def test_case_only_rename_leaves_a_dashboard_named_like_its_temp_folder(git_env)
     assert "<p>c</p>" in shown
 
 
+# req: gitsync, commit, rename, not in repo
 def test_rename_never_committed_makes_no_commit(git_env):
     _save("ua draft", "<p>d</p>")
     r = _run(gitsync.rename(_default_ws(), "ua draft", "ua draft 2"))
@@ -797,6 +852,7 @@ def test_rename_never_committed_makes_no_commit(git_env):
     assert _html("ua draft 2") == "<p>d</p>"
 
 
+# req: gitsync, commit, rename, taken
 def test_rename_to_taken_name_is_409(git_env):
     _run(gitsync.save(_default_ws(), _dash("ua a", "<p>a</p>")))
     _save("ua b", "<p>b</p>")
@@ -812,12 +868,14 @@ def test_rename_to_taken_name_is_409(git_env):
     assert _html("ua a") == "<p>a</p>" and _html("ua b") == "<p>b</p>"
 
 
+# req: gitsync, commit, rename, taken
 def test_rename_missing_is_404(git_env):
     with pytest.raises(GitSyncError) as e:
         _run(gitsync.rename(_default_ws(), "ua none", "ua none 2"))
     assert e.value.status == 404
 
 
+# req: gitsync, commit, failed, rolled back
 def test_rename_push_refused_rolls_back(git_env):
     _run(gitsync.save(_default_ws(), _dash("ua rb", "<p>r</p>")))
     _refuse_pushes(git_env)
@@ -827,6 +885,7 @@ def test_rename_push_refused_rolls_back(git_env):
     assert _clone_matches_origin()
 
 
+# req: gitsync, commit, rename, conflict
 def test_rename_moves_conflict(other_instance):
     _run(gitsync.save(_default_ws(), _dash("ua clash", "<p>mine</p>")))
     _run(gitsync.sync(other_instance))
@@ -841,6 +900,7 @@ def test_rename_moves_conflict(other_instance):
     assert [c["name"] for c in _run(gitsync.sync(_default_ws()))["conflicts"]] == ["ua clash 2"]
 
 
+# req: gitsync, commit, delete, gone
 def test_delete_removes_folder_in_one_commit(git_env):
     _run(gitsync.save(_default_ws(), _dash("ua gone", "<p>g</p>")))
     r = _run(gitsync.delete(_default_ws(), "ua gone"))
@@ -852,6 +912,7 @@ def test_delete_removes_folder_in_one_commit(git_env):
     assert _html("ua gone") is None
 
 
+# req: gitsync, commit, failed, rolled back
 def test_delete_push_refused_keeps_row(git_env):
     _run(gitsync.save(_default_ws(), _dash("ua keep", "<p>k</p>")))
     _refuse_pushes(git_env)
@@ -861,18 +922,21 @@ def test_delete_push_refused_keeps_row(git_env):
     assert _clone_matches_origin()
 
 
+# req: gitsync, commit, delete, gone
 def test_delete_missing_is_404(git_env):
     with pytest.raises(GitSyncError) as e:
         _run(gitsync.delete(_default_ws(), "ua none"))
     assert e.value.status == 404
 
 
+# req: gitsync, remote, none, row alone
 def test_delete_unconfigured_only_touches_db():
     _save("ua local del", "<p>x</p>")
     assert _run(gitsync.delete(_default_ws(), "ua local del"))["committed"] is False
     assert _html("ua local del") is None
 
 
+# req: gitsync, commit, raced, retried
 def test_save_retries_when_the_remote_cannot_lock_the_ref(git_env):
     """A concurrent push can also surface as the remote failing to lock the
     branch ('[remote rejected] … failed to update ref'): that is the same race."""
@@ -888,6 +952,7 @@ def test_save_retries_when_the_remote_cannot_lock_the_ref(git_env):
     assert "store dashboard ua lock" in _remote_log(git_env)
 
 
+# req: gitsync, commit, raced, retried
 def test_save_outlasts_several_racing_pushes(git_env, monkeypatch):
     """Many instances pushing to one branch: each retry waits a random,
     growing delay so the losers of one round do not all collide again."""
@@ -909,6 +974,7 @@ def test_save_outlasts_several_racing_pushes(git_env, monkeypatch):
     assert all(0 <= w <= gitsync._BACKOFF_S * 2**i for i, w in enumerate(waits))
 
 
+# req: gitsync, commit, dashboard, own folder
 def test_unchanged_save_ignores_a_stray_file_in_the_clone(git_env):
     _run(gitsync.save(_default_ws(), _dash("ua stray", "<p>s</p>")))
     (gitsync._workdir(_default_ws()) / "stray.txt").write_text("left by a killed process")
@@ -917,6 +983,7 @@ def test_unchanged_save_ignores_a_stray_file_in_the_clone(git_env):
     assert "stray.txt" not in _repo_files(git_env)
 
 
+# req: gitsync, commit, rename, moved
 def test_rename_ignores_a_stray_target_dir_in_the_clone(git_env):
     _run(gitsync.save(_default_ws(), _dash("ua src", "<p>s</p>")))
     stray = gitsync._workdir(_default_ws()) / dashboard_reldir("ua dst")
@@ -936,6 +1003,7 @@ def _legacy(wd: Path, folder: str, meta: str) -> None:
     (d / "queries.yaml").write_text("{}\n", encoding="utf-8")
 
 
+# req: gitsync, layout, folder name, encoded
 def test_the_folder_names_the_dashboard(git_env, tmp_path):
     _run(gitsync.save(_default_ws(), _dash("fn seed", "<p>s</p>")))  # an empty remote has no main
     _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn folder", "{}\n"))
@@ -944,6 +1012,7 @@ def test_the_folder_names_the_dashboard(git_env, tmp_path):
     assert _html("fn folder") == "<p>l</p>"
 
 
+# req: gitsync, layout, folder name, encoded
 def test_a_folder_slug_would_not_write_is_skipped(git_env, tmp_path, caplog):
     _run(gitsync.save(_default_ws(), _dash("fn seed", "<p>s</p>")))
     _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn%41", "name: fnA\n"))
@@ -952,7 +1021,7 @@ def test_a_folder_slug_would_not_write_is_skipped(git_env, tmp_path, caplog):
     assert "dashboards/fn%41" in caplog.text  # said, not silent
 
 
-# req: architecture/storage/strict-yaml
+# req: storage, files, strict, folder
 def test_a_folder_whose_meta_yaml_has_an_unknown_key_is_not_imported(git_env, tmp_path):
     _run(gitsync.save(_default_ws(), _dash("fn seed", "<p>s</p>")))
     _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn num", "name: 2024\n"))
@@ -960,6 +1029,7 @@ def test_a_folder_whose_meta_yaml_has_an_unknown_key_is_not_imported(git_env, tm
     assert _html("fn num") is None
 
 
+# req: gitsync, layout, broken folder, renamed
 def test_a_dashboard_whose_repo_folder_is_refused_still_renames(git_env, tmp_path):
     _run(gitsync.save(_default_ws(), _dash("fn held", "<p>h</p>")))
     meta = Path("dashboards") / "fn held" / "meta.yaml"
@@ -968,11 +1038,13 @@ def test_a_dashboard_whose_repo_folder_is_refused_still_renames(git_env, tmp_pat
     assert _html("fn moved") == "<p>h</p>" and _html("fn held") is None
 
 
+# req: gitsync, layout, files
 def test_a_params_free_dashboard_has_no_meta_yaml(git_env):
     _run(gitsync.save(_default_ws(), _dash("fn plain", "<p>p</p>")))
     assert f"{dashboard_reldir('fn plain')}/meta.yaml" not in _repo_files(git_env)
 
 
+# req: gitsync, commit, rename, moved
 def test_renaming_an_older_folder_reads_under_the_new_name(other_instance, git_env, tmp_path):
     _run(gitsync.save(_default_ws(), _dash("fn seed", "<p>s</p>")))
     _hand_edit(git_env, tmp_path, lambda wd: _legacy(wd, "fn old", "{}\n"))
@@ -983,6 +1055,8 @@ def test_renaming_an_older_folder_reads_under_the_new_name(other_instance, git_e
     assert {"kind": "dashboard", "name": "fn old"} not in imported
 
 
+# req: gitsync, layout, case twin, checked
+# req: gitsync, layout, too long, checked
 def test_save_refuses_a_case_twin_and_an_overlong_name(git_env):
     _run(gitsync.save(_default_ws(), _dash("nc Sales", "<p>a</p>")))
     before = _remote_log(git_env)
@@ -993,6 +1067,7 @@ def test_save_refuses_a_case_twin_and_an_overlong_name(git_env):
     assert _remote_log(git_env) == before
 
 
+# req: gitsync, layout, case twin, checked
 def test_save_without_a_remote_refuses_them_too():
     _run(gitsync.save(_default_ws(), _dash("nc Local", "<p>a</p>")))
     with pytest.raises(GitSyncError) as e:
@@ -1000,6 +1075,7 @@ def test_save_without_a_remote_refuses_them_too():
     assert e.value.status == 409 and _html("nc local") is None
 
 
+# req: gitsync, layout, case twin, existing
 def test_an_existing_twin_can_still_be_saved():
     _save("nc Pair", "<p>1</p>")
     _save("nc pair", "<p>2</p>")
@@ -1010,6 +1086,8 @@ def test_an_existing_twin_can_still_be_saved():
         _run(delete_dashboard("nc pair", workspace_id=_default_ws_id()))
 
 
+# req: gitsync, layout, case twin, checked
+# req: gitsync, layout, too long, checked
 def test_rename_refuses_a_twin_of_another_dashboard(git_env):
     _run(gitsync.save(_default_ws(), _dash("nc One", "<p>1</p>")))
     _run(gitsync.save(_default_ws(), _dash("nc two", "<p>2</p>")))
@@ -1020,6 +1098,7 @@ def test_rename_refuses_a_twin_of_another_dashboard(git_env):
     assert _html("nc two") == "<p>2</p>"
 
 
+# req: gitsync, layout, case twin, checked
 def test_rename_without_a_remote_refuses_a_twin():
     _save("nc Solo", "<p>1</p>")
     _save("nc duo", "<p>2</p>")
@@ -1028,6 +1107,7 @@ def test_rename_without_a_remote_refuses_a_twin():
     assert e.value.status == 409 and _html("nc duo") == "<p>2</p>"
 
 
+# req: gitsync, layout, case twin, checked
 def test_a_twin_another_instance_pushed_is_seen(other_instance, git_env):
     _run(gitsync.save(other_instance, _dash("nc Remote", "<p>r</p>")))
     with pytest.raises(GitSyncError) as e:
@@ -1035,6 +1115,7 @@ def test_a_twin_another_instance_pushed_is_seen(other_instance, git_env):
     assert e.value.status == 409 and _html("nc remote") is None
 
 
+# req: gitsync, layout, case twin, checked
 def test_a_save_cannot_add_a_twin_of_a_folder_the_repo_holds(other_instance, git_env):
     """A case-only rename elsewhere leaves this instance its old row: saving
     that row must not put a second folder beside the renamed one."""
@@ -1049,6 +1130,7 @@ def test_a_save_cannot_add_a_twin_of_a_folder_the_repo_holds(other_instance, git
     assert f"{dashboard_reldir('ft sales')}/queries.yaml" not in _repo_files(git_env)
 
 
+# req: gitsync, layout, case twin, existing
 def test_twin_folders_the_repo_already_holds_can_both_be_saved(git_env, tmp_path):
     _run(gitsync.save(_default_ws(), _dash("ft seed", "<p>s</p>")))
     _hand_edit(git_env, tmp_path, lambda wd: [_legacy(wd, f, "{}\n") for f in ("ft Pair", "ft pair")])
@@ -1060,6 +1142,7 @@ def test_twin_folders_the_repo_already_holds_can_both_be_saved(git_env, tmp_path
             _run(delete_dashboard(name, workspace_id=_default_ws_id()))
 
 
+# req: gitsync, restore, pick, twin
 def test_restore_refuses_a_twin_of_a_saved_dashboard(git_env):
     old = _run(gitsync.save(_default_ws(), _dash("ft Back", "<p>1</p>")))["sha"]
     _run(gitsync.delete(_default_ws(), "ft Back"))
@@ -1086,6 +1169,7 @@ def _local_hook(name: str, ws_id: int | None = None) -> dict | None:
     return _run(hooks.get_hook(name, ws_id or _default_ws_id()))
 
 
+# req: gitsync, hooks, commit, folder
 def test_save_hook_commits_its_folder(git_env):
     r = _run(gitsync.save_hook(_default_ws(), _hook("gh_save", env=["A"])))
     assert r["committed"] is True
@@ -1095,11 +1179,13 @@ def test_save_hook_commits_its_folder(git_env):
     assert (_local_hook("gh_save") or {}).get("env") == ["A"]
 
 
+# req: gitsync, remote, none, row alone
 def test_save_hook_unconfigured_only_writes_db():
     r = _run(gitsync.save_hook(_default_ws(), _hook("gh_local")))
     assert r["committed"] is False and _local_hook("gh_local") is not None
 
 
+# req: gitsync, hooks, commit, folder
 def test_rename_hook_moves_its_folder(git_env):
     _run(gitsync.save_hook(_default_ws(), _hook("gh_old")))
     assert _run(gitsync.rename_hook(_default_ws(), "gh_old", "gh_new"))["committed"] is True
@@ -1108,6 +1194,7 @@ def test_rename_hook_moves_its_folder(git_env):
     assert _local_hook("gh_old") is None and _local_hook("gh_new") is not None
 
 
+# req: gitsync, hooks, commit, folder
 def test_rename_hook_onto_existing(git_env):
     _run(gitsync.save_hook(_default_ws(), _hook("gh_a")))
     _run(gitsync.save_hook(_default_ws(), _hook("gh_b")))
@@ -1116,6 +1203,7 @@ def test_rename_hook_onto_existing(git_env):
     assert e.value.status == 409 and "hooks/gh_a/hook.py" in _repo_files(git_env)
 
 
+# req: gitsync, hooks, commit, folder
 def test_delete_hook_removes_its_folder(git_env):
     _run(gitsync.save_hook(_default_ws(), _hook("gh_del")))
     assert _run(gitsync.delete_hook(_default_ws(), "gh_del"))["committed"] is True
@@ -1125,6 +1213,7 @@ def test_delete_hook_removes_its_folder(git_env):
     assert e.value.status == 404
 
 
+# req: gitsync, hooks, sync, checked
 def test_merge_imports_hook(other_instance):
     _run(gitsync.save_hook(other_instance, _hook("gh_in", every=120)))
     r = _run(gitsync.sync(_default_ws()))
@@ -1133,6 +1222,7 @@ def test_merge_imports_hook(other_instance):
     assert (got.get("script"), got.get("every")) == (HOOK, 120)
 
 
+# req: gitsync, hooks, sync, checked
 def test_merge_keeps_local_hook(other_instance):
     _run(gitsync.save_hook(_default_ws(), _hook("gh_keep")))
     _run(gitsync.save_hook(other_instance, _hook("gh_keep", every=900)))
@@ -1141,6 +1231,7 @@ def test_merge_keeps_local_hook(other_instance):
     assert all(e["name"] != "gh_keep" for e in r["imported"] + r["conflicts"])
 
 
+# req: gitsync, hooks, sync, checked
 def test_merge_skips_hook_deleted_here(git_env):
     _run(gitsync.save_hook(_default_ws(), _hook("gh_gone")))
     _run(hooks.delete_hook("gh_gone", workspace_id=_default_ws_id()))  # outside git, as an unsynced Delete
@@ -1148,6 +1239,7 @@ def test_merge_skips_hook_deleted_here(git_env):
     assert _local_hook("gh_gone") is None
 
 
+# req: gitsync, hooks, sync, checked
 def test_merge_skips_invalid_hook(git_env, tmp_path):
     def add(wd: Path) -> None:
         for name, meta in (("gh_bad", "every: 5\n"), ("gh_half", None)):
@@ -1169,7 +1261,8 @@ def _local_sql(name: str) -> str | None:
     return s["script"] if s else None
 
 
-# req: architecture/api/scripts-api
+# req: scripts, save, api
+# req: gitsync, scripts, commit, folder
 def test_script_save_rename_delete_commit(git_env, default_ws_id):
     ws = _default_ws()
     assert _run(gitsync.save_script(ws, {"name": "load", "script": "SELECT 1"}))["committed"] is True
@@ -1186,7 +1279,8 @@ def test_script_save_rename_delete_commit(git_env, default_ws_id):
     assert _local_sql("load2") is None
 
 
-# req: architecture/api/scripts-api
+# req: scripts, save, api
+# req: gitsync, scripts, sync, checked
 def test_sync_imports_missing_script_only(git_env, default_ws_id, tmp_path):
     _run(gitsync.save_script(_default_ws(), {"name": "kept", "script": "SELECT 'local'"}))
 
@@ -1208,7 +1302,8 @@ def test_sync_imports_missing_script_only(git_env, default_ws_id, tmp_path):
     assert _local_sql("a b") is None and _local_sql("blank") is None
 
 
-# req: architecture/api/scripts-api
+# req: scripts, save, api
+# req: gitsync, commit, failed, rolled back
 def test_save_refused_by_remote_stores_nothing(git_env, default_ws_id):
     _run(gitsync.save_script(_default_ws(), {"name": "load", "script": "SELECT 1"}))
     _refuse_pushes(git_env)
@@ -1235,7 +1330,7 @@ def _remote_file(remote, name: str, file: str) -> str:
     ).stdout
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage, upgrade, script, repo
 def test_upgrade_rewrites_and_pushes_a_current_dashboard(git_env):
     _store_legacy(_default_ws(), "gs legacy")
     _store_legacy(_default_ws(), "gs legacy two")
@@ -1253,7 +1348,7 @@ def test_upgrade_rewrites_and_pushes_a_current_dashboard(git_env):
     assert "gs legacy" not in _run(gitsync.upgrade_legacy(_default_ws()))  # nothing left to rewrite
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage, upgrade, script, skipped
 def test_upgrade_skips_a_locally_edited_dashboard(git_env):
     _store_legacy(_default_ws(), "gs legacy edited")
     before = _remote_log(git_env)
@@ -1267,7 +1362,7 @@ def test_upgrade_skips_a_locally_edited_dashboard(git_env):
     assert _html("gs legacy edited") == "<p>local</p>"
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage, upgrade, script, skipped
 def test_upgrade_skips_a_dashboard_the_remote_moved_past(other_instance, git_env):
     _store_legacy(_default_ws(), "gs legacy moved")
     _run(gitsync.sync(other_instance))
@@ -1277,7 +1372,7 @@ def test_upgrade_skips_a_dashboard_the_remote_moved_past(other_instance, git_env
     assert "sql: SELECT 1" in _remote_file(git_env, "gs legacy moved", "queries.yaml")
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage, upgrade, script, repo
 def test_upgrade_rewrites_the_repo_copy_of_a_dashboard_imported_with_new_keys(other_instance, git_env):
     _store_legacy(other_instance, "gs legacy imported")  # an older QueryView wrote the repo
     _run(gitsync.sync(_default_ws()))  # this one imports it: the row already has the new keys
@@ -1286,7 +1381,7 @@ def test_upgrade_rewrites_the_repo_copy_of_a_dashboard_imported_with_new_keys(ot
     assert "query: SELECT 1" in _remote_file(git_env, "gs legacy imported", "queries.yaml")
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage, upgrade, script, untouched
 def test_upgrade_leaves_a_dashboard_without_old_keys_as_written(git_env):
     _save("gs current keys", "<p>1</p>")
     _run(_astore(_default_ws(), "gs current keys"))
@@ -1295,7 +1390,7 @@ def test_upgrade_leaves_a_dashboard_without_old_keys_as_written(git_env):
     assert _remote_log(git_env) == before
 
 
-# req: architecture/storage/upgrade-query-keys
+# req: storage, upgrade, script, row
 def test_upgrade_without_a_remote_rewrites_the_row():
     ws = _default_ws()
     _run(upsert_dashboard("gs legacy local", "<p>1</p>", _LEGACY_QUERIES, _LEGACY_PARAMS, workspace_id=ws.id))
@@ -1304,7 +1399,8 @@ def test_upgrade_without_a_remote_rewrites_the_row():
     _run(delete_dashboard("gs legacy local", workspace_id=ws.id))
 
 
-# req: architecture/storage/legacy-sql-keys
+# req: storage, upgrade, old keys, repo
+# req: storage, upgrade, old keys, refused
 def test_a_repo_folder_reads_the_old_keys_and_an_agents_folder_refuses_them():
     files = {"dashboard.html": "", "queries.yaml": "q:\n  connection: warehouse\n  sql: SELECT 1\n"}
     read = dashboard_from_files(files, legacy=True)

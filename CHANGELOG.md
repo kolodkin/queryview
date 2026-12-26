@@ -11,6 +11,10 @@ version, anything else the patch version.
 
 ### Added
 
+- Explorer: a **Where** box beside **Order by** filters the table's rows by a
+  condition you type (`total > 100`, or `n.source = 'inferred'` on Neo4j). The
+  URL carries it; opened from a link, it waits for Enter. See
+  [explorer.md](./docs/user_guide/explorer.md#browsing-behavior).
 - Graph: **Fit** brings the drawing back into view, and captions keep their
   size on screen at any zoom; relationship labels hide below 60% zoom. A
   neighbourhood graph gets an **Aggregate** switch beside the view buttons and
@@ -26,7 +30,7 @@ version, anything else the patch version.
 - GraphQL connections: an API's URL with a header secret or OAuth client
   credentials. The Explorer lists root query fields, queries page by their
   declared variables, and mutations run from Scripts. See
-  [graphql.md](./docs/architecture/graphql.md).
+  [specs/graphql.md](./docs/specs/graphql.md).
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
 - Explorer: a Postgres, MySQL or SQLite table whose primary key a foreign key
@@ -53,7 +57,10 @@ version, anything else the patch version.
   instead of opening one each, and GraphQL requests share one HTTP client: a
   query no longer pays the connect and TLS round trips. Reads and scripts hold
   separate connections, and nothing a call left behind survives to the next.
-  See [connections.md](./docs/architecture/connections.md#held-connections).
+  See [connect.md](./docs/specs/connect.md#held-connections).
+- Graph: nodes are drawn with a diagonal gradient of their color, and a
+  relationship fades from the color of one end to that of the other, on a
+  dark gray wash over the page's color.
 - Explorer: picking a row of a neighbourhood graph draws its neighbourhood in
   place of what was drawn; turn on **Aggregate** to add to it, as before.
 - **Execute** on a federated dashboard re-runs every query, not only the edited
@@ -77,10 +84,33 @@ version, anything else the patch version.
   replaced by the landing page.
 - A Neo4j graph with many labels lists them in the Explorer in one round trip
   per 500 labels, not one per label.
+- A hook that prints more than 1 KB no longer fails: its `print` output is
+  dropped, as documented.
+- A hook's `fetch` stops after 10 s in all; a server sending its answer slowly
+  could hold it until the run's 60 s limit.
+- After a change of encryption key, a workspace with a git remote no longer
+  answers every request with a 500: it works as one without a remote until you
+  enter the remote again.
 - A `<qv-param>` on a text value with line breaks shows a multi-line box.
   Leaving the one-line box joined the lines and stored the result.
 - A SQLite file that fails to open no longer leaves aiosqlite's worker thread
   to die with "Event loop is closed".
+
+### Security
+
+- **Breaking:** the agent is held to `AGENT_FILE_PATHS` on an armed session's own
+  connection too, not only on one it names. On a DuckDB or SQLite file outside
+  the list, a DuckDB folder or `:memory:`, `run_query`, `run_script`,
+  `run_dashboard`, `push_script`, `push_dashboard` and `open_explorer` are
+  refused, and `session_info` names no tables. Before, a script there could even
+  `ATTACH` and create another file. List the file or its folder to let the agent
+  work on it. See
+  [connect.md](./docs/user_guide/connect.md#agent-file-paths).
+- The agent's `run_hook` no longer reads DuckDB and SQLite files outside
+  `AGENT_FILE_PATHS`: a script's `query()` on such a saved connection is now
+  refused, on every one when the variable is unset. **Run now** and scheduled
+  hooks still use any saved connection. See
+  [specs/mcp.md](./docs/specs/mcp.md#agent-file-paths).
 
 ## [0.1.0] - 2026-12-21
 
@@ -94,7 +124,7 @@ run `statement`.
   QueryView stopped, that rewrites stored dashboards under the new keys and,
   in a synced workspace, commits and pushes them as one commit. It skips a dashboard
   edited locally or behind the remote; that one gets the new keys on its next
-  Save. See [storage.md](./docs/architecture/storage.md#renamed-keys).
+  Save. See [specs/storage.md](./docs/specs/storage.md#renamed-keys).
 
 ### Changed
 
@@ -119,7 +149,7 @@ run `statement`.
   as `unknown key 'theme'`. A `name` in a `meta.yaml` and a dashboard
   document's top-level `connection`, ignored before, are refused: remove
   them. A param with an unknown key is refused on **Save** and in an
-  agent's push too. See [storage.md](./docs/architecture/storage.md#strict-yaml).
+  agent's push too. See [specs/storage.md](./docs/specs/storage.md#strict-yaml).
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
 

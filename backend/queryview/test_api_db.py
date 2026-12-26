@@ -27,6 +27,7 @@ def _row(sid: str) -> sessions.SessionRec:
     return rec
 
 
+# req: connect, add, checked
 def test_connect_unknown_type_is_400():
     c = TestClient(app)
     r = c.post("/api/db/connect", json={"type": "nope", "name": "x", "host": "h", "port": 1})
@@ -34,6 +35,7 @@ def test_connect_unknown_type_is_400():
     assert "unknown" in r.json()["message"].lower()
 
 
+# req: connect, add, checked
 def test_connect_validation_error_is_400():
     c = TestClient(app)
     r = c.post("/api/db/connect", json={"type": "clickhouse", "name": "x"})  # no host
@@ -45,6 +47,7 @@ def test_old_clickhouse_path_is_gone():
     assert c.post("/api/clickhouse/connect", json={}).status_code == 404
 
 
+# req: scripts, run, all, refused
 @pytest.mark.parametrize(
     "method, path, body",
     [
@@ -65,6 +68,7 @@ def test_gated_routes_without_session_are_409(method, path, body):
     assert r.json()["ok"] is False
 
 
+# req: scripts, run, all, refused
 def test_execute_requires_sql():
     c = TestClient(app)
     r = c.post("/api/db/execute", json={"script": "   "})
@@ -72,6 +76,7 @@ def test_execute_requires_sql():
     assert r.json()["ok"] is False
 
 
+# req: scripts, run, all, route
 def test_execute_runs_a_script_per_statement(tmp_path):
     c = TestClient(app, headers={"X-QV-Session": "exec-script-test"})
     path = str(tmp_path / "exec.duckdb")
@@ -95,7 +100,7 @@ def test_execute_runs_a_script_per_statement(tmp_path):
     assert all(isinstance(x["elapsed_ms"], int) for x in results)
 
 
-# req: architecture/api/session-scoped-api
+# req: connect, add, replace, new
 def test_connect_marked_new_refuses_a_saved_name_until_sent_without():
     c = TestClient(app, headers={"X-QV-Session": "new-flag-test"})
     body = {"type": "duckdb", "name": "", "path": ":memory:", "new": True}  # blank: saved as "duckdb"
@@ -110,7 +115,7 @@ def test_connect_marked_new_refuses_a_saved_name_until_sent_without():
     assert c.post("/api/db/connect", json={**body, "name": "nf-session", "session": True}).json()["ok"]
 
 
-# req: architecture/api/session-scoped-api
+# req: session, api, header
 def test_session_only_connect_lists_for_its_session_only():
     c = TestClient(app, headers={"X-QV-Session": "session-only-test"})
     other = TestClient(app, headers={"X-QV-Session": "session-only-other"})
@@ -123,7 +128,7 @@ def test_session_only_connect_lists_for_its_session_only():
     assert "so-duck" not in {x["name"] for x in other.get("/api/db/connections").json()["connections"]}
 
 
-# req: architecture/api/session-scoped-api
+# req: explorer, folder, gone, nearest
 def test_folder_connection_lands_on_root_with_tables_and_union(tmp_path):
     for name in ("a.csv", "b.csv"):
         (tmp_path / name).write_text("id\n1\n")
@@ -158,6 +163,7 @@ def test_folder_connection_lands_on_root_with_tables_and_union(tmp_path):
     assert _row(sid).database == "."
 
 
+# req: explorer, folder, max entries, level
 def test_folder_lists_are_cut_at_the_explorer_max_entries(tmp_path):
     for i in range(1, 13):
         (tmp_path / f"f{i:02d}.csv").write_text("id\n1\n")
@@ -178,6 +184,7 @@ def test_folder_lists_are_cut_at_the_explorer_max_entries(tmp_path):
     assert len(r["databases"]) == 13 and r.get("databases_truncated") is None
 
 
+# req: explorer, folder, root gone, no file
 def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(tmp_path):
     root = tmp_path / "exports"
     root.mkdir()
@@ -194,7 +201,9 @@ def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(t
     assert not root.exists()
 
 
-# req: architecture/api/session-scoped-api
+# req: explorer, folder, reach, checked
+# req: explorer, folder, gone, nearest
+# req: explorer, folder, max entries, level
 def test_folders_past_the_limit_stay_reachable_by_path(tmp_path):
     root = tmp_path / "root"
     for i in range(1, 13):
@@ -274,7 +283,8 @@ def test_reopening_a_picker_less_connection_goes_back_to_its_last_table(tmp_path
     assert c.get("/api/session").json()["table"] == "refunds"
 
 
-# req: architecture/api/session-scoped-api
+# req: query, timeout, applies, session
+# req: query, timeout, applies, out of range
 def test_requests_run_within_the_session_query_timeout(monkeypatch, tmp_path):
     """The **Timeout** chip's value in the session's `ui` blob reaches the
     driver on the connect probe and on each query; a value the chip could not
@@ -313,7 +323,7 @@ def test_requests_run_within_the_session_query_timeout(monkeypatch, tmp_path):
     assert seen == [("test", 45), ("list", 45), ("query", 45), *[("query", 30)] * 4]
 
 
-# req: architecture/connections/held-connections
+# req: connect, held, separate
 def test_a_driver_call_runs_for_the_session_that_asked(monkeypatch, tmp_path):
     """Each session's query reaches the driver naming that session, which is
     whose held connection it may use."""
@@ -333,7 +343,7 @@ def test_a_driver_call_runs_for_the_session_that_asked(monkeypatch, tmp_path):
     assert seen == sids
 
 
-# req: architecture/connections/held-dropped
+# req: connect, held, closed, database
 def test_selecting_another_database_closes_the_sessions_held_connections(monkeypatch, tmp_path):
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "c.csv").write_text("id\n1\n")
@@ -362,7 +372,7 @@ def _duck(tmp_path, sid: str) -> TestClient:
     return c
 
 
-# req: architecture/dashboards/runqueries
+# req: dashboard, run, columns
 def test_runqueries_with_params_returns_resolved_params(tmp_path):
     c = _duck(tmp_path, "params-run")
     r = c.post("/api/runqueries", json={"queries": {"q": "SELECT {r} AS v"}, "params": REGION, "values": {"r": "us"}})
@@ -371,7 +381,7 @@ def test_runqueries_with_params_returns_resolved_params(tmp_path):
     assert r.json()["params"] == [{"name": "r", "kind": "value", "options": ["eu", "us"], "value": "us"}]
 
 
-# req: architecture/dashboards/runqueries
+# req: dashboard, run, no queries
 def test_runqueries_with_params_allows_no_queries(tmp_path):
     c = _duck(tmp_path, "params-empty")
     r = c.post("/api/runqueries", json={"queries": {}, "params": REGION})
@@ -379,7 +389,19 @@ def test_runqueries_with_params_allows_no_queries(tmp_path):
     assert r.json()["results"] == {} and r.json()["params"][0]["value"] == "eu"
 
 
-# req: architecture/dashboards/runqueries
+# req: storage, upgrade, old keys, read
+def test_runqueries_reads_the_old_keys(tmp_path):
+    c = _duck(tmp_path, "old-keys-run")
+    body = {
+        "queries": {"q": {"connection": "old-keys-run", "sql": "SELECT {r} AS v"}},
+        "params": [{"name": "r", "options_sql": "SELECT 'eu'", "connection": "old-keys-run"}],
+    }
+    r = c.post("/api/runqueries", json=body)
+    assert r.status_code == 200, r.text
+    assert r.json()["results"] == {"q": {"v": ["eu"]}}
+
+
+# req: dashboard, run, as written
 def test_runqueries_without_params_is_unchanged(tmp_path):
     c = _duck(tmp_path, "params-none")
     assert c.post("/api/runqueries", json={"queries": {}}).status_code == 400
@@ -387,7 +409,8 @@ def test_runqueries_without_params_is_unchanged(tmp_path):
     assert r.json()["results"] == {"q": {"v": ["{r}"]}} and "params" not in r.json()
 
 
-# req: architecture/dashboards/runqueries, architecture/dashboards/fail-fast
+# req: dashboard, params, text, literal only
+# req: dashboard, run, failed, selectors
 def test_runqueries_bad_param_is_a_400_and_a_failing_query_keeps_the_selectors(tmp_path):
     c = _duck(tmp_path, "params-bad")
     text = [{"name": "t", "kind": "text"}]
@@ -397,7 +420,7 @@ def test_runqueries_bad_param_is_a_400_and_a_failing_query_keeps_the_selectors(t
     assert r.status_code == 400 and r.json()["params"][0]["value"] == "eu"
 
 
-# req: architecture/dashboards/runqueries
+# req: dashboard, params, malformed, warning
 def test_runqueries_names_a_malformed_param_and_still_runs(tmp_path):
     c = _duck(tmp_path, "params-malformed")
     params = [{"name": "bad", "kind": "dropdown", "options": ["a"]}, *REGION]
@@ -415,7 +438,7 @@ def test_runqueries_names_a_malformed_param_and_still_runs(tmp_path):
     assert "params[0] 'a'" in warning and "params[1] 'b'" in warning and "kept" not in warning
 
 
-# req: architecture/dashboards/workspace-param-readonly-run
+# req: dashboard, workspace value, read only, run
 def test_a_widget_takes_the_stored_value_of_a_readonly_workspace_param(tmp_path):
     sid = asyncio.run(sessions.create_session()).id
     c = _duck(tmp_path, sid)
@@ -427,6 +450,7 @@ def test_a_widget_takes_the_stored_value_of_a_readonly_workspace_param(tmp_path)
     assert c.post("/api/db/query", json=fed).json()["data"] == [["pushed"]]
 
 
+# req: dashboard, params, widget
 def test_db_query_substitutes_values(tmp_path):
     c = _duck(tmp_path, "params-query")
     r = c.post("/api/db/query", json={"query": "SELECT {r} AS v", "params": REGION, "values": {"r": "eu"}})
@@ -437,18 +461,21 @@ def test_db_query_substitutes_values(tmp_path):
     assert r.json()["output"].splitlines() == ["v", "eu"]
 
 
+# req: dashboard, params, default none, waits
 def test_db_query_waits_for_a_choice(tmp_path):
     c = _duck(tmp_path, "params-wait")
     r = c.post("/api/db/query", json={"query": "SELECT {r} AS v", "params": REGION, "values": {}})
     assert r.status_code == 400 and r.json() == {"ok": False, "message": "Waiting for a parameter choice."}
 
 
+# req: dashboard, params, widget
 def test_db_describe_substitutes_values(tmp_path):
     c = _duck(tmp_path, "params-describe")
     r = c.post("/api/db/describe", json={"query": "SELECT {r} AS v", "params": REGION, "values": {"r": "eu"}})
     assert r.status_code == 200 and [f["name"] for f in r.json()["fields"]] == ["v"], r.text
 
 
+# req: dashboard, params, refused identifier, characters
 def test_a_bad_value_is_a_400(tmp_path):
     c = _duck(tmp_path, "params-ident")
     body = {"query": "SELECT {r:identifier}", "params": REGION, "values": {"r": 'a"b'}}
@@ -468,7 +495,8 @@ def _named(tmp_path, name: str) -> TestClient:
     return TestClient(app, headers={"X-QV-Session": f"{name}-viewer"})
 
 
-# req: architecture/dashboards/runqueries, architecture/dashboards/named-connection
+# req: dashboard, federated, lookup, name
+# req: dashboard, federated, mixed, body
 def test_runqueries_runs_a_federated_body_on_its_connections(tmp_path):
     c = _named(tmp_path, "fed-run")
     body = {"queries": {"orders": {"connection": "fed-run", "query": "SELECT id FROM t"}}}
@@ -480,7 +508,7 @@ def test_runqueries_runs_a_federated_body_on_its_connections(tmp_path):
     assert r.status_code == 400 and r.json()["message"] == MIXED
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard, widget, federated
 def test_db_query_and_describe_run_on_a_named_connection(tmp_path):
     c = _named(tmp_path, "fed-query")
     r = c.post("/api/db/query", json={"query": "SELECT id FROM t", "connection": "fed-query"})
@@ -500,7 +528,7 @@ def test_db_query_and_describe_run_on_a_named_connection(tmp_path):
         assert r.status_code == 400 and r.json() == unknown, (path, r.text)
 
 
-# req: architecture/dashboards/skip-when-order
+# req: dashboard, skip, widget, order
 def test_a_widgets_query_its_when_skips_is_never_looked_up():
     c = TestClient(app)
     body = {
@@ -519,7 +547,7 @@ def test_a_widgets_query_its_when_skips_is_never_looked_up():
         assert r.status_code == 400 and r.json()["message"].startswith("when: "), (path, r.text)
 
 
-# req: architecture/dashboards/workspace-param-run
+# req: dashboard, workspace value, stores
 def test_runqueries_stores_a_workspace_value_it_carries():
     params = [{"name": "workspace.viaapi", "kind": "text"}]
     one = TestClient(app, headers={"X-QV-Session": asyncio.run(sessions.create_session()).id})
@@ -529,7 +557,7 @@ def test_runqueries_stores_a_workspace_value_it_carries():
     assert two.post("/api/runqueries", json={"queries": {}, "params": params}).json()["params"][0]["value"] == "typed"
 
 
-# req: architecture/api/session-scoped-api
+# req: connect, add, named database, reply
 def test_a_server_connection_picks_its_database_only_with_show_all():
     def opened(database: str) -> dict:
         state = connect._SessionState(
@@ -549,7 +577,7 @@ def _duck_session(tmp_path, name):
     return c
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, limit
 def test_around_passes_the_id_and_a_clamped_limit(monkeypatch, tmp_path):
     seen = []
 
@@ -570,7 +598,7 @@ def test_around_passes_the_id_and_a_clamped_limit(monkeypatch, tmp_path):
     assert [limit for _, limit in seen[1:]] == [300, 1, 20]
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, refused
 def test_around_needs_an_id_and_a_driver_that_has_it(tmp_path):
     c = _duck_session(tmp_path, "no-around-duck")
     for body in ({}, {"id": 7}, {"id": ""}):
@@ -580,7 +608,7 @@ def test_around_needs_an_id_and_a_driver_that_has_it(tmp_path):
     assert r == {"ok": False, "message": "this connection has no row graph"}
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, cap
 def test_linked_passes_the_ids_and_returns_those_with_a_link(monkeypatch, tmp_path):
     seen = []
 
@@ -597,7 +625,7 @@ def test_linked_passes_the_ids_and_returns_those_with_a_link(monkeypatch, tmp_pa
     assert len(seen[-1]) == 1000  # a page is at most PAGE_MAX rows
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, refused
 def test_linked_needs_ids_and_a_driver_that_has_it(tmp_path):
     c = _duck_session(tmp_path, "no-linked-duck")
     for body in ({}, {"ids": "x"}, {"ids": [1]}):
@@ -612,7 +640,9 @@ CONNECTION_QUERY = """query($first: Int, $after: String) {
 }"""
 
 
-# req: architecture/api/query-cursor
+# req: query, cursor, sent
+# req: query, cursor, next
+# req: query, cursor, other queries
 def test_a_cursor_paged_query_hands_back_the_next_cursor_and_takes_it(gql):
     c = TestClient(app, headers={"X-QV-Session": "gql-cursor"})
     assert c.post("/api/db/connect", json={"type": "graphql", "name": "gql-cursor", "url": gql + "/graphql"}).json()[

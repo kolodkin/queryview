@@ -41,7 +41,7 @@ class Workspace(SQLModel, table=True):
 
 
 class WorkspaceValue(SQLModel, table=True):
-    """A workspace parameter's value (docs/architecture/storage.md, "Workspace values")."""
+    """A workspace parameter's value (docs/specs/storage.md, "Workspace values")."""
 
     __tablename__: ClassVar[str] = "workspace_values"
 
@@ -60,11 +60,22 @@ class WorkspaceRec:
     branch: str
 
 
+def _remote_of(row: Workspace) -> str | None:
+    """The row's remote decrypted; None when unset, or saved under another key:
+    the workspace then works as one without a remote until it is entered again."""
+    if not row.remote:
+        return None
+    try:
+        return _decrypt_str(row.remote)
+    except Exception:
+        return None
+
+
 def _to_rec(row: Workspace) -> WorkspaceRec:
     return WorkspaceRec(
         id=row.id,  # type: ignore[arg-type]  # persisted rows always have an id
         name=row.name,
-        remote=_decrypt_str(row.remote) if row.remote else None,
+        remote=_remote_of(row),
         branch=row.branch,
     )
 
@@ -113,15 +124,10 @@ async def resolve(name: str) -> WorkspaceRec:
     return _to_rec(row)
 
 
-def _public_remote(stored: str | None) -> str | None:
-    """A stored remote as the UI may show it: the URL without its credential.
-    None when unset or no longer decryptable."""
-    if not stored:
-        return None
-    try:
-        return split_credential(_decrypt_str(stored))[0]
-    except Exception:
-        return None
+def _listed_remote(row: Workspace) -> dict[str, Any]:
+    """The remote as the UI may show it: the URL without its credential."""
+    remote = _remote_of(row)
+    return {"configured": remote is not None, "remote": split_credential(remote)[0] if remote else None}
 
 
 async def list_workspaces() -> list[dict[str, Any]]:
@@ -134,8 +140,7 @@ async def list_workspaces() -> list[dict[str, Any]]:
         {
             "name": r.name,
             "branch": r.branch,
-            "configured": bool(r.remote),
-            "remote": _public_remote(r.remote),
+            **_listed_remote(r),
         }
         for r in rows
     ]
