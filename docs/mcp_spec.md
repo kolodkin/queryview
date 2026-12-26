@@ -1,11 +1,24 @@
 # MCP tools and channels
 
-The MCP tools and the channel they push through. Connecting an agent and arming a session are in [mcp.md](../user_guide/mcp.md).
+The MCP tools and the channel they push through. Connecting an agent and arming a session are in [mcp.md](./user_guide/mcp.md).
+
+## The mount
+
+An MCP server is mounted at `/mcp/` (Streamable HTTP) exposing
+`push_script` (push a script to a session's Scripts editor), `push_dashboard`
+(push a dashboard draft to a session), `run_dashboard` (run a draft's queries for the agent), `session_info`,
+`run_query`, `run_script`, `list_dashboards`
+and `git_history` / `git_restore`. They delegate to the in-process
+hubs the matching REST endpoints call. See [mcp.md](./user_guide/mcp.md) and
+[dashboard_authoring.md](./user_guide/dashboard_authoring.md).
+
+- A slashless `/mcp` redirects to `/mcp/` for every MCP method (`POST`, `GET`,
+  `DELETE`), and `/mcp/` itself is not redirected. <!-- req: mcp, connect, redirect -->
 
 ## Tools
 
-Every tool acts on a browser session: a [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs) of the agent's own, or one
-you [armed](../user_guide/mcp.md#arming-a-session).
+Every tool acts on a browser session: a [tab](./user_guide/mcp.md#let-the-agent-open-its-own-tabs) of the agent's own, or one
+you [armed](./user_guide/mcp.md#arming-a-session).
 
 - `session_info(session_id)` — what the session is on: `{ok, connected,
   connection, type, read_only, database, databases, workspace, tables: [{name, …}]}`,
@@ -13,11 +26,11 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - `session_info` names the session's connection, database and workspace, and lists the
     selected database's tables. <!-- req: mcp, session, info -->
   - `session_info` carries the connection's
-    [read-only](../user_guide/connect.md#read-only-connections) setting.
+    [read-only](./user_guide/connect.md#read-only-connections) setting.
     <!-- req: mcp, session, info, read only -->
   - A disconnected session answers with no tables, and an unknown one is an error.
     <!-- req: mcp, session, info, disconnected -->
-- Connections ([access rule](../user_guide/connect.md#session-connections)):
+- Connections ([access rule](./user_guide/connect.md#session-connections)):
   `list_connections(session_id)`, `list_databases(session_id, connection?)`,
   `add_connection(name, type, config)` and `remove_connection(name)`.
   - `list_connections` tags each connection with `scope`, `created_by`, `active`,
@@ -35,7 +48,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - `add_connection` refuses a taken name, an unknown type and a config the driver
     refuses. <!-- req: connect, agent, add, refused -->
   - `read_only: true` in `config` makes the connection
-    [read-only](../user_guide/connect.md#read-only-connections).
+    [read-only](./user_guide/connect.md#read-only-connections).
     <!-- req: connect, read only, agent, script -->
   - `remove_connection` works only on the agent's own connections, and disconnects every
     session on it. <!-- req: connect, agent, remove, own -->
@@ -47,7 +60,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   take `session_name` and otherwise their push tool's arguments. The agent's connection
   rules apply.
   - Each of these tools creates the
-    [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs), opens its `connection`
+    [tab](./user_guide/mcp.md#let-the-agent-open-its-own-tabs), opens its `connection`
     and `database` when given, pushes, and returns the link at the origin the agent
     reached the server on. <!-- req: mcp, tab, opens, connection -->
   - A blank `session_name`, a refused connection or a refused push leaves no tab and
@@ -64,7 +77,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - `run_query` runs one read-only statement as written, so `DESCRIBE`, `SHOW` and
     `EXPLAIN` work. <!-- req: query, agent, as written -->
   - `run_query` refuses a statement that writes, a file included
-    ([scripts.md](../user_guide/scripts.md#file-writes)).
+    ([scripts.md](./user_guide/scripts.md#file-writes)).
     <!-- req: query, agent, read only -->
   - `truncated` means rows past `limit` were dropped.
     <!-- req: query, agent, truncated -->
@@ -73,7 +86,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - `run_query` fails on a session id it does not know.
     <!-- req: query, agent, unknown session -->
   - `run_query` stops after 60 s, server-side too ([MySQL: a `SELECT`
-    only](../user_guide/queryview.md#query-timeout)).
+    only](./user_guide/queryview.md#query-timeout)).
     <!-- req: query, agent, time limit -->
   - A ClickHouse error names the `query_id` to look up in `system.query_log`.
     <!-- req: query, agent, query id -->
@@ -81,7 +94,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   database, results: [{statement, ok, status, message, columns, types, rows,
   truncated, elapsed_ms}]}` to the agent, on a target chosen as `run_query`'s,
   **writes included** unless the connection is
-  [read-only](./overview.md#read-only-connections).
+  [read-only](./connect_spec.md#read-only-connections).
   - `run_script` returns one result per statement run; `columns`, `types` and `rows` are
     null for a statement without rows. <!-- req: scripts, agent, run, each statement -->
   - `run_script` stops at the first failure. <!-- req: scripts, agent, run, stops -->
@@ -98,7 +111,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     whose Scripts page can't open yet (`not connected`, `select a database first`).
     <!-- req: scripts, agent, push, refused -->
 - `open_explorer(session_id, table?)` —
-  send the browser to the session's [Explorer](../user_guide/explorer.md), on
+  send the browser to the session's [Explorer](./user_guide/explorer.md), on
   `table` when given. Returns `{ok, message, database}`.
   - `open_explorer` on a table the database doesn't list is refused before anything is
     pushed, unless the list was cut at its limit. <!-- req: explorer, agent, missing -->
@@ -107,19 +120,19 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 - `push_dashboard(session_id, html?, queries?, params?, name?, dir?)` — push a
   dashboard **draft**; the browser navigates to it and renders it. Returns
   `{ok, pushed, message, database}`. See
-  [dashboard_authoring.md](../user_guide/dashboard_authoring.md).
+  [dashboard_authoring.md](./user_guide/dashboard_authoring.md).
   - `push_dashboard` stores nothing and carries no connection: the draft runs on
     whichever session views it. <!-- req: dashboard, agent, push, draft -->
   - Without `name`, `push_dashboard` pushes an unnamed draft.
     <!-- req: dashboard, agent, name, draft -->
   - `push_dashboard`'s `name` selects a saved dashboard to
-    [edit](../user_guide/mcp.md#naming-and-saving), one `list_dashboards` returns; any
+    [edit](./user_guide/mcp.md#naming-and-saving), one `list_dashboards` returns; any
     other is refused. <!-- req: dashboard, agent, name, saved only -->
   - On a disconnected session `push_dashboard` fails with `not connected` and pushes
     nothing, unless the draft is [federated](#federated-drafts).
     <!-- req: dashboard, agent, push, not connected -->
   - `push_dashboard`'s `dir` reads the draft from [a
-    folder](../user_guide/dashboard_authoring.md#pushing-from-a-folder) instead of
+    folder](./user_guide/dashboard_authoring.md#pushing-from-a-folder) instead of
     `html` and `queries`. <!-- req: dashboard, agent, folder, own files, read -->
   - A relative `dir`, one in the data directory, a symlink in it or a malformed file is
     refused with the reason. <!-- req: dashboard, agent, folder, own files, refused -->
@@ -135,7 +148,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   `{ok, database, results, meta, params}` to the agent, `results` in the
   `window.queries` shape. Nothing reaches the browser.
   - `values` are substituted into the queries'
-    [placeholders](../user_guide/dashboard_authoring.md#dashboard-parameters); a param
+    [placeholders](./user_guide/dashboard_authoring.md#dashboard-parameters); a param
     without a value, or with one its options don't offer, takes its default.
     <!-- req: dashboard, agent, run, values -->
   - A number or boolean value is read as its text (`2`, `true`); see
@@ -160,7 +173,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     is not switched; a federated one is refused.
     <!-- req: dashboard, agent, run, named connection -->
 - `push_hook(session_id, script?, every?, env?, name?, dir?)` — push a
-  [hook](../user_guide/hooks.md) **draft**; the browser navigates to `/hooks`
+  [hook](./user_guide/hooks.md) **draft**; the browser navigates to `/hooks`
   and shows it unsaved. Returns `{ok, pushed, message}`.
   - Without `name`, `push_hook` pushes an unnamed draft and needs a `script`.
     <!-- req: hooks, agent, new, script -->
@@ -180,7 +193,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - `list_hooks` lists the session's workspace, without the scripts.
     <!-- req: hooks, agent, listed -->
 - `git_history` / `git_restore` — list and restore a saved dashboard's
-  versions in [workspace git](../user_guide/gitsync.md); only the user's Save commits.
+  versions in [workspace git](./user_guide/gitsync.md); only the user's Save commits.
   - `git_history` and `git_restore` are the only git tools: none commits.
     <!-- req: gitsync, agent, tools -->
   - The git tools work in the session's workspace, or the fallback one without a
@@ -194,7 +207,7 @@ and `/api/db/query` calls; the push layer never talks to a database.
 ## Federated drafts
 
 Both dashboard tools take a query as SQL or as a
-[federated](../user_guide/dashboard_authoring.md#federated-dashboards)
+[federated](./user_guide/dashboard_authoring.md#federated-dashboards)
 `{connection, query, database?}` map. A pushed page's script can send
 `window.queries` anywhere, so either tool reads data, and a named connection
 obeys the agent's [connection rules](#tools).
@@ -221,7 +234,7 @@ may have unlocked what the agent may not reach.
 
 A DuckDB or SQLite connection is **reachable** by the agent only when its file
 lies inside an entry of
-[`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths). An unreachable one is
+[`AGENT_FILE_PATHS`](./user_guide/connect.md#agent-file-paths). An unreachable one is
 refused with `the agent may use only …`:
 
 - A tool that names an unreachable connection, a dashboard query's `connection`
@@ -249,7 +262,7 @@ refused with `the agent may use only …`:
   <!-- req: connect, files, attach, vacuum -->
 
 Nothing reaches past the file: a DuckDB file connection runs with external access
-off ([creds.md](../user_guide/creds.md#duckdb)).
+off ([creds.md](./user_guide/creds.md#duckdb)).
 
 **Why a DuckDB folder stays out:** its data files need external file access,
 and DuckDB cannot scope that access to the folder.
@@ -257,7 +270,7 @@ and DuckDB cannot scope that access to the folder.
 ## Security
 
 **Locked connections keep the agent out.** While a session is on a saved
-connection the user [locked](../user_guide/connect.md#locked-connections) behind a
+connection the user [locked](./user_guide/connect.md#locked-connections) behind a
 passphrase:
 
 - `run_query`, `run_script`, an unfederated `run_dashboard`, `push_script`,
@@ -291,7 +304,7 @@ you have shared stays usable whenever that session is armed.
 
 When armed, the browser opens an SSE stream
 (`GET /api/remote/events?session=<id>`); the backend registers an in-memory
-channel **keyed by that session's id** (see [session.md](../user_guide/session.md)).
+channel **keyed by that session's id** (see [session.md](./user_guide/session.md)).
 The push tools enqueue onto that channel; the SSE stream delivers the payload
 and the page renders it.
 
@@ -299,13 +312,13 @@ and the page renders it.
   <!-- req: mcp, push, delivered -->
 - The tools read the session's database and workspace from its row: the browser reports
   nothing. <!-- req: mcp, push, database -->
-- A push to a [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs) nobody has
+- A push to a [tab](./user_guide/mcp.md#let-the-agent-open-its-own-tabs) nobody has
   opened yet answers `queued for the tab`, and arming delivers what is queued, in order.
   <!-- req: mcp, tab, link, queued -->
 - The queue of a tab that never comes is dropped after a minute.
   <!-- req: mcp, tab, link, dropped -->
 - Any push is refused while the human holds the session's [edit
-  lock](../user_guide/query.md#co-edit--edit-lock), and only the holder releases it.
+  lock](./user_guide/query.md#co-edit--edit-lock), and only the holder releases it.
   <!-- req: query, edit lock, taken -->
 - A lock not refreshed for 30 s no longer blocks, so a frozen tab can't hold it forever.
   <!-- req: query, edit lock, lapsed -->
@@ -329,8 +342,8 @@ id.
 
 ## Why a param value is matched as the page's text
 
-A request's param value (`run_dashboard` above, [api.md](./api.md),
-[viewer_server_api.md](./viewer_server_api.md)) is compared with the options
+A request's param value (`run_dashboard` above, [api_spec.md](./api_spec.md),
+[viewer_server_spec.md](./viewer_server_spec.md)) is compared with the options
 as the text the page shows for them. A number or boolean becomes that text
 (`2`, `true`), and a value no option offers takes the param's default without
 an error:

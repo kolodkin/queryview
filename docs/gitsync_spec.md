@@ -1,6 +1,6 @@
 # Git sync
 
-How a workspace's clone, commits and merges work. Setting a remote, saving and restoring are in [gitsync.md](../user_guide/gitsync.md); the endpoints are in [api.md](./api.md#git-sync).
+How a workspace's clone, commits and merges work. Setting a remote, saving and restoring are in [gitsync.md](./user_guide/gitsync.md); the endpoints are [below](#endpoints).
 
 ## The clone
 
@@ -127,3 +127,20 @@ moves and history is append-only.
   another instance pushed it first. <!-- req: gitsync, layout, case twin, checked -->
 - Case twins that already exist, here or in the repo, can both still be saved.
   <!-- req: gitsync, layout, case twin, existing -->
+
+## Endpoints
+
+Dashboards can be backed up to (and restored from) each
+workspace's git repository, per entity. See
+[gitsync.md](./user_guide/gitsync.md) for the UI.
+
+| Method | Path              | Body                                            | Description |
+| ------ | ----------------- | ------------------------------------------------ | ----------- |
+| GET    | `/api/git/status`  | `?workspace=`                                    | Whether the workspace has a git remote configured, and the conflicts the last sync recorded. `{configured, conflicts: [{kind, name}]}`. |
+| POST   | `/api/git/sync`    | `{workspace?}`                                   | Merge the repo in (see [gitsync.md](./user_guide/gitsync.md#merge-in)). `{ok, imported, conflicts}`; no remote → `409`. |
+| GET    | `/api/git/history` | `?kind=&name=&before=&limit=10&workspace=` | The entity's revisions, newest first. `{ok, revisions: [{sha, date, message}], has_more}`. |
+| POST   | `/api/git/restore` | `{kind, name, ref?, workspace?}`                | Overwrite the local DB row with the entity's content at `ref`: a sha from history or a branch name (read as `origin/<name>`), by default the remote branch head. `{ok, restored, sha, imported, conflicts}`. Bringing back a name [its folder can't hold](./user_guide/gitsync.md#repository-layout) → `400` / `409`, as on Save. |
+
+`kind` is `"dashboard"`. MCP tools `git_history` and
+`git_restore` mirror the same surface, resolving the workspace from an
+optional `session_id` (see [workspace.md](./user_guide/workspace.md)).

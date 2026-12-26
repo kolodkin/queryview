@@ -1,6 +1,6 @@
 """Hook store: a hook's script, interval and environment names, keyed by name
 within a workspace. Mirrors dashboards.py. How a hook runs is in hook_run.py;
-the table is described in docs/architecture/storage.md."""
+the table is described in docs/storage_spec.md."""
 
 from __future__ import annotations
 

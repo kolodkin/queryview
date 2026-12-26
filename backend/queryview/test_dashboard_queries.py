@@ -440,7 +440,7 @@ def test_an_unfederated_run_is_unchanged():
     assert out["ok"] and here.seen == ["SELECT 1"] and "connections" not in out
 
 
-# --- In the app: named connections looked up on the session (docs/architecture/dashboards.md) ---
+# --- In the app: named connections looked up on the session (docs/dashboard_spec.md) ---
 
 
 class _WarehouseDriver(_SeenDriver):
@@ -639,7 +639,7 @@ def test_a_query_reads_the_stored_workspace_value(monkeypatch):
     assert out["ok"] and driver.seen[-1] == "SELECT 'eu'"
 
 
-# --- on_error: report and when (docs/architecture/dashboards.md, isolated-failure, skip-when-order) ---
+# --- on_error: report and when (docs/dashboard_spec.md, isolated-failure, skip-when-order) ---
 
 
 class _DownDriver(_SeenDriver):

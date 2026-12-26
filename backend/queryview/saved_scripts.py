@@ -1,5 +1,5 @@
 """Saved-script store: a script's SQL, keyed by name within a workspace.
-Mirrors hooks.py; the table is described in docs/architecture/storage.md."""
+Mirrors hooks.py; the table is described in docs/storage_spec.md."""
 
 from __future__ import annotations
 

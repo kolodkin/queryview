@@ -14,7 +14,7 @@ database is selected the page redirects to Connect.
 Type a script, then run one statement of it or all of it.
 
 - A `;`-separated script runs as written, `CREATE` and `INSERT` included ([how it is
-  split](../architecture/scripts.md)). <!-- req: scripts, run, as written -->
+  split](../scripts_spec.md)). <!-- req: scripts, run, as written -->
 - The Scripts page shows the rows of the last statement run; DDL, DML or a failure as
   the last statement means no table. <!-- req: scripts, rows, last -->
 - A failing statement stops the run: the statements after it are not sent.
@@ -99,7 +99,7 @@ Statements are separated by `;`.
 - An unterminated quote keeps the rest of the script in one statement, so the database
   reports the real syntax error. <!-- req: scripts, statements, unterminated -->
 
-[scripts.md](../architecture/scripts.md) lists the quotes and comments of each
+[scripts_spec.md](../scripts_spec.md) lists the quotes and comments of each
 dialect.
 
 A run opens one connection (one server session on ClickHouse); a

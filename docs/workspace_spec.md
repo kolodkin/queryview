@@ -1,0 +1,40 @@
+# Workspaces
+
+Dashboards belong to a workspace; each workspace syncs
+to its own git remote. See [workspace.md](./user_guide/workspace.md).
+Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
+`workspace` name, defaulting to the fallback workspace.
+
+- `/api/workspaces` lists, creates, renames, reconfigures and deletes workspaces.
+  <!-- req: workspace, manage, routes -->
+- An unknown workspace is a `404`. <!-- req: workspace, manage, unknown -->
+- A taken workspace name is a `409`; an empty one, or one with a `/`, a `400`.
+  <!-- req: workspace, manage, taken, conflict -->
+- A workspace's remote is encrypted at rest and listed without its credential.
+  <!-- req: workspace, manage, token, stripped -->
+- An absent `remote` leaves the workspace's remote unchanged, and a null one clears it.
+  <!-- req: workspace, manage, remote kept -->
+- A workspace's settings are saved even when the remote can't be reached, with the
+  reason in `sync_error`. <!-- req: workspace, manage, unreachable -->
+- A workspace's rename carries the sessions on it along.
+  <!-- req: workspace, manage, rename, sessions -->
+- The fallback workspace is found by age, so renaming `default` keeps it.
+  <!-- req: workspace, default, fallback, renamed -->
+- Deleting a workspace moves its sessions to the fallback workspace, which the reply
+  names. <!-- req: workspace, delete, empty, sessions -->
+- A workspace that still owns an entity is a `409`, also when the entity is saved during
+  the delete. <!-- req: workspace, delete, not empty, refused -->
+- Deleting the only workspace is a `409`. <!-- req: workspace, delete, last, refused -->
+- `PUT /api/workspaces/{name}/values/{param}` stores the value runs then read, a
+  read-only one's included. <!-- req: dashboard, workspace value, push, api -->
+- A `param` not of letters, digits and `_`, or a `value` that is no string, cannot be
+  stored as text or is over 10,000 characters, is a `400`.
+  <!-- req: dashboard, workspace value, push, refused -->
+
+| Method | Path                      | Body                          | Description |
+| ------ | ------------------------- | ----------------------------- | ----------- |
+| GET    | `/api/workspaces`         | —                             | List workspaces: `{workspaces:[{name, branch, configured, remote}]}`; `remote` has any embedded credential stripped. |
+| POST   | `/api/workspaces`         | `{name, remote?, branch?}` | Create a workspace. `{ok}`, plus the merge-in result (`sync` or `sync_error`) when a remote is given; empty/`/`-containing name → `400`, duplicate → `409`. |
+| PATCH  | `/api/workspaces/{name}`  | `{name?, remote?, branch?}` | Rename/reconfigure. A null `remote` clears it; an absent key leaves it unchanged. Entering a remote merges the repo in: `{ok, sync: {imported, conflicts}}`, or `{ok, sync_error}` if the repo is unreachable (the settings are saved either way). |
+| PUT    | `/api/workspaces/{name}/values/{param}` | `{value}` | Set a [workspace parameter](./user_guide/dashboard_authoring.md#workspace-parameters), `param` without its `workspace.` prefix. `{ok}`; a `param` not of letters, digits and `_`, or a `value` that is not a string or is over 10 000 characters → `400`; unknown workspace → `404`. |
+| DELETE | `/api/workspaces/{name}`  | —                             | Delete an empty workspace; its sessions move to the fallback workspace. `{ok, workspace}` (where they moved); unknown → `404`, still owns entities or is the last one → `409`. |

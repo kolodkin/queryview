@@ -1,11 +1,11 @@
 # Session storage
 
-How a session is stored and how a tab claims one. What a session is to a user is in [session.md](../user_guide/session.md).
+How a session is stored and how a tab claims one. What a session is to a user is in [session.md](./user_guide/session.md).
 
 ## How it is stored
 
 One row per session in SQLite (`sessions`), alongside connections and workspaces
-— see [storage.md](./storage.md#storage--migrations).
+— see [storage_spec.md](./storage_spec.md#storage--migrations).
 
 ```sql
 id              TEXT PRIMARY KEY  -- also the agent channel id
@@ -62,7 +62,7 @@ held in memory, as a cache.
 
 **Nothing is written while you are still typing.** Leaving the query panel is
 what "done editing" means, so that is when its state is written — the same
-focus-out signal the [edit lock](../user_guide/mcp.md) uses, so both agree on when you
+focus-out signal the [edit lock](./user_guide/mcp.md) uses, so both agree on when you
 have finished. Discrete acts (a navigation, a workspace switch, a rename) write
 at once.
 
@@ -104,14 +104,14 @@ sequenceDiagram
     Srv-->>New: session state with your last edits
 ```
 
-The `/api/sessions/*` shapes are in [api.md](./api.md). Connection and database
+The `/api/sessions/*` shapes are in [api_spec.md](./api_spec.md). Connection and database
 are not among them — `/api/db/connect`, `/open` and `/database` write those
 through, so connection changes keep one path.
 
 ## Claims and the heartbeat
 
 What a user sees of this is in
-[session.md](../user_guide/session.md#refresh-new-tabs-and-the-claim).
+[session.md](./user_guide/session.md#refresh-new-tabs-and-the-claim).
 
 Each tab keeps `qv_tab` (a token it mints) and `qv_session` (what it is attached
 to) in `sessionStorage`. Both survive a refresh, neither crosses to a new tab —
@@ -149,7 +149,7 @@ reload's release beacon can land after its re-attach, and the next heartbeat
 re-claims the session well within it.
 
 - A tab whose claim lapsed learns it on its next heartbeat (sent with `keep`, see
-  [api.md](./api.md)), which gets a `409` and stops the tab's writes.
+  [api_spec.md](./api_spec.md)), which gets a `409` and stops the tab's writes.
   <!-- req: session, claim, taken -->
 - `select` with `force` takes a held session over; without it a held one is refused.
   <!-- req: session, claim, forced -->
@@ -177,7 +177,7 @@ The row is also the truth for the connection and its database:
 
 ## An agent's tab
 
-A [tab](../user_guide/session.md#tabs) an agent opens is a session with `tab` set.
+A [tab](./user_guide/session.md#tabs) an agent opens is a session with `tab` set.
 
 - An agent's tab is unnamed and labelled `Agent › <tab>`; a pinned name wins.
   <!-- req: mcp, tab, named, label -->

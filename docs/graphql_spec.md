@@ -1,9 +1,9 @@
 # GraphQL driver
 
 How a GraphQL API fits an app built around SQL rows. It follows the
-[Neo4j driver](./neo4j.md): untyped nested values, nothing wrapped around the
-query. What a user sees is in [query.md](../user_guide/query.md#graphql) and
-[explorer.md](../user_guide/explorer.md).
+[Neo4j driver](./neo4j_spec.md): untyped nested values, nothing wrapped around the
+query. What a user sees is in [query.md](./user_guide/query.md#graphql) and
+[explorer.md](./user_guide/explorer.md).
 
 ## Connection
 
@@ -148,13 +148,13 @@ arguments (`page_cursor` in `drivers/base.py`), so no other driver changes.
 
 ## Scripts
 
-A script is split at `;` like any other ([scripts.md](./scripts.md#one-split-twice)).
+A script is split at `;` like any other ([scripts_spec.md](./scripts_spec.md#one-split-twice)).
 
 - Each statement is sent as one GraphQL document, as written, with no variables.
   <!-- req: scripts, graphql, document, sent -->
 - A mutation's result shows as rows, capped like any script statement's.
   <!-- req: scripts, graphql, mutation, result -->
-- A [read-only connection](./overview.md#read-only-connections) refuses a script's
+- A [read-only connection](./connect_spec.md#read-only-connections) refuses a script's
   `mutation` before it is sent. <!-- req: scripts, graphql, read only -->
 
 ## Dashboard values
@@ -164,7 +164,7 @@ inside it backslash-escaped (the driver's `string_quote`).
 
 ## Related docs
 
-- [neo4j.md](./neo4j.md): the driver this one is modelled on.
-- [scripts.md](./scripts.md): how a script is split and run.
-- [api.md](./api.md): the query endpoint and its cursor.
-- [query.md](../user_guide/query.md#graphql): writing a GraphQL query.
+- [neo4j_spec.md](./neo4j_spec.md): the driver this one is modelled on.
+- [scripts_spec.md](./scripts_spec.md): how a script is split and run.
+- [api_spec.md](./api_spec.md): the query endpoint and its cursor.
+- [query.md](./user_guide/query.md#graphql): writing a GraphQL query.

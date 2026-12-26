@@ -1,6 +1,6 @@
 # Storage
 
-Where connections live and how they are kept: the SQLite data directory, migrations, the `connections` table and config encryption. Connecting from the app is in [connect.md](../user_guide/connect.md).
+Where connections live and how they are kept: the SQLite data directory, migrations, the `connections` table and config encryption. Connecting from the app is in [connect.md](./user_guide/connect.md).
 
 ## Storage & migrations
 
@@ -78,7 +78,7 @@ secret-agnostic. The key is resolved once and memoized on first use.
   disconnected, and connecting again stores it under the current key.
   <!-- req: storage, encryption, key, changed -->
 
-A [workspace](../user_guide/workspace.md)'s git remote URL, which may embed a
+A [workspace](./user_guide/workspace.md)'s git remote URL, which may embed a
 token, is encrypted with the same key.
 
 - A workspace whose remote was saved under another key works as one without a remote,
@@ -89,7 +89,7 @@ Its saves commit nothing until then.
 
 ## Workspace values
 
-- A [workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters)'s
+- A [workspace parameter](./user_guide/dashboard_authoring.md#workspace-parameters)'s
   value is one row of `workspace_values`: `workspace_id`, `name` (without the
   `workspace.` prefix) and `value`, one row per workspace and name.
   <!-- req: dashboard, workspace value, stored -->

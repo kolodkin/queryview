@@ -78,7 +78,7 @@ connection config or an HTTP client.
 - `query` refuses a name that is no saved connection (`unknown connection "nowhere"`).
   <!-- req: hooks, query, unknown connection -->
 - **Run now** and the schedule read any saved DuckDB or SQLite file; only the agent's
-  `run_hook` is held to the [agent file paths](./mcp.md#agent-file-paths).
+  `run_hook` is held to the [agent file paths](./mcp_spec.md#agent-file-paths).
   <!-- req: hooks, query, any file -->
 
 **Why refuse a locked connection:** a scheduled run has no tab to unlock it
@@ -125,12 +125,50 @@ variables it needs.
 
 ## Agent tools
 
-An agent drafts a hook over MCP ([mcp.md](./mcp.md)):
+An agent drafts a hook over MCP ([mcp_spec.md](./mcp_spec.md)):
 
 - `run_hook` runs the draft once and returns its value or its one-line error; nothing is
   stored. <!-- req: hooks, agent, run, tool -->
 - `push_hook` is refused while the browser holds the session's edit lock.
   <!-- req: hooks, agent, blocked, lock -->
+
+## Endpoints
+
+A hook belongs to a workspace and is scoped like a
+dashboard: `workspace` in the query string for GET and DELETE, in the body
+otherwise. In a workspace with a git remote, each save, rename and delete is
+one commit, as for a dashboard; a failed push → `502`, nothing changed.
+
+- `/api/hooks` saves, lists, renames and deletes a workspace's hooks by name.
+  <!-- req: hooks, api, save -->
+- A hook saved without `env` has none. <!-- req: hooks, api, no env -->
+- A field breaking its rule is refused with the reason, `400`.
+  <!-- req: hooks, api, refused -->
+- Renaming to a taken name is a `409`, an unknown hook a `404`.
+  <!-- req: hooks, api, rename, refused -->
+- `last_run` is how the hook's last scheduled run ended, `{at, value}` or `{at, error}`
+  (`at` in unix ms), absent before its first run. <!-- req: hooks, api, last run -->
+- `/api/hooks/run` runs a script once and stores nothing. <!-- req: hooks, api, run -->
+- A failed run is `{ok:false, message}`. <!-- req: hooks, api, run failed -->
+- A malformed run body is a `400`. <!-- req: hooks, api, run malformed -->
+
+| Method | Path                        | Body / params                        | Description |
+| ------ | --------------------------- | ------------------------------------ | ----------- |
+| GET    | `/api/hooks`                | `?workspace=`                        | `{hooks:[{name, every, updated_at, last_run?}]}`, ordered by name. |
+| GET    | `/api/hooks/{name}`         | `?workspace=`                        | `{name, script, every, env, updated_at, last_run?}`, or `404 {error:"not found"}`. |
+| POST   | `/api/hooks`                | `{name, script, every, env?, workspace?}` | Save a hook. `{ok, committed, sha, imported, conflicts}`; a field breaking its rule → `400` with the reason. |
+| POST   | `/api/hooks/{name}/rename`  | `{new_name, workspace?}`             | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
+| DELETE | `/api/hooks/{name}`         | `?workspace=`                        | `{ok, committed, …}`; unknown → `404`. |
+| POST   | `/api/hooks/run`            | `{script, env?}`                     | Run a script once and store nothing: `{ok, value}`, or `{ok:false, message}` when the run fails. A `script` that is not a non-empty string, or an `env` that is not a list of strings → `400`. |
+
+In a `/api/runqueries` reply, a resolved `workspace.<name>` parameter tells how the
+hook `<name>` of the session's workspace fares:
+
+- The parameter carries `hook_error`, the one-line message, while the hook's last
+  scheduled run failed. <!-- req: hooks, failure, stale, reply -->
+- A stale parameter also carries `hook_value_at`, when the last good run in this server
+  process stored the value (unix ms; absent when none has).
+  <!-- req: hooks, failure, stale, since -->
 
 ## Why Monty
 

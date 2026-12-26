@@ -17,8 +17,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-# Architecture and design share one folder and one test location.
-LAYER_DIRS = {"user_guide": "acceptance", "architecture": "system/integration"}
+# Architecture and design share a page per topic and one test location.
+LAYERS = {"user_guide": "acceptance", "spec": "system/integration"}
+PAGES = {"user_guide": "user_guide/**/*.md", "spec": "*_spec.md"}  # under docs/
 # Two tags or more; the marker sits anywhere in its bullet, paragraph or table row.
 TAGS = r"[a-z0-9][a-z0-9 -]*(?:, [a-z0-9][a-z0-9 -]*)+"
 ID_RE = re.compile(TAGS)
@@ -77,15 +78,15 @@ def _paired_module(test: Path) -> Path | None:
 # Per layer: whether a test file proves its IDs, and where the error says to look.
 PROOF = {
     "user_guide": (lambda t: t.startswith("e2e/"), "e2e/"),
-    "architecture": (lambda t: not t.startswith("e2e/"), "backend/ or frontend/"),
+    "spec": (lambda t: not t.startswith("e2e/"), "backend/ or frontend/"),
 }
 
 
 def _definitions(root: Path, report: Report) -> tuple[dict[str, str], set[str]]:
     """The page of each ID, and the IDs with others below them."""
     defined: dict[str, str] = {}
-    for layer in LAYER_DIRS:
-        for page in sorted((root / "docs" / layer).rglob("*.md")):
+    for layer, pages in PAGES.items():
+        for page in sorted((root / "docs").glob(pages)):
             rel = _rel(root, page)
             fenced, tagged = False, False
             for n, line in enumerate(_read(page).splitlines(), 1):
@@ -117,7 +118,7 @@ def _test_files(root: Path) -> list[Path]:
 
 
 def check(root: Path) -> Report:
-    report = Report([], [], {layer: {} for layer in LAYER_DIRS})
+    report = Report([], [], {layer: {} for layer in LAYERS})
     defined, parents = _definitions(root, report)
     layer_of = {id_: layer for layer, ids in report.matrix.items() for id_ in ids}
     for path in _test_files(root):
@@ -139,7 +140,7 @@ def check(root: Path) -> Report:
         if rel.startswith("e2e/"):
             if not marked:
                 report.gaps.append(f"{rel}: no `req:` line")
-        elif not any(layer_of[i] == "architecture" for i in ids):
+        elif not any(layer_of[i] == "spec" for i in ids):
             module = _paired_module(path)
             if module is None:
                 report.gaps.append(f"{rel}: unit test with no module of the same name beside it")
@@ -163,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     report = check(args.root)
     for layer, ids in report.matrix.items():
-        print(f"{layer} ({LAYER_DIRS[layer]}): {len(ids)} IDs")
+        print(f"{layer} ({LAYERS[layer]}): {len(ids)} IDs")
         for id_, tests in ids.items():
             print(f"  {id_}: {', '.join(tests) or '-'}")
     for g in report.gaps:
