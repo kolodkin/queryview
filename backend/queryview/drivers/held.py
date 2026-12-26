@@ -1,5 +1,6 @@
 """A session's connections, kept open between its calls
-(docs/architecture/connections.md, "Held connections").
+(docs/architecture/connections.md, "Held connections";
+docs/designs/held_connections.md).
 
 A driver describes each connection it wants held as a `Held`: how to open,
 close, reset and test it. `connections`, the one `Holder`, keeps them: a call

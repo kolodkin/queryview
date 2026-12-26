@@ -101,13 +101,10 @@ def test_layer_proof_locations(tmp_path):
     files = {"docs/architecture/db.md": page, "backend/queryview/test_api_db.py": "# req: architecture/db/pool\n"}
     r = check(repo(tmp_path / "py", files))
     assert r.errors == [] and not any("test_api_db" in g for g in r.gaps)
+    files = {"docs/designs/db.md": page, "backend/queryview/test_api_db.py": "# req: designs/db/pool\n"}
+    assert check(repo(tmp_path / "design", files)).errors == []
     files = {"docs/architecture/db.md": page, "frontend/src/core/x.test.ts": "// req: architecture/db/pool\n"}
     assert check(repo(tmp_path / "ts", files)).errors == []
-
-
-def test_a_retired_designs_id_is_malformed(tmp_path):
-    files = {"backend/queryview/test_x.py": "# req: designs/db/pool\n"}
-    assert any("malformed ID 'designs/db/pool'" in e for e in check(repo(tmp_path, files)).errors)
 
 
 def test_deployment_pages_need_no_id(tmp_path):
