@@ -39,25 +39,32 @@ trust the page's, because an agent's `run_script` has no page.
 
 ## Running a statement
 
-- A driver opens one connection for a script and closes it after; ClickHouse gives its
-  requests one `session_id`. <!-- req: scripts, run, one connection, drivers -->
+- A driver opens one connection for a script and closes it after.
+  <!-- req: scripts, run, one connection, drivers -->
+- ClickHouse gives a script's requests one `session_id`.
+  <!-- req: scripts, run, one connection, clickhouse -->
 - A statement gets the script timeout of 10 minutes, not the session's query timeout.
   <!-- req: scripts, run, time limit, drivers -->
-- A script's result ends with its first failed statement; a failed connect is reported
-  against the whole script. <!-- req: scripts, errors, stop, drivers -->
+- A script's result ends with its first failed statement.
+  <!-- req: scripts, errors, stop, drivers -->
+- A failed connect is reported against the whole script.
+  <!-- req: scripts, errors, connect -->
 - A DuckDB statement that fails only when its rows are read is a failed statement.
   <!-- req: scripts, errors, stop, lazy -->
-- A driver reads one row past the cap to set `truncated`; Postgres reads through a
-  cursor, so a big `SELECT` never lands whole in the backend.
+- A driver reads one row past the cap to set `truncated`.
   <!-- req: scripts, rows, cap, drivers -->
+- Postgres reads a script's rows through a cursor, so a big `SELECT` never lands whole
+  in the backend. <!-- req: scripts, rows, cap, postgres -->
 - On DuckDB a write reports `OK`, and one with `RETURNING` its rows.
   <!-- req: scripts, rows, status, duckdb -->
 - Each ClickHouse statement is an HTTP `POST`, since a `GET` is read-only there, with
   `default_format=JSONCompact`. <!-- req: scripts, clickhouse, post -->
 
 - DuckDB refuses one file opened in two modes by one process, so a script waits until
-  the file's queries close, and a query until the script does; after 30 seconds either
-  fails with `database file busy`. <!-- req: scripts, files, duckdb, busy -->
+  the file's queries close, and a query until the script does.
+  <!-- req: scripts, files, duckdb, wait -->
+- A script or a query that has waited 30 seconds for the file fails with `database file
+  busy`. <!-- req: scripts, files, duckdb, busy -->
 
 ## The cap on MySQL
 

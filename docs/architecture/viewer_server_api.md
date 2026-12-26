@@ -13,8 +13,10 @@ its own, smaller API. No session header.
   <!-- req: viewer, api, lists -->
 - A dashboard's reply names its queries and carries no SQL, nor does a run's.
   <!-- req: viewer, display only, no sql, replies -->
-- A request body names a `dashboard` and, for an unfederated one, a `connection`, never
-  SQL; an unknown dashboard, query or connection is a `404` `{ok:false, message}`.
+- A request body names a `dashboard`, its queries and, for an unfederated one, a
+  `connection`; SQL sent in a query's place is an unknown name.
+  <!-- req: viewer, api, names only -->
+- An unknown dashboard, query or connection is a `404` `{ok:false, message}`.
   <!-- req: viewer, api, not found -->
 - A request body of the wrong shape is a `400` or a `404`, never a `500`.
   <!-- req: viewer, api, bad body -->
@@ -33,10 +35,15 @@ its own, smaller API. No session header.
 
 - `/api/run` runs the dashboard's own queries, or only the named ones, and returns its
   resolved `params`. <!-- req: viewer, api, run -->
-- A failing query is a `400` with the driver's message and still returns `params`; the
-  server and its other connections keep working. <!-- req: viewer, api, run, failed -->
-- `/api/query` pages and sorts one query, `limit` and `offset` clamped, or returns it
-  all as CSV; `/api/describe` names its columns. <!-- req: viewer, api, page of rows -->
+- A failing query is a `400` with the driver's message and still returns `params`.
+  <!-- req: viewer, api, run, failed -->
+- A failing connection leaves the server and its other connections working.
+  <!-- req: viewer, api, run, isolated -->
+- `/api/query` pages and sorts one query, `limit` and `offset` clamped.
+  <!-- req: viewer, api, page of rows -->
+- `/api/query` with `format: "csv"` returns the query as CSV.
+  <!-- req: viewer, api, csv -->
+- `/api/describe` names a query's columns. <!-- req: viewer, api, describe -->
 - Sorting by a name that is no output column is refused.
   <!-- req: viewer, api, page of rows, sort -->
 - Only the `options_query` of the params the query uses run.
@@ -78,8 +85,10 @@ The server fetches the branch on a timer and reads the dashboards at its head.
   edited or gone. <!-- req: viewer, sync, head -->
 - A failed fetch or sync keeps the last good copy serving, and the next one is still
   tried. <!-- req: viewer, sync, failed fetch -->
-- The first clone must succeed, or the server does not start; a clone left by another
-  remote is replaced. <!-- req: viewer, sync, first clone -->
+- The first clone must succeed, or the server does not start.
+  <!-- req: viewer, sync, first clone -->
+- A clone left by another remote is replaced at start.
+  <!-- req: viewer, sync, other remote -->
 - A dashboard whose files don't parse is skipped; the others still show.
   <!-- req: viewer, sync, malformed -->
 - A dashboard is named by its folder, so a copied folder is its own dashboard.
@@ -89,8 +98,10 @@ The server fetches the branch on a timer and reads the dashboards at its head.
 
 ## The config file
 
-- `QV_CONFIG` names the file, `/etc/queryview/server.yaml` when unset; `branch` is
-  `main` and `sync_interval` 60 seconds unless set. <!-- req: viewer, config, read -->
+- `QV_CONFIG` names the config file, `/etc/queryview/server.yaml` when unset.
+  <!-- req: viewer, config, read -->
+- `branch` is `main` and `sync_interval` 60 seconds unless set.
+  <!-- req: viewer, config, defaults -->
 - A malformed file, a duplicate name, an unknown type or a driver's own check stops the
   start, naming the connection. <!-- req: viewer, config, refused -->
 - A driver with a database picker needs a `database`.

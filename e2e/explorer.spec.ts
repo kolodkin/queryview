@@ -212,6 +212,7 @@ for (const c of CASES.filter((c) => ["clickhouse", "postgres", "mysql"].includes
 }
 
 // req: explorer, sidebar, width
+// req: explorer, sidebar, reset width
 // req: explorer, sidebar, remembered
 test("sidebar width is draggable and remembered", async ({ page, seeds, shot }) => {
   // The Tables sidebar resizes from its right edge so long names need not be
@@ -291,6 +292,8 @@ test("table copy puts the name on the clipboard", async ({ page, context, seeds 
 });
 
 // req: explorer, sidebar, search
+// req: explorer, sidebar, enter
+// req: explorer, sidebar, no match
 test("table filter narrows the sidebar", async ({ page, seeds }) => {
   // Typing in the sidebar search narrows the list case-insensitively; Enter
   // opens the first match, and a miss says so.

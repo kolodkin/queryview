@@ -157,12 +157,14 @@ re-claims the session well within it.
   beat that straddles one is ignored. <!-- req: session, claim, heartbeat -->
 - `select` without an `id` makes a new session, never a released one.
   <!-- req: session, switch, new, fresh -->
-- Deleting a held session is refused; deleting another removes its row and in-memory
-  state. <!-- req: session, switch, delete, refused -->
+- Deleting a held session is refused. <!-- req: session, switch, delete, refused -->
+- Deleting a session removes its row and in-memory state.
+  <!-- req: session, switch, delete, removed -->
 - `GET /api/sessions` gives each session's shown label, and whether it is pinned and
   held. <!-- req: session, switch, listed, api -->
-- The shown label is the pinned one, else `Session <n>`, whatever the connection; an
-  empty label unpins. <!-- req: session, name, label -->
+- The shown label is the pinned one, else `Session <n>`, whatever the connection.
+  <!-- req: session, name, label -->
+- An empty label unpins the session's name. <!-- req: session, name, unpinned -->
 - A session's own `Session <n>` changes nothing, and any other, in any letter case, is a
   `400` that writes nothing. <!-- req: session, name, reserved, own -->
 - With `sessionStorage` blocked, the tab's identity is kept in memory.

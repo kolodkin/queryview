@@ -53,6 +53,7 @@ def _span(first: int, last: int) -> list[str]:
 
 
 # req: query, graphql, rows, list
+# req: query, graphql, rows, columns
 # req: query, graphql, rows, types
 # req: query, graphql, rows, nested
 def test_a_list_of_objects_is_a_row_per_item(gql):
@@ -276,7 +277,7 @@ BROWSE = {
 # req: explorer, graphql, fields, left out
 # req: explorer, graphql, rows, scalars
 # req: explorer, graphql, rows, connection
-# req: explorer, tables, estimates, drivers
+# req: explorer, tables, estimates, drivers, graphql
 def test_list_tables_lists_root_fields_with_their_browse_query(gql):
     r = _run(D.list_tables(_cfg(gql), None))
     assert isinstance(r, TablesResult)

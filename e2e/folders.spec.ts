@@ -27,6 +27,7 @@ const names = (page: Page) => page.locator('[data-testid="explorer-table"] > spa
 // req: explorer, folder, root
 // req: explorer, folder, pill
 // req: explorer, folder, menu
+// req: explorer, folder, enter
 // req: explorer, folder, files
 // req: explorer, folder, path
 // req: explorer, folder, glob
@@ -93,6 +94,7 @@ test("union by name adds columns only some files have", async ({ page, seeds, sh
 });
 
 // req: explorer, folder, max entries
+// req: explorer, folder, cut list
 // req: explorer, folder, max entries, remembered
 test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   const nums = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));

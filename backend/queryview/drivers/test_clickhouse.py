@@ -139,7 +139,7 @@ def test_list_databases_lists_only_a_configured_database(monkeypatch):
     assert seen["database"] == "sales_reporting"
 
 
-# req: explorer, tables, estimates, drivers
+# req: explorer, tables, estimates, drivers, clickhouse
 def test_list_tables_parses_rows_and_bytes_with_nulls(monkeypatch):
     d = ClickHouseDriver()
     seen = {}
@@ -219,7 +219,7 @@ def test_ch_rows_from_text_decodes_and_rejects():
 
 
 # req: scripts, clickhouse, post
-# req: scripts, run, one connection, drivers
+# req: scripts, run, one connection, clickhouse
 # req: scripts, run, time limit, drivers
 def test_execute_script_posts_each_statement_as_written(monkeypatch):
     """The Scripts page: no pagination wrapper, a write (HTTP POST — a GET is

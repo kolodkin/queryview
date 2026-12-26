@@ -47,8 +47,10 @@ select from it to the end).
 +------------------------------------------------------------+
 ```
 
-- **Min / S / M / L / XL** set the textbox's height; **Min** collapses it, keeping the
-  text, so the table gets the room. <!-- req: scripts, editor, sizes -->
+- **Min / S / M / L / XL** set the textbox's height.
+  <!-- req: scripts, editor, sizes -->
+- **Min** collapses the textbox, keeping its text, so the table gets the room.
+  <!-- req: scripts, editor, min -->
 - **▶ Run** (**Ctrl/⌘+Enter**) runs the statement under the cursor.
   <!-- req: scripts, run, current -->
 - **▶ Run** runs the selection when there is one. <!-- req: scripts, run, selection -->
@@ -73,8 +75,10 @@ The header keeps scripts by name, per workspace; every connection lists them.
   <!-- req: scripts, save, button -->
 - On the scratchpad (**New script**) **Save** asks for a name and refuses one already
   taken. <!-- req: scripts, save, name -->
-- A script is up to 100,000 characters and not blank; its name is letters, digits and
-  `_`, up to 100 characters. <!-- req: scripts, save, limits -->
+- A script is up to 100,000 characters and not blank.
+  <!-- req: scripts, save, limits -->
+- A script's name is letters, digits and `_`, up to 100 characters.
+  <!-- req: scripts, save, name rule -->
 - **Rename** renames the script shown. <!-- req: scripts, save, rename -->
 - **Delete** deletes the script; its text stays on the scratchpad.
   <!-- req: scripts, save, delete -->
@@ -183,8 +187,10 @@ ended on the server too ([Query timeout](./queryview.md#query-timeout)).
   <!-- req: scripts, agent, push -->
 - A push is refused with `blocked, user editing` while you type in the page.
   <!-- req: scripts, agent, typing -->
-- A push lands on the scratchpad and never changes a saved script; on a page you are not
-  typing in it replaces unsaved text. <!-- req: scripts, agent, scratchpad -->
+- A push lands on the scratchpad and never changes a saved script.
+  <!-- req: scripts, agent, scratchpad -->
+- A push on a page you are not typing in replaces unsaved text.
+  <!-- req: scripts, agent, unsaved -->
 
 A push usually goes to a [tab](./mcp.md#let-the-agent-open-its-own-tabs) of the
 agent's own. Focus in the page holds the

@@ -43,7 +43,7 @@ def test_save_get_list_rename_delete():
     assert c.delete("/api/hooks/api_watch2").status_code == 404
 
 
-# req: hooks, api, save
+# req: hooks, api, no env
 def test_env_defaults_to_none():
     c = _client()
     assert c.post("/api/hooks", json={"name": "api_noenv", "script": OK, "every": 60}).json()["ok"] is True
@@ -83,13 +83,13 @@ def test_run_returns_the_value_and_stores_nothing(default_ws_id):
     assert _run(session_values(c.headers["X-QV-Session"]))[1] == before
 
 
-# req: hooks, api, run
+# req: hooks, api, run failed
 def test_run_reports_a_failure_as_a_message():
     r = _client().post("/api/hooks/run", json={"script": BAD})
     assert r.status_code == 200 and r.json() == {"ok": False, "message": "ValueError: bad feed"}
 
 
-# req: hooks, api, run
+# req: hooks, api, run malformed
 @pytest.mark.parametrize("body", [{"script": 5}, {"script": "  "}, {}, {"script": OK, "env": "A"}])
 def test_run_refuses_a_malformed_body(body):
     assert _client().post("/api/hooks/run", json=body).status_code == 400

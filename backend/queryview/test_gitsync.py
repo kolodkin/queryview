@@ -203,7 +203,7 @@ def test_history_pages_newest_first(git_env):
     assert page3 == {"revisions": [], "has_more": False}
 
 
-# req: gitsync, restore, list, own
+# req: gitsync, restore, list, unknown
 def test_history_garbage_before_is_404(git_env):
     _store_versions("gs badbefore", ["<p>1</p>"])
     with pytest.raises(GitSyncError) as e:
@@ -514,7 +514,7 @@ def test_sync_imports_what_the_repo_has(other_instance):
     assert set(r) == {"imported", "conflicts"}
 
 
-# req: gitsync, sync, imported, reply
+# req: gitsync, sync, imported, folders
 def test_sync_ignores_a_leftover_queries_dir(git_env, tmp_path):
     """Files from the removed saved-queries layout are neither imported nor an error."""
 
@@ -725,7 +725,7 @@ def test_restore_reads_a_dashboard_without_meta_yaml(git_env, tmp_path):
     assert e.value.status == 404 and str(e.value) == "dashboard 'gs nometa' not found at no-such-ref"
 
 
-# req: gitsync, conflict, kept, stored
+# req: gitsync, conflict, kept, old kind
 def test_conflicts_of_a_kind_that_no_longer_exists_are_not_reported(git_env):
     """A state file from before only dashboards synced may list other kinds;
     nothing could settle those, so they must not show under the warning."""
@@ -779,7 +779,7 @@ def test_save_commits_current_content(git_env):
     assert _html("ua save") == "<p>v1</p>"
 
 
-# req: gitsync, remote, none, refused
+# req: gitsync, remote, none, row alone
 def test_save_unconfigured_only_writes_db():
     r = _run(gitsync.save(_default_ws(), _dash("ua local", "<p>l</p>")))
     assert r["committed"] is False
@@ -929,7 +929,7 @@ def test_delete_missing_is_404(git_env):
     assert e.value.status == 404
 
 
-# req: gitsync, remote, none, refused
+# req: gitsync, remote, none, row alone
 def test_delete_unconfigured_only_touches_db():
     _save("ua local del", "<p>x</p>")
     assert _run(gitsync.delete(_default_ws(), "ua local del"))["committed"] is False
@@ -1179,7 +1179,7 @@ def test_save_hook_commits_its_folder(git_env):
     assert (_local_hook("gh_save") or {}).get("env") == ["A"]
 
 
-# req: gitsync, remote, none, refused
+# req: gitsync, remote, none, row alone
 def test_save_hook_unconfigured_only_writes_db():
     r = _run(gitsync.save_hook(_default_ws(), _hook("gh_local")))
     assert r["committed"] is False and _local_hook("gh_local") is not None

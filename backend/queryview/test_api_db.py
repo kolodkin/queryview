@@ -183,7 +183,7 @@ def test_folder_lists_are_cut_at_the_explorer_max_entries(tmp_path):
     assert len(r["databases"]) == 13 and r.get("databases_truncated") is None
 
 
-# req: explorer, folder, gone, root
+# req: explorer, folder, root gone, no file
 def test_a_restart_with_the_folder_gone_disconnects_instead_of_creating_a_file(tmp_path):
     root = tmp_path / "exports"
     root.mkdir()
@@ -283,6 +283,7 @@ def test_reopening_a_picker_less_connection_goes_back_to_its_last_table(tmp_path
 
 
 # req: query, timeout, applies, session
+# req: query, timeout, applies, out of range
 def test_requests_run_within_the_session_query_timeout(monkeypatch, tmp_path):
     """The **Timeout** chip's value in the session's `ui` blob reaches the
     driver on the connect probe and on each query; a value the chip could not

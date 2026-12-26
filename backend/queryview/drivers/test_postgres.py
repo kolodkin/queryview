@@ -83,7 +83,7 @@ def test_run_query_builds_aliased_double_quoted_sql(monkeypatch):
     assert isinstance(csv, TextResult) and csv.text == "name\nalpha"
 
 
-# req: explorer, tables, estimates, drivers
+# req: explorer, tables, estimates, drivers, postgres
 def test_list_tables_queries_public_schema_with_estimates(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -203,7 +203,7 @@ def _fake_pg(monkeypatch, captured):
 
 # req: scripts, run, one connection, drivers
 # req: scripts, run, time limit, drivers
-# req: scripts, rows, cap, drivers
+# req: scripts, rows, cap, postgres
 def test_execute_script_runs_statements_on_one_connection(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -238,7 +238,7 @@ def test_execute_script_stops_at_the_first_error(monkeypatch):
     assert captured["closed"] == 1
 
 
-# req: scripts, errors, stop, drivers
+# req: scripts, errors, connect
 def test_execute_script_reports_a_failed_connect_against_the_script(monkeypatch):
     d = PostgresDriver()
 

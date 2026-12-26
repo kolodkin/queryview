@@ -45,7 +45,7 @@ def test_test_reports_a_missing_file(tmp_path, db_path):
     assert not (tmp_path / "missing.sqlite").exists()  # a read-only open never creates
 
 
-# req: explorer, tables, estimates, drivers
+# req: explorer, tables, estimates, drivers, sqlite
 def test_list_tables_names_tables_and_views_without_estimates(db_path):
     sqlite3.connect(db_path).execute("CREATE VIEW v AS SELECT id FROM items").close()
     r = _run(SqliteDriver().list_tables(SqliteConfig(db_path), None))

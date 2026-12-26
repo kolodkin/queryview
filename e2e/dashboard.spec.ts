@@ -545,6 +545,15 @@ test("a query waits for the choice of a param that starts empty", async ({ duckP
   await expect(frame.locator("#v")).toHaveText("beta");
 });
 
+// req: dashboard, agent, folder alone
+test("a push with a folder and inline html or queries is refused", async ({ duckPage: page, baseURL }) => {
+  const session_id = await armRemote(page);
+  for (const inline of [{ html: "<p>x</p>" }, { queries: { q: "SELECT 1" } }]) {
+    const out = await mcpCall(baseURL!, "push_dashboard", { session_id, dir: "/tmp/sales-overview", ...inline });
+    expect(out).toMatchObject({ pushed: false, message: expect.stringContaining("either") });
+  }
+});
+
 // req: dashboard, agent, push
 // req: dashboard, agent, name
 test("an agent's push is a draft, which only Save stores", async ({ duckPage: page, baseURL }) => {

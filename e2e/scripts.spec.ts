@@ -202,6 +202,7 @@ test("sql text is remembered and results are not", async ({ duckPage: page }) =>
 });
 
 // req: scripts, editor, sizes
+// req: scripts, editor, min
 test("textarea sizes collapse and expand", async ({ duckPage: page, shot }) => {
   // Min collapses the textbox so the results get the room; the other steps
   // set its height in rows. The text survives every step.
@@ -481,6 +482,7 @@ test("a workspace switch moves the text to the scratchpad", async ({ page, seeds
 });
 
 // req: scripts, agent, scratchpad
+// req: scripts, agent, unsaved
 test("an agent push lands on the scratchpad", async ({ duckPage: page, baseURL, shot }) => {
   const name = scriptName();
   try {
@@ -496,6 +498,16 @@ test("an agent push lands on the scratchpad", async ({ duckPage: page, baseURL, 
     await expect(page.getByTestId("scripts-output")).toContainText("42");
     await shot("agent push on the scratchpad");
     expect((await api(`${baseURL}/api/scripts/${name}`)).body.script).toBe("SELECT 1 AS saved");
+
+    // Text typed on the scratchpad and left there gives way to the next push.
+    await input.fill("SELECT 2 AS unsaved");
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/remote/lock") && r.request().postDataJSON().action === "release"),
+      input.blur(),
+    ]);
+    const again = await mcpCall(baseURL!, "push_script", { session_id: sid, script: "SELECT 43 AS answer" });
+    expect(again).toMatchObject({ ok: true });
+    await expect(input).toHaveValue("SELECT 43 AS answer");
   } finally {
     await dropScript(baseURL, name);
   }

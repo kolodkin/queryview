@@ -265,6 +265,11 @@ test("a link fills the new-connection form, leaving host and password to type", 
   await expect(page.getByTestId("pg-password")).toHaveValue("");
   // The link is spent once read: a reload shows the cards, not the form again.
   await expect(page).toHaveURL(/\/connect$/);
+
+  await page.goto("/connect?new=clickhouse&database=sales_reporting");
+  await expect(page.getByTestId("ch-database")).toHaveValue("sales_reporting");
+  await page.goto("/connect?new=duckdb&path=/data/sales.duckdb");
+  await expect(page.getByTestId("duck-path")).toHaveValue("/data/sales.duckdb");
 });
 
 // req: connect, add, replace

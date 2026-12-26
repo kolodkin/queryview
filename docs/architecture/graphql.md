@@ -70,9 +70,11 @@ A result is the same `meta` and row-major `data` every driver returns.
   <!-- req: query, graphql, rows, empty -->
 - Nested objects and lists stay JSON in the cell, and are JSON text in a CSV.
   <!-- req: query, graphql, rows, nested -->
-- Each key of a row object is a column, in first-seen order, its `type` named after its
-  first non-null value in the page (`String`, `Integer`, `Float`, `Boolean`, `List`,
-  `Map`), blank when every value is null. <!-- req: query, graphql, rows, types -->
+- Each key of a row object is a column, in first-seen order.
+  <!-- req: query, graphql, rows, columns -->
+- A GraphQL column's `type` is named after its first non-null value in the page
+  (`String`, `Integer`, `Float`, `Boolean`, `List`, `Map`), blank when every value is
+  null. <!-- req: query, graphql, rows, types -->
 - Describing a query runs it for one row. <!-- req: query, graphql, rows, describe -->
 
 ## Errors

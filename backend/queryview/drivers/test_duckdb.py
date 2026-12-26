@@ -48,7 +48,7 @@ def test_parse_config_defaults_blank_path_to_memory():
     assert d.parse_config({"path": "/tmp/x.duckdb"})[0] == DuckConfig("/tmp/x.duckdb")
 
 
-# req: explorer, tables, estimates, drivers
+# req: explorer, tables, estimates, drivers, duckdb file
 def test_list_tables_names_seeded_table_with_estimates(duck_path):
     d = DuckDBDriver()
     # rows is duckdb_tables()'s estimated_size; bytes is storage blocks × block
@@ -86,7 +86,7 @@ def test_execute_script_reports_a_runtime_error_as_a_failed_statement(duck_path)
     assert "abc" in results[1].message
 
 
-# req: scripts, files, duckdb, busy
+# req: scripts, files, duckdb, wait
 def test_a_script_waits_for_a_query_on_the_same_file_instead_of_failing(duck_path):
     # DuckDB refuses a read-write open while a read-only one is open on the
     # same file; the Explorer listing tables while a script starts did just that.
@@ -179,7 +179,7 @@ def test_test_connection_succeeds_on_a_folder(folder):
 
 # req: explorer, folder, files, reader
 # req: explorer, folder, glob, named files
-# req: explorer, tables, estimates, drivers
+# req: explorer, tables, estimates, drivers, duckdb folder
 def test_list_tables_in_folder_mode_lists_files_and_globs(folder):
     r = _ok(DuckDBDriver().list_tables(DuckConfig(folder), "."))
     names = [t["name"] for t in r.tables]
@@ -281,7 +281,7 @@ def test_a_comma_is_refused_only_in_the_root(tmp_path):
     assert isinstance(r, Err) and "comma" in r.message
 
 
-# req: explorer, folder, gone, root
+# req: explorer, folder, root gone, no file
 def test_a_vanished_folder_root_is_an_error_not_a_new_database_file(tmp_path):
     # A folder session passes its selected folder; if the root is gone, opening
     # it as a file would create a .duckdb file where the folder was.
@@ -348,6 +348,17 @@ def test_a_query_cannot_leave_its_wrapper_to_run_more_statements(folder, tmp_pat
     r = _run(DuckDBDriver().run_query(DuckConfig(folder), escape, ".", 10, 0, None))
     assert isinstance(r, Err) and "one read-only query" in r.message
     assert not leak.exists()
+
+
+# req: scripts, files, duckdb, busy
+def test_a_script_fails_when_a_query_keeps_the_file_past_the_wait(duck_path, monkeypatch):
+    monkeypatch.setattr(duckdb_mod, "_GATE_WAIT_SECONDS", 0.1)
+    reader = duckdb_mod._open(duck_path, None)
+    try:
+        (r,) = _run(DuckDBDriver().execute_script(DuckConfig(duck_path), "SELECT 1", None))
+        assert r.ok is False and "database file busy" in r.message
+    finally:
+        duckdb_mod._close(reader)
 
 
 # req: scripts, files, duckdb, busy

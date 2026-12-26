@@ -24,8 +24,9 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     `read_only` and [`reachable`](#agent-file-paths), and returns the allowed
     `file_paths`. <!-- req: connect, agent, use, listed -->
   - `list_databases` lists the databases of each listed connection, or of `connection`
-    only; one that fails carries its error without failing the rest.
-    <!-- req: connect, agent, use, databases -->
+    only. <!-- req: connect, agent, use, databases -->
+  - A connection that fails in `list_databases` carries its error without failing the
+    rest. <!-- req: connect, agent, use, databases failed -->
   - `add_connection` adds a ClickHouse, Postgres, MySQL, Neo4j or GraphQL connection, or
     a reachable DuckDB or SQLite one, in memory only.
     <!-- req: connect, agent, add, kinds -->
@@ -109,17 +110,19 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   [dashboard_authoring.md](../user_guide/dashboard_authoring.md).
   - `push_dashboard` stores nothing and carries no connection: the draft runs on
     whichever session views it. <!-- req: dashboard, agent, push, draft -->
-  - Without `name`, `push_dashboard` pushes an unnamed draft; `name` selects a saved
-    dashboard to [edit](../user_guide/mcp.md#naming-and-saving), one `list_dashboards`
-    returns, and any other is refused. <!-- req: dashboard, agent, name, saved only -->
+  - Without `name`, `push_dashboard` pushes an unnamed draft.
+    <!-- req: dashboard, agent, name, draft -->
+  - `push_dashboard`'s `name` selects a saved dashboard to
+    [edit](../user_guide/mcp.md#naming-and-saving), one `list_dashboards` returns; any
+    other is refused. <!-- req: dashboard, agent, name, saved only -->
   - On a disconnected session `push_dashboard` fails with `not connected` and pushes
     nothing, unless the draft is [federated](#federated-drafts).
     <!-- req: dashboard, agent, push, not connected -->
   - `push_dashboard`'s `dir` reads the draft from [a
     folder](../user_guide/dashboard_authoring.md#pushing-from-a-folder) instead of
-    `html` and `queries`; a relative path, a folder in the data directory, a symlink or
-    a malformed file is refused with the reason.
-    <!-- req: dashboard, agent, folder, own files, refused -->
+    `html` and `queries`. <!-- req: dashboard, agent, folder, own files, read -->
+  - A relative `dir`, one in the data directory, a symlink in it or a malformed file is
+    refused with the reason. <!-- req: dashboard, agent, folder, own files, refused -->
   - Inline `params` win over the folder's, an empty list included.
     <!-- req: dashboard, agent, folder, params, inline -->
   - A `name` in the folder's `meta.yaml` is an unknown key, and refused.
@@ -143,7 +146,9 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - `run_dashboard` returns at most `limit` rows a query, 1 to 1000.
     <!-- req: dashboard, agent, run, limit -->
   - `run_dashboard`'s `dir` reads the queries and params from a folder, which needs no
-    HTML; `dir` with `queries` is refused. <!-- req: dashboard, agent, run, folder -->
+    HTML. <!-- req: dashboard, agent, run, folder -->
+  - `run_dashboard` with both `dir` and `queries` is refused.
+    <!-- req: dashboard, agent, run, folder alone -->
   - `run_dashboard` skips a blank query, and a call with none to run is refused.
     <!-- req: dashboard, agent, run, blank -->
   - `run_dashboard` stops at the first failing query, whose name opens the `message`,
@@ -302,8 +307,11 @@ and the page renders it.
 - Any push is refused while the human holds the session's [edit
   lock](../user_guide/query.md#co-edit--edit-lock), and only the holder releases it.
   <!-- req: query, edit lock, taken -->
-- A lock not refreshed for 30 s no longer blocks, so a frozen tab can't hold it forever;
-  an editor refreshes it about every 10 s. <!-- req: query, edit lock, lapsed -->
+- A lock not refreshed for 30 s no longer blocks, so a frozen tab can't hold it forever.
+  <!-- req: query, edit lock, lapsed -->
+- An editor with the focus refreshes its lock every 10 s.
+  <!-- req: query, edit lock, refreshed -->
+- A closed tab's lock goes with its channel. <!-- req: query, edit lock, closed tab -->
 - A lock request that fails never disturbs the editor, and none is sent without a
   session. <!-- req: query, edit lock, lost post -->
 
@@ -314,8 +322,10 @@ id.
 ## The skill
 
 - The server lists one skill over the MCP Skills extension,
-  `skill://queryview/SKILL.md`, serves its text, and names it in its instructions; the
-  listed digest matches the text. <!-- req: mcp, connect, skill -->
+  `skill://queryview/SKILL.md`, serves its text, and names it in its instructions.
+  <!-- req: mcp, connect, skill -->
+- The listed skill's digest matches the text served.
+  <!-- req: mcp, connect, skill digest -->
 
 ## Why a param value is matched as the page's text
 

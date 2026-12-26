@@ -189,7 +189,7 @@ def test_a_dimension_is_its_column_when_checked_and_empty_when_not():
     assert substitute("GROUP BY {category}", PARAMS, {"category": "0"}, PG) == "GROUP BY ''"
 
 
-# req: dashboard, params, casts, as written
+# req: dashboard, params, casts, one spot
 def test_casts_override_the_kind_in_one_spot():
     assert _sub("WHERE table = {table:literal} FROM {table}", PARAMS, {"table": "events"}) == (
         "WHERE table = 'events' FROM `events`"
@@ -197,13 +197,13 @@ def test_casts_override_the_kind_in_one_spot():
     assert _sub("SELECT {region:identifier}", PARAMS, {"region": "eu"}) == "SELECT `eu`"
 
 
-# req: dashboard, params, casts, as written
+# req: dashboard, params, not a placeholder, unknown
 def test_leaves_a_cypher_map_untouched():
     assert _sub("RETURN {field:field}, {field}", PARAMS, {"field": "city"}) == "RETURN {field:field}, `city`"
     assert placeholders_in("RETURN {field:field}") == []
 
 
-# req: dashboard, params, casts, as written
+# req: dashboard, params, not a placeholder, unknown
 def test_leaves_an_unknown_placeholder_untouched():
     assert _sub("SELECT {nope}", PARAMS, {}) == "SELECT {nope}"
 
@@ -242,7 +242,7 @@ def test_keeps_declaration_order_when_nothing_depends():
     assert [p.name for p in resolve_order(params)] == ["a", "b"]
 
 
-# req: dashboard, params, depends, order
+# req: dashboard, params, cycle, named
 def test_raises_on_a_dependency_cycle():
     params = parse_params(
         [
@@ -448,14 +448,14 @@ def test_a_query_naming_two_each_params_is_an_error():
         _apply({"sales": "SELECT {region}, {year}"}, params)
 
 
-# req: dashboard, each, options, count
+# req: dashboard, each, limit, refused
 def test_more_than_a_hundred_values_is_an_error():
     many = Param("n", "each", options=tuple(str(i) for i in range(MAX_EACH + 1)))
     with pytest.raises(ParamError, match="n: more than 100 values"):
         _resolve([many], {})
 
 
-# req: dashboard, each, alone, refused
+# req: dashboard, each, unreferenced, refused
 def test_an_options_query_cannot_use_an_each_param():
     picker = Param("city", "value", options_query="SELECT city FROM t WHERE region = {region}")
     with pytest.raises(ParamError, match="city: options_query cannot use the each param region"):
@@ -472,7 +472,7 @@ def test_an_each_param_lists_from_other_params():
     assert out[1]["options"] == ["eu"]
 
 
-# req: dashboard, each, options, count
+# req: dashboard, each, options, malformed
 def test_parses_an_each_param():
     assert parse_params([{"name": "region", "kind": "each", "options": ["eu", "us"]}]) == [REGION]
     assert parse_params([{"name": "region", "kind": "each"}]) == []
@@ -483,7 +483,7 @@ def test_an_empty_option_is_a_value_like_any_other():
     assert out == {"sales": {"": "SELECT ''", "eu": "SELECT 'eu'"}}
 
 
-# req: dashboard, each, options, count
+# req: dashboard, each, repeated, dropped
 def test_a_repeated_option_runs_once():
     assert _resolve([Param("region", "each", options=("eu", "eu", "us"))], {})[0]["options"] == ["eu", "us"]
 

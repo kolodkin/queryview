@@ -543,6 +543,8 @@ test("a large page draws 300 nodes, and a click travels", async ({ neo4jPage: pa
 });
 
 // req: graph, view, move
+// req: graph, view, pan
+// req: graph, view, scroll
 test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openGraph(page, "MATCH (p:QvPerson) RETURN p"); // no relationships to click by mistake
   const graph = frame.getByTestId("qv-graph");
@@ -639,7 +641,7 @@ test("a snapshot keeps the graph as an image", async ({ neo4jPage: page, baseURL
   await context.close();
 });
 
-// req: dashboard, params, casts
+// req: dashboard, params, not a placeholder
 test("a Cypher map is not taken for a cast", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: `map-${uid(6)}`,

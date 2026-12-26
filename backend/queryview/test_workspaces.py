@@ -55,7 +55,7 @@ def test_default_workspace_is_seeded():
     assert isinstance(rec.id, int)
 
 
-# req: workspace, manage, routes
+# req: workspace, manage, unknown
 def test_resolve_unknown_is_404():
     with pytest.raises(WorkspaceError) as e:
         _run(resolve("no-such-ws"))

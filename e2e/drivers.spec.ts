@@ -57,6 +57,7 @@ for (const c of CASES) {
 
 // req: query, values, json
 // req: query, values, collapse
+// req: query, values, expand
 test("postgres jsonb renders structured", async ({ page, seeds, shot }) => {
   // jsonb arrives as a collection, so it gets the default list view (like a
   // ClickHouse JSON column), not the serialized text.

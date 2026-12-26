@@ -26,6 +26,7 @@ def test_save_get_list_rename_delete(client):
 
 
 # req: scripts, save, limits, api
+# req: scripts, save, name rule, api
 # req: scripts, save, rename, refused
 def test_refusals(client):
     for body, said in (

@@ -23,7 +23,7 @@ def _sqlite(tmp_path, name="local"):
     return {"name": name, "type": "sqlite", "path": str(tmp_path / f"{name}.sqlite")}
 
 
-# req: viewer, config, read
+# req: viewer, config, defaults
 def test_loads_git_and_connections_with_defaults(tmp_path):
     cfg = load_config(_write(tmp_path, {"git": GIT, "connections": [_sqlite(tmp_path)]}))
     assert (cfg.remote, cfg.branch, cfg.sync_interval) == (GIT["remote"], "main", 60)
@@ -33,7 +33,7 @@ def test_loads_git_and_connections_with_defaults(tmp_path):
     assert local.config.path == str(tmp_path / "local.sqlite")
 
 
-# req: viewer, config, read
+# req: viewer, config, defaults
 def test_reads_branch_interval_and_a_fixed_database(tmp_path):
     pg = {"name": "sales", "type": "postgres", "host": "db.example.internal", "port": 5432, "database": "reporting"}
     doc = {"git": {**GIT, "branch": "live", "sync_interval": 5}, "connections": [_sqlite(tmp_path), pg]}

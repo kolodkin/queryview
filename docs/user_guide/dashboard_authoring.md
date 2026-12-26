@@ -116,8 +116,9 @@ sales-overview/
   [workspace git](./gitsync.md). <!-- req: dashboard, agent, folder -->
 - A pushed folder is an unnamed draft whatever its name; `name` edits a saved dashboard.
   <!-- req: dashboard, agent, folder, name -->
-- Inline `params` win over `meta.yaml`; `dir` together with `html` or `queries` is
-  refused. <!-- req: dashboard, agent, folder, params -->
+- Inline `params` win over `meta.yaml`. <!-- req: dashboard, agent, folder, params -->
+- `dir` together with `html` or `queries` is refused.
+  <!-- req: dashboard, agent, folder alone -->
 - `dir` is an absolute path outside QueryView's data directory; only these three names
   are read, and none through a symlink.
   <!-- req: dashboard, agent, folder, own files -->
@@ -360,10 +361,13 @@ FROM {table} GROUP BY value, category
 - With **`default: none`** a selector starts empty, and every query that needs it is
   held back until a choice is made. <!-- req: dashboard, params, default none -->
 - An `options_query` may reference another param, so a field list can follow the
-  selected table; a cycle is an error. <!-- req: dashboard, params, depends -->
-- **`{table:literal}`** and **`{table:identifier}`** override the kind in one spot; any
-  other `{name:…}` is left as written, so a Cypher map such as `{name:name}` stays a
-  map. <!-- req: dashboard, params, casts -->
+  selected table. <!-- req: dashboard, params, depends -->
+- Params that reference each other in a cycle are an error.
+  <!-- req: dashboard, params, cycle -->
+- **`{table:literal}`** and **`{table:identifier}`** override the kind in one spot.
+  <!-- req: dashboard, params, casts -->
+- Any other `{name:…}` is left as written, so a Cypher map such as `{name:name}` stays a
+  map. <!-- req: dashboard, params, not a placeholder -->
 - An identifier containing the quote character, or a backslash on ClickHouse, is
   refused. <!-- req: dashboard, params, refused identifier -->
 - A stored dashboard's malformed declaration is left out when it opens, and the page
@@ -397,11 +401,14 @@ params:
 SELECT {region} AS region, count() AS orders FROM orders WHERE region = {region}
 ```
 
-- An `each` param needs `options` or `options_query`; it takes at most 100 options, and
-  a repeated one runs once. <!-- req: dashboard, each, options -->
-- An `each` param's `options_query` may reference other params, never another `each`; no
-  other param's `options_query` may reference it, and a query names at most one.
-  <!-- req: dashboard, each, alone -->
+- An `each` param needs `options` or `options_query`.
+  <!-- req: dashboard, each, options -->
+- An `each` param takes at most 100 options. <!-- req: dashboard, each, limit -->
+- A repeated option of an `each` param runs once.
+  <!-- req: dashboard, each, repeated -->
+- A query names at most one `each` param. <!-- req: dashboard, each, alone -->
+- No `options_query` may reference an `each` param; an `each` param's own may reference
+  the others. <!-- req: dashboard, each, unreferenced -->
 - An `each` param's runs must return the same columns, in name and order.
   <!-- req: dashboard, each, columns -->
 - A failing run of an `each` param fails the query, named with its value: `sales[eu]:

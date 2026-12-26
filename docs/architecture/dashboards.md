@@ -47,9 +47,12 @@ no `query_status`.
 
 A run is **fail-fast**:
 
-- When any query fails, the whole request is an HTTP error; the message is prefixed with
-  the query's name (`churn: Unknown table …`), and the ones still running are cancelled.
+- When any query fails, the whole request is an HTTP error.
   <!-- req: dashboard, run, failed, whole -->
+- A failed run's message is prefixed with the query's name (`churn: Unknown table …`).
+  <!-- req: dashboard, run, failed, named -->
+- A failing query cancels the ones still running.
+  <!-- req: dashboard, run, failed, cancelled -->
 - A failing query's reply still carries the resolved selectors, so the page keeps its
   controls. <!-- req: dashboard, run, failed, selectors -->
 - A session that is not connected, or has no database selected, is a `409`, unless
@@ -153,16 +156,20 @@ The backend resolves each selector's options and value, then substitutes them.
   <!-- req: dashboard, params, text, literal only -->
 - A text over 10,000 characters is cut there; an empty one is a value.
   <!-- req: dashboard, params, text, limits, cap -->
+- A cast substitutes in its own spot only; the same param elsewhere keeps its kind.
+  <!-- req: dashboard, params, casts, one spot -->
 - A placeholder that names no param, or no known cast, is left as written.
-  <!-- req: dashboard, params, casts, as written -->
+  <!-- req: dashboard, params, not a placeholder, unknown -->
 - A sent value the options don't offer gives way to the default, the first option unless
   the param opts out. <!-- req: dashboard, params, options, offered -->
 - A failing `options_query` fails the run with `reason: params`.
   <!-- req: dashboard, params, options, failed -->
 - A query waiting on a choice is left out of the results, and a widget's request for one
   is a `400`. <!-- req: dashboard, params, default none, waits -->
-- Params resolve in dependency order, not the declared one; a cycle is an error.
+- Params resolve in dependency order, not the declared one.
   <!-- req: dashboard, params, depends, order -->
+- A dependency cycle is an error naming a param in it: `params dependency cycle at a`.
+  <!-- req: dashboard, params, cycle, named -->
 - Each malformed declaration is left out and named in the reply's `warning`, on a
   failing run too. <!-- req: dashboard, params, malformed, warning -->
 - `/api/db/query` and `/api/db/describe` substitute the `values` sent with a widget's
@@ -173,10 +180,16 @@ param's runs are stacked here:
 
 - The stacked rows follow the list's order, whichever run answers first.
   <!-- req: dashboard, each, stacked, order -->
-- An `each` declaration without options is malformed, a repeated option runs once, and
-  more than 100 is an error. <!-- req: dashboard, each, options, count -->
-- A query naming two `each` params, or another param's `options_query` naming one, is an
-  error. <!-- req: dashboard, each, alone, refused -->
+- An `each` declaration without options is malformed.
+  <!-- req: dashboard, each, options, malformed -->
+- An `each` param with more than 100 options is an error: `n: more than 100 values`.
+  <!-- req: dashboard, each, limit, refused -->
+- A repeated `each` option is dropped from the resolved list.
+  <!-- req: dashboard, each, repeated, dropped -->
+- A query naming two `each` params is an error: `sales: one each param per query`.
+  <!-- req: dashboard, each, alone, refused -->
+- An `options_query` naming an `each` param is an error.
+  <!-- req: dashboard, each, unreferenced, refused -->
 - An `each` param's runs whose columns differ fail the query: `sales: columns differ
   between values`. <!-- req: dashboard, each, columns, checked -->
 - The message of a failing run of an `each` param opens with `sales[<value>]`.

@@ -80,6 +80,7 @@ def test_scripts_follow_a_renamed_workspace_and_keep_it_from_deletion(wipe_works
 
 
 # req: scripts, save, limits, api
+# req: scripts, save, name rule, api
 def test_fields_error():
     assert script_fields_error("a b", "SELECT 1") == "script name is letters, digits and _"
     assert script_fields_error("a" * 101, "SELECT 1") == "script name is longer than 100 characters"

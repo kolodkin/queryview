@@ -67,6 +67,7 @@ def test_run_queries_returns_typed_columns(monkeypatch):
 
 
 # req: dashboard, run, failed, whole
+# req: dashboard, run, failed, named
 def test_run_queries_fails_fast_with_query_name(monkeypatch):
     monkeypatch.setitem(DRIVERS, "rowsfake", _RowsDriver())
     asyncio.run(connect.connect_new("s-dash2", "dash2", {"v": 1}, "rowsfake"))
@@ -205,7 +206,7 @@ def test_queries_run_together_up_to_the_limit_and_keep_their_order(monkeypatch):
     assert list(r["results"]) == names and list(r["meta"]) == names
 
 
-# req: dashboard, run, failed, whole
+# req: dashboard, run, failed, cancelled
 def test_a_failing_query_stops_the_ones_still_running(monkeypatch):
     driver = _connected(monkeypatch, "s-par2", _SlowDriver())
     r = asyncio.run(run_dashboard_queries("s-par2", {"bad": "fail", "slow": "SELECT 1"}))

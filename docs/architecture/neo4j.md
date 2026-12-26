@@ -9,8 +9,9 @@ in [query.md](../user_guide/query.md) and
 The driver talks Bolt through the official `neo4j` package, one connection per
 request.
 
-- A Neo4j connection is `bolt://host:port`; a blank username connects without a login.
-  <!-- req: connect, neo4j, bolt -->
+- A Neo4j connection is `bolt://host:port`. <!-- req: connect, neo4j, bolt -->
+- A blank Neo4j username connects without a login.
+  <!-- req: connect, neo4j, no login -->
 - A Neo4j connection's database picker lists the server's databases but `system`, or
   only the named one. <!-- req: connect, neo4j, databases -->
 - A Neo4j connect that fails is an error result, and the driver is closed.
@@ -25,7 +26,7 @@ A result is the same `meta` and row-major `data` every driver returns.
 - A node, relationship or path becomes a plain JSON object, wherever it sits: in a cell,
   a list or a map. <!-- req: query, cypher, values, graph -->
 - A date, time, duration, point or integer beyond 2^53 becomes text, inside properties
-  too. <!-- req: query, cypher, values, text -->
+  too. <!-- req: query, cypher, text values, converted -->
 - A node's labels are sorted. <!-- req: query, cypher, values, labels -->
 - Cypher columns are untyped, so a column's `type` is named after its first non-null
   value in the page, and is blank when every value is null.

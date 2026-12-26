@@ -336,14 +336,22 @@ def test_list_databases_leaves_out_locked_connections_even_when_unlocked():
 
 
 # req: connect, agent, use, databases
+# req: connect, agent, use, databases failed
 def test_list_databases_reports_a_failing_connection_without_failing_the_rest(monkeypatch, tmp_path):
     monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path))  # reachable, so it is opened
     sid = _connected("list-fail-duck", str(tmp_path / "fail.duckdb")).headers["X-QV-Session"]
+    _connected("list-fine-duck", str(tmp_path / "fine.duckdb"))
+    list_databases = connect.DRIVERS["duckdb"].list_databases
 
     async def boom(config, limit=1000, current=None):
-        raise RuntimeError("server gone")
+        if config.path.endswith("fail.duckdb"):
+            raise RuntimeError("server gone")
+        return await list_databases(config, limit, current)
 
     monkeypatch.setattr(connect.DRIVERS["duckdb"], "list_databases", boom)
+    listed = {x["name"]: x for x in _run(mcp_server.list_databases(sid))["connections"]}
+    assert listed["list-fail-duck"]["error"] == "RuntimeError: server gone"
+    assert listed["list-fine-duck"]["reachable"] is True and "error" not in listed["list-fine-duck"]
     out = _run(mcp_server.list_databases(sid, "list-fail-duck"))
     assert out["connections"] == [
         {"name": "list-fail-duck", "type": "duckdb", "reachable": True, "error": "RuntimeError: server gone"}
@@ -415,6 +423,7 @@ def test_a_re_save_reaches_the_tabs_already_on_the_connection(tmp_path):
 
 
 # req: connect, session only, save, route
+# req: connect, session only, save, other name
 def test_save_turns_a_session_connection_into_a_saved_one():
     c = _client()
     body = {"type": "duckdb", "name": "save-session-duck", "path": ":memory:", "session": True}

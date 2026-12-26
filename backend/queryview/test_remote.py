@@ -112,6 +112,18 @@ def test_lock_ttl_expiry_allows_push():
         remote.unregister(rid)
 
 
+# req: query, edit lock, closed tab
+def test_a_closed_tab_leaves_no_lock_behind():
+    rid = remote.register(uuid.uuid4().hex)
+    try:
+        remote.acquire(rid, "human")
+        remote.unregister(rid)  # the tab closed with the editor focused
+        remote.register(rid)
+        assert remote.push(rid, _PUSH) == (True, "delivered")
+    finally:
+        remote.unregister(rid)
+
+
 # req: query, edit lock, taken
 def test_release_by_nonowner_is_noop():
     rid = remote.register(uuid.uuid4().hex)

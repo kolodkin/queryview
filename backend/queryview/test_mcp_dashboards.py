@@ -55,6 +55,7 @@ def test_limit_cuts_rows_and_is_clamped():
 
 
 # req: dashboard, agent, run, folder
+# req: dashboard, agent, run, folder alone
 def test_reads_a_folder(tmp_path):
     (tmp_path / "dashboard.html").write_text("<p></p>")
     (tmp_path / "queries.yaml").write_text("q: SELECT {region} AS v\n")

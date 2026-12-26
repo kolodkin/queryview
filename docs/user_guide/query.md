@@ -51,8 +51,10 @@ On a Neo4j connection the query is Cypher:
   are refused (`Writing in read access mode not allowed`), and so is `TERMINATE
   TRANSACTIONS`. <!-- req: query, cypher, read only -->
 - A node, relationship or path in a Cypher result arrives as a structured value, shown
-  by the [default views](#default-views-for-complex-types); dates, times, durations and
-  points arrive as text. <!-- req: query, cypher, values -->
+  by the [default views](#default-views-for-complex-types).
+  <!-- req: query, cypher, values -->
+- Dates, times, durations and points in a Cypher result arrive as text.
+  <!-- req: query, cypher, text values -->
 - A Cypher result's column types are named after the values (`Node`, `String`,
   `Integer`, …), blank for a column of nulls. <!-- req: query, cypher, types -->
 
@@ -102,8 +104,9 @@ dropdowns, **Select fields** and **Order by**.
 - **Fields** lists the query's output columns, names and types.
   <!-- req: query, columns, describe -->
 - **Select fields** toggles which columns the table shows, at once and without
-  re-running the query; **All** and **None** flip every toggle.
-  <!-- req: query, columns, pick -->
+  re-running the query. <!-- req: query, columns, pick -->
+- **All** and **None** flip every column's toggle.
+  <!-- req: query, columns, all or none -->
 - A column the last **Fields** call didn't cover always shows, so a stale list can't
   blank the table. <!-- req: query, columns, new column -->
 - **Order by** sorts by one or more columns, each **ASC** (default) or **DESC**, on the
@@ -117,8 +120,9 @@ Cells whose value is a collection — a ClickHouse **`Array`**, **`Map`**, or
 (`["a","b"]`, `{"x":1}`) the cell renders a **plain vertical list**.
 
 - A collection of more than 3 items starts collapsed, showing the first 3 with a `… (+N
-  more)` expander; expanding reveals the rest plus a `▾ collapse` control.
-  <!-- req: query, values, collapse -->
+  more)` expander. <!-- req: query, values, collapse -->
+- Expanding a collection reveals the rest plus a `▾ collapse` control.
+  <!-- req: query, values, expand -->
 - An array shows one element per line. <!-- req: query, values, array -->
 - A map shows one `key → value` per line. <!-- req: query, values, map -->
 - A tuple shows one `name: value` per line for a named tuple (`Tuple(id Int32, name
@@ -192,12 +196,12 @@ share a live session without clobbering each other, arbitrated by an **edit lock
 the session.
 
 - While the focus is in a dashboard's [SQL panel](./dashboard.md#the-sql-panel), an
-  agent's push is refused with `blocked, user editing`, and your text is kept. The
-  [Scripts](./scripts.md) editor and the [Hooks](./hooks.md) page take the lock the same
-  way, on focus, and release it on blur; a closed tab drops it. When a push lands, a
-  [toast](./mcp.md#arming-a-session) says so. No push persists: only your **Save**
-  writes to the store.
-  <!-- req: query, edit lock: a push is refused while you type in the SQL panel -->
+  agent's push is refused with `blocked, user editing`, and your text is kept.
+  <!-- req: query, edit lock -->
+- Leaving the SQL panel lets the agent's pushes through again.
+  <!-- req: query, edit lock released -->
+- The [Scripts](./scripts.md) editor and the [Hooks](./hooks.md) page lock the same way;
+  their pages say so.
 
 The lock and channels live in one process's memory (like the SSE relay), so this
 assumes a single backend process; multi-worker deployments would need a shared

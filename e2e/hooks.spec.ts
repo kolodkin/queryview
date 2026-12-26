@@ -64,7 +64,6 @@ test("a failing hook says why and keeps the value", async ({ page, seeds, baseUR
   }
 });
 
-// req: hooks, rename
 // req: hooks, delete
 test("rename and delete", async ({ page, baseURL }) => {
   const name = `e2e_${uid(6)}`;
@@ -80,6 +79,32 @@ test("rename and delete", async ({ page, baseURL }) => {
     await page.getByTestId("hook-delete").click();
     await expect(select).toHaveValue("");
     await expect(select.locator(`option[value="${renamed}"]`)).toHaveCount(0);
+  } finally {
+    await dropHook(baseURL, name);
+    await dropHook(baseURL, renamed);
+  }
+});
+
+// req: hooks, rename
+// req: hooks, rename old value
+test("a renamed hook sets its new parameter and leaves the old one", async ({ page, seeds, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  const renamed = `${name}_2`;
+  await writeHook(page, name, OK);
+  try {
+    await expect(page.getByTestId("hook-last-run")).toContainText("alpha,beta");
+    page.once("dialog", (d) => d.accept(renamed));
+    await page.getByTestId("hook-rename").click();
+    await expect(page.getByTestId("hook-select")).toHaveValue(renamed);
+    await page.getByTestId("hook-script").fill(OK.replace("alpha,beta", "gamma"));
+    await page.getByTestId("hook-save").click();
+    await expect(page.getByTestId("hook-last-run")).toContainText("gamma");
+    await connect(page, DUCK, await seeds.duckdb());
+    const params = [name, renamed].map((n) => ({ name: `workspace.${n}`, kind: "text", readonly: true }));
+    const html = params.map((p) => `<qv-param name="${p.name}"></qv-param>`).join("");
+    const frame = await openDashboard(page, baseURL, { name: `renamed ${name}`, html, queries: {}, params });
+    await expect(frame.getByTestId("qv-param").first()).toHaveValue("alpha,beta");
+    await expect(frame.getByTestId("qv-param").last()).toHaveValue("gamma");
   } finally {
     await dropHook(baseURL, name);
     await dropHook(baseURL, renamed);
@@ -117,13 +142,42 @@ test("a saved hook's name can be copied", async ({ page, context, baseURL }) => 
   }
 });
 
-// req: hooks, write, save
+// req: hooks, write, save interval
 test("a bad interval is refused before saving", async ({ page }) => {
   await openHooks(page);
   await page.getByTestId("hook-every").fill("30");
   await expect(page.getByTestId("hook-save")).toBeDisabled();
   await page.getByTestId("hook-every").fill("90");
   await expect(page.getByTestId("hook-save")).toBeEnabled();
+});
+
+// req: hooks, write, save unchanged
+// req: hooks, write, run failed
+// req: hooks, write, run not stored
+test("Run now tries an edit without storing it, and Save waits for one", async ({ page, seeds, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    const save = page.getByTestId("hook-save");
+    await expect(save).toBeDisabled(); // it reads Saved: writeHook checked
+    await expect(page.getByTestId("hook-last-run")).toContainText("alpha,beta");
+    await page.getByTestId("hook-script").fill(OK.replace("alpha,beta", "draft"));
+    await expect(save).toBeEnabled();
+    const result = page.getByTestId("hook-run-result");
+    await page.getByTestId("hook-run").click();
+    await expect(result).toHaveText("draft");
+    await page.getByTestId("hook-script").fill(BAD);
+    await page.getByTestId("hook-run").click();
+    await expect(result).toHaveAttribute("data-ok", "false");
+    await expect(result).toContainText("ValueError: bad feed");
+    // Neither run touched the saved hook or its value.
+    expect((await api(`${baseURL}/api/hooks/${name}`)).body.script).toBe(OK);
+    await connect(page, DUCK, await seeds.duckdb());
+    const frame = await openDashboard(page, baseURL, dash(name));
+    await expect(frame.getByTestId("qv-param")).toHaveValue("alpha,beta");
+  } finally {
+    await dropHook(baseURL, name);
+  }
 });
 
 // req: hooks, write, run now

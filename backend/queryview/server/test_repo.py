@@ -103,7 +103,7 @@ def test_a_failed_fetch_keeps_the_last_copy(dash_repo):
     assert repo.names() == ["sales"]
 
 
-# req: viewer, sync, first clone
+# req: viewer, sync, other remote
 def test_a_start_re_clones_over_a_clone_left_by_another_remote(dash_repo, tmp_path):
     dash_repo.commit([SALES])
     _run(_repo(dash_repo).refresh())

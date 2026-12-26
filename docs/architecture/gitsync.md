@@ -10,8 +10,10 @@ imported, committed, restored or found identical, is kept with the conflict list
 `{data dir}/gitsync/{workspace id}.sync.json`. Changing a workspace's remote or branch
 drops both.
 
-- A git call in a workspace without a remote is a `409`; a save, rename or delete there
-  writes the row alone. <!-- req: gitsync, remote, none, refused -->
+- A git call in a workspace without a remote is a `409`.
+  <!-- req: gitsync, remote, none, refused -->
+- A save, rename or delete in a workspace without a remote writes the row alone.
+  <!-- req: gitsync, remote, none, row alone -->
 - A commit in one workspace never shows in another's remote or history.
   <!-- req: gitsync, remote, own, isolated -->
 - `http(s)` userinfo is split off the URL and percent-decoded; the `git@` in
@@ -65,8 +67,10 @@ A YAML import clears `commit_sha`, since no commit holds that content.
 Restore reads files at a chosen commit (`git show`) and overwrites the row; HEAD never
 moves and history is append-only.
 
-- History pages newest first over the entity's own commits; an unknown `before` is a
-  `404`. <!-- req: gitsync, restore, list, own -->
+- History pages newest first over the entity's own commits.
+  <!-- req: gitsync, restore, list, own -->
+- An unknown `before` in a history request is a `404`.
+  <!-- req: gitsync, restore, list, unknown -->
 - Without a `ref`, a restore reads the remote's head, and a branch name reads that
   branch on the remote, never the local copy of it.
   <!-- req: gitsync, restore, pick, head -->
@@ -83,16 +87,19 @@ moves and history is append-only.
 
 ## Merging
 
-- A sync answers with what it imported and with every conflict; a sync reads nothing
-  outside `dashboards/`, `hooks/` and `scripts/`.
+- A sync answers with what it imported and with every conflict.
   <!-- req: gitsync, sync, imported, reply -->
+- A sync reads nothing outside `dashboards/`, `hooks/` and `scripts/`.
+  <!-- req: gitsync, sync, imported, folders -->
 - A sync without a remote is a `409`. <!-- req: gitsync, sync, imported, no remote -->
 - A row gone locally is imported again only when the repo's copy changed since the two
   last agreed. <!-- req: gitsync, sync, removed here, agreed -->
 - A differing copy is a conflict only when the repo's copy changed since the two last
   agreed. <!-- req: gitsync, sync, local edit, agreed -->
-- The conflicts are stored, so the app can list them without a sync; a kind QueryView no
-  longer syncs is left out. <!-- req: gitsync, conflict, kept, stored -->
+- The conflicts are stored, so the app can list them without a sync.
+  <!-- req: gitsync, conflict, kept, stored -->
+- A stored conflict of a kind QueryView no longer syncs is left out.
+  <!-- req: gitsync, conflict, kept, old kind -->
 - A commit of the local copy or a restore of the repo's clears it.
   <!-- req: gitsync, conflict, settled, either way -->
 - A sync imports a hook the workspace lacks, unless it was removed here, misses a file

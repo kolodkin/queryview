@@ -13,6 +13,7 @@ async function openChDraft(page: Page): Promise<FrameLocator> {
 }
 
 // req: query, values, collapse
+// req: query, values, expand
 // req: query, values, array
 // req: query, values, map
 // req: query, values, tuple
@@ -57,6 +58,7 @@ test("default views for array map tuple", async ({ page, seeds, shot }) => {
 });
 
 // req: query, columns, pick
+// req: query, columns, all or none
 // req: query, order
 // req: query, csv, every column
 test("field pickers visibility and order by", async ({ duckPage: page, shot }) => {

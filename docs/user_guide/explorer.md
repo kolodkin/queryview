@@ -41,10 +41,14 @@ You can browse tables and page through their rows without typing SQL.
   <!-- req: explorer, tables, views -->
 - A copy icon copies a table's name without opening the table.
   <!-- req: explorer, tables, copy -->
-- The box above the list filters it by part of a name, in any case; Enter opens the
-  first match, and no match says so. <!-- req: explorer, sidebar, search -->
-- Dragging the panel's right edge, or ←/→ on it, makes room for long names, and **Reset
-  width** goes back to the default. <!-- req: explorer, sidebar, width -->
+- The box above the list filters it by part of a name, in any case.
+  <!-- req: explorer, sidebar, search -->
+- Enter in the filter box opens the first match. <!-- req: explorer, sidebar, enter -->
+- A filter that matches no table says so. <!-- req: explorer, sidebar, no match -->
+- Dragging the panel's right edge, or ←/→ on it, makes room for long names.
+  <!-- req: explorer, sidebar, width -->
+- **Reset width** puts the panel back to its default width.
+  <!-- req: explorer, sidebar, reset width -->
 - The width is kept with the session, over a reload.
   <!-- req: explorer, sidebar, remembered -->
 - Panels show *Loading tables…* and *Loading rows…* until the data arrives.
@@ -219,7 +223,8 @@ root; reopening the connection does too.
 - The pill reads `<connection> · <folder name>`, with the full path as its tooltip.
   <!-- req: explorer, folder, pill -->
 - The pill menu shows the selected folder's full path, its subfolders and, below the
-  root, **..**; picking one enters it. <!-- req: explorer, folder, menu -->
+  root, **..**. <!-- req: explorer, folder, menu -->
+- Picking a folder in the pill menu enters it. <!-- req: explorer, folder, enter -->
 - The sidebar lists the folder's data files, and picking one browses its rows.
   <!-- req: explorer, folder, files -->
 - Beside a selected file's name is its path from the root (`sub/nested.csv.gz`).
@@ -228,15 +233,18 @@ root; reopening the connection does too.
   them together. <!-- req: explorer, folder, glob -->
 - **Union by name** keeps a column only some of those files have, NULL elsewhere.
   <!-- req: explorer, folder, union -->
-- **Max entries** is the most subfolders and files listed per folder, 1000 by default; a
-  cut list says "More than N files" or "More than N folders".
+- **Max entries** is the most subfolders and files listed per folder, 1000 by default.
   <!-- req: explorer, folder, max entries -->
+- A cut list says "More than N files" or "More than N folders".
+  <!-- req: explorer, folder, cut list -->
 - The **Max entries** limit is kept with the session.
   <!-- req: explorer, folder, max entries, remembered -->
 - A dashboard, a link or an agent can select any folder under the root, also one past
   the limit, and none outside it. <!-- req: explorer, folder, reach -->
-- A selected folder that is gone falls back to its nearest parent; a root that is gone
-  leaves the session disconnected. <!-- req: explorer, folder, gone -->
+- A selected folder that is gone falls back to its nearest parent.
+  <!-- req: explorer, folder, gone -->
+- A root folder that is gone leaves the session disconnected.
+  <!-- req: explorer, folder, root gone -->
 
 Data files are named `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson`,
 the non-parquet ones also with a `.gz` or `.zst` suffix. The path has a copy

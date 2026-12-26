@@ -132,13 +132,13 @@ def test_graph_values_become_plain_json():
     assert to_cell([ada, {"k": Date(2026, 1, 2)}, 2**60]) == [to_cell(ada), {"k": "2026-01-02"}, str(2**60)]
 
 
-# req: query, cypher, values, text
+# req: query, cypher, text values, converted
 def test_dates_and_durations_inside_properties_become_text():
     node = Node(g, "4:x:5", 5, ["Event"], {"at": DateTime(2026, 1, 2, 3, 4, 5), "took": Duration(days=2)})
     assert to_cell(node)["properties"] == {"at": "2026-01-02T03:04:05.000000000", "took": "P2D"}
 
 
-# req: query, cypher, values, text
+# req: query, cypher, text values, converted
 def test_a_point_is_text_not_a_list_of_coordinates():  # a point is a tuple underneath
     assert to_cell(CartesianPoint((1.0, 2.0))) == "CartesianPoint(1.0, 2.0)"
     assert type_name(CartesianPoint((1.0, 2.0))) == "CartesianPoint"
@@ -179,7 +179,7 @@ def test_browse_query_quotes_the_label():
 
 
 # req: explorer, neo4j, labels, counts
-# req: explorer, tables, estimates, drivers
+# req: explorer, tables, estimates, drivers, neo4j
 def test_list_tables_lists_labels_with_counts(monkeypatch):
     log = fake_bolt(
         monkeypatch,
@@ -212,6 +212,7 @@ def test_list_databases_hides_system_and_honours_a_narrowed_config(monkeypatch):
 
 
 # req: connect, neo4j, bolt
+# req: connect, neo4j, no login
 def test_connects_over_bolt_with_the_login_or_without_one(monkeypatch):
     log = fake_bolt(monkeypatch, {"RETURN 1": (["1"], [[1]])})
     assert asyncio.run(DRIVER.test(CFG)) == {"ok": True, "message": "Connected — RETURN 1 returned 1"}

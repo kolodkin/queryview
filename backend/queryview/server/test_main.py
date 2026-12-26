@@ -141,16 +141,31 @@ def test_a_hostile_order_by_name_is_refused(client):
     assert r.status_code == 400 and "cannot sort by" in r.json()["message"]
 
 
-# req: viewer, api, page of rows
+# req: viewer, api, csv
 def test_query_csv(client):
     r = client.post("/api/query", json={**ON_SALES, "query": "rows", "format": "csv"})
     assert r.json()["output"].splitlines() == ["region,amount", "eu,10", "us,20"]
 
 
-# req: viewer, api, page of rows
+# req: viewer, api, describe
 def test_describe(client):
     r = client.post("/api/describe", json={**ON_SALES, "query": "rows"})
     assert r.status_code == 200 and [f["name"] for f in r.json()["fields"]] == ["region", "amount"]
+
+
+# req: viewer, api, names only
+def test_sql_in_place_of_a_name_is_an_unknown_query(client):
+    sql = "SELECT 42 AS n"
+    for path, body in (
+        ("/api/run", {"queries": [sql]}),
+        ("/api/query", {"query": sql}),
+        ("/api/describe", {"query": sql}),
+    ):
+        r = client.post(path, json={**ON_SALES, **body})
+        assert r.status_code == 404 and r.json()["ok"] is False
+    # SQL beside a known name is not read: the stored query runs.
+    r = client.post("/api/query", json={**ON_SALES, "query": "rows", "sql": sql})
+    assert [m["name"] for m in r.json()["meta"]] == ["region", "amount"]
 
 
 # req: viewer, api, not found
@@ -249,7 +264,7 @@ def test_a_dashboard_removed_from_the_repo_is_a_404(client, dash_repo):
     assert client.get("/api/dashboards").json() == []
 
 
-# req: viewer, api, run, failed
+# req: viewer, api, run, isolated
 def test_a_failing_database_does_not_stop_the_server(client, tmp_path):
     (tmp_path / "gone.sqlite").unlink()
     r = client.post("/api/run", json={**ON_SALES, "connection": "gone"})

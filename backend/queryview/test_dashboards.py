@@ -270,6 +270,7 @@ def test_dashboards_upsert_pushes_to_registered_session():
 
 
 # req: dashboard, agent, push, draft
+# req: dashboard, agent, name, draft
 # req: dashboard, agent, name, saved only
 def test_mcp_upsert_dashboard_pushes_draft_without_persisting(default_ws_id):
     _run(_save_active_connection("c", ChConfig("h", 8123, "u", "p"), "clickhouse"))
@@ -291,6 +292,7 @@ def test_mcp_upsert_dashboard_pushes_draft_without_persisting(default_ws_id):
         remote.unregister(rid)
 
 
+# req: dashboard, agent, folder, own files, read
 # req: dashboard, agent, folder, own files, refused
 # req: dashboard, agent, folder, params, inline
 def test_mcp_push_dashboard_reads_dir(tmp_path):
@@ -393,6 +395,8 @@ def test_save_reports_no_commit_without_a_remote():
 
 
 # req: dashboard, save, api, entries
+# req: dashboard, save, api, malformed
+# req: dashboard, save, api, mixed
 def test_dashboards_save_federated_entries():
     client = TestClient(app)
     name = f"fed-{uuid.uuid4().hex[:8]}"
@@ -421,6 +425,7 @@ def test_a_row_and_a_browser_body_with_the_old_keys_read_as_query(default_ws_id)
 
 
 # req: dashboard, save, api, entries
+# req: dashboard, save, api, mixed
 # req: dashboard, skip, undeclared, refused
 def test_save_keeps_a_when_and_refuses_one_naming_an_undeclared_param():
     client = TestClient(app)

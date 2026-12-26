@@ -40,8 +40,8 @@ Stated on the page that owns them:
 - How a dashboard's HTML is isolated: [below](#isolation--security).
 - The redirect onto the MCP mount: [api.md](./api.md).
 
-- Every driver takes the same calls (parse, config round trip, tables, fields, rows,
-  text, databases, script) and answers with the same typed results, or an error.
+- Every driver answers each call (parse, config round trip, tables, fields, rows, text,
+  databases, script) with the same typed result, or a typed error.
   <!-- req: query, drivers, contract -->
 
 - The backend serves the built SPA's files, answers client-side routes with
@@ -74,14 +74,14 @@ when the engine doesn't track them:
 
 | Driver     | Names                                                       | Estimates |
 | ---------- | ----------------------------------------------------------- | --------- |
-| ClickHouse | `system.tables` for the selected database (same set as `SHOW TABLES`); `view: true` for the `View`, `MaterializedView`, `LiveView` and `WindowView` engines | `total_rows` / `total_bytes` (null for views) |
-| Postgres   | `pg_class` for the `public` schema, tables and views — what an unqualified name resolves to under the default `search_path`; `view: true` for `relkind` `v`/`m`; other schemas need explicit SQL on the query page | planner's `reltuples` (null until first ANALYZE/VACUUM) / `pg_total_relation_size` |
-| MySQL      | `information_schema.TABLES` for the selected database; `view: true` for `TABLE_TYPE` `VIEW` / `SYSTEM VIEW` | `TABLE_ROWS` (estimate, null for views) / `DATA_LENGTH + INDEX_LENGTH` |
-| Neo4j      | the selected database's node labels (`CALL db.labels()`) | node count from the count store, no scan; no size |
-| GraphQL    | the API's root query fields that need no argument (no database picker) | none (both null) |
-| DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) |
-| DuckDB folder | the selected folder's data files and `*.<ext>` globs ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)) | rows null (never scanned); bytes = file size, summed for a glob |
-| SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) |
+| ClickHouse | `system.tables` for the selected database (same set as `SHOW TABLES`); `view: true` for the `View`, `MaterializedView`, `LiveView` and `WindowView` engines | `total_rows` / `total_bytes` (null for views) <!-- req: explorer, tables, estimates, drivers, clickhouse --> |
+| Postgres   | `pg_class` for the `public` schema, tables and views — what an unqualified name resolves to under the default `search_path`; `view: true` for `relkind` `v`/`m`; other schemas need explicit SQL on the query page | planner's `reltuples` (null until first ANALYZE/VACUUM) / `pg_total_relation_size` <!-- req: explorer, tables, estimates, drivers, postgres --> |
+| MySQL      | `information_schema.TABLES` for the selected database; `view: true` for `TABLE_TYPE` `VIEW` / `SYSTEM VIEW` | `TABLE_ROWS` (estimate, null for views) / `DATA_LENGTH + INDEX_LENGTH` <!-- req: explorer, tables, estimates, drivers, mysql --> |
+| Neo4j      | the selected database's node labels (`CALL db.labels()`) | node count from the count store, no scan; no size <!-- req: explorer, tables, estimates, drivers, neo4j --> |
+| GraphQL    | the API's root query fields that need no argument (no database picker) | none (both null) <!-- req: explorer, tables, estimates, drivers, graphql --> |
+| DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) <!-- req: explorer, tables, estimates, drivers, duckdb file --> |
+| DuckDB folder | the selected folder's data files and `*.<ext>` globs ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)) | rows null (never scanned); bytes = file size, summed for a glob <!-- req: explorer, tables, estimates, drivers, duckdb folder --> |
+| SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) <!-- req: explorer, tables, estimates, drivers, sqlite --> |
 
 ## DuckDB folders
 
@@ -109,7 +109,7 @@ the root ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)).
 - A rebuilt session whose folder is gone stops at the nearest parent, and its row is
   updated to match. <!-- req: explorer, folder, gone, nearest -->
 - A root that is gone is an error, never a new database file in its place.
-  <!-- req: explorer, folder, gone, root -->
+  <!-- req: explorer, folder, root gone, no file -->
 - **Test** and connecting both refuse a root with a comma, which DuckDB reads as a list.
   <!-- req: connect, folder, comma -->
 
@@ -140,8 +140,10 @@ the session id.
 
 ## Read-only connections
 
-- Every driver config carries `read_only`, off unless the body sends JSON `true`; a
-  value that is no boolean is refused. <!-- req: connect, read only, config -->
+- Every driver config carries `read_only`, off unless the body sends JSON `true`.
+  <!-- req: connect, read only, config -->
+- A `read_only` that is no boolean is refused.
+  <!-- req: connect, read only, not boolean -->
 - With `read_only` on, the driver's script run hands each statement to its own `run_sql`
   ([mcp.md](./mcp.md)), so it is refused what `run_query` is.
   <!-- req: connect, read only, run sql -->

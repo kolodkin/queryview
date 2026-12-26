@@ -93,7 +93,7 @@ def test_run_query_builds_aliased_backtick_sql_and_decodes_json(monkeypatch):
     assert isinstance(csv, TextResult) and csv.text == 'id,doc\n1152921504606846976,"{""a"": 1.5}"'
 
 
-# req: explorer, tables, estimates, drivers
+# req: explorer, tables, estimates, drivers, mysql
 def test_list_tables_reads_information_schema(monkeypatch):
     monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
     tables = [("items", 3, 16384, 0), ("v", None, None, 1)]

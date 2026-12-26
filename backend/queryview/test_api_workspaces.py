@@ -22,6 +22,7 @@ def test_list_includes_default():
 
 
 # req: workspace, manage, routes
+# req: workspace, manage, unknown
 # req: workspace, manage, unreachable
 # req: workspace, manage, token, stripped
 # req: workspace, manage, remote kept

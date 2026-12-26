@@ -440,6 +440,7 @@ test("an edited agent draft keeps its params over a reload", async ({ duckPage: 
 });
 
 // req: query, edit lock
+// req: query, edit lock released
 test("an agent push is blocked while the SQL panel has focus", async ({ duckPage: page, baseURL }) => {
   const sid = await armRemote(page);
   await openDashboard(page, baseURL, { name: "locked", html: VIEW, queries: ITEMS });
@@ -448,13 +449,14 @@ test("an agent push is blocked while the SQL panel has focus", async ({ duckPage
     page.waitForResponse((r) => r.url().endsWith("/api/remote/lock")), // focus takes the lock
     page.getByTestId("dash-sql").click(),
   ]);
-  const out = await mcpCall(baseURL!, "push_dashboard", {
-    session_id: sid,
-    html: "<p>agent</p>",
-    queries: { q: "SELECT 1" },
-  });
-  expect(out).toMatchObject({ pushed: false, message: "blocked, user editing" });
+  const push = () => mcpCall(baseURL!, "push_dashboard", { session_id: sid, html: "<p>agent</p>", queries: { q: "SELECT 1" } });
+  expect(await push()).toMatchObject({ pushed: false, message: "blocked, user editing" });
   await expect(page.getByTestId("dash-sql")).toHaveValue(ITEMS.q);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/remote/lock") && r.request().postDataJSON().action === "release"),
+    page.getByTestId("dash-sql").blur(),
+  ]);
+  expect((await push()).pushed).toBe(true);
 });
 
 // req: dashboard, sql panel, failed

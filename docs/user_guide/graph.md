@@ -40,13 +40,15 @@ same nodes and relationships as a graph, as a table, or as both side by side:
   its label. <!-- req: graph, view, caption -->
 - A relationship whose end is not in the page gets a small grey node there.
   <!-- req: graph, view, stand-in -->
-- Drag a node to move it, the background to pan; scroll to zoom (see [Zoom and
-  fit](#zoom-and-fit)). <!-- req: graph, view, move -->
+- Drag a node to move it. <!-- req: graph, view, move -->
+- Drag the background to pan the graph. <!-- req: graph, view, pan -->
+- Scroll over the graph to zoom (see [Zoom and fit](#zoom-and-fit)).
+  <!-- req: graph, view, scroll -->
 - A widget in a hidden part of the page draws its graph when it is shown.
   <!-- req: graph, view, hidden -->
 - A [snapshot](./dashboard.md#snapshot) keeps the graph as an image, with what was
   picked. <!-- req: graph, view, snapshot -->
-- The graph is the current page: **Limit**, **Previous** and **Next** page the query.
+- The graph draws the current page only: **Limit**, **Previous** and **Next** redraw it.
   <!-- req: graph, view, page -->
 - **Table** has a row per node (its **labels**, then its properties) and a row per
   relationship (**type**, **from**, **to**, then its properties).

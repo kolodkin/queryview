@@ -40,8 +40,9 @@ Saved connections are shared (SQLite). See [session.md](../user_guide/session.md
 
 - `POST /api/db/connections/save` saves this session's own session connection, or the
   agent's: its config moves into the saved store unchanged and leaves memory, so the
-  tabs on it keep working; any other name is a `404`.
-  <!-- req: connect, session only, save, route -->
+  tabs on it keep working. <!-- req: connect, session only, save, route -->
+- Saving a name that is not such a session connection is a `404`.
+  <!-- req: connect, session only, save, other name -->
 - A failed save keeps the session connection, and of two saves at once one moves it and
   the other finds nothing to save. <!-- req: connect, session only, save, once -->
 - `GET /api/db/connections/<name>` returns the config with a blank password, and a
@@ -113,9 +114,12 @@ section; a build between releases carries a `.dev` suffix.
   <!-- req: dashboard, save, api, routes -->
 - A missing `name` or `html` is a `400`, an unknown dashboard a `404`, a taken name a
   `409`. <!-- req: dashboard, save, api, refused -->
-- Federated entries, `when` included, are stored and read back as sent; a malformed one
-  is left out, and a mixed dashboard or a `when` naming an undeclared param is a `400`.
+- Federated entries, `when` included, are stored and read back as sent.
   <!-- req: dashboard, save, api, entries -->
+- A malformed federated entry is left out of the saved dashboard.
+  <!-- req: dashboard, save, api, malformed -->
+- Saving a mixed dashboard, or a `when` naming an undeclared param, is a `400`.
+  <!-- req: dashboard, save, api, mixed -->
 - With `session_id` a save also pushes the dashboard to that live session.
   <!-- req: dashboard, save, api, push -->
 - Two workspaces can each hold a dashboard of the same name.
@@ -155,9 +159,10 @@ within the session's [query timeout](../user_guide/queryview.md#query-timeout).
   dialect escapes with it, fails the query rather than leaving it unsorted.
   <!-- req: query, order, refused -->
 - A request runs within the session's [query
-  timeout](../user_guide/queryview.md#query-timeout), the connect probe included; a
-  stored value outside 1–600 counts as 30.
+  timeout](../user_guide/queryview.md#query-timeout), the connect probe included.
   <!-- req: query, timeout, applies, session -->
+- A stored timeout outside 1–600 counts as 30.
+  <!-- req: query, timeout, applies, out of range -->
 - ClickHouse, Postgres, SQLite and Neo4j end a request at that limit.
   <!-- req: query, timeout, applies, drivers -->
 
@@ -289,8 +294,9 @@ to its own git remote. See [workspace.md](../user_guide/workspace.md).
 Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 `workspace` name, defaulting to the fallback workspace.
 
-- `/api/workspaces` lists, creates, renames, reconfigures and deletes workspaces; an
-  unknown one is a `404`. <!-- req: workspace, manage, routes -->
+- `/api/workspaces` lists, creates, renames, reconfigures and deletes workspaces.
+  <!-- req: workspace, manage, routes -->
+- An unknown workspace is a `404`. <!-- req: workspace, manage, unknown -->
 - A taken workspace name is a `409`; an empty one, or one with a `/`, a `400`.
   <!-- req: workspace, manage, taken, conflict -->
 - A workspace's remote is encrypted at rest and listed without its credential.
@@ -329,16 +335,18 @@ dashboard: `workspace` in the query string for GET and DELETE, in the body
 otherwise. In a workspace with a git remote, each save, rename and delete is
 one commit, as for a dashboard; a failed push → `502`, nothing changed.
 
-- `/api/hooks` saves, lists, renames and deletes a workspace's hooks by name; without
-  `env` a hook has none. <!-- req: hooks, api, save -->
+- `/api/hooks` saves, lists, renames and deletes a workspace's hooks by name.
+  <!-- req: hooks, api, save -->
+- A hook saved without `env` has none. <!-- req: hooks, api, no env -->
 - A field breaking its rule is refused with the reason, `400`.
   <!-- req: hooks, api, refused -->
 - Renaming to a taken name is a `409`, an unknown hook a `404`.
   <!-- req: hooks, api, rename, refused -->
 - `last_run` is how the hook's last scheduled run ended, `{at, value}` or `{at, error}`
   (`at` in unix ms), absent before its first run. <!-- req: hooks, api, last run -->
-- `/api/hooks/run` runs a script once and stores nothing; a failed run is `{ok:false,
-  message}`, a malformed body a `400`. <!-- req: hooks, api, run -->
+- `/api/hooks/run` runs a script once and stores nothing. <!-- req: hooks, api, run -->
+- A failed run is `{ok:false, message}`. <!-- req: hooks, api, run failed -->
+- A malformed run body is a `400`. <!-- req: hooks, api, run malformed -->
 
 | Method | Path                        | Body / params                        | Description |
 | ------ | --------------------------- | ------------------------------------ | ----------- |
@@ -356,8 +364,10 @@ hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
 
 - `/api/scripts` saves, lists, renames and deletes a workspace's scripts by name.
   <!-- req: scripts, save, api -->
-- A script or name breaking its rule is refused with the reason, `400`.
+- A script breaking its limits is refused with the reason, `400`.
   <!-- req: scripts, save, limits, api -->
+- A script name breaking its rule is refused with the reason, `400`.
+  <!-- req: scripts, save, name rule, api -->
 - Renaming to a taken name is a `409`, an unknown script a `404`.
   <!-- req: scripts, save, rename, refused -->
 

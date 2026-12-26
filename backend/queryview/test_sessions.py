@@ -70,6 +70,7 @@ def test_patch_unknown_session_returns_none():
 
 # req: session, api, patch
 # req: session, name, label
+# req: session, name, unpinned
 def test_patch_returns_the_updated_record():
     """Callers read server-derived values off the result — an empty label unpins,
     and the derived label is what the switcher then shows."""
@@ -114,7 +115,7 @@ def test_own_ordinal_on_an_agent_tab_is_refused():
         _run(sessions.patch_session(tab.id, label=f"Session {tab.seq}"))
 
 
-# req: session, switch, delete, refused
+# req: session, switch, delete, removed
 def test_delete_removes_the_row_and_its_in_memory_state():
     from queryview import connect
 

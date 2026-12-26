@@ -37,11 +37,17 @@ page needs no open connection.
 Pick **New hook** in the drop-down and write `async def hook()` returning a
 string.
 
-- **▶ Run now** shows what the script returns, line breaks included, or why it failed,
-  and stores nothing. <!-- req: hooks, write, run now -->
-- **Save** asks for a name (letters, digits and `_`), and is disabled while **Every** is
-  not a whole number of seconds of at least 60, or nothing changed since the last save
-  (**Saved**). <!-- req: hooks, write, save -->
+- **▶ Run now** shows what the script returns, line breaks included.
+  <!-- req: hooks, write, run now -->
+- A **▶ Run now** that fails says why. <!-- req: hooks, write, run failed -->
+- **▶ Run now** stores nothing: a saved hook keeps its script and its value.
+  <!-- req: hooks, write, run not stored -->
+- **Save** asks for a new hook's name (letters, digits and `_`).
+  <!-- req: hooks, write, save -->
+- **Save** is disabled while **Every** is not a whole number of seconds of at least 60.
+  <!-- req: hooks, write, save interval -->
+- **Save** is disabled, and reads **Saved**, while nothing changed since the last save.
+  <!-- req: hooks, write, save unchanged -->
 - A saved hook runs within 5 seconds and then every **Every** seconds.
   <!-- req: hooks, schedule -->
 - The hook's return value becomes `workspace.<name>`, which a dashboard shows through
@@ -63,8 +69,9 @@ restarted since the last good run can't say when that was, so it reads
 `⚠ Not updated; its hook is failing`. Fix the hook on the Hooks page of the
 same workspace.
 
-- A renamed hook sets the parameter of its new name; the old parameter keeps its last
-  value. <!-- req: hooks, rename -->
+- A renamed hook sets the parameter of its new name. <!-- req: hooks, rename -->
+- A renamed hook's old parameter keeps its last value.
+  <!-- req: hooks, rename old value -->
 - **Delete** removes the hook shown. <!-- req: hooks, delete -->
 
 In a workspace with a git remote, Save, Rename and Delete each commit, as
