@@ -4,6 +4,9 @@ params resolved and substituted as the page's own run does."""
 from __future__ import annotations
 
 import duckdb
+import mcp_types as types
+from mcp import Client
+from mcp.client.extension import advertise
 
 from queryview import mcp_server, sessions
 from queryview.connect import _save_active_connection, open_saved
@@ -202,3 +205,43 @@ def test_a_federated_run_on_a_made_up_session_is_refused():
 def test_a_federated_push_on_a_made_up_session_is_refused():
     out = _run(push_dashboard("no-such-session", "<p></p>", _orders("rd-ghost-duck")))
     assert out["ok"] is False and out["message"] == "not connected"
+
+
+APPS = advertise("io.modelcontextprotocol/ui", {"mimeTypes": ["text/html;profile=mcp-app"]})
+
+
+# req: architecture/mcp/dashboard-view
+def test_new_dashboard_is_bound_to_a_view_that_frames_the_tab():
+    async def go():
+        async with Client(mcp) as c:
+            tools = {t.name: t for t in (await c.list_tools()).tools}
+            listed = {str(r.uri): r for r in (await c.list_resources()).resources}
+            content = (await c.read_resource(mcp_server.DASHBOARD_VIEW)).contents[0]
+            return c.server_capabilities.extensions, tools, listed, content
+
+    extensions, tools, listed, content = _run(go())
+    assert "io.modelcontextprotocol/ui" in (extensions or {})
+    assert tools["new_dashboard"].meta == {"ui": {"resourceUri": "ui://queryview/dashboard.html"}}
+    # A later push updates the framed tab in place: a second frame of it would contend for the session.
+    assert tools["push_dashboard"].meta is None
+    assert isinstance(content, types.TextResourceContents)
+    assert content.mime_type == "text/html;profile=mcp-app"
+    frames = {"csp": {"frameDomains": ["http://localhost:*", "http://127.0.0.1:*"]}}
+    assert listed["ui://queryview/dashboard.html"].meta == {"ui": frames}
+    assert "ui/notifications/tool-result" in content.text and "iframe" in content.text
+
+
+# req: architecture/mcp/dashboard-view
+def test_new_dashboard_says_shown_inline_only_to_a_client_that_renders_the_view(monkeypatch):
+    async def go(extensions, host="localhost"):
+        async def made(*_):
+            return {"ok": True, "session_id": "s", "url": f"http://{host}:8312/?session=s"}
+
+        monkeypatch.setattr(mcp_server, "_in_new_tab", made)
+        async with Client(mcp, extensions=extensions) as c:
+            return (await c.call_tool("new_dashboard", {"session_name": "inline"})).structured_content
+
+    assert _run(go([APPS]))["shown_inline"] is True
+    assert "shown_inline" not in _run(go(None))
+    # A host outside frameDomains leaves the frame blank: the agent still opens the link.
+    assert "shown_inline" not in _run(go([APPS], "db.example.internal"))

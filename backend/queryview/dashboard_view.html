@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- new_dashboard's MCP Apps view (docs/architecture/mcp.md#dashboard-view):
+     frames the reply's agent-tab url, else shows its message. -->
+<style>
+  /* The host's scheme (set below), so the frame stays transparent and the message reads. */
+  :root { color-scheme: light dark; }
+  html, body { margin: 0; background: transparent; font: 14px/1.5 system-ui, sans-serif; }
+  iframe { display: block; width: 100%; height: 640px; border: 0; }
+  p { margin: 0; padding: 8px 12px; }
+</style>
+<body>
+<script>
+  function post(msg) { parent.postMessage(Object.assign({ jsonrpc: '2.0' }, msg), '*') }
+  function reply(params) {
+    var text = ((params.content || []).filter(function (c) { return c.type === 'text' })[0] || {}).text
+    var r = params.structuredContent
+    if (!r) { try { r = JSON.parse(text) } catch (e) { r = { message: text } } }
+    if (!(r.ok && r.url)) return show(r.message || 'push failed')
+    var f = document.createElement('iframe')
+    f.title = 'QueryView dashboard'
+    f.src = r.url
+    show(f)
+  }
+  function show(el) {
+    if (typeof el === 'string') { var p = document.createElement('p'); p.textContent = el; el = p }
+    document.body.textContent = ''
+    document.body.append(el)
+    post({ method: 'ui/notifications/size-changed', params: { height: document.body.offsetHeight } })
+  }
+  function theme(ctx) {
+    if (ctx && (ctx.theme === 'light' || ctx.theme === 'dark')) document.documentElement.style.colorScheme = ctx.theme
+  }
+  addEventListener('message', function (e) {
+    var m = e.data
+    if (e.source !== parent || !m) return
+    if (m.id === 1 && m.result) theme(m.result.hostContext)
+    if (m.method === 'ui/notifications/host-context-changed') theme(m.params)
+    if (m.id === 1 && !m.method) post({ method: 'ui/notifications/initialized' })
+    else if (m.method === 'ui/notifications/tool-result') reply(m.params || {})
+    else if (m.method === 'ui/notifications/tool-cancelled') show('cancelled')
+    else if (m.method && m.id !== undefined) post({ id: m.id, result: {} })
+  })
+  post({ id: 1, method: 'ui/initialize', params: { protocolVersion: '2026-01-26', appInfo: { name: 'queryview', version: '1' }, appCapabilities: {} } })
+</script>

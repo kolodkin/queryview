@@ -130,6 +130,22 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 A pushed dashboard's queries run through the browser's own `/api/runqueries`
 and `/api/db/query` calls; the push layer never talks to a database.
 
+## Dashboard view
+
+<!-- req: dashboard-view -->
+`new_dashboard` is an [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps)
+tool: its `_meta.ui.resourceUri` names `ui://queryview/dashboard.html`
+(`text/html;profile=mcp-app`), a page that frames the reply's `url`, so a
+client that renders MCP Apps shows the live agent tab inline. A refused call
+shows its message. The page's `_meta.ui.csp.frameDomains` are
+`http://localhost:*` and `http://127.0.0.1:*`; when the `url` is on one of
+them, the reply to such a client adds `"shown_inline": true`, so the agent
+doesn't open the tab a second time. Other replies are unchanged.
+`push_dashboard` names no view: a push updates the framed tab in place, and a
+second frame would contend for its session. The frame also needs a
+same-origin sandbox and a browser that can reach the server; without either
+it stays blank and the reply's link still works.
+
 ## Federated drafts
 
 Both dashboard tools take a query as SQL or as a
