@@ -38,7 +38,7 @@ class ReservedLabelError(ValueError):
 
 
 # Session writes run one at a time, so a reload's `attach` sees the pagehide
-# beacon's patch committed. See docs/session_spec.md, "How it is stored".
+# beacon's patch committed. See docs/spec/session.md, "How it is stored".
 _writes = asyncio.Lock()
 
 

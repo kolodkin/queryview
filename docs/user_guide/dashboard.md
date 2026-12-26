@@ -9,8 +9,8 @@ viewers is the [viewer server](./viewer_server.md).
 
 The agent never receives query results back: your **browser** runs the queries
 on your session's connection and feeds the results into the agent's HTML,
-which renders inside an [isolated iframe](../dashboard_spec.md#isolation--security). How the
-queries run is in [dashboard_spec.md](../dashboard_spec.md); what an author
+which renders inside an [isolated iframe](../spec/dashboard.md#isolation--security). How the
+queries run is in [spec/dashboard.md](../spec/dashboard.md); what an author
 writes (queries, widgets, parameters) is in
 [dashboard_authoring.md](./dashboard_authoring.md).
 

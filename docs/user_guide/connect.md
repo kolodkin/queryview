@@ -184,7 +184,7 @@ A script on such a connection runs differently: each statement gets its own
 connection and at most 60 seconds, so `SET`, `USE`, `BEGIN … COMMIT` and
 temporary tables do not carry from one statement to the next, and a statement
 the agent's `run_query` would refuse is refused. The
-[spec page](../connect_spec.md#read-only-connections) lists them.
+[spec page](../spec/connect.md#read-only-connections) lists them.
 
 ## Session connections
 
@@ -199,7 +199,7 @@ the backend restarts (the session then reads as disconnected).
 A name is unique across the saved connections and every session's own.
 
 A cooperating agent stays in a lane of its own
-([MCP tools](../mcp_spec.md#tools)):
+([MCP tools](../spec/mcp.md#tools)):
 
 - A connection the agent adds is never saved: every tab lists it until it is removed or
   the backend restarts. <!-- req: connect, agent, add -->
@@ -231,7 +231,7 @@ Arming a session does not widen the list: on a file outside it, or an in-memory 
 the agent can neither query nor push to your tab.
 
 Separate entries with `:` (`;` on Windows).
-[MCP tools](../mcp_spec.md#agent-file-paths) states what counts.
+[MCP tools](../spec/mcp.md#agent-file-paths) states what counts.
 
 ```sh
 AGENT_FILE_PATHS=/home/user/analytics:/data/sales_reporting.duckdb queryview
@@ -281,7 +281,7 @@ needs them to ask for the passphrase.
 Each **session** has one active connection, so two tabs can sit on two
 different connections and databases at once. Saved connections themselves are
 shared. How the session's row records its connection is in
-[session_spec.md](../session_spec.md#how-it-is-stored).
+[spec/session.md](../spec/session.md#how-it-is-stored).
 
 - On a failed reconnect (server down, bad credentials) the app falls back to
   Connect; the saved connection is left in place to retry.

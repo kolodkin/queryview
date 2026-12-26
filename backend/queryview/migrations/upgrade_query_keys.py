@@ -2,7 +2,7 @@
 `options_sql` became `options_query`) under the new keys, pushing each rewrite
 in a synced workspace. Run it with QueryView stopped, from the folder (and
 DATA_DIR) the server uses: `python -m queryview.migrations.upgrade_query_keys`.
-Docs: docs/storage_spec.md, "Renamed keys"."""
+Docs: docs/spec/storage.md, "Renamed keys"."""
 
 from __future__ import annotations
 

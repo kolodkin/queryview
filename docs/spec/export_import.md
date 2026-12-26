@@ -2,7 +2,7 @@
 
 Dashboards, hooks and scripts can be downloaded as self-describing YAML
 documents and imported back — one at a time or a whole workspace at once. See
-[export_import.md](./user_guide/export_import.md) for the document shapes.
+[export_import.md](../user_guide/export_import.md) for the document shapes.
 
 - An exported dashboard imports unchanged, params and federated entries included, under
   a filename of its name and kind. <!-- req: export, dashboard, round trip -->

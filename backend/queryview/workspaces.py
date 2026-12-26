@@ -41,7 +41,7 @@ class Workspace(SQLModel, table=True):
 
 
 class WorkspaceValue(SQLModel, table=True):
-    """A workspace parameter's value (docs/storage_spec.md, "Workspace values")."""
+    """A workspace parameter's value (docs/spec/storage.md, "Workspace values")."""
 
     __tablename__: ClassVar[str] = "workspace_values"
 

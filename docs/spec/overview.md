@@ -1,12 +1,12 @@
 # Architecture overview
 
-The components of QueryView and the contracts between them: [api_spec.md](./api_spec.md)
-(endpoints), [mcp_spec.md](./mcp_spec.md) (agent tools),
-[storage_spec.md](./storage_spec.md) (the data directory) and
-[viewer_server_spec.md](./viewer_server_spec.md) (the viewer server). How
-components work together: [session_spec.md](./session_spec.md) (session rows and
-claims), [dashboard_spec.md](./dashboard_spec.md) (dashboard query runs) and
-[scripts_spec.md](./scripts_spec.md) (splitting a script).
+The components of QueryView and the contracts between them: [api.md](./api.md)
+(endpoints), [mcp.md](./mcp.md) (agent tools),
+[storage.md](./storage.md) (the data directory) and
+[viewer_server.md](./viewer_server.md) (the viewer server). How
+components work together: [session.md](./session.md) (session rows and
+claims), [dashboard.md](./dashboard.md) (dashboard query runs) and
+[scripts.md](./scripts.md) (splitting a script).
 
 ## Components
 
@@ -33,12 +33,12 @@ FastAPI app --> git sync;  viewer server runs as its own process
 
 Stated on the page that owns them:
 
-- Where all state lives: [storage_spec.md](./storage_spec.md#storage--migrations).
-- Which session a request acts on: [api_spec.md](./api_spec.md).
-- Arming as the gate to the agent channel: [mcp_spec.md](./mcp_spec.md#security).
-- What a locked connection refuses: [mcp_spec.md](./mcp_spec.md#security).
-- How a dashboard's HTML is isolated: [dashboard_spec.md](./dashboard_spec.md#isolation--security).
-- The redirect onto the MCP mount: [mcp_spec.md](./mcp_spec.md#the-mount).
+- Where all state lives: [storage.md](./storage.md#storage--migrations).
+- Which session a request acts on: [api.md](./api.md).
+- Arming as the gate to the agent channel: [mcp.md](./mcp.md#security).
+- What a locked connection refuses: [mcp.md](./mcp.md#security).
+- How a dashboard's HTML is isolated: [dashboard.md](./dashboard.md#isolation--security).
+- The redirect onto the MCP mount: [mcp.md](./mcp.md#the-mount).
 
 - Every driver answers each call (parse, config round trip, tables, fields, rows, text,
   databases, script) with the same typed result, or a typed error.

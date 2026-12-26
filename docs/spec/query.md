@@ -1,12 +1,12 @@
 # Queries
 
-How a query is paged, sorted and timed. Writing one is in [query.md](./user_guide/query.md), a
-driver's own rules in [neo4j_spec.md](./neo4j_spec.md) and [graphql_spec.md](./graphql_spec.md).
+How a query is paged, sorted and timed. Writing one is in [query.md](../user_guide/query.md), a
+driver's own rules in [neo4j.md](./neo4j.md) and [graphql.md](./graphql.md).
 
 ## Cursor paging
 
 `/api/db/query` also takes `cursor`, for a
-[cursor-paged](./graphql_spec.md#cursor) query.
+[cursor-paged](./graphql.md#cursor) query.
 
 - `/api/db/query` returns the page after the `cursor` it is sent, the first page without
   one; `format:"csv"` and `connection` take it the same way.
@@ -25,7 +25,7 @@ driver's own rules in [neo4j_spec.md](./neo4j_spec.md) and [graphql_spec.md](./g
   dialect escapes with it, fails the query rather than leaving it unsorted.
   <!-- req: query, order, refused -->
 - A request runs within the session's [query
-  timeout](./user_guide/queryview.md#query-timeout), the connect probe included.
+  timeout](../user_guide/queryview.md#query-timeout), the connect probe included.
   <!-- req: query, timeout, applies, session -->
 - A stored timeout outside 1–600 counts as 30.
   <!-- req: query, timeout, applies, out of range -->

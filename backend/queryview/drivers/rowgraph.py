@@ -1,6 +1,6 @@
 """Rows as a graph, the part every SQL driver shares: node and relationship
 ids, the foreign key ends a table sits at, the shape of `around`'s rows, and
-the key cache. See docs/explorer_spec.md, "Rows as a graph"; each driver
+the key cache. See docs/spec/explorer.md, "Rows as a graph"; each driver
 reads its own catalog and writes its own SQL."""
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def graph_rows(
 
 
 # The keys of each (driver, host, port, user, database) read so far; see
-# docs/explorer_spec.md, "Why the keys are cached".
+# docs/spec/explorer.md, "Why the keys are cached".
 catalogs: dict[tuple[Any, ...], Catalog] = {}
 
 

@@ -1,11 +1,11 @@
 # Explorer
 
 What the Explorer reads from a database. Browsing is in
-[explorer.md](./user_guide/explorer.md).
+[explorer.md](../user_guide/explorer.md).
 
 ## Table listing per driver
 
-[`GET /api/db/tables`](./api_spec.md) lists tables through the driver's
+[`GET /api/db/tables`](./api.md) lists tables through the driver's
 `list_tables`.
 
 - The session layer attaches each entry's `query`, the browse SELECT quoted with the
@@ -27,13 +27,13 @@ when the engine doesn't track them:
 | Neo4j      | the selected database's node labels (`CALL db.labels()`) | node count from the count store, no scan; no size <!-- req: explorer, tables, estimates, drivers, neo4j --> |
 | GraphQL    | the API's root query fields that need no argument (no database picker) | none (both null) <!-- req: explorer, tables, estimates, drivers, graphql --> |
 | DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) <!-- req: explorer, tables, estimates, drivers, duckdb file --> |
-| DuckDB folder | the selected folder's data files and `*.<ext>` globs ([folder mode](./user_guide/explorer.md#duckdb-folder-mode)) | rows null (never scanned); bytes = file size, summed for a glob <!-- req: explorer, tables, estimates, drivers, duckdb folder --> |
+| DuckDB folder | the selected folder's data files and `*.<ext>` globs ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)) | rows null (never scanned); bytes = file size, summed for a glob <!-- req: explorer, tables, estimates, drivers, duckdb folder --> |
 | SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) <!-- req: explorer, tables, estimates, drivers, sqlite --> |
 
 ## DuckDB folders
 
 A DuckDB connection on a folder opens `:memory:` with `file_search_path` set to
-the root ([folder mode](./user_guide/explorer.md#duckdb-folder-mode)).
+the root ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)).
 
 - A listing holds the selected folder, its parents and its own subfolders, never the
   whole tree; hidden entries and symlinks are skipped.
@@ -61,10 +61,10 @@ the root ([folder mode](./user_guide/explorer.md#duckdb-folder-mode)).
 ## Rows as a graph
 
 What the Explorer draws is in
-[explorer.md](./user_guide/explorer.md#rows-as-a-graph).
+[explorer.md](../user_guide/explorer.md#rows-as-a-graph).
 
 `POST /api/db/around` answers with columns `n`, `r`, `m`: the shape a Neo4j result
-has ([neo4j_spec.md](./neo4j_spec.md)).
+has ([neo4j.md](./neo4j.md)).
 
 - `n` is the row `id` names, and each result row adds one relationship `r` and the row
   `m` at its other end, typed `Node`, `Relationship`, `Node`.

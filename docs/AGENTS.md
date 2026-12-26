@@ -2,10 +2,10 @@
 
 - `docs/` is the doc of record: what the app does today. Before adding or
   editing a page, load the project `vmodel` skill.
-- The guide has a folder; architecture and design share a page per topic:
-  - `docs/user_guide/`: one page per feature, a guide to what you can see and
+- Two folders, a topic having the same page name in both:
+  - `docs/user_guide/`: the requirements, one page per feature, a guide to what you can see and
     do; published from `README.md`.
-  - `docs/<topic>_spec.md`: topology, data model, wire contracts, security model,
+  - `docs/spec/`: architecture and design together: topology, data model, wire contracts, security model,
     and how components work together inside the system.
 - A page holds one layer's content; a spec page may mix architecture and design. A statement a test proves
   is a full sentence, bullet or table row with its tags in a hidden marker,

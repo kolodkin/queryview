@@ -6,7 +6,7 @@ dashboard page (`/dashboard`) and the workspace manage panel. Each
 [workspace](./workspace.md) has its own remote; to copy dashboards as a file
 instead, see [export_import.md](./export_import.md). Connections are never written
 to the repo (their config holds credentials). How the clone and the merge work is in
-[gitsync_spec.md](../gitsync_spec.md).
+[spec/gitsync.md](../spec/gitsync.md).
 
 ## Configuration
 
@@ -114,7 +114,7 @@ produces no diff. A folder mixing the two is refused.
 - A folder is the dashboard's, hook's or script's name, percent-encoded where needed,
   and names what it holds. <!-- req: gitsync, layout, folder name -->
 - A folder that misses a required file, or holds a key QueryView [does not
-  use](../storage_spec.md#strict-yaml), is skipped by a sync, and a **Restore**
+  use](../spec/storage.md#strict-yaml), is skipped by a sync, and a **Restore**
   of it says what is missing. <!-- req: gitsync, layout, broken folder -->
 - A new name over 255 bytes once encoded is refused.
   <!-- req: gitsync, layout, too long -->
@@ -132,4 +132,4 @@ skips dashboard folders. An older QueryView, or a viewer server, ignores
 Dashboards saved before query text was renamed from `sql` to `query` still
 load; to rewrite them in the repo too, run
 `python -m queryview.migrations.upgrade_query_keys` once
-([storage_spec.md](../storage_spec.md#renamed-keys)).
+([spec/storage.md](../spec/storage.md#renamed-keys)).

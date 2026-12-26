@@ -15,11 +15,11 @@ encrypted, never in the clear, with a key kept in `encryption.key` in the data
 directory (`~/.queryview` by default) or supplied as `DB_ENCRYPTION_KEY`. Keep
 that file as private as the credentials: whoever reads it can decrypt them. The
 cipher and what happens when the key changes are in
-[storage_spec.md](../storage_spec.md#config-encryption).
+[spec/storage.md](../spec/storage.md#config-encryption).
 
 A GraphQL connection's **Secret** is stored the same way. The access token an
 OAuth sign-in returns is never stored: it is kept in memory and fetched again
-after a restart ([graphql_spec.md](../graphql_spec.md#connection)).
+after a restart ([spec/graphql.md](../spec/graphql.md#connection)).
 
 ## The agent never reads credentials
 

@@ -6,7 +6,7 @@ connections from a config file. It renders them as the app's
 [dashboard page](dashboard.md) does. Viewers pick a connection and a
 dashboard; they cannot edit, connect or run SQL of their own.
 [viewer_server_docker.md](./viewer_server_docker.md) runs it,
-[viewer_server_spec.md](../viewer_server_spec.md) lists its
+[spec/viewer_server.md](../spec/viewer_server.md) lists its
 endpoints. For how dashboards reach the repo see [gitsync.md](gitsync.md).
 
 ```
@@ -24,7 +24,7 @@ Dashboards render as in the app:
   dashboard's queries. <!-- req: viewer, render, params -->
 - A [widget](dashboard_authoring.md#widgets) loads its rows a page at a time from the
   server, which [sorts them and exports
-  CSV](../viewer_server_spec.md#running) too.
+  CSV](../spec/viewer_server.md#running) too.
   <!-- req: viewer, render, widgets -->
 - [**Snapshot**](dashboard.md#snapshot) downloads the dashboard as a static file.
   <!-- req: viewer, render, snapshot -->
@@ -80,8 +80,8 @@ connections:
   [connection fields](connect.md#drivers). `database` is the one database it runs
   on, required for ClickHouse, Postgres, MySQL and Neo4j: there is no picker.
 - A key the file does not list here is
-  [refused](../storage_spec.md#strict-yaml) at startup, and so is a DuckDB
-  connection on a [folder](../viewer_server_spec.md#the-config-file): its SQL
+  [refused](../spec/storage.md#strict-yaml) at startup, and so is a DuckDB
+  connection on a [folder](../spec/viewer_server.md#the-config-file): its SQL
   could read any file on the server, this config included.
 
 ## Sync
@@ -92,7 +92,7 @@ dashboards only: the repo's [hooks](./hooks.md) never run here.
 - What a QueryView app saves to the repo appears within `sync_interval`, with nothing to
   click. <!-- req: viewer, sync -->
 - A failed fetch or a broken dashboard
-  [does not stop the others](../viewer_server_spec.md#sync).
+  [does not stop the others](../spec/viewer_server.md#sync).
 - A folder is one dashboard, [named by the folder](gitsync.md#repository-layout):
   a copied folder shows as its own dashboard, and one with a non-standard
   name is skipped and logged.

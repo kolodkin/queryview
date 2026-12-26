@@ -1,9 +1,9 @@
 # Dashboard query runs
 
 How a dashboard's queries run and which connection each runs on. Building a
-dashboard is in [dashboard_authoring.md](./user_guide/dashboard_authoring.md)
-and using one in [dashboard.md](./user_guide/dashboard.md); the request
-and reply are in [api_spec.md](./api_spec.md).
+dashboard is in [dashboard_authoring.md](../user_guide/dashboard_authoring.md)
+and using one in [dashboard.md](../user_guide/dashboard.md); the request
+and reply are in [api.md](./api.md).
 
 ## Running the queries: `/api/runqueries`
 
@@ -23,7 +23,7 @@ values.
 Each query is wrapped in a paginated subselect capped at 1000 rows. Switching the
 connection or database re-runs them.
 
-A [federated](./user_guide/dashboard_authoring.md#federated-dashboards) dashboard's queries and
+A [federated](../user_guide/dashboard_authoring.md#federated-dashboards) dashboard's queries and
 `options_query` each run on the connection they name instead, with no session
 gate: it runs in a disconnected session, or one on a locked connection.
 
@@ -61,7 +61,7 @@ A run is **fail-fast**:
 
 When several fail, the first in the dashboard's order is the one reported.
 
-An entry with [`on_error: report`](./user_guide/dashboard_authoring.md#one-tenant-failing)
+An entry with [`on_error: report`](../user_guide/dashboard_authoring.md#one-tenant-failing)
 is the exception:
 
 - The entry's failed lookup or query is recorded in `query_status` and on its
@@ -85,7 +85,7 @@ would need carrying through the store, git sync, exports and every push.
 - A `when` naming a param `params` does not declare is malformed.
   <!-- req: dashboard, skip, undeclared, refused -->
 - A run resolves the params first, then drops each entry whose
-  [`when`](./user_guide/dashboard_authoring.md#skipping-a-query-by-a-parameter) is
+  [`when`](../user_guide/dashboard_authoring.md#skipping-a-query-by-a-parameter) is
   false, and only then looks up the rest of the connections.
   <!-- req: dashboard, skip, safe, order -->
 - A widget's query follows the same order: a false `when` is a `400` before its
@@ -121,7 +121,7 @@ runs, on the requesting session:
   <!-- req: dashboard, federated, timeout -->
 - Placeholders are quoted in the dialect of the connection the query runs on.
   <!-- req: dashboard, params, kinds, dialect -->
-- A [widget](./user_guide/dashboard_authoring.md#widgets) over a federated query sends
+- A [widget](../user_guide/dashboard_authoring.md#widgets) over a federated query sends
   `connection` and `database` to `/api/db/query` and `/api/db/describe`, which apply the
   same lookup. <!-- req: dashboard, widget, federated -->
 
@@ -130,7 +130,7 @@ its params (`reason: params`).
 
 ## Cell templates
 
-A widget fills its [`<template column>`](./user_guide/dashboard_authoring.md#widgets)
+A widget fills its [`<template column>`](../user_guide/dashboard_authoring.md#widgets)
 in the browser:
 
 - A value is HTML-escaped in text and URL-encoded in an `href` or `src`, whichever
@@ -175,7 +175,7 @@ The backend resolves each selector's options and value, then substitutes them.
 - `/api/db/query` and `/api/db/describe` substitute the `values` sent with a widget's
   request. <!-- req: dashboard, params, widget -->
 
-An [`each`](./user_guide/dashboard_authoring.md#a-query-run-once-per-value)
+An [`each`](../user_guide/dashboard_authoring.md#a-query-run-once-per-value)
 param's runs are stacked here:
 
 - The stacked rows follow the list's order, whichever run answers first.
@@ -206,11 +206,11 @@ param's runs are stacked here:
 ## Workspace parameters
 
 A run for a session settles each declared
-[workspace parameter](./user_guide/dashboard_authoring.md#workspace-parameters) from
+[workspace parameter](../user_guide/dashboard_authoring.md#workspace-parameters) from
 the session's workspace before the other params resolve.
 
 - A run that carries a value for a workspace parameter uses that value; one that does
-  not uses the [stored](./storage_spec.md#workspace-values) one, else the `default`.
+  not uses the [stored](./storage.md#workspace-values) one, else the `default`.
   <!-- req: dashboard, workspace value, run -->
 - Only the app page's `/api/runqueries` stores what it carries.
   <!-- req: dashboard, workspace value, stores -->
@@ -226,7 +226,7 @@ the session's workspace before the other params resolve.
   workspace value is declared, since a newer value would leave the other blocks on the
   older one. <!-- req: dashboard, workspace value, behind, whole run -->
 
-Only [`PUT /api/workspaces/{name}/values/{param}`](./workspace_spec.md) writes a
+Only [`PUT /api/workspaces/{name}/values/{param}`](./workspace.md) writes a
 read-only one.
 
 | Caller | Sends a value | Stored |
@@ -267,9 +267,9 @@ A dashboard's HTML renders in
 **without** `allow-same-origin`, giving it an opaque origin: it can run JS and load CDN
 assets, but has neither the session id nor any credential. A link the page opens with
 `target="_blank"` lands in a normal tab. The page cannot print or download;
-[Snapshot](./user_guide/dashboard.md#snapshot) is the way out. Data reaches the page only
+[Snapshot](../user_guide/dashboard.md#snapshot) is the way out. Data reaches the page only
 through the injected `window.queries` and the
-[widget](./user_guide/dashboard_authoring.md#widgets) replies.
+[widget](../user_guide/dashboard_authoring.md#widgets) replies.
 
 - The `window.queries` JSON has `<` escaped, so result data containing `</script>` can't
   break out of the prologue. <!-- req: dashboard, run, queries, escaped -->
@@ -281,6 +281,6 @@ through the injected `window.queries` and the
   <!-- req: dashboard, widget, only when used -->
 
 Persisted dashboards are shared via SQLite and keyed by name within their
-[workspace](./user_guide/workspace.md). The agent HTML
+[workspace](../user_guide/workspace.md). The agent HTML
 is untrusted and confined to the sandbox; it never sees connection secrets or
 the session id.

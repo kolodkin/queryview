@@ -1,8 +1,8 @@
 # Neo4j driver
 
 How a Neo4j connection fits an app built around SQL rows. What a user sees is
-in [query.md](./user_guide/query.md) and
-[explorer.md](./user_guide/explorer.md).
+in [query.md](../user_guide/query.md) and
+[explorer.md](../user_guide/explorer.md).
 
 ## Connection
 
@@ -44,7 +44,7 @@ A result is the same `meta` and row-major `data` every driver returns.
 
 ## The graph
 
-The graph and its table ([graph.md](./user_guide/graph.md)) are built in the
+The graph and its table ([graph.md](../user_guide/graph.md)) are built in the
 browser from the page of rows.
 
 - Nodes and relationships are read only from columns typed as a node, relationship,
@@ -104,7 +104,7 @@ CALL () {
   also before a trailing comment. <!-- req: query, cypher, order, prefix -->
 
 Only a sorted page is wrapped: a subquery needs every column aliased
-([query.md](./user_guide/query.md#cypher-on-neo4j)). `CALL () { … }` needs
+([query.md](../user_guide/query.md#cypher-on-neo4j)). `CALL () { … }` needs
 Neo4j 5.23 or later.
 
 ## Read-only
@@ -130,7 +130,7 @@ call (`db.clearQueryCaches`, the `dbms.list…` family).
 
 ## Scripts
 
-A script is split as Cypher ([scripts_spec.md](./scripts_spec.md)).
+A script is split as Cypher ([scripts.md](./scripts.md)).
 
 - A script runs in one write-mode session, each statement its own auto-commit
   transaction, so `CALL { … } IN TRANSACTIONS` works.
@@ -140,7 +140,7 @@ A script is split as Cypher ([scripts_spec.md](./scripts_spec.md)).
 - A statement that returns columns shows its rows, cut at the cap.
   <!-- req: scripts, neo4j, rows -->
 
-On a [read-only connection](./connect_spec.md#read-only-connections) it runs in
+On a [read-only connection](./connect.md#read-only-connections) it runs in
 read mode instead.
 
 ## Errors

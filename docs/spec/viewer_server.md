@@ -1,13 +1,13 @@
 # Viewer server API
 
-The [viewer server](./user_guide/viewer_server.md) (`queryview-server`) is a separate app with
+The [viewer server](../user_guide/viewer_server.md) (`queryview-server`) is a separate app with
 its own, smaller API. No session header.
 
-- None of the app's [routes](./api_spec.md) exist on the viewer server.
+- None of the app's [routes](./api.md) exist on the viewer server.
   <!-- req: viewer, display only, api, routes -->
 - `/` serves the viewer page and `/widgets.js` its bundle, and no other page.
   <!-- req: viewer, api, page -->
-- `/api/health` reports `version`, as [the app's](./api_spec.md) does.
+- `/api/health` reports `version`, as [the app's](./api.md) does.
   <!-- req: viewer, api, health -->
 - The viewer server's lists hold names, and a connection's type; never a config.
   <!-- req: viewer, api, lists -->
@@ -75,7 +75,7 @@ Every POST resolves the selectors first.
 - A value that is no text, or can't be encoded, is dropped for the default.
   <!-- req: viewer, values, malformed -->
 
-[Why a value is matched as the page's text](./mcp_spec.md#why-a-param-value-is-matched-as-the-pages-text).
+[Why a value is matched as the page's text](./mcp.md#why-a-param-value-is-matched-as-the-pages-text).
 
 ## Sync
 

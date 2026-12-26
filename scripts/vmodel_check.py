@@ -17,9 +17,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-# Architecture and design share a page per topic and one test location.
+# The folders under docs/. The spec is architecture and design together, with one test location.
 LAYERS = {"user_guide": "acceptance", "spec": "system/integration"}
-PAGES = {"user_guide": "user_guide/**/*.md", "spec": "*_spec.md"}  # under docs/
 # Two tags or more; the marker sits anywhere in its bullet, paragraph or table row.
 TAGS = r"[a-z0-9][a-z0-9 -]*(?:, [a-z0-9][a-z0-9 -]*)+"
 ID_RE = re.compile(TAGS)
@@ -85,8 +84,8 @@ PROOF = {
 def _definitions(root: Path, report: Report) -> tuple[dict[str, str], set[str]]:
     """The page of each ID, and the IDs with others below them."""
     defined: dict[str, str] = {}
-    for layer, pages in PAGES.items():
-        for page in sorted((root / "docs").glob(pages)):
+    for layer in LAYERS:
+        for page in sorted((root / "docs" / layer).rglob("*.md")):
             rel = _rel(root, page)
             fenced, tagged = False, False
             for n, line in enumerate(_read(page).splitlines(), 1):

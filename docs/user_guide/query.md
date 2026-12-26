@@ -64,7 +64,7 @@ requires of a subquery. Writes go through [Scripts](./scripts.md). A page holdin
 a node, relationship or path opens as a [graph](./graph.md), with the table
 behind a toggle.
 
-How the driver does it is in [neo4j_spec.md](../neo4j_spec.md).
+How the driver does it is in [spec/neo4j.md](../spec/neo4j.md).
 
 ## GraphQL
 
@@ -94,7 +94,7 @@ On a GraphQL connection the query is a GraphQL query, sent as written.
 A mutation runs from [Scripts](./scripts.md). Give a large list the API's own
 limit.
 
-How the driver does it is in [graphql_spec.md](../graphql_spec.md).
+How the driver does it is in [spec/graphql.md](../spec/graphql.md).
 
 ## Fields, selection & ordering
 

@@ -78,7 +78,7 @@ connection config or an HTTP client.
 - `query` refuses a name that is no saved connection (`unknown connection "nowhere"`).
   <!-- req: hooks, query, unknown connection -->
 - **Run now** and the schedule read any saved DuckDB or SQLite file; only the agent's
-  `run_hook` is held to the [agent file paths](./mcp_spec.md#agent-file-paths).
+  `run_hook` is held to the [agent file paths](./mcp.md#agent-file-paths).
   <!-- req: hooks, query, any file -->
 
 **Why refuse a locked connection:** a scheduled run has no tab to unlock it
@@ -125,7 +125,7 @@ variables it needs.
 
 ## Agent tools
 
-An agent drafts a hook over MCP ([mcp_spec.md](./mcp_spec.md)):
+An agent drafts a hook over MCP ([mcp.md](./mcp.md)):
 
 - `run_hook` runs the draft once and returns its value or its one-line error; nothing is
   stored. <!-- req: hooks, agent, run, tool -->

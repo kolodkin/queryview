@@ -1,7 +1,7 @@
 # Script splitting
 
 How the Scripts page and the server agree on a script's statements. What a
-user sees of the split is in [scripts.md](./user_guide/scripts.md#statements).
+user sees of the split is in [scripts.md](../user_guide/scripts.md#statements).
 
 ## One split, twice
 
@@ -86,8 +86,8 @@ trust the page's, because an agent's `run_script` has no page.
 
 ## Saved scripts
 
-A [saved script](./user_guide/scripts.md#save-a-script) is scoped like a
-hook, and [kept in git](./user_guide/gitsync.md#repository-layout) like one.
+A [saved script](../user_guide/scripts.md#save-a-script) is scoped like a
+hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
 
 - `/api/scripts` saves, lists, renames and deletes a workspace's scripts by name.
   <!-- req: scripts, save, api -->
@@ -102,6 +102,6 @@ hook, and [kept in git](./user_guide/gitsync.md#repository-layout) like one.
 | ------ | ----------------------------- | ----------------------------- | ----------- |
 | GET    | `/api/scripts`                | `?workspace=`                 | `{scripts:[{name, updated_at}]}`, ordered by name. |
 | GET    | `/api/scripts/{name}`         | `?workspace=`                 | `{name, script, updated_at}`, or `404 {error:"not found"}`. |
-| POST   | `/api/scripts`                | `{name, script, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a field breaking its [rule](./user_guide/scripts.md#save-a-script) → `400` with the reason. |
+| POST   | `/api/scripts`                | `{name, script, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a field breaking its [rule](../user_guide/scripts.md#save-a-script) → `400` with the reason. |
 | POST   | `/api/scripts/{name}/rename`  | `{new_name, workspace?}`      | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
 | DELETE | `/api/scripts/{name}`         | `?workspace=`                 | `{ok, committed, …}`; unknown → `404`. |
