@@ -9,6 +9,8 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
 ### Added
 
 - Explorer: a **Where** box beside **Order by** filters the table's rows by a
@@ -133,5 +135,6 @@ run `statement`.
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
 
-[unreleased]: https://github.com/kolodkin/queryview/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/kolodkin/queryview/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/kolodkin/queryview/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kolodkin/queryview/compare/v0.0.9...v0.1.0

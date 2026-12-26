@@ -109,7 +109,8 @@ The user guide:
 - [query.md](docs/user_guide/query.md) — querying: pagination, the results grid, CSV.
 - [scripts.md](docs/user_guide/scripts.md) — the SQL scratchpad: scripts run as written.
 - [explorer.md](docs/user_guide/explorer.md) — the table navigator.
-- [graph.md](docs/user_guide/graph.md) — Neo4j graph results and travelling the graph.
+- [graph.md](docs/user_guide/graph.md) — the graph view: Neo4j results, and linked rows on
+  Postgres, MySQL and SQLite.
 - [dashboard.md](docs/user_guide/dashboard.md) — the dashboard page: open, edit, save, snapshot.
 - [dashboard_authoring.md](docs/user_guide/dashboard_authoring.md) — what a dashboard's author writes: queries, widgets, parameters.
 - [hooks.md](docs/user_guide/hooks.md) — scripts that set a workspace parameter on a schedule.
