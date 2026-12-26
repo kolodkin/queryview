@@ -10,12 +10,6 @@
 - A page holds one layer's content; a spec page may mix architecture and design. A statement a test proves
   is a full sentence, bullet or table row with its tags in a hidden marker,
   `<!-- req: … -->`. The project `vmodel` skill says how.
-- **A page splits late.** Each split moves the statements its tests name.
-  - Start with one page per topic.
-  - What a user sees gets its own guide page as soon as there is something to
-    publish: it has another reader.
-  - Architecture and design stay on one spec page. Split a page past about 500
-    lines, or when its sections no longer fit its title.
 - The viewer server (`queryview-server`) follows the same layers. Its docs
   never go in an app page; an app page only links in.
 - A new guide page joins the `README.md` docs list; any other new page joins
