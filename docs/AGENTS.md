@@ -10,6 +10,12 @@
 - A page holds one layer's content; an architecture page may also hold design. A statement a test proves carries a
   `<!-- req: <slug> -->` comment on the line above it (the page's path gives
   the ID's prefix); the project `vmodel` skill says how.
+- **A page splits late.** Each split renames the IDs its tests name.
+  - Start with one page per topic.
+  - What a user sees gets its own guide page as soon as there is something to
+    publish: it has another reader.
+  - Architecture and design stay on one page. Split a page past about 500
+    lines, or when its sections no longer fit its title.
 - The viewer server (`queryview-server`) follows the same layers. Its docs
   never go in an app page; an app page only links in.
 - A new guide page joins the `README.md` docs list; any other new page joins
