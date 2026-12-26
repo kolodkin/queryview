@@ -22,10 +22,6 @@ working on it; [README.md](README.md) covers running it.
 The user guide is listed in [README.md](README.md#documentation); the
 layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 
-### Designs
-
-- [held_connections.md](docs/designs/held_connections.md) — the holder that keeps a session's connections open.
-
 ### Architecture
 
 - [overview.md](docs/architecture/overview.md) — the components, the contracts between them, and dashboard isolation.

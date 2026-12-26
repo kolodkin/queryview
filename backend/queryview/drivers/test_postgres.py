@@ -724,7 +724,7 @@ def test_the_catalog_is_read_once_until_the_table_list_reloads(monkeypatch):
     assert captured["catalog"] == 3
 
 
-# req: architecture/connections/held-connections, designs/held_connections/description
+# req: architecture/connections/held-connections
 def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkeypatch):
     opened, executed = [], []
 
