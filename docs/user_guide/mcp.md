@@ -85,7 +85,7 @@ A toast sits in the bottom-right corner:
 
 Without a copied id the agent works in a [tab](#let-the-agent-open-its-own-tabs)
 of its own. How a push travels to the tab is in
-[spec/mcp.md](../spec/mcp.md#the-agent-channel).
+[specs/mcp.md](../specs/mcp.md#the-agent-channel).
 
 ## What the agent knows and can do
 
@@ -93,7 +93,7 @@ The server publishes one skill over the MCP Skills extension,
 `skill://queryview/SKILL.md` ([source](../../backend/queryview/skills/queryview/SKILL.md)):
 the default workflow for tabs, connections, SQL and dashboards. Naming a tool
 overrides it. The tools themselves are listed in
-[spec/mcp.md](../spec/mcp.md#tools).
+[specs/mcp.md](../specs/mcp.md#tools).
 
 ## Naming and saving
 

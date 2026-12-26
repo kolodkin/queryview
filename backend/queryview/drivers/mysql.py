@@ -1,7 +1,7 @@
 """MySQL driver (aiomysql). Short-lived connections per request; the
 picker lists the server's databases and the selected one is where queries run.
 
-Rows as a graph (docs/spec/explorer.md, "Rows as a graph"): keys come from
+Rows as a graph (docs/specs/explorer.md, "Rows as a graph"): keys come from
 `information_schema`; `around` runs one SELECT for the picked row and one per
 foreign key end, each `o.*` so the columns keep their order; key values go in
 as hex literals, so no server setting changes how they are read."""

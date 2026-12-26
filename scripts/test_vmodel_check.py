@@ -100,13 +100,13 @@ def test_a_spec_in_a_subfolder_of_e2e_is_seen(tmp_path):
 def test_layer_proof_locations(tmp_path):
     assert check(repo(tmp_path / "g", {"docs/user_guide/dash.md": PAGE, "e2e/dash.spec.ts": SPEC})).errors == []
     page = "- A pool. <!-- req: db, pool -->\n"
-    files = {"docs/spec/db.md": page, "e2e/dash.spec.ts": "// req: db, pool\n"}
+    files = {"docs/specs/db.md": page, "e2e/dash.spec.ts": "// req: db, pool\n"}
     r = check(repo(tmp_path / "e2e", files))
     assert any("has no test in backend/ or frontend/" in e for e in r.errors)
-    files = {"docs/spec/db.md": page, "backend/queryview/test_api_db.py": "# req: db, pool\n"}
+    files = {"docs/specs/db.md": page, "backend/queryview/test_api_db.py": "# req: db, pool\n"}
     r = check(repo(tmp_path / "py", files))
     assert r.errors == [] and not any("test_api_db" in g for g in r.gaps)
-    files = {"docs/spec/db.md": page, "frontend/src/core/x.test.ts": "// req: db, pool\n"}
+    files = {"docs/specs/db.md": page, "frontend/src/core/x.test.ts": "// req: db, pool\n"}
     assert check(repo(tmp_path / "ts", files)).errors == []
 
 
@@ -178,8 +178,8 @@ def test_test_main_pairs_with_dunder_main(tmp_path):
 
 
 def test_a_decisions_page_is_an_untagged_page(tmp_path):
-    gaps = check(repo(tmp_path, {"docs/spec/decisions.md": "Why.\n"})).gaps
-    assert gaps == ["docs/spec/decisions.md: no tagged statement"]
+    gaps = check(repo(tmp_path, {"docs/specs/decisions.md": "Why.\n"})).gaps
+    assert gaps == ["docs/specs/decisions.md: no tagged statement"]
 
 
 def test_statement_ids():
@@ -196,7 +196,7 @@ def test_a_tagged_statement_is_proved_by_its_layers_test(tmp_path):
     assert r.errors == r.gaps == [] and r.matrix["user_guide"] == {"run, save": ["e2e/run.spec.ts"]}
     r = check(repo(tmp_path / "py", {**guide, "backend/queryview/test_api_run.py": unit}))
     assert any("'run, save' has no test in e2e/" in e for e in r.errors)
-    spec_page = {"docs/spec/run.md": "- It is kept. <!-- req: run, save -->\n"}
+    spec_page = {"docs/specs/run.md": "- It is kept. <!-- req: run, save -->\n"}
     r = check(repo(tmp_path / "arch", {**spec_page, "backend/queryview/test_api_run.py": unit}))
     assert r.errors == r.gaps == []
 
@@ -204,7 +204,7 @@ def test_a_tagged_statement_is_proved_by_its_layers_test(tmp_path):
 def test_a_statement_with_others_below_it_needs_no_test_of_its_own(tmp_path):
     files = {
         "docs/user_guide/run.md": "- It is kept. <!-- req: run, save -->\n- Not above it. <!-- req: run, saved -->\n",
-        "docs/spec/run.md": "- One row. <!-- req: run, save, row -->\n- In UTC. <!-- req: run, save, time -->\n",
+        "docs/specs/run.md": "- One row. <!-- req: run, save, row -->\n- In UTC. <!-- req: run, save, time -->\n",
         "backend/queryview/test_api_run.py": "# req: run, save, row\n",
     }
     errors = check(repo(tmp_path, files)).errors
@@ -214,7 +214,7 @@ def test_a_statement_with_others_below_it_needs_no_test_of_its_own(tmp_path):
 def test_a_statement_stated_on_two_pages_is_defined_twice(tmp_path):
     files = {
         "docs/user_guide/run.md": "- A. <!-- req: run, next tick -->\n",
-        "docs/spec/run.md": "- B. <!-- req: run, next tick -->\n",
+        "docs/specs/run.md": "- B. <!-- req: run, next tick -->\n",
     }
     assert any("'run, next tick' defined twice" in e for e in check(repo(tmp_path, files)).errors)
 

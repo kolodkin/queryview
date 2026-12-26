@@ -30,7 +30,7 @@ version, anything else the patch version.
 - GraphQL connections: an API's URL with a header secret or OAuth client
   credentials. The Explorer lists root query fields, queries page by their
   declared variables, and mutations run from Scripts. See
-  [spec/graphql.md](./docs/spec/graphql.md).
+  [specs/graphql.md](./docs/specs/graphql.md).
 - `/api/health` reports the running `version`, on the app and the viewer
   server.
 - Explorer: a Postgres, MySQL or SQLite table whose primary key a foreign key
@@ -105,7 +105,7 @@ version, anything else the patch version.
   `AGENT_FILE_PATHS`: a script's `query()` on such a saved connection is now
   refused, on every one when the variable is unset. **Run now** and scheduled
   hooks still use any saved connection. See
-  [spec/mcp.md](./docs/spec/mcp.md#agent-file-paths).
+  [specs/mcp.md](./docs/specs/mcp.md#agent-file-paths).
 
 ## [0.1.0] - 2026-12-21
 
@@ -119,7 +119,7 @@ run `statement`.
   QueryView stopped, that rewrites stored dashboards under the new keys and,
   in a synced workspace, commits and pushes them as one commit. It skips a dashboard
   edited locally or behind the remote; that one gets the new keys on its next
-  Save. See [spec/storage.md](./docs/spec/storage.md#renamed-keys).
+  Save. See [specs/storage.md](./docs/specs/storage.md#renamed-keys).
 
 ### Changed
 
@@ -144,7 +144,7 @@ run `statement`.
   as `unknown key 'theme'`. A `name` in a `meta.yaml` and a dashboard
   document's top-level `connection`, ignored before, are refused: remove
   them. A param with an unknown key is refused on **Save** and in an
-  agent's push too. See [spec/storage.md](./docs/spec/storage.md#strict-yaml).
+  agent's push too. See [specs/storage.md](./docs/specs/storage.md#strict-yaml).
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
 

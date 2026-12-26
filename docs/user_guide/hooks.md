@@ -119,4 +119,4 @@ async def hook():  # env: [WATCH_API_TOKEN]
 - A script stops after 10 s of CPU, 64 MB of memory, 100 calls or 60 s in all.
   <!-- req: hooks, limits -->
 
-The rules and limits in full are in [spec/hooks.md](../spec/hooks.md).
+The rules and limits in full are in [specs/hooks.md](../specs/hooks.md).

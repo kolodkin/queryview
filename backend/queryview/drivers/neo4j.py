@@ -1,7 +1,7 @@
 """Neo4j driver (the official `neo4j` package, over Bolt). A short-lived
 connection per request; the picker lists the server's databases, the Explorer
 lists the selected one's node labels. Queries are Cypher; nodes, relationships
-and paths come back as plain JSON (docs/spec/neo4j.md)."""
+and paths come back as plain JSON (docs/specs/neo4j.md)."""
 
 from __future__ import annotations
 

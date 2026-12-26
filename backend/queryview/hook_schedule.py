@@ -1,7 +1,7 @@
 """Run saved hooks on their schedule. One task, started in the app's lifespan,
 ticks every TICK_SECONDS; each tick reads every workspace's hooks and runs the
 due ones one after another. How each last ended is kept in memory only. See
-docs/spec/hooks.md, "The schedule"."""
+docs/specs/hooks.md, "The schedule"."""
 
 from __future__ import annotations
 

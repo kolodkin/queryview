@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # The folders under docs/. The spec is architecture and design together, with one test location.
-LAYERS = {"user_guide": "acceptance", "spec": "system/integration"}
+LAYERS = {"user_guide": "acceptance", "specs": "system/integration"}
 # Two tags or more; the marker sits anywhere in its bullet, paragraph or table row.
 TAGS = r"[a-z0-9][a-z0-9 -]*(?:, [a-z0-9][a-z0-9 -]*)+"
 ID_RE = re.compile(TAGS)
@@ -77,7 +77,7 @@ def _paired_module(test: Path) -> Path | None:
 # Per layer: whether a test file proves its IDs, and where the error says to look.
 PROOF = {
     "user_guide": (lambda t: t.startswith("e2e/"), "e2e/"),
-    "spec": (lambda t: not t.startswith("e2e/"), "backend/ or frontend/"),
+    "specs": (lambda t: not t.startswith("e2e/"), "backend/ or frontend/"),
 }
 
 
@@ -139,7 +139,7 @@ def check(root: Path) -> Report:
         if rel.startswith("e2e/"):
             if not marked:
                 report.gaps.append(f"{rel}: no `req:` line")
-        elif not any(layer_of[i] == "spec" for i in ids):
+        elif not any(layer_of[i] == "specs" for i in ids):
             module = _paired_module(path)
             if module is None:
                 report.gaps.append(f"{rel}: unit test with no module of the same name beside it")

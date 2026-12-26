@@ -5,7 +5,7 @@
 - Two folders, a topic having the same page name in both:
   - `docs/user_guide/`: the requirements, one page per feature, a guide to what you can see and
     do; published from `README.md`.
-  - `docs/spec/`: architecture and design together: topology, data model, wire contracts, security model,
+  - `docs/specs/`: architecture and design together: topology, data model, wire contracts, security model,
     and how components work together inside the system.
 - A page holds one layer's content; a spec page may mix architecture and design. A statement a test proves
   is a full sentence, bullet or table row with its tags in a hidden marker,

@@ -446,7 +446,7 @@ async def connection_target(
     `(type, config, database)`, or `(status, message)`. The database is
     `database`, else the session's selected one when `name` is its active
     connection, else the stored one, else the one its config pins (the only
-    one it opens). See docs/spec/dashboard.md —
+    one it opens). See docs/specs/dashboard.md —
     "Which connection, which database"."""
     await _ensure_session(sid)  # also applies the session's settings, its query timeout among them
     found = await _resolve(sid, name)
@@ -1069,7 +1069,7 @@ async def run_query(
 
 async def around(sid: str, node_id: str, limit: int) -> dict[str, Any]:
     """The row `node_id` names and the rows one foreign key away, on this
-    session's selected database (docs/spec/explorer.md, "Rows as a graph").
+    session's selected database (docs/specs/explorer.md, "Rows as a graph").
     Only a driver with an `around` method has one."""
     s, err = await _gated_session(sid)
     if s is None:
@@ -1104,13 +1104,13 @@ def rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
     if isinstance(r, Err):
         return {"ok": False, "message": r.message}
     reply = {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
-    # A cursor-paged page (docs/spec/query.md, "Cursor paging") adds where the next one starts.
+    # A cursor-paged page (docs/specs/query.md, "Cursor paging") adds where the next one starts.
     return reply | {"cursor_paged": True, "next_cursor": r.next_cursor} if r.cursor_paged else reply
 
 
 async def execute_script(sid: str, sql: str) -> dict[str, Any]:
     """Run a script as written on this session's selected database (the Scripts
-    page): `{ok, results}`, one entry per statement run — see docs/spec/scripts.md."""
+    page): `{ok, results}`, one entry per statement run — see docs/specs/scripts.md."""
     s, err = await _gated_session(sid)
     if s is None:
         return err  # type: ignore[return-value]

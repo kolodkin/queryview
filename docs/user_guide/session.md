@@ -127,7 +127,7 @@ still let a claim lapse and another tab take its session.
   <!-- req: session, switch, elsewhere -->
 
 How tabs claim, heartbeat and release a session is in
-[spec/session.md](../spec/session.md#claims-and-the-heartbeat).
+[specs/session.md](../specs/session.md#claims-and-the-heartbeat).
 
 ## The session dropdown
 

@@ -8,7 +8,7 @@ agent calls are in [mcp.md](./mcp.md).
 ## The `push_dashboard` MCP tool
 
 Your agent pushes a dashboard **draft** to your [armed](./mcp.md) tab with
-[`push_dashboard`](../spec/mcp.md#tools); the tab navigates to it and
+[`push_dashboard`](../specs/mcp.md#tools); the tab navigates to it and
 renders it.
 
 - A push shows in the armed tab as a draft and saves nothing: only your **Save** writes
@@ -440,7 +440,7 @@ A `text` param named **`workspace.<name>`** belongs to the
 - With **`readonly: true`** a workspace parameter's box shows the value but takes no
   typing. <!-- req: dashboard, workspace value, read only -->
 - A script outside QueryView sets a workspace parameter's value with [`PUT
-  /api/workspaces/{name}/values/{param}`](../spec/workspace.md).
+  /api/workspaces/{name}/values/{param}`](../specs/workspace.md).
   <!-- req: dashboard, workspace value, push -->
 
 ```yaml

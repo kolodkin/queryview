@@ -12,7 +12,7 @@ working on it; [README.md](README.md) covers running it.
 ├── backend/         # Python FastAPI + SQLModel app exposing /api/* (queryview package)
 ├── frontend/        # Vite + React + TS + Tailwind v4 SPA (npm workspace)
 ├── e2e/             # Playwright (TypeScript) browser tests
-├── docs/            # Docs: user_guide (requirements) and spec (architecture and design)
+├── docs/            # Docs: user_guide (requirements) and specs (architecture and design)
 ├── pyproject.toml   # Backend deps + console script + `test` group (uv)
 └── package.json     # npm workspace root: dev orchestration, frontend build, e2e
 ```
@@ -22,25 +22,25 @@ working on it; [README.md](README.md) covers running it.
 The user guide is listed in [README.md](README.md#documentation); the
 layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 
-### Spec
+### Specs
 
-- [spec/overview.md](docs/spec/overview.md) — the components and the contracts between them.
-- [spec/api.md](docs/spec/api.md) — the rules every endpoint shares, and the endpoint list.
-- [spec/connect.md](docs/spec/connect.md) — how a connection is saved, checked, locked and kept read-only.
-- [spec/query.md](docs/spec/query.md) — cursor paging, sorting and time limits.
-- [spec/explorer.md](docs/spec/explorer.md) — what each driver lists, DuckDB folders, and rows as a graph.
-- [spec/workspace.md](docs/spec/workspace.md) — the workspace endpoints.
-- [spec/export_import.md](docs/spec/export_import.md) — the YAML endpoints.
-- [spec/viewer_server.md](docs/spec/viewer_server.md) — the viewer server's endpoints.
-- [spec/storage.md](docs/spec/storage.md) — the data directory, migrations, connection table, encryption.
-- [spec/mcp.md](docs/spec/mcp.md) — the MCP tools, what a locked connection refuses, and the channel a push travels to the tab.
-- [spec/session.md](docs/spec/session.md) — how a session is stored and how a tab claims one.
-- [spec/dashboard.md](docs/spec/dashboard.md) — running a dashboard's queries, which connection each uses, and how its HTML is isolated.
-- [spec/scripts.md](docs/spec/scripts.md) — how the Scripts page and the server split a script alike.
-- [spec/gitsync.md](docs/spec/gitsync.md) — the clone, commits and merges behind workspace git sync.
-- [spec/hooks.md](docs/spec/hooks.md) — how a hook's script runs in a sandbox.
-- [spec/neo4j.md](docs/spec/neo4j.md) — how the Neo4j driver turns a graph into rows.
-- [spec/graphql.md](docs/spec/graphql.md) — how the GraphQL driver turns a response into rows and pages it.
+- [specs/overview.md](docs/specs/overview.md) — the components and the contracts between them.
+- [specs/api.md](docs/specs/api.md) — the rules every endpoint shares, and the endpoint list.
+- [specs/connect.md](docs/specs/connect.md) — how a connection is saved, checked, locked and kept read-only.
+- [specs/query.md](docs/specs/query.md) — cursor paging, sorting and time limits.
+- [specs/explorer.md](docs/specs/explorer.md) — what each driver lists, DuckDB folders, and rows as a graph.
+- [specs/workspace.md](docs/specs/workspace.md) — the workspace endpoints.
+- [specs/export_import.md](docs/specs/export_import.md) — the YAML endpoints.
+- [specs/viewer_server.md](docs/specs/viewer_server.md) — the viewer server's endpoints.
+- [specs/storage.md](docs/specs/storage.md) — the data directory, migrations, connection table, encryption.
+- [specs/mcp.md](docs/specs/mcp.md) — the MCP tools, what a locked connection refuses, and the channel a push travels to the tab.
+- [specs/session.md](docs/specs/session.md) — how a session is stored and how a tab claims one.
+- [specs/dashboard.md](docs/specs/dashboard.md) — running a dashboard's queries, which connection each uses, and how its HTML is isolated.
+- [specs/scripts.md](docs/specs/scripts.md) — how the Scripts page and the server split a script alike.
+- [specs/gitsync.md](docs/specs/gitsync.md) — the clone, commits and merges behind workspace git sync.
+- [specs/hooks.md](docs/specs/hooks.md) — how a hook's script runs in a sandbox.
+- [specs/neo4j.md](docs/specs/neo4j.md) — how the Neo4j driver turns a graph into rows.
+- [specs/graphql.md](docs/specs/graphql.md) — how the GraphQL driver turns a response into rows and pages it.
 
 ## Prerequisites
 

@@ -212,7 +212,7 @@ its transport: what to add to the request.
 
 ### Docs
 
-`spec/api.md`, `spec/viewer_server.md`, `dashboard_authoring.md` (the run section and
+`specs/api.md`, `specs/viewer_server.md`, `dashboard_authoring.md` (the run section and
 Widgets). This spec and its plan are deleted when the work ships.
 
 ### Tests
