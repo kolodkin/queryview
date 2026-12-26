@@ -83,7 +83,7 @@ jobs:
       - name: Run backend unit tests
         run: uv run --frozen pytest -n auto backend/queryview scripts
 
-  # The suite is split over a runner per shard; test-e2e carries the
+  # The suite is split over a runner per shard; ci-summary carries the
   # result, and e2e-report merges and publishes their reports.
   test-e2e-shard:
     runs-on: ubuntu-latest
@@ -177,15 +177,16 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
-  # The e2e check: it fails when any shard did, without waiting for the report.
-  test-e2e:
-    needs: test-e2e-shard
-    if: ${{ !cancelled() }}
+  # The one check for main's ruleset to require: it passes only when every job here did,
+  # without waiting for the report. always(), as GitHub counts a skipped check as passed.
+  ci-summary:
+    needs: [lint, test-backend, test-e2e-shard]
+    if: always()
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Fail if a shard failed
-        if: needs.test-e2e-shard.result != 'success'
+      - name: Fail unless every job passed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1
 
   e2e-report:
