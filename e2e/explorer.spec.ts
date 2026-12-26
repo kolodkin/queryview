@@ -19,7 +19,7 @@ const hold = (ms: number) => async (route: Route) => {
   await route.continue().catch(() => {});
 };
 
-// req: user_guide/explorer/browse
+// req: explorer, rows, newest
 test("explorer stale run does not overwrite the newest", async ({ duckPage: page }) => {
   // Adding an order-by column and flipping its direction fire two browse runs
   // back to back. The two are held at the network and released in reverse,
@@ -59,7 +59,7 @@ test("explorer stale run does not overwrite the newest", async ({ duckPage: page
   await expect(output.locator("tbody tr").first()).toContainText("gamma");
 });
 
-// req: user_guide/explorer/refresh
+// req: explorer, refresh
 test("refresh reloads the rows from the database", async ({ page, seeds }) => {
   // The refresh button next to the table name re-runs the browse query: a row
   // inserted since the last load appears, and the loader shows while the
@@ -88,7 +88,7 @@ test("refresh reloads the rows from the database", async ({ page, seeds }) => {
 });
 
 for (const c of CASES) {
-  // req: user_guide/explorer/where
+  // req: explorer, where, sql
   test(`Where filters the rows in the database's SQL [${c.id}]`, async ({ page, seeds }) => {
     await connect(page, c, await seeds[c.seed]());
     await tableRow(page, "items").click();
@@ -101,7 +101,9 @@ for (const c of CASES) {
   });
 }
 
-// req: user_guide/explorer/where
+// req: explorer, where, kept
+// req: explorer, where, cleared
+// req: explorer, where, refused
 test("Where starts at the first page, lasts through paging and sorting, and clears", async ({ duckPage: page, shot }) => {
   await tableRow(page, "items").click();
   const where = page.getByTestId("explorer-where");
@@ -149,7 +151,7 @@ test("Where starts at the first page, lasts through paging and sorting, and clea
   await expect(page).not.toHaveURL(/where=/);
 });
 
-// req: user_guide/explorer/where
+// req: explorer, where, other table
 test("picking another table drops the condition", async ({ page, seeds }) => {
   await connect(page, DUCK, await seeds.duckdbLongNames());
   const tables = page.getByTestId("explorer-table");
@@ -165,7 +167,7 @@ test("picking another table drops the condition", async ({ page, seeds }) => {
   await expect(page).not.toHaveURL(/where=/);
 });
 
-// req: user_guide/explorer/where
+// req: explorer, where, shown
 test("a filtered page shows its condition when the fields fail to load", async ({ duckPage: page }) => {
   await tableRow(page, "items").click();
   await page.getByTestId("explorer-where").fill("id = 2");
@@ -179,7 +181,7 @@ test("a filtered page shows its condition when the fields fail to load", async (
 
 // Drivers that flag views: they follow the tables under a Views heading.
 for (const c of CASES.filter((c) => ["clickhouse", "postgres", "mysql"].includes(c.id))) {
-  // req: user_guide/explorer/sidebar
+  // req: explorer, tables, views
   test(`views are listed under their own heading [${c.id}]`, async ({ page, seeds, shot }) => {
     await seeds[c.seed]();
     // ClickHouse runs over HTTP with no default database, so it qualifies names.
@@ -209,7 +211,9 @@ for (const c of CASES.filter((c) => ["clickhouse", "postgres", "mysql"].includes
   });
 }
 
-// req: user_guide/explorer/sidebar-width
+// req: explorer, sidebar, width
+// req: explorer, sidebar, reset width
+// req: explorer, sidebar, remembered
 test("sidebar width is draggable and remembered", async ({ page, seeds, shot }) => {
   // The Tables sidebar resizes from its right edge so long names need not be
   // truncated. The width is remembered per view and survives a reload; the
@@ -255,7 +259,7 @@ test("sidebar width is draggable and remembered", async ({ page, seeds, shot }) 
   await expect(page.getByTestId("explorer-sidebar-reset")).toHaveCount(0);
 });
 
-// req: user_guide/explorer/loading
+// req: explorer, rows, loading
 test("panels show loaders until data arrives", async ({ duckPage: page, shot }) => {
   // Already on the explorer, so reload to refetch the list with the response held back.
   await page.route("**/api/db/tables", hold(500));
@@ -275,7 +279,7 @@ test("panels show loaders until data arrives", async ({ duckPage: page, shot }) 
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-// req: user_guide/explorer/sidebar
+// req: explorer, tables, copy
 test("table copy puts the name on the clipboard", async ({ page, context, seeds }) => {
   // Each table row's copy icon copies its name without opening the table.
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -287,7 +291,9 @@ test("table copy puts the name on the clipboard", async ({ page, context, seeds 
   await expect(page).not.toHaveURL(/table=/);
 });
 
-// req: user_guide/explorer/table-search
+// req: explorer, sidebar, search
+// req: explorer, sidebar, enter
+// req: explorer, sidebar, no match
 test("table filter narrows the sidebar", async ({ page, seeds }) => {
   // Typing in the sidebar search narrows the list case-insensitively; Enter
   // opens the first match, and a miss says so.
@@ -311,7 +317,15 @@ test("table filter narrows the sidebar", async ({ page, seeds }) => {
   await expect(tables).toHaveCount(3);
 });
 
-// req: user_guide/explorer/row-graph, user_guide/explorer/row-graph-mark
+// req: graph, neighbourhood, replace
+// req: explorer, row graph, opens
+// req: explorer, row graph, pick
+// req: explorer, row graph, click
+// req: explorer, row graph, node
+// req: explorer, row graph, relationship
+// req: explorer, row graph, table alone
+// req: explorer, row graph, mark
+// req: explorer, row graph, unlinked
 test("a Postgres table page draws a picked row's linked rows", async ({ page, seeds, shot }) => {
   const db = await seeds.pgDb();
   await dbExec(
@@ -419,7 +433,12 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await expect(view("table")).toHaveCount(0);
 });
 
-// req: user_guide/explorer/row-graph, user_guide/explorer/row-graph-mark
+// req: explorer, row graph, opens
+// req: explorer, row graph, pick
+// req: explorer, row graph, node
+// req: explorer, row graph, relationship
+// req: explorer, row graph, table alone
+// req: explorer, row graph, mark
 test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds, shot }) => {
   const db = await seeds.myDb();
   await dbExec(
@@ -480,7 +499,11 @@ test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds
   await expect(view("table")).toHaveCount(0);
 });
 
-// req: user_guide/explorer/row-graph, user_guide/explorer/row-graph-mark
+// req: explorer, row graph, opens
+// req: explorer, row graph, pick
+// req: explorer, row graph, sqlite name
+// req: explorer, row graph, table alone
+// req: explorer, row graph, mark
 test("a SQLite table page draws a picked row's linked rows", async ({ page, shot }) => {
   const path = test.info().outputPath("graph.sqlite");
   await dbExec(

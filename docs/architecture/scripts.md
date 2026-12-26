@@ -5,19 +5,74 @@ user sees of the split is in [scripts.md](../user_guide/scripts.md#statements).
 
 ## One split, twice
 
-<!-- req: same-split -->
-The server and the page split a script into the same statements. The server
-runs each one; the page uses the split to find the statement under the cursor
-(**▶ Run**) and to mark the k-th statement when the k-th result failed. Both
-first blank every quote and comment to spaces, keeping the text's length, then
-cut at each `;` left; on MySQL both read MySQL's comments, on Neo4j Cypher's,
-on GraphQL its strings, `"""` block strings and `#` comments. The backend's
-version is `mask_sql` in the `queryview/drivers/` package, the page's is in
-`frontend/src/app/scriptRun.ts`; one list of scripts and their statements,
-`split_cases.json` in the drivers package, is checked against both.
+The server splits a script to run each statement; the page splits it to find the
+statement under the cursor (**▶ Run**) and to mark the k-th statement when the
+k-th result failed.
+
+- The server and the page split a script into the same statements, on every dialect.
+  <!-- req: scripts, statements, same split -->
+- The split skips `'…'` (a backslash escapes the next character, as in ClickHouse and
+  Postgres `E''` strings), `"…"`, `` `…` ``, `$$…$$` and `$tag$…$tag$` bodies, `-- …`
+  and `/* … */`. <!-- req: scripts, statements, quoted, sql -->
+- On MySQL `"…"` takes backslash escapes.
+  <!-- req: scripts, statements, quoted, mysql -->
+- On Neo4j `"…"` takes backslash escapes.
+  <!-- req: scripts, statements, quoted, cypher -->
+- On GraphQL the split skips strings, `"""` block strings and `#` comments.
+  <!-- req: scripts, statements, quoted, graphql -->
+- A cursor just past a `;` on the same line is on the statement it ends.
+  <!-- req: scripts, run, current, after semicolon -->
+- A cursor on a blank line is on the statement below, or on the last one after the
+  script's end. <!-- req: scripts, run, current, blank line -->
+
+Both first blank every quote and comment to spaces, keeping the text's length,
+then cut at each `;` left. The backend's version is `mask_sql` in the
+`queryview/drivers/` package, the page's is in `frontend/src/app/scriptRun.ts`;
+one list of scripts and their statements, `split_cases.json` in the drivers
+package, is checked against both.
 
 ## Why
 
 The page splits for itself because **▶ Run** must know the statement before
 anything is sent, without a round trip. The server splits again rather than
 trust the page's, because an agent's `run_script` has no page.
+
+## Running a statement
+
+- A driver opens one connection for a script and closes it after.
+  <!-- req: scripts, run, one connection, drivers -->
+- ClickHouse gives a script's requests one `session_id`.
+  <!-- req: scripts, run, one connection, clickhouse -->
+- A statement gets the script timeout of 10 minutes, not the session's query timeout.
+  <!-- req: scripts, run, time limit, drivers -->
+- A script's result ends with its first failed statement.
+  <!-- req: scripts, errors, stop, drivers -->
+- A failed connect is reported against the whole script.
+  <!-- req: scripts, errors, connect -->
+- A DuckDB statement that fails only when its rows are read is a failed statement.
+  <!-- req: scripts, errors, stop, lazy -->
+- A driver reads one row past the cap to set `truncated`.
+  <!-- req: scripts, rows, cap, drivers -->
+- Postgres reads a script's rows through a cursor, so a big `SELECT` never lands whole
+  in the backend. <!-- req: scripts, rows, cap, postgres -->
+- On DuckDB a write reports `OK`, and one with `RETURNING` its rows.
+  <!-- req: scripts, rows, status, duckdb -->
+- Each ClickHouse statement is an HTTP `POST`, since a `GET` is read-only there, with
+  `default_format=JSONCompact`. <!-- req: scripts, clickhouse, post -->
+
+- DuckDB refuses one file opened in two modes by one process, so a script waits until
+  the file's queries close, and a query until the script does.
+  <!-- req: scripts, files, duckdb, wait -->
+- A script or a query that has waited 30 seconds for the file fails with `database file
+  busy`. <!-- req: scripts, files, duckdb, busy -->
+
+## The cap on MySQL
+
+- A read (`SELECT`, `SHOW`, …) past the cap is ended with `KILL QUERY` from a second
+  connection, and that is not an error. <!-- req: scripts, mysql, cap, killed -->
+- A `SELECT` inside a transaction is read to its end, since a `FOR UPDATE` locks only
+  the rows it reaches. <!-- req: scripts, mysql, cap, transaction -->
+- A `CALL` is read to its end, since a procedure may still write after its first result.
+  <!-- req: scripts, mysql, cap, call -->
+- When the kill is refused, the rest is read to its end.
+  <!-- req: scripts, mysql, cap, no kill -->

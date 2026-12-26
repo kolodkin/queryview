@@ -94,6 +94,7 @@ def make_host(
             raise TypeError("fetch's headers is a dict")
         try:
             async with (
+                asyncio.timeout(FETCH_SECONDS),  # the whole request; httpx's own timeout is per read
                 httpx.AsyncClient(transport=transport, follow_redirects=False, timeout=FETCH_SECONDS) as client,
                 client.stream("GET", url, params=params, headers=headers) as r,
             ):
@@ -107,7 +108,7 @@ def make_host(
                     if len(body) > FETCH_BYTES:
                         raise RuntimeError("response is larger than 1 MB")
                 content_type = r.headers.get("content-type", "")
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, TimeoutError) as e:
             raise RuntimeError(f"fetch failed: {type(e).__name__}") from None
         text = body.decode(errors="replace")
         return json.loads(text) if "json" in content_type else text
@@ -129,7 +130,7 @@ async def run_script(script: str, env: list[str], host: Host) -> str:
                 script + "\nawait hook()",
                 external_lookup=dict(host),
                 os=pm.OSAccess(environ=environ),
-                print_callback=pm.CollectString(max_bytes=1024),
+                print_callback=lambda _stream, _text: None,
             )
             value = await asyncio.wait_for(feed, RUN_SECONDS)
     except TimeoutError:

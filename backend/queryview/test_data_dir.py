@@ -11,8 +11,6 @@ wheel shipped — under `uvx`, inside uv's *cache*, where a `uv cache clean` or 
 version bump silently takes the DB with it.
 """
 
-# req: architecture/storage/data-dir
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,12 +19,14 @@ from queryview.connect import _data_dir, _db_path, _key_path
 from queryview.gitsync import _clone_base
 
 
+# req: storage, data dir, default
 def test_data_dir_defaults_to_a_dotdir_in_home(monkeypatch):
     """One path on every OS, matching the image's mount point."""
     monkeypatch.delenv("DATA_DIR", raising=False)
     assert _data_dir() == Path.home() / ".queryview"
 
 
+# req: storage, data dir, files
 def test_every_path_hangs_off_the_data_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     assert _db_path() == tmp_path / "db.sqlite"
@@ -34,6 +34,7 @@ def test_every_path_hangs_off_the_data_dir(monkeypatch, tmp_path):
     assert _clone_base() == tmp_path / "gitsync"
 
 
+# req: storage, data dir, default
 def test_ensure_schema_creates_a_missing_data_dir(monkeypatch, tmp_path):
     """The data dir does not exist on a fresh install, so startup has to create
     it — SQLite will not create a missing parent directory."""

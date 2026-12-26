@@ -45,6 +45,7 @@ def test_test_reports_a_missing_file(tmp_path, db_path):
     assert not (tmp_path / "missing.sqlite").exists()  # a read-only open never creates
 
 
+# req: explorer, tables, estimates, drivers, sqlite
 def test_list_tables_names_tables_and_views_without_estimates(db_path):
     sqlite3.connect(db_path).execute("CREATE VIEW v AS SELECT id FROM items").close()
     r = _run(SqliteDriver().list_tables(SqliteConfig(db_path), None))
@@ -53,6 +54,7 @@ def test_list_tables_names_tables_and_views_without_estimates(db_path):
     )
 
 
+# req: query, agent, read only
 def test_run_sql_is_read_only_and_capped(db_path):
     d = SqliteDriver()
     r = _run(d.run_sql(SqliteConfig(db_path), "SELECT id FROM items ORDER BY id", None, 2))
@@ -83,6 +85,7 @@ def test_run_sql_refuses_attach_and_vacuum_into(tmp_path, db_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["qv.sqlite"]
 
 
+# req: connect, files, attach, vacuum
 def test_execute_script_refuses_attach_on_a_file_inside_the_agent_paths(tmp_path, db_path, monkeypatch):
     script = f"ATTACH '{tmp_path}/new.db' AS n"
     monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path / "elsewhere"))
@@ -111,6 +114,7 @@ def test_a_failed_open_waits_for_its_worker_thread(tmp_path, monkeypatch):
     assert errors == []
 
 
+# req: query, timeout, applies, drivers
 def test_a_query_past_the_timeout_is_aborted(monkeypatch, db_path):
     monkeypatch.setattr(sqlite, "RUN_SQL_TIMEOUT_SECONDS", 0)
     endless = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n) SELECT count(*) FROM n"
@@ -184,7 +188,7 @@ def graph_path(tmp_path, monkeypatch):
     return SqliteConfig(str(path))
 
 
-# req: architecture/api/around
+# req: explorer, row graph, key, listed
 def test_sqlite_list_tables_reports_keys_a_foreign_key_links(graph_path):
     r = _run(SqliteDriver().list_tables(graph_path, None))
     assert isinstance(r, TablesResult)
@@ -193,7 +197,7 @@ def test_sqlite_list_tables_reports_keys_a_foreign_key_links(graph_path):
     assert keys == {"authors": ["id"], "books": ["code", "ed"], "notes": None, "tags": None, "blobs": None}
 
 
-# req: architecture/api/around
+# req: explorer, row graph, key, virtual
 def test_sqlite_lists_a_file_whose_virtual_table_module_is_missing(graph_path):
     # A module this Python's sqlite3 lacks (sqlite-vec, spellfix1) fails any pragma on its table.
     con = sqlite3.connect(graph_path.path)
@@ -208,7 +212,9 @@ def test_sqlite_lists_a_file_whose_virtual_table_module_is_missing(graph_path):
     assert {t["name"]: t.get("key") for t in r.tables}["authors"] == ["id"]
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, shape
+# req: explorer, row graph, around, node
+# req: explorer, row graph, around, relationship
 def test_sqlite_around_returns_the_row_and_its_linked_rows_in_column_order(graph_path):
     r = _run(SqliteDriver().around(graph_path, None, '["authors","1"]', 300))
     assert isinstance(r, RowsResult)
@@ -221,7 +227,8 @@ def test_sqlite_around_returns_the_row_and_its_linked_rows_in_column_order(graph
     assert len(r.rows.data) == 2
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, composite
+# req: explorer, row graph, around, alone
 def test_sqlite_around_follows_a_composite_key_to_its_parent(graph_path):
     r = _run(SqliteDriver().around(graph_path, None, '["books","it\'s","1"]', 300))
     assert isinstance(r, RowsResult)
@@ -242,7 +249,7 @@ def test_sqlite_around_follows_a_composite_key_to_its_parent(graph_path):
     ]
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, refused
 def test_sqlite_around_rejects_bad_ids_and_missing_rows(graph_path):
     d = SqliteDriver()
     assert _run(d.around(graph_path, None, "nope", 300)) == Err("invalid node id")
@@ -252,7 +259,8 @@ def test_sqlite_around_rejects_bad_ids_and_missing_rows(graph_path):
     assert isinstance(one, RowsResult) and len(one.rows.data) == 1
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, page
+# req: explorer, row graph, linked, refused
 def test_sqlite_linked_names_the_page_rows_with_linked_rows(graph_path):
     d = SqliteDriver()
     assert _run(d.linked(graph_path, None, ['["authors","1"]', '["authors","2"]'])) == ['["authors","1"]']
@@ -262,7 +270,7 @@ def test_sqlite_linked_names_the_page_rows_with_linked_rows(graph_path):
     assert _run(d.linked(graph_path, None, ['["authors","1"]', '["books","x","1"]'])) == Err("invalid node id")
 
 
-# req: architecture/api/catalog-cache
+# req: explorer, row graph, catalog
 def test_sqlite_reads_the_catalog_once_until_the_table_list_reloads(graph_path):
     d = SqliteDriver()
     _run(d.around(graph_path, None, '["authors","1"]', 300))
@@ -276,7 +284,7 @@ def test_sqlite_reads_the_catalog_once_until_the_table_list_reloads(graph_path):
     assert _run(d.linked(graph_path, None, ['["authors","2"]'])) == ['["authors","2"]']
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, page
 def test_sqlite_linked_checks_a_full_page_of_a_widely_referenced_table(tmp_path, monkeypatch):
     # 1000 ids and 40 referencing tables: binding the page per end would pass SQLite's 32766 variables.
     monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})

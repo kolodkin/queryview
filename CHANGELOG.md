@@ -79,6 +79,13 @@ version, anything else the patch version.
   replaced by the landing page.
 - A Neo4j graph with many labels lists them in the Explorer in one round trip
   per 500 labels, not one per label.
+- A hook that prints more than 1 KB no longer fails: its `print` output is
+  dropped, as documented.
+- A hook's `fetch` stops after 10 s in all; a server sending its answer slowly
+  could hold it until the run's 60 s limit.
+- After a change of encryption key, a workspace with a git remote no longer
+  answers every request with a 500: it works as one without a remote until you
+  enter the remote again.
 - A `<qv-param>` on a text value with line breaks shows a multi-line box.
   Leaving the one-line box joined the lines and stored the result.
 - A SQLite file that fails to open no longer leaves aiosqlite's worker thread
@@ -86,6 +93,14 @@ version, anything else the patch version.
 
 ### Security
 
+- **Breaking:** the agent is held to `AGENT_FILE_PATHS` on an armed session's own
+  connection too, not only on one it names. On a DuckDB or SQLite file outside
+  the list, a DuckDB folder or `:memory:`, `run_query`, `run_script`,
+  `run_dashboard`, `push_script`, `push_dashboard` and `open_explorer` are
+  refused, and `session_info` names no tables. Before, a script there could even
+  `ATTACH` and create another file. List the file or its folder to let the agent
+  work on it. See
+  [connect.md](./docs/user_guide/connect.md#agent-file-paths).
 - The agent's `run_hook` no longer reads DuckDB and SQLite files outside
   `AGENT_FILE_PATHS`: a script's `query()` on such a saved connection is now
   refused, on every one when the variable is unset. **Run now** and scheduled

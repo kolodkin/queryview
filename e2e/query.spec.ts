@@ -4,7 +4,7 @@
 // service; ClickHouse's own types (Array/Map/Tuple) run on ClickHouse.
 import { readFileSync } from "node:fs";
 import type { FrameLocator, Page } from "@playwright/test";
-import { CH, chDb, connect, executeSql, expect, openNewQuery, test } from "./fixtures";
+import { CH, caseById, chDb, connect, dbExec, executeSql, expect, openDashboard, openNewQuery, test, uid } from "./fixtures";
 
 /** Connect to ClickHouse, select the seeded db, open a New query draft. */
 async function openChDraft(page: Page): Promise<FrameLocator> {
@@ -12,7 +12,12 @@ async function openChDraft(page: Page): Promise<FrameLocator> {
   return openNewQuery(page);
 }
 
-// req: user_guide/query/default-views
+// req: query, values, collapse
+// req: query, values, expand
+// req: query, values, array
+// req: query, values, map
+// req: query, values, tuple
+// req: query, values, array of tuples
 test("default views for array map tuple", async ({ page, seeds, shot }) => {
   // Array/Map/Tuple columns get a built-in default view: a vertical list,
   // collapsed to the first 3 items with an expander. Types come with the
@@ -52,7 +57,10 @@ test("default views for array map tuple", async ({ page, seeds, shot }) => {
   await shot("default views: array expanded");
 });
 
-// req: user_guide/query/fields
+// req: query, columns, pick
+// req: query, columns, all or none
+// req: query, order
+// req: query, csv, every column
 test("field pickers visibility and order by", async ({ duckPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items");
@@ -116,7 +124,11 @@ test("field pickers visibility and order by", async ({ duckPage: page, shot }) =
   await shot("ordered + limited results");
 });
 
-// req: user_guide/query/long-values
+// req: query, long values, width
+// req: query, long values, popup
+// req: query, long values, tree
+// req: query, long values, label
+// req: query, long values, raw
 test("long cells scroll and open in the cell popup", async ({ duckPage: page, shot }) => {
   // Columns fit their widest value up to a cap; a longer value scrolls in its
   // cell and gains a button that opens the full value, glyphed `{ }` for
@@ -173,7 +185,7 @@ test("long cells scroll and open in the cell popup", async ({ duckPage: page, sh
   await shot("cell popup - raw long text");
 });
 
-// req: user_guide/query/long-values
+// req: query, long values, label
 test("a native map cell is labelled by its column type", async ({ page, seeds }) => {
   // A Map arrives from the driver as an object; the popup names it by its type.
   await seeds.testDb();
@@ -187,7 +199,7 @@ test("a native map cell is labelled by its column type", async ({ page, seeds })
   await expect(modal.getByTestId("cell-data-tree")).toContainText("service");
 });
 
-// req: user_guide/query/fields
+// req: query, columns, describe
 test("field menu keeps names beside long types", async ({ page, seeds }) => {
   // DESCRIBE spreads a named Tuple's long type over lines: the Fields menu
   // still shows the column's name, and the type keeps its real newlines.
@@ -206,4 +218,138 @@ test("field menu keeps names beside long types", async ({ page, seeds }) => {
   await expect(row.getByText("artifacts", { exact: true })).toBeVisible();
   await expect(row).toHaveAttribute("title", /\n/);
   await expect(row).not.toHaveAttribute("title", /\\n/);
+});
+
+// req: query, paging, past the end
+test("Next past the last row shows an empty page, not an error", async ({ duckPage: page }) => {
+  const frame = await openNewQuery(page);
+  await executeSql(page, "SELECT id, name FROM items ORDER BY id");
+  const rows = frame.getByTestId("qv-results").locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  await frame.getByTestId("qv-next").click();
+  await expect(rows).toHaveCount(0);
+  await expect(frame.getByTestId("qv-error")).toHaveCount(0);
+});
+
+// req: query, read only, wrapper
+test("SQL that closes the paging wrapper is refused", async ({ duckPage: page }) => {
+  const frame = await openNewQuery(page);
+  await executeSql(page, "SELECT 1) AS a; CREATE TABLE escaped (id INTEGER); SELECT * FROM (SELECT 1 AS x");
+  await expect(frame.getByTestId("qv-error")).toContainText("one read-only query");
+});
+
+// req: query, read only, function
+for (const id of ["postgres", "mysql"] as const) {
+  test(`a query calling a function that writes is refused [${id}]`, async ({ page, seeds }) => {
+    const c = caseById(id);
+    const db = await seeds[c.seed]();
+    const name = `w_${uid()}`;
+    await dbExec(id, db, `CREATE TABLE ${name}_t (id INTEGER)`);
+    await dbExec(
+      id,
+      db,
+      id === "postgres"
+        ? `CREATE FUNCTION ${name}() RETURNS INTEGER LANGUAGE SQL AS 'INSERT INTO ${name}_t VALUES (1) RETURNING id'`
+        : `CREATE FUNCTION ${name}() RETURNS INTEGER DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO ${name}_t VALUES (1); RETURN 1; END`,
+    );
+    try {
+      await connect(page, c, db);
+      const frame = await openNewQuery(page);
+      await executeSql(page, `SELECT ${name}() AS n`);
+      await expect(frame.getByTestId("qv-error")).toContainText(/read.only transaction/i);
+    } finally {
+      await dbExec(id, db, `DROP FUNCTION ${name}`, `DROP TABLE ${name}_t`);
+    }
+  });
+}
+
+// req: query, columns, new column
+test("a column the last Fields call did not cover shows", async ({ duckPage: page }) => {
+  const frame = await openNewQuery(page);
+  await executeSql(page, "SELECT id, name FROM items");
+  const headers = frame.getByTestId("qv-results").locator("thead th");
+  await frame.getByTestId("qv-fields").click();
+  await frame.getByTestId("fields-menu").click();
+  await frame.locator('[data-testid="field-toggle"][data-col="id"]').click();
+  await expect(headers).toHaveCount(1);
+  await frame.getByTestId("fields-menu").click();
+  await executeSql(page, "SELECT id, name, 7 AS extra FROM items");
+  await expect(headers).toContainText(["name", "extra"]);
+});
+
+// req: query, values, tuple
+// req: query, values, array of maps
+// req: query, values, nested
+// req: query, csv, collections
+test("unnamed tuples, lists of maps and deeper nesting; the CSV keeps the database's text", async ({ page, seeds }) => {
+  await seeds.testDb();
+  const frame = await openChDraft(page);
+  await executeSql(
+    page,
+    "SELECT tuple(5, 'five') AS tup, [map('x', 1, 'y', 2), map('x', 3)] AS maps, [[1, 2], [3]] AS deep, ['a', 'b'] AS arr",
+  );
+  const lines = (col: string) => frame.getByTestId(`cell-${col}`).locator(":scope > div");
+  await expect(lines("tup")).toHaveText(["0: 5", "1: five"]);
+  await expect(lines("maps")).toHaveText(["x → 1, y → 2", "x → 3"]);
+  await expect(lines("deep")).toHaveText(["[1,2]", "[3]"]);
+
+  const [download] = await Promise.all([page.waitForEvent("download"), frame.getByTestId("qv-csv").click()]);
+  expect(readFileSync(await download.path(), "utf-8")).toContain("\"['a','b']\"");
+});
+
+// req: query, values, template
+// req: query, long values, template
+test("a cell template replaces the default view, and the popup keeps the value", async ({ duckPage: page, baseURL }) => {
+  const frame = await openDashboard(page, baseURL, {
+    name: "templated-list",
+    html: '<qv-select-view query="q"><template column="tags"><b>{cell}</b></template></qv-select-view>',
+    queries: { q: "SELECT ['alpha', 'beta', repeat('long ', 20)] AS tags" },
+  });
+  const cell = frame.getByTestId("cell-tags");
+  await expect(cell.locator("b")).toContainText('["alpha","beta"');
+  await expect(frame.getByTestId("cell-tags-toggle")).toHaveCount(0);
+  await frame.locator('[data-testid="cell-expand"][data-col="tags"]').click();
+  await expect(frame.getByTestId("cell-data-tree")).toContainText("beta");
+});
+
+// req: query, long values, scroll
+test("a long value scrolls inside its cell while its button stays", async ({ duckPage: page }) => {
+  const frame = await openNewQuery(page);
+  await executeSql(page, "SELECT repeat('long text ', 20) AS notes");
+  const button = frame.locator('[data-testid="cell-expand"][data-col="notes"]');
+  const before = (await button.boundingBox())!;
+  const text = frame.getByTestId("qv-results").getByText("long text");
+  const scrolled = await text.evaluate((el) => {
+    let box: Element | null = el;
+    while (box && box.scrollWidth <= box.clientWidth) box = box.parentElement;
+    if (!box) return { left: 0, cell: false };
+    box.scrollLeft = 100;
+    return { left: box.scrollLeft, cell: box.closest("td") !== null };
+  });
+  expect(scrolled).toEqual({ left: 100, cell: true });
+  expect((await button.boundingBox())!.x).toBeCloseTo(before.x, 0);
+});
+
+// req: query, long values, detection
+test("only containers count as JSON, only multi-line text as YAML", async ({ duckPage: page }) => {
+  const frame = await openNewQuery(page);
+  await executeSql(
+    page,
+    `SELECT '"' || repeat('quoted ', 12) || '"' AS json_text, 'status: ' || repeat('healthy ', 12) AS one_line, ` +
+      `'service: billing' || chr(10) || 'notes: ' || repeat('fine ', 15) AS yaml_doc`,
+  );
+  const expand = (col: string) => frame.locator(`[data-testid="cell-expand"][data-col="${col}"]`);
+  await expect(expand("json_text")).toHaveText("⤢");
+  await expect(expand("one_line")).toHaveText("⤢");
+  await expect(expand("yaml_doc")).toHaveText("{ }");
+  await expand("yaml_doc").click();
+  await expect(frame.getByTestId("cell-data-format")).toHaveText("yaml");
+});
+
+// req: query, values, exact
+test("64-bit integers and decimals show every digit", async ({ duckPage: page }) => {
+  const frame = await openNewQuery(page);
+  await executeSql(page, "SELECT 9007199254740993 AS big, 12345678901234567.89::DECIMAL(20, 2) AS price");
+  await expect(frame.getByTestId("qv-results")).toContainText("9007199254740993");
+  await expect(frame.getByTestId("qv-results")).toContainText("12345678901234567.89");
 });

@@ -93,6 +93,7 @@ def test_run_query_builds_aliased_backtick_sql_and_decodes_json(monkeypatch):
     assert isinstance(csv, TextResult) and csv.text == 'id,doc\n1152921504606846976,"{""a"": 1.5}"'
 
 
+# req: explorer, tables, estimates, drivers, mysql
 def test_list_tables_reads_information_schema(monkeypatch):
     monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
     tables = [("items", 3, 16384, 0), ("v", None, None, 1)]
@@ -113,6 +114,9 @@ def test_run_sql_is_read_only_and_capped(monkeypatch):
     assert log["sql"] == ["SET SESSION TRANSACTION READ ONLY", "SHOW TABLES"]
 
 
+# req: scripts, mysql, cap, killed
+# req: scripts, errors, stop, drivers
+# req: scripts, rows, cap, drivers
 def test_execute_script_kills_a_capped_select_and_stops_at_the_first_error(monkeypatch):
     def results(sql):
         if "missing" in sql:
@@ -137,6 +141,7 @@ def test_execute_script_kills_a_capped_select_and_stops_at_the_first_error(monke
     assert "missing" in out[3].message and len(log["sql"]) == 5
 
 
+# req: scripts, mysql, cap, killed
 def test_a_killed_select_is_not_an_error(monkeypatch):
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)] * (SCRIPT_ROW_CAP + 1)))
     log["close_error"] = OperationalError(1317, "Query execution was interrupted")
@@ -148,6 +153,7 @@ def test_a_killed_select_is_not_an_error(monkeypatch):
     assert not out[0].ok and "Lost connection" in out[0].message
 
 
+# req: scripts, mysql, cap, transaction
 def test_a_capped_select_in_a_transaction_is_read_to_its_end(monkeypatch):
     # A `FOR UPDATE` in the script's transaction locks only the rows it reaches.
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)] * (SCRIPT_ROW_CAP + 1)))
@@ -156,6 +162,7 @@ def test_a_capped_select_in_a_transaction_is_read_to_its_end(monkeypatch):
     assert out[0].truncated and log["sql"] == ["SELECT id FROM t FOR UPDATE"] and log["drained"] == 1
 
 
+# req: scripts, mysql, cap, no kill
 def test_a_failed_kill_falls_back_to_reading_the_rest(monkeypatch):
     def results(sql):
         if sql.startswith("KILL"):
@@ -167,6 +174,7 @@ def test_a_failed_kill_falls_back_to_reading_the_rest(monkeypatch):
     assert out[0].ok and out[0].truncated and log["drained"] == 1
 
 
+# req: scripts, mysql, cap, call
 def test_a_capped_call_is_read_to_its_end(monkeypatch):
     # Only a read is killed: a procedure may still write after its first result.
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)] * (SCRIPT_ROW_CAP + 1)))
@@ -260,6 +268,7 @@ def test_time_and_bit_keep_their_values():
     assert _CONV[FIELD_TYPE.BIT](b"\x05") == 5
 
 
+# req: connect, add, named database, only
 def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)]))
     cfg = MySqlConfig("h", 3306, "u", "", "sales_reporting")
@@ -311,7 +320,7 @@ def _graph(monkeypatch, row=((1, "Ada"),), books=(("18446744073709551615", 18446
     return _fake(monkeypatch, results)
 
 
-# req: architecture/api/around
+# req: explorer, row graph, key, listed
 def test_mysql_list_tables_reports_keys_a_foreign_key_links(monkeypatch):
     _graph(monkeypatch)
     r = asyncio.run(MySqlDriver().list_tables(CFG, "shop"))
@@ -321,7 +330,11 @@ def test_mysql_list_tables_reports_keys_a_foreign_key_links(monkeypatch):
     assert "key" not in tables["events"] and "key" not in tables["tags"]  # a datetime key; no link
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, shape
+# req: explorer, row graph, around, node
+# req: explorer, row graph, around, relationship
+# req: explorer, row graph, around, values
+# req: explorer, row graph, around, quoted
 def test_mysql_around_returns_the_row_and_its_linked_rows_in_column_order(monkeypatch):
     log = _graph(monkeypatch)
     r = asyncio.run(MySqlDriver().around(CFG, "shop", '["authors","1"]', 300))
@@ -338,7 +351,8 @@ def test_mysql_around_returns_the_row_and_its_linked_rows_in_column_order(monkey
     assert any(s.endswith("LIMIT 300") for s in log["sql"] if "JOIN `books`" in s)
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, quoted
+# req: explorer, row graph, around, refused
 def test_mysql_around_quotes_identifiers_and_finds_no_missing_row(monkeypatch):
     log = _graph(monkeypatch, row=())
     r = asyncio.run(MySqlDriver().around(CFG, "shop", '["authors","9"]', 300))
@@ -346,7 +360,7 @@ def test_mysql_around_quotes_identifiers_and_finds_no_missing_row(monkeypatch):
     assert any("FROM `authors` t WHERE t.`id` =" in s for s in log["sql"])
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, refused
 def test_mysql_around_rejects_an_unusable_id_before_fetching(monkeypatch):
     for bad, message in (("nope", "invalid node id"), ('["events","x"]', "no such table or key")):
         log = _graph(monkeypatch)
@@ -355,7 +369,7 @@ def test_mysql_around_rejects_an_unusable_id_before_fetching(monkeypatch):
         assert not any(s.startswith("SELECT t.*") for s in log["sql"])
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, page
 def test_mysql_linked_asks_once_for_the_page(monkeypatch):
     log = _graph(monkeypatch)
     r = asyncio.run(MySqlDriver().linked(CFG, "shop", ['["authors","1"]', '["authors","2"]']))
@@ -364,7 +378,7 @@ def test_mysql_linked_asks_once_for_the_page(monkeypatch):
     assert "VALUES ROW(CAST(_utf8mb4 X'31' AS SIGNED)), ROW(CAST(_utf8mb4 X'32' AS SIGNED))" in sql
 
 
-# req: architecture/api/catalog-cache
+# req: explorer, row graph, catalog
 def test_mysql_reads_the_catalog_once_until_the_table_list_reloads(monkeypatch):
     log = _graph(monkeypatch)
     d = MySqlDriver()

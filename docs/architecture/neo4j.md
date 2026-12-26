@@ -6,15 +6,31 @@ in [query.md](../user_guide/query.md) and
 
 ## Connection
 
-The driver talks Bolt through the official `neo4j` package: `bolt://host:port`,
-one connection per request, closed after. A blank username connects without a
-login. Every request but a script opens its session in read access mode.
+The driver talks Bolt through the official `neo4j` package, one connection per
+request.
+
+- A Neo4j connection is `bolt://host:port`. <!-- req: connect, neo4j, bolt -->
+- A blank Neo4j username connects without a login.
+  <!-- req: connect, neo4j, no login -->
+- A Neo4j connection's database picker lists the server's databases but `system`, or
+  only the named one. <!-- req: connect, neo4j, databases -->
+- A Neo4j connect that fails is an error result, and the driver is closed.
+  <!-- req: connect, neo4j, failed -->
+
+Every request but a script opens its session in read access mode.
 
 ## Values
 
-<!-- req: values -->
-A result is the same `meta` and row-major `data` every driver returns. Graph
-values become plain JSON objects:
+A result is the same `meta` and row-major `data` every driver returns.
+
+- A node, relationship or path becomes a plain JSON object, wherever it sits: in a cell,
+  a list or a map. <!-- req: query, cypher, values, graph -->
+- A date, time, duration, point or integer beyond 2^53 becomes text, inside properties
+  too. <!-- req: query, cypher, text values, converted -->
+- A node's labels are sorted. <!-- req: query, cypher, values, labels -->
+- Cypher columns are untyped, so a column's `type` is named after its first non-null
+  value in the page, and is blank when every value is null.
+  <!-- req: query, cypher, types, first value -->
 
 | Cypher value | In the rows |
 | --- | --- |
@@ -26,32 +42,49 @@ values become plain JSON objects:
 | Integer beyond 2^53 | text, as for the other drivers |
 | List, map | JSON array, object; their members converted the same way |
 
-Cypher columns are untyped, so a column's `type` is named after its first
-non-null value in the page (`Node`, `Relationship`, `Path`, `String`,
-`Integer`, `List`, `Map`, `Date`, …) and is blank when every value is null.
+## The graph
+
+The graph and its table ([graph.md](../user_guide/graph.md)) are built in the
+browser from the page of rows.
+
+- Nodes and relationships are read only from columns typed as a node, relationship,
+  path, list or map, so a JSON column holding a node-shaped object draws nothing.
+  <!-- req: graph, view, once, columns -->
+- A node's caption skips a null `name` or `title`, and a node with no property shows its
+  label. <!-- req: graph, view, caption, order -->
+- Labels come before relationship types, each in the order the page first holds them; a
+  node with two labels counts under both. <!-- req: graph, chips, listed, order -->
+- The neighbours linked to the most picked nodes are drawn first, up to 300 nodes, with
+  every relationship between drawn nodes. <!-- req: graph, chips, graph, most linked -->
+- A relationship type draws its relationships and their two ends.
+  <!-- req: graph, chips, graph, type -->
+- A large page that holds no label opens on its first relationship type.
+  <!-- req: graph, chips, opening, type -->
+- A chip with more than 300 nodes draws its first 300 and no neighbours.
+  <!-- req: graph, travel, cap, no neighbours -->
 
 ## Labels as tables
 
-<!-- req: browse -->
-The Explorer's table list is the database's node labels, sorted. Each carries
-its node count, read from Neo4j's count store (no scan), no size, and the
-query that browses it: ``MATCH (n:`Label`) RETURN n``, a backtick in the label
-doubled and a backslash written as its escape, so no label can end the name. The database list leaves out `system`.
+The Explorer's table list is the database's node labels, sorted.
+
+- Each node label carries its node count, read from Neo4j's count store (no scan) in one
+  round trip, and no size. <!-- req: explorer, neo4j, labels, counts -->
+- In a label's browse query a backtick is doubled and a backslash written as its escape,
+  so no label can end the name. <!-- req: explorer, neo4j, nodes, quoted -->
 
 ## Paging
 
-<!-- req: paging -->
-A page without **Order by** runs the query exactly as written. The driver
-reads the result stream as far as the page's last row, drops the rows before
-the offset a thousand at a time (never holding more), and has the server
-discard the rest. A page past the last row is
-empty, with its columns.
+- A Cypher page without **Order by** runs the query exactly as written, reading the
+  result stream only as far as the page's last row; the server discards the rest.
+  <!-- req: query, cypher, paging, as written -->
+- A Cypher page's rows before the offset are dropped a thousand at a time, never holding
+  more. <!-- req: query, cypher, paging, skip -->
+- A Cypher page past the last row is empty, with its columns.
+  <!-- req: query, cypher, paging, past the end -->
 
 ## Order by
 
-<!-- req: order-by -->
-A sorted page is paged by the server. The driver takes the column names from
-`EXPLAIN <query>`, which does not run it, then sends:
+A sorted page is paged by the server, by sending the query as a subquery:
 
 ```cypher
 CALL () {
@@ -59,52 +92,59 @@ CALL () {
 } RETURN `name`, `age` ORDER BY `age` DESC SKIP 100 LIMIT 50
 ```
 
-- The columns are listed by name, a backtick doubled: `RETURN *` would return
-  them in alphabetical order.
-- Only a sorted page is wrapped: a subquery needs every column aliased
-  ([query.md](../user_guide/query.md#cypher-on-neo4j)).
-- A sort column whose name holds a backtick or a backslash is refused before
-  connecting.
-- A `CYPHER 5 …` prefix stays in front of the whole query, and a final `;`
-  is dropped, also before a trailing comment.
-- `CALL () { … }` needs Neo4j 5.23 or later.
+- A sorted Cypher query's column names come from `EXPLAIN <query>`, which does not run
+  it. <!-- req: query, cypher, order, explain -->
+- A sorted Cypher query lists its columns by name, a backtick doubled, since `RETURN *`
+  would return them in alphabetical order. <!-- req: query, cypher, order, columns -->
+- A returned column without an alias fails with the server's error, which says so.
+  <!-- req: query, cypher, order, alias -->
+- A sort column whose name holds a backtick or a backslash is refused before connecting.
+  <!-- req: query, cypher, order, backtick -->
+- A `CYPHER 5 …` prefix stays in front of the whole query, and a final `;` is dropped,
+  also before a trailing comment. <!-- req: query, cypher, order, prefix -->
+
+Only a sorted page is wrapped: a subquery needs every column aliased
+([query.md](../user_guide/query.md#cypher-on-neo4j)). `CALL () { … }` needs
+Neo4j 5.23 or later.
 
 ## Read-only
 
-<!-- req: read-only -->
-A query, a CSV export, a dashboard query and the MCP `run_query` tool all run in
-read access mode: the server refuses data writes, index and constraint
-changes and user administration (`Writing in read access mode not allowed`).
-Read mode still allows:
+- A Cypher query, a CSV export, a dashboard query and the MCP `run_query` tool all run
+  in read access mode, where the server refuses data writes, index and constraint
+  changes and user administration. <!-- req: query, cypher, read only, access mode -->
 
-- `TERMINATE TRANSACTIONS`, which ends other users' transactions. The driver
-  refuses a query holding that command anywhere outside quotes and comments
-  (it can follow `SHOW TRANSACTIONS` or a `CYPHER 5` prefix), before
-  connecting.
-- `dbms.killConnection` and `dbms.killConnections`, which end other users'
-  connections. The driver refuses a query naming either, anywhere.
-- `LOAD CSV`, which only reads, into a query that cannot write. It is allowed,
-  as are the other procedures a read may call (`db.clearQueryCaches`, the
-  `dbms.list…` family).
+Read mode still allows commands that end other users' work, which the driver
+refuses itself:
 
-Neo4j reads a `\uXXXX` escape as its character before anything else, so the
-driver does too before it looks: `\u0054ERMINATE` is `TERMINATE`, and an
-escaped quote ends a string.
+- A query holding `TERMINATE TRANSACTIONS` anywhere outside quotes and comments (it can
+  follow `SHOW TRANSACTIONS` or a `CYPHER 5` prefix) is refused before connecting.
+  <!-- req: query, cypher, read only, terminate -->
+- A query naming `dbms.killConnection` or `dbms.killConnections` anywhere is refused
+  before connecting. <!-- req: query, cypher, read only, kill -->
+- A `\uXXXX` escape is read as its character before the driver looks, as Neo4j does:
+  `\u0054ERMINATE` is `TERMINATE`, and an escaped quote ends a string.
+  <!-- req: query, cypher, read only, escapes -->
+
+`LOAD CSV`, which only reads, is allowed, as are the other procedures a read may
+call (`db.clearQueryCaches`, the `dbms.list…` family).
 
 ## Scripts
 
-<!-- req: script -->
-A script is split as Cypher ([scripts.md](./scripts.md)) and runs in one
-write-mode session, each statement its own auto-commit transaction, so
-`CALL { … } IN TRANSACTIONS` works. A statement that returns columns shows its
-rows; any other shows what it changed, from the server's counters
-(`2 nodes created, 1 relationship created`), or `OK`.
+A script is split as Cypher ([scripts.md](./scripts.md)).
+
+- A script runs in one write-mode session, each statement its own auto-commit
+  transaction, so `CALL { … } IN TRANSACTIONS` works.
+  <!-- req: scripts, neo4j, transactions -->
+- The status names each non-zero server counter, in words.
+  <!-- req: scripts, neo4j, status, counters -->
+- A statement that returns columns shows its rows, cut at the cap.
+  <!-- req: scripts, neo4j, rows -->
 
 On a [read-only connection](./overview.md#read-only-connections) it runs in
 read mode instead.
 
 ## Errors
 
-A server error is shown as its type and plain message
-(``CypherSyntaxError: Variable `x` not defined``), not the driver's
-`{neo4j_code: …} {gql_status: …}` rendering.
+- A server error is shown as its type and plain message (``CypherSyntaxError: Variable
+  `x` not defined``), not the driver's `{neo4j_code: …} {gql_status: …}` rendering.
+  <!-- req: query, cypher, error -->

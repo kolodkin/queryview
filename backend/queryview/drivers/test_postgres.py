@@ -83,6 +83,7 @@ def test_run_query_builds_aliased_double_quoted_sql(monkeypatch):
     assert isinstance(csv, TextResult) and csv.text == "name\nalpha"
 
 
+# req: explorer, tables, estimates, drivers, postgres
 def test_list_tables_queries_public_schema_with_estimates(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -200,6 +201,9 @@ def _fake_pg(monkeypatch, captured):
     monkeypatch.setattr("queryview.drivers.postgres._raw_connect", fake_connect)
 
 
+# req: scripts, run, one connection, drivers
+# req: scripts, run, time limit, drivers
+# req: scripts, rows, cap, postgres
 def test_execute_script_runs_statements_on_one_connection(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -220,6 +224,7 @@ def test_execute_script_runs_statements_on_one_connection(monkeypatch):
     assert results[1].rows.meta == [Column("id", "int4")] and results[1].rows.data == [[1], [2]]
 
 
+# req: scripts, errors, stop, drivers
 def test_execute_script_stops_at_the_first_error(monkeypatch):
     d = PostgresDriver()
     captured = {}
@@ -233,6 +238,7 @@ def test_execute_script_stops_at_the_first_error(monkeypatch):
     assert captured["closed"] == 1
 
 
+# req: scripts, errors, connect
 def test_execute_script_reports_a_failed_connect_against_the_script(monkeypatch):
     d = PostgresDriver()
 
@@ -277,6 +283,8 @@ def test_to_rows_decodes_json_columns():
     assert _to_rows(attrs, records, decode_json=False).data[0][0] == records[0][0]
 
 
+# req: query, agent, read only
+# req: query, agent, time limit
 def test_run_sql_runs_as_written_in_a_read_only_transaction(monkeypatch):
     captured = {}
 
@@ -349,6 +357,7 @@ def test_run_sql_refuses_copy_and_do_before_connecting(monkeypatch):
         assert isinstance(r, Err) and "refuses COPY and DO" in r.message
 
 
+# req: query, timeout, applies, drivers
 def test_connects_within_the_query_timeout(monkeypatch):
     """Connecting and, unless a longer run asks otherwise, each statement take
     the session's query timeout."""
@@ -383,6 +392,7 @@ def test_bootstrap_stops_at_the_first_connect_timeout(monkeypatch):
     assert attempts == ["u"]
 
 
+# req: connect, add, named database, only
 def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
     attempts = []
 
@@ -502,7 +512,7 @@ def _fake_graph(monkeypatch, captured, row=None, links=()):
     return PostgresDriver(), PgConfig("h", 5432, "u", "")
 
 
-# req: architecture/api/around
+# req: explorer, row graph, key, listed
 def test_list_tables_reports_usable_keys(monkeypatch):
     d, cfg = _fake_graph(monkeypatch, {})
     r = asyncio.run(d.list_tables(cfg, "shop"))
@@ -517,7 +527,11 @@ def test_list_tables_reports_usable_keys(monkeypatch):
 _ORDER = {"id": 42, "customer_id": 7}
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, shape
+# req: explorer, row graph, around, node
+# req: explorer, row graph, around, node id
+# req: explorer, row graph, around, relationship
+# req: explorer, row graph, around, quoted
 def test_around_returns_the_row_and_both_sides(monkeypatch):
     captured = {}
     links = [(1, {"id": 7, "name": "Ada"}, ["7"]), (2, {"order_id": 42, "line_no": 1, "price": 9.5}, ["42", "1"])]
@@ -548,7 +562,7 @@ def test_around_returns_the_row_and_both_sides(monkeypatch):
     assert len(captured["sql"]) == 2  # the row, then every end in one statement
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, alone
 def test_around_a_row_with_no_relationships_is_one_row_of_nulls(monkeypatch):
     d, cfg = _fake_graph(monkeypatch, {}, _ORDER)
     r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
@@ -556,7 +570,7 @@ def test_around_a_row_with_no_relationships_is_one_row_of_nulls(monkeypatch):
     assert [row[1:] for row in r.rows.data] == [[None, None]] and r.rows.data[0][0]["id"] == '["orders","42"]'
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, self
 def test_around_self_reference_draws_manager_and_reports_once(monkeypatch):
     links = [(1, {"id": 1, "manager_id": None}, ["1"]), (2, {"id": 3, "manager_id": 2}, ["3"])]
     captured = {}
@@ -570,7 +584,7 @@ def test_around_self_reference_draws_manager_and_reports_once(monkeypatch):
     assert captured["sql"][1].count("UNION ALL") == 1  # both ends of the key, in one statement
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, quoted
 def test_around_quotes_identifiers(monkeypatch):
     captured = {}
     d, cfg = _fake_graph(monkeypatch, captured, {"id": 5, "order_id": 42})
@@ -579,7 +593,7 @@ def test_around_quotes_identifiers(monkeypatch):
     assert not any('Order "Items"' in s for s in captured["sql"])
 
 
-# req: architecture/api/around
+# req: explorer, row graph, key, unusable
 def test_around_skips_a_neighbour_table_without_a_usable_key(monkeypatch):
     captured = {}
     d, cfg = _fake_graph(monkeypatch, captured, _ORDER)
@@ -587,7 +601,7 @@ def test_around_skips_a_neighbour_table_without_a_usable_key(monkeypatch):
     assert any('"order_lines"' in s for s in captured["sql"]) and not any('"events"' in s for s in captured["sql"])
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, refused
 @pytest.mark.parametrize(
     "node_id, message",
     [
@@ -608,14 +622,14 @@ def test_around_rejects_an_unusable_id(monkeypatch, node_id, message):
     assert captured["sql"] == []  # nothing fetched
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, refused
 def test_around_a_deleted_row_is_row_not_found(monkeypatch):
     d, cfg = _fake_graph(monkeypatch, {})
     r = asyncio.run(d.around(cfg, "shop", '["orders","42"]', 300))
     assert isinstance(r, Err) and r.message == "row not found"
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, composite
 def test_around_matches_every_column_of_a_composite_key(monkeypatch):
     captured = {}
     d, cfg = _fake_graph(monkeypatch, captured, {"order_id": 42, "line_no": 1})
@@ -627,7 +641,7 @@ def test_around_matches_every_column_of_a_composite_key(monkeypatch):
     assert captured["args"][:5] == ["42", "1", "42", "1", 300]  # the row, then each end's
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, values
 def test_around_values_survive_the_browser_like_a_page_row(monkeypatch):
     big = (
         '{"id":7,"ref":9007199254740993,"amount":1234.50,"rate":1.5,"raw":"\\\\x6869","on":"2026-01-02T03:04:05+00:00"}'
@@ -648,7 +662,7 @@ def test_around_values_survive_the_browser_like_a_page_row(monkeypatch):
     }
 
 
-# req: architecture/api/around
+# req: explorer, row graph, key, partitioned
 def test_around_reads_a_partitioned_key_once(monkeypatch):
     captured = {}
     d, cfg = _fake_graph(monkeypatch, captured, _ORDER)
@@ -656,7 +670,7 @@ def test_around_reads_a_partitioned_key_once(monkeypatch):
     assert "k.conparentid = 0" in captured["fk_sql"]  # not once more per partition
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, page
 def test_linked_returns_the_ids_that_have_a_link(monkeypatch):
     captured = {}
     d, cfg = _fake_graph(monkeypatch, captured, links=[(None, None, ["42"])])
@@ -668,7 +682,7 @@ def test_linked_returns_the_ids_that_have_a_link(monkeypatch):
     assert captured["args"] == [["42", "43"]] and captured["readonly"] is True
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, composite
 def test_linked_matches_every_column_of_a_composite_key(monkeypatch):
     captured = {}
     d, cfg = _fake_graph(monkeypatch, captured, links=[(None, None, ["42", "2"])])
@@ -679,7 +693,7 @@ def test_linked_matches_every_column_of_a_composite_key(monkeypatch):
     assert captured["args"] == [["42", "42"], ["1", "2"]]
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, none
 def test_linked_asks_nothing_for_no_ids_or_a_table_no_key_touches(monkeypatch):
     captured = {}
     d, cfg = _fake_graph(monkeypatch, captured)
@@ -688,7 +702,7 @@ def test_linked_asks_nothing_for_no_ids_or_a_table_no_key_touches(monkeypatch):
     assert captured["sql"] == []
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, refused
 @pytest.mark.parametrize(
     "ids, message",
     [
@@ -705,7 +719,7 @@ def test_linked_rejects_unusable_ids(monkeypatch, ids, message):
     assert isinstance(r, Err) and r.message == message and captured["sql"] == []
 
 
-# req: architecture/api/catalog-cache
+# req: explorer, row graph, catalog
 def test_the_catalog_is_read_once_until_the_table_list_reloads(monkeypatch):
     captured = {}
     d, cfg = _fake_graph(monkeypatch, captured, _ORDER)

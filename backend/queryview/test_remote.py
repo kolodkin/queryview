@@ -11,13 +11,14 @@ from queryview.conftest import app
 _PUSH = {"type": "script", "sql": "SELECT 1", "run": False}
 
 
+# req: mcp, push, delivered
 def test_register_returns_the_session_id_it_was_given():
     rid = uuid.uuid4().hex
     assert remote.register(rid) == rid
     remote.unregister(rid)
 
 
-# req: architecture/mcp/remote-channel
+# req: mcp, push, delivered
 def test_push_to_registered_session_delivers():
     rid = remote.register(uuid.uuid4().hex)
     try:
@@ -29,14 +30,14 @@ def test_push_to_registered_session_delivers():
         remote.unregister(rid)
 
 
-# req: architecture/mcp/remote-channel
+# req: mcp, arm, disarm, refused
 def test_push_to_unknown_session_fails():
     ok, msg = remote.push("deadbeef", _PUSH)
     assert ok is False
     assert "unknown" in msg.lower()
 
 
-# req: architecture/mcp/remote-channel
+# req: mcp, arm, disarm, refused
 def test_unregister_makes_push_fail():
     rid = remote.register(uuid.uuid4().hex)
     remote.unregister(rid)
@@ -44,6 +45,7 @@ def test_unregister_makes_push_fail():
     assert ok is False
 
 
+# req: mcp, push, delivered
 def test_next_message_times_out_to_none():
     rid = remote.register(uuid.uuid4().hex)
     try:
@@ -52,6 +54,7 @@ def test_next_message_times_out_to_none():
         remote.unregister(rid)
 
 
+# req: query, edit lock, taken
 def test_lock_endpoint_acquire_blocks_push():
 
     rid = remote.register(uuid.uuid4().hex)
@@ -69,6 +72,7 @@ def test_lock_endpoint_acquire_blocks_push():
         remote.unregister(rid)
 
 
+# req: query, edit lock, taken
 def test_lock_endpoint_bad_action_400():
 
     rid = remote.register(uuid.uuid4().hex)
@@ -80,6 +84,7 @@ def test_lock_endpoint_bad_action_400():
         remote.unregister(rid)
 
 
+# req: query, edit lock, taken
 def test_acquire_blocks_push_then_release_allows():
     rid = remote.register(uuid.uuid4().hex)
     try:
@@ -94,6 +99,7 @@ def test_acquire_blocks_push_then_release_allows():
         remote.unregister(rid)
 
 
+# req: query, edit lock, lapsed
 def test_lock_ttl_expiry_allows_push():
     rid = remote.register(uuid.uuid4().hex)
     try:
@@ -106,6 +112,19 @@ def test_lock_ttl_expiry_allows_push():
         remote.unregister(rid)
 
 
+# req: query, edit lock, closed tab
+def test_a_closed_tab_leaves_no_lock_behind():
+    rid = remote.register(uuid.uuid4().hex)
+    try:
+        remote.acquire(rid, "human")
+        remote.unregister(rid)  # the tab closed with the editor focused
+        remote.register(rid)
+        assert remote.push(rid, _PUSH) == (True, "delivered")
+    finally:
+        remote.unregister(rid)
+
+
+# req: query, edit lock, taken
 def test_release_by_nonowner_is_noop():
     rid = remote.register(uuid.uuid4().hex)
     try:
@@ -120,7 +139,7 @@ def test_release_by_nonowner_is_noop():
 # --- the channel is the session ------------------------------------------
 
 
-# req: architecture/mcp/remote-channel
+# req: mcp, push, delivered
 def test_register_keys_the_channel_by_the_session_id():
     rec = asyncio.run(sessions.create_session())
     remote.register(rec.id)
@@ -131,7 +150,7 @@ def test_register_keys_the_channel_by_the_session_id():
         remote.unregister(rec.id)
 
 
-# req: architecture/mcp/remote-channel
+# req: mcp, arm, disarm, refused
 def test_push_to_an_unarmed_session_is_refused():
     """Disarming still revokes: the id alone is not access."""
     rec = asyncio.run(sessions.create_session())
@@ -141,6 +160,7 @@ def test_push_to_an_unarmed_session_is_refused():
     assert message == "unknown or inactive session"
 
 
+# req: mcp, push, database
 def test_push_dashboard_reads_the_database_from_the_session_row():
     """The browser no longer mirrors its database into the channel; the agent
     reads the session the channel is named after."""
@@ -158,6 +178,7 @@ def test_push_dashboard_reads_the_database_from_the_session_row():
         remote.unregister(rec.id)
 
 
+# req: mcp, tab, link, queued
 def test_a_pending_channel_queues_pushes_until_the_tab_arms():
     sid = uuid.uuid4().hex
     try:
@@ -177,6 +198,7 @@ def test_a_pending_channel_queues_pushes_until_the_tab_arms():
         remote.unregister(sid)
 
 
+# req: mcp, tab, link, dropped
 def test_a_pending_channel_whose_tab_never_came_is_dropped(monkeypatch):
     sid = uuid.uuid4().hex
     remote.open_pending(sid)

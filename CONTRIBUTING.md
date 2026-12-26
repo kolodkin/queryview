@@ -32,6 +32,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [sessions.md](docs/architecture/sessions.md) — how a session is stored and how a tab claims one.
 - [dashboards.md](docs/architecture/dashboards.md) — running a dashboard's queries, and which connection each uses.
 - [scripts.md](docs/architecture/scripts.md) — how the Scripts page and the server split a script alike.
+- [gitsync.md](docs/architecture/gitsync.md) — the clone, commits and merges behind workspace git sync.
 - [hooks.md](docs/architecture/hooks.md) — how a hook's script runs in a sandbox.
 - [neo4j.md](docs/architecture/neo4j.md) — how the Neo4j driver turns a graph into rows.
 - [graphql.md](docs/architecture/graphql.md) — how the GraphQL driver turns a response into rows and pages it.
@@ -120,7 +121,8 @@ To test a server you started yourself (e.g. `npm run dev`, or a built preview),
 point at it with `BASE_URL=http://localhost:5173 npx playwright test`; it then
 runs on one worker. That server must run with `DATA_DIR` set to a scratch
 folder: the suite writes dashboards, connections and sessions, and refuses a
-backend on the default `~/.queryview`.
+backend on the default `~/.queryview`. Set its `AGENT_FILE_PATHS` to `qv-e2e-agent`
+in the system temp folder, where the seeded files are.
 
 CI splits the suite over shards by `e2e/shard-weights.txt`, a share of the tests per
 shard. `test-py-nightly.yml` opens a PR with new weights when the shards have drifted
@@ -143,8 +145,8 @@ CLAUDEAI_ALLOW_LOCAL=1 claudeai/run.sh stop
 
 [pre-commit](https://pre-commit.com) runs ruff (lint + format) and pyright, the
 same checks CI's `lint` job runs, and the vmodel check
-(`scripts/vmodel_check.py`). A vmodel failure means a `req:` ID with no proving
-test, a test naming an unknown ID, or an untagged page or test file; the rules
+(`scripts/vmodel_check.py`). A vmodel failure means a doc statement (marked
+`<!-- req: tag 1, tag 2 -->`) with no proving test, malformed or duplicate tags, a test naming an unknown ID, or an untagged page or test file; the rules
 are in the `devpowers:vmodel` skill and `.claude/skills/vmodel/SKILL.md`. Pyright resolves imports from the project's
 `.venv`, so sync first:
 

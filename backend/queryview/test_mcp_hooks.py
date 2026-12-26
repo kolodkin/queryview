@@ -39,28 +39,29 @@ def _pushed(rid):
     return _run(remote.next_message(rid, 0.5))
 
 
-# req: architecture/mcp/push-hook
+# req: hooks, agent, new, script
 def test_a_new_draft_is_pushed_unnamed(rid):
     out = _run(push_hook(rid, script=OK))
     assert out["ok"] is True and out["pushed"] is True
     assert _pushed(rid) == {"type": "hook", "name": "", "script": OK, "every": 600, "env": []}
 
 
-# req: architecture/mcp/push-hook
+# req: hooks, agent, change, saved
 def test_a_named_push_edits_the_saved_hook(rid, default_ws_id):
     _run(hooks.upsert_hook("mcp_watch", OK, 900, ["WATCH_REGION"], workspace_id=default_ws_id))
     assert _run(push_hook(rid, every=60, name="mcp_watch"))["ok"]
     assert _pushed(rid) == {"type": "hook", "name": "mcp_watch", "script": OK, "every": 60, "env": ["WATCH_REGION"]}
 
 
-# req: architecture/mcp/push-hook
+# req: hooks, agent, change, saved
 def test_an_unsaved_name_is_refused(rid):
     out = _run(push_hook(rid, script=OK, name="nope"))
     assert out == {"ok": False, "pushed": False, "message": _NEW_NAME.format(kind="hook", name="nope")}
     assert _pushed(rid) is None
 
 
-# req: architecture/mcp/push-hook
+# req: hooks, agent, refused
+# req: hooks, agent, new, script
 @pytest.mark.parametrize(
     "kw, said",
     [
@@ -75,7 +76,7 @@ def test_bad_fields_are_refused(rid, kw, said):
     assert _pushed(rid) is None
 
 
-# req: architecture/mcp/push-hook
+# req: hooks, agent, folder
 def test_a_folder_is_read(rid, tmp_path):
     (tmp_path / "hook.py").write_text(OK)
     # meta.yaml holds no name: only the `name` argument edits a saved hook
@@ -88,7 +89,7 @@ def test_a_folder_is_read(rid, tmp_path):
     assert _pushed(rid) == {"type": "hook", "name": "", "script": OK, "every": 60, "env": []}
 
 
-# req: architecture/mcp/push-hook
+# req: hooks, agent, folder, refused
 def test_folder_refusals(rid, tmp_path):
     (tmp_path / "hook.py").write_text(OK)
     assert _run(push_hook(rid, script=OK, dir=str(tmp_path)))["message"] == "pass either `script`, or `dir`"
@@ -100,26 +101,27 @@ def test_folder_refusals(rid, tmp_path):
     assert _pushed(rid) is None
 
 
-# req: architecture/mcp/push-hook
+# req: hooks, agent, blocked, lock
 def test_blocked_while_the_user_edits(rid):
     assert remote.acquire(rid, "human")[0]
     assert _run(push_hook(rid, script=OK))["message"] == "blocked, user editing"
 
 
-# req: architecture/mcp/run-hook
+# req: hooks, agent, run, tool
 def test_run_hook_returns_the_value_and_stores_nothing(rid, default_ws_id):
     assert _run(run_hook(rid, script=OK)) == {"ok": True, "value": "alpha,beta"}
     assert _run(hooks.list_hooks(default_ws_id)) == []
     assert _pushed(rid) is None
 
 
-# req: architecture/mcp/run-hook
+# req: hooks, agent, run, tool
 def test_run_hook_reports_a_failure(rid):
     assert _run(run_hook(rid, script=BAD)) == {"ok": False, "message": "ValueError: bad feed"}
     assert _run(run_hook(rid)) == {"ok": False, "message": "script is required"}
 
 
-# req: architecture/mcp/run-hook
+# req: hooks, agent, run, tool
+# req: hooks, agent, folder
 def test_run_hook_takes_env_from_the_folder(rid, tmp_path, monkeypatch):
     monkeypatch.setenv("HOOK_ENV_VARS", "WATCH_REGION")
     monkeypatch.setenv("WATCH_REGION", "eu")
@@ -129,7 +131,7 @@ def test_run_hook_takes_env_from_the_folder(rid, tmp_path, monkeypatch):
     assert _run(run_hook(rid, dir=str(tmp_path), env=[]))["value"] == "None"
 
 
-# req: architecture/mcp/push-hook
+# req: hooks, agent, listed
 def test_list_hooks_is_the_sessions_workspace(rid, default_ws_id):
     _run(hooks.upsert_hook("mcp_listed", OK, 120, [], workspace_id=default_ws_id))
     listed = _run(list_hooks(rid))["hooks"]
@@ -164,13 +166,14 @@ def files(tmp_path, monkeypatch):
 REFUSED = {"ok": False, "message": f"RuntimeError: {_FILE_REFUSED}"}
 
 
-# req: architecture/mcp/run-hook, architecture/mcp/agent-file-paths
+# req: connect, files, paths, hook
+# req: connect, files, paths, folder
 @pytest.mark.parametrize("conn", ["rh-duck-out", "rh-lite-out", "rh-folder", "rh-memory"])
 def test_run_hook_refuses_a_file_outside_the_agent_paths(rid, files, conn):
     assert _run(run_hook(rid, script=_query(conn))) == REFUSED
 
 
-# req: architecture/mcp/run-hook, architecture/mcp/agent-file-paths
+# req: connect, files, paths, hook
 @pytest.mark.parametrize("conn", ["rh-duck-in", "rh-lite-in"])
 def test_run_hook_reads_a_file_only_while_a_path_covers_it(rid, files, conn, monkeypatch):
     assert _run(run_hook(rid, script=_query(conn))) == {"ok": True, "value": "[[7]]"}
@@ -178,7 +181,8 @@ def test_run_hook_reads_a_file_only_while_a_path_covers_it(rid, files, conn, mon
     assert _run(run_hook(rid, script=_query(conn))) == REFUSED
 
 
-# req: architecture/mcp/run-hook, architecture/mcp/agent-file-paths
+# req: connect, files, paths, hook
+# req: connect, files, paths, folder
 def test_run_hook_queries_a_network_connection(rid, monkeypatch):
     async def one_row(*_):
         return RowsResult(QueryRows([], [[7]]))
@@ -190,7 +194,7 @@ def test_run_hook_queries_a_network_connection(rid, monkeypatch):
     assert _run(run_hook(rid, script=_query("rh-net"))) == {"ok": True, "value": "[[7]]"}
 
 
-# req: architecture/hooks/host-query
+# req: hooks, query, any file
 @pytest.mark.parametrize("conn", ["rh-duck-out", "rh-lite-out"])
 def test_run_now_and_the_schedule_read_any_saved_file(files, default_ws_id, wipe_workspace_entities, conn):
     r = TestClient(app).post("/api/hooks/run", json={"script": _query(conn)})
