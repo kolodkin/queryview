@@ -3,11 +3,11 @@
 The [viewer server](../user_guide/viewer_server.md) (`queryview-server`) is a separate app with
 its own, smaller API. No session header.
 
-- None of the app's [routes](api.md) exist on the viewer server.
+- None of the app's [routes](./api.md) exist on the viewer server.
   <!-- req: viewer, display only, api, routes -->
 - `/` serves the viewer page and `/widgets.js` its bundle, and no other page.
   <!-- req: viewer, api, page -->
-- `/api/health` reports `version`, as [the app's](api.md) does.
+- `/api/health` reports `version`, as [the app's](./api.md) does.
   <!-- req: viewer, api, health -->
 - The viewer server's lists hold names, and a connection's type; never a config.
   <!-- req: viewer, api, lists -->

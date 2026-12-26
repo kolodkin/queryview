@@ -5,7 +5,7 @@ table of its nodes and relationships, in the [dashboard](./dashboard.md)
 widget, the [Explorer](./explorer.md#neo4j-labels) and
 [Scripts](./scripts.md). How the query runs is in
 [query.md](./query.md#cypher-on-neo4j); how graph values arrive in the rows is
-in [neo4j.md](../architecture/neo4j.md).
+in [specs/neo4j.md](../specs/neo4j.md).
 
 ## Graph results
 
@@ -111,7 +111,7 @@ at a time, the same part, and clicking moves through the rest:
 - Clicking a grey node adds nothing. <!-- req: graph, travel, stand-in -->
 
 Clicked nodes stay until you pick a chip or the page changes. Which nodes are
-drawn first is in [neo4j.md](../architecture/neo4j.md#the-graph).
+drawn first is in [specs/neo4j.md](../specs/neo4j.md#the-graph).
 
 **Why:** everything comes from the page already fetched, so it works for any
 Cypher and costs the server nothing; past the page, page or change the query.

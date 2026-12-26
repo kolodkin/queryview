@@ -154,7 +154,7 @@ A script is split at `;` like any other ([scripts.md](./scripts.md#one-split-twi
   <!-- req: scripts, graphql, document, sent -->
 - A mutation's result shows as rows, capped like any script statement's.
   <!-- req: scripts, graphql, mutation, result -->
-- A [read-only connection](./overview.md#read-only-connections) refuses a script's
+- A [read-only connection](./connect.md#read-only-connections) refuses a script's
   `mutation` before it is sent. <!-- req: scripts, graphql, read only -->
 
 ## Dashboard values

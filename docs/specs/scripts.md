@@ -76,3 +76,32 @@ trust the page's, because an agent's `run_script` has no page.
   <!-- req: scripts, mysql, cap, call -->
 - When the kill is refused, the rest is read to its end.
   <!-- req: scripts, mysql, cap, no kill -->
+
+## Running a script over HTTP
+
+- `/api/db/execute` answers one entry per statement run, with its text, status or rows,
+  and time. <!-- req: scripts, run, all, route -->
+- A blank script is a `400`; no session or no selected database is a `409`.
+  <!-- req: scripts, run, all, refused -->
+
+## Saved scripts
+
+A [saved script](../user_guide/scripts.md#save-a-script) is scoped like a
+hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
+
+- `/api/scripts` saves, lists, renames and deletes a workspace's scripts by name.
+  <!-- req: scripts, save, api -->
+- A script breaking its limits is refused with the reason, `400`.
+  <!-- req: scripts, save, limits, api -->
+- A script name breaking its rule is refused with the reason, `400`.
+  <!-- req: scripts, save, name rule, api -->
+- Renaming to a taken name is a `409`, an unknown script a `404`.
+  <!-- req: scripts, save, rename, refused -->
+
+| Method | Path                          | Body / params                 | Description |
+| ------ | ----------------------------- | ----------------------------- | ----------- |
+| GET    | `/api/scripts`                | `?workspace=`                 | `{scripts:[{name, updated_at}]}`, ordered by name. |
+| GET    | `/api/scripts/{name}`         | `?workspace=`                 | `{name, script, updated_at}`, or `404 {error:"not found"}`. |
+| POST   | `/api/scripts`                | `{name, script, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a field breaking its [rule](../user_guide/scripts.md#save-a-script) → `400` with the reason. |
+| POST   | `/api/scripts/{name}/rename`  | `{new_name, workspace?}`      | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
+| DELETE | `/api/scripts/{name}`         | `?workspace=`                 | `{ok, committed, …}`; unknown → `404`. |

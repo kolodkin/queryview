@@ -2,6 +2,19 @@
 
 The MCP tools and the channel they push through. Connecting an agent and arming a session are in [mcp.md](../user_guide/mcp.md).
 
+## The mount
+
+An MCP server is mounted at `/mcp/` (Streamable HTTP) exposing
+`push_script` (push a script to a session's Scripts editor), `push_dashboard`
+(push a dashboard draft to a session), `run_dashboard` (run a draft's queries for the agent), `session_info`,
+`run_query`, `run_script`, `list_dashboards`
+and `git_history` / `git_restore`. They delegate to the in-process
+hubs the matching REST endpoints call. See [mcp.md](../user_guide/mcp.md) and
+[dashboard_authoring.md](../user_guide/dashboard_authoring.md).
+
+- A slashless `/mcp` redirects to `/mcp/` for every MCP method (`POST`, `GET`,
+  `DELETE`), and `/mcp/` itself is not redirected. <!-- req: mcp, connect, redirect -->
+
 ## Tools
 
 Every tool acts on a browser session: a [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs) of the agent's own, or one
@@ -81,7 +94,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   database, results: [{statement, ok, status, message, columns, types, rows,
   truncated, elapsed_ms}]}` to the agent, on a target chosen as `run_query`'s,
   **writes included** unless the connection is
-  [read-only](./overview.md#read-only-connections).
+  [read-only](./connect.md#read-only-connections).
   - `run_script` returns one result per statement run; `columns`, `types` and `rows` are
     null for a statement without rows. <!-- req: scripts, agent, run, each statement -->
   - `run_script` stops at the first failure. <!-- req: scripts, agent, run, stops -->
@@ -330,7 +343,7 @@ id.
 ## Why a param value is matched as the page's text
 
 A request's param value (`run_dashboard` above, [api.md](./api.md),
-[viewer_server_api.md](./viewer_server_api.md)) is compared with the options
+[viewer_server.md](./viewer_server.md)) is compared with the options
 as the text the page shows for them. A number or boolean becomes that text
 (`2`, `true`), and a value no option offers takes the param's default without
 an error:

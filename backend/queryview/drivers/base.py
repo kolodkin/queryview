@@ -48,7 +48,7 @@ class Err(Result):
 @dataclass(frozen=True)
 class RowsResult(Result):
     rows: QueryRows
-    # A cursor-paged page (docs/architecture/graphql.md#cursor): the cursor that
+    # A cursor-paged page (docs/specs/graphql.md#cursor): the cursor that
     # fetches the next one, None on the last. False and None for every other driver.
     cursor_paged: bool = False
     next_cursor: str | None = None
@@ -225,7 +225,7 @@ def _parse_port(raw: Any) -> int | None:
 
 def agent_file_paths() -> list[str]:
     """The `AGENT_FILE_PATHS` entries (os.pathsep-separated), read at each call
-    (docs/architecture/mcp.md, "Agent file paths")."""
+    (docs/specs/mcp.md, "Agent file paths")."""
     return [e.strip() for e in os.environ.get("AGENT_FILE_PATHS", "").split(os.pathsep) if e.strip()]
 
 
@@ -354,7 +354,7 @@ def mask_sql(sql: str, dialect: str = "") -> str:
     a comment, `--` (a relationship) and `$` (a parameter) are code, and `"…"`
     takes backslash escapes. `"graphql"` reads GraphQL: strings, block strings and
     `#` comments. An unterminated quote blanks the rest. Mirrored
-    by maskSql in the frontend (docs/architecture/scripts.md, "One split,
+    by maskSql in the frontend (docs/specs/scripts.md, "One split,
     twice"); split_cases.json checks both."""
     if dialect == "graphql":
         return _GRAPHQL_NOT_CODE.sub(lambda m: " " * len(m.group()), sql)
@@ -446,7 +446,7 @@ async def run_read_only_script(
 ) -> list[StatementResult]:
     """A script on a **Read-only** connection: run_script's policy, each
     statement through the driver's run_sql, so on its own connection, read-only
-    and with that method's refusals (docs/architecture/overview.md)."""
+    and with that method's refusals (docs/specs/connect.md)."""
 
     async def run_one(stmt: str) -> StatementResult:
         r = await driver.run_sql(config, stmt, database, SCRIPT_ROW_CAP + 1)
