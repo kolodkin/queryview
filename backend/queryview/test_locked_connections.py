@@ -382,7 +382,7 @@ def test_a_saved_target_of_a_locked_connection_is_refused_whoever_unlocked_it():
     assert _run(connect.saved_target("lock-nowhere", None)) == ("unknown", 'unknown connection "lock-nowhere"')
 
 
-# req: architecture/overview/read-only-connection
+# req: architecture/connections/read-only-connection
 def test_a_re_save_reaches_the_tabs_already_on_the_connection(tmp_path):
     path = str(tmp_path / "shared.duckdb")
     duckdb.connect(path).close()

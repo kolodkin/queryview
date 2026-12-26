@@ -53,7 +53,7 @@ version, anything else the patch version.
   instead of opening one each, and GraphQL requests share one HTTP client: a
   query no longer pays the connect and TLS round trips. Reads and scripts hold
   separate connections, and nothing a call left behind survives to the next.
-  See [overview.md](./docs/architecture/overview.md#held-connections).
+  See [connections.md](./docs/architecture/connections.md#held-connections).
 - Explorer: picking a row of a neighbourhood graph draws its neighbourhood in
   place of what was drawn; turn on **Aggregate** to add to it, as before.
 - **Execute** on a federated dashboard re-runs every query, not only the edited

@@ -5,7 +5,7 @@ run over the HTTP interface with HTTP Basic auth, within the session's
 [query timeout](../user_guide/queryview.md#query-timeout). All
 connection-config bodies validate `host` (non-empty) and `port` (integer
 `1..65535`); validation errors return `400`. Every one takes an optional
-`read_only` ([overview.md](./overview.md#read-only-connections)), a JSON
+`read_only` ([connections.md](./connections.md#read-only-connections)), a JSON
 boolean.
 
 **Locked connections:** a request on a session whose active connection is

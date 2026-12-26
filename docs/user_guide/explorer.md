@@ -92,7 +92,7 @@ semantics:
 
 The browse SELECT always selects `*`, quoted for the connection's driver; where
 each driver's names and estimates come from is in
-[overview.md](../architecture/overview.md#table-listing-per-driver).
+[connections.md](../architecture/connections.md#table-listing-per-driver).
 
 ## Neo4j labels
 

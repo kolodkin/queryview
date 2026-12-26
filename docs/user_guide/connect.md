@@ -202,7 +202,7 @@ A script on such a connection runs differently: each statement gets its own
 connection and at most 60 seconds, so `SET`, `USE`, `BEGIN … COMMIT` and
 temporary tables do not carry from one statement to the next, and a statement
 the agent's `run_query` would refuse is refused. The
-[architecture page](../architecture/overview.md#read-only-connections) lists them.
+[architecture page](../architecture/connections.md#read-only-connections) lists them.
 
 ## Session connections
 

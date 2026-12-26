@@ -7,7 +7,7 @@ in [query.md](../user_guide/query.md) and
 ## Connection
 
 The driver talks Bolt through the official `neo4j` package: `bolt://host:port`,
-the driver [held per session](./overview.md#held-connections). A blank username connects without a
+the driver [held per session](./connections.md#held-connections). A blank username connects without a
 login. Every request but a script opens its session in read access mode.
 
 ## Values
@@ -100,7 +100,7 @@ write-mode session, each statement its own auto-commit transaction, so
 rows; any other shows what it changed, from the server's counters
 (`2 nodes created, 1 relationship created`), or `OK`.
 
-On a [read-only connection](./overview.md#read-only-connections) it runs in
+On a [read-only connection](./connections.md#read-only-connections) it runs in
 read mode instead.
 
 ## Errors

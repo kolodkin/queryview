@@ -25,6 +25,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 ### Architecture
 
 - [overview.md](docs/architecture/overview.md) — the components, the contracts between them, and dashboard isolation.
+- [connections.md](docs/architecture/connections.md) — table listing per driver, read-only connections, and the connections a session holds open.
 - [api.md](docs/architecture/api.md) — the full HTTP endpoint reference.
 - [viewer_server_api.md](docs/architecture/viewer_server_api.md) — the viewer server's endpoints.
 - [storage.md](docs/architecture/storage.md) — the data directory, migrations, connection table, encryption.

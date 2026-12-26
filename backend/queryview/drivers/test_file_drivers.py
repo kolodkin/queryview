@@ -131,7 +131,7 @@ def test_execute_script_caps_rows_and_flags_truncation(db):
     assert results[0].truncated is False
 
 
-# req: architecture/overview/read-only-connection
+# req: architecture/connections/read-only-connection
 def test_a_read_only_connection_refuses_a_script_write_and_still_reads(db):
     ro = replace(db.config, read_only=True)
     out = _run(db.driver.execute_script(ro, "SELECT count(*) FROM items; INSERT INTO items VALUES (4,'delta')", None))

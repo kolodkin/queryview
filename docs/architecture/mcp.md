@@ -59,7 +59,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 - `run_script(session_id, script, connection?, database?)` — run a script like
   the [Scripts](../user_guide/scripts.md) page's Run all, on a target chosen as
   `run_query`'s, **writes included** unless the connection is
-  [read-only](./overview.md#read-only-connections), returning `{ok, database, results: [{statement,
+  [read-only](./connections.md#read-only-connections), returning `{ok, database, results: [{statement,
   ok, status, message, columns, types, rows, truncated, elapsed_ms}]}` to the
   agent. Stops at the first failure; `columns`/`types`/`rows` are null for a
   statement without rows.

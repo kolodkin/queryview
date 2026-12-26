@@ -70,7 +70,7 @@ def _run(scenario):
     return asyncio.run(go()), log
 
 
-# req: architecture/overview/held-connections
+# req: architecture/connections/held-connections
 def test_a_sessions_next_call_reuses_its_connection_after_a_reset():
     async def scenario(holder, log):
         return await _call(holder, log, "s1"), await _call(holder, log, "s1")
@@ -80,7 +80,7 @@ def test_a_sessions_next_call_reuses_its_connection_after_a_reset():
     assert log.closed == [1]  # at shutdown only
 
 
-# req: architecture/overview/held-connections
+# req: architecture/connections/held-connections
 def test_sessions_and_kinds_never_share_a_connection():
     async def scenario(holder, log):
         return [
@@ -93,7 +93,7 @@ def test_sessions_and_kinds_never_share_a_connection():
     assert _run(scenario)[0] == [1, 2, 3, 1]
 
 
-# req: architecture/overview/held-connections
+# req: architecture/connections/held-connections
 def test_a_call_without_a_session_opens_and_closes_its_own():
     async def scenario(holder, log):
         return await _call(holder, log, None), await _call(holder, log, None)
@@ -102,7 +102,7 @@ def test_a_call_without_a_session_opens_and_closes_its_own():
     assert got == (1, 2) and log.closed == [1, 2] and log.resets == []
 
 
-# req: architecture/overview/held-busy
+# req: architecture/connections/held-busy
 def test_a_concurrent_call_opens_its_own_and_only_one_is_kept():
     async def scenario(holder, log):
         owner.set("s1")
@@ -116,7 +116,7 @@ def test_a_concurrent_call_opens_its_own_and_only_one_is_kept():
     assert log.opened == 2 and len(log.closed) == 2  # the spare, then the kept one at shutdown
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 @pytest.mark.parametrize("error", [ValueError("syntax"), asyncio.CancelledError()])
 def test_an_error_or_a_cancel_closes_the_connection(error):
     async def scenario(holder, log):
@@ -130,7 +130,7 @@ def test_an_error_or_a_cancel_closes_the_connection(error):
     assert got == 2 and log.closed[0] == 1 and 1 not in log.resets
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 def test_a_connection_the_server_closed_or_that_fails_its_reset_is_replaced():
     async def scenario(holder, log):
         first = await _call(holder, log, "s1")
@@ -142,7 +142,7 @@ def test_a_connection_the_server_closed_or_that_fails_its_reset_is_replaced():
     assert got == (1, 2, 3, 4) and log.closed[:2] == [1, 3]
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 def test_a_reset_that_does_not_end_closes_the_connection(monkeypatch):
     monkeypatch.setattr(held_module, "RESET_SECONDS", 0.01)
 
@@ -153,7 +153,7 @@ def test_a_reset_that_does_not_end_closes_the_connection(monkeypatch):
     assert _run(scenario)[0] == [1]
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 def test_an_idle_connection_is_closed_after_the_idle_time_or_when_its_session_goes(monkeypatch):
     monkeypatch.setattr(held_module, "IDLE_SECONDS", 0.01)
 
@@ -173,7 +173,7 @@ def test_an_idle_connection_is_closed_after_the_idle_time_or_when_its_session_go
     assert _run(scenario)[0] == 3
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 def test_a_connection_idle_past_the_idle_time_by_the_wall_clock_is_replaced(monkeypatch):
     async def scenario(holder, log):
         first = await _call(holder, log, "s1")
@@ -186,7 +186,7 @@ def test_a_connection_idle_past_the_idle_time_by_the_wall_clock_is_replaced(monk
     assert got == (1, 2) and log.closed[0] == 1
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 def test_a_connection_in_use_when_its_session_goes_is_closed_after_the_call():
     async def scenario(holder, log):
         owner.set("s1")
@@ -199,7 +199,7 @@ def test_a_connection_in_use_when_its_session_goes_is_closed_after_the_call():
     assert _run(scenario)[0] == 2
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 def test_dropping_a_database_closes_only_the_connections_that_pin_it():
     async def scenario(holder, log):
         await _call(holder, log, "s1", "sales")
@@ -212,7 +212,7 @@ def test_dropping_a_database_closes_only_the_connections_that_pin_it():
     assert _run(scenario)[0] == 2
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 def test_a_session_keeps_a_bounded_number_of_idle_connections(monkeypatch):
     monkeypatch.setattr(held_module, "MAX_IDLE", 2)
 

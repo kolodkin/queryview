@@ -450,7 +450,7 @@ async def run_read_only_script(
 ) -> list[StatementResult]:
     """A script on a **Read-only** connection: run_script's policy, each
     statement through the driver's run_sql, so on its own connection, read-only
-    and with that method's refusals (docs/architecture/overview.md)."""
+    and with that method's refusals (docs/architecture/connections.md)."""
 
     async def run_one(stmt: str) -> StatementResult:
         r = await driver.run_sql(config, stmt, database, SCRIPT_ROW_CAP + 1)

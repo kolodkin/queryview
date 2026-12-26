@@ -439,7 +439,7 @@ def test_a_server_error_is_its_plain_message(monkeypatch):
     assert asyncio.run(DRIVER.execute_script(CFG, "RETURN x", "neo4j"))[0].message == message
 
 
-# req: architecture/overview/held-connections
+# req: architecture/connections/held-connections
 def test_a_session_holds_its_driver_between_calls(monkeypatch):
     log = fake_bolt(monkeypatch, {"RETURN 1": (["1"], [[1]])})
 

@@ -123,7 +123,7 @@ def test_list_connections_carries_card_metadata(monkeypatch):
     assert cards[0]["name"] == "gamma"
 
 
-# req: architecture/overview/table-listing
+# req: architecture/connections/table-listing
 def test_list_tables_routes_to_driver_and_skips_db_gate(monkeypatch):
     monkeypatch.setitem(DRIVERS, "fake", _FakeDriver())
     sid = "s-tables"
@@ -150,7 +150,7 @@ def test_run_query_requires_database_when_picker_present(monkeypatch):
     assert out["ok"] is False and out["reason"] == "no-database"
 
 
-# req: architecture/overview/table-listing
+# req: architecture/connections/table-listing
 def test_list_tables_requires_database_when_picker_present(monkeypatch):
     class _WithDbs(_FakeDriver):
         type = "fakedb2"
@@ -345,7 +345,7 @@ def test_reopening_a_connection_goes_back_to_its_last_database_and_table(monkeyp
     assert r["database"] is None and "table" not in r
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 def test_dropping_a_saved_connections_cached_state_closes_its_sessions_held_connections(monkeypatch):
     dropped = []
     monkeypatch.setattr(connect.connections, "drop", dropped.append)

@@ -313,7 +313,7 @@ def test_requests_run_within_the_session_query_timeout(monkeypatch, tmp_path):
     assert seen == [("test", 45), ("list", 45), ("query", 45), *[("query", 30)] * 4]
 
 
-# req: architecture/overview/held-connections
+# req: architecture/connections/held-connections
 def test_a_driver_call_runs_for_the_session_that_asked(monkeypatch, tmp_path):
     """Each session's query reaches the driver naming that session, which is
     whose held connection it may use."""
@@ -333,7 +333,7 @@ def test_a_driver_call_runs_for_the_session_that_asked(monkeypatch, tmp_path):
     assert seen == sids
 
 
-# req: architecture/overview/held-dropped
+# req: architecture/connections/held-dropped
 def test_selecting_another_database_closes_the_sessions_held_connections(monkeypatch, tmp_path):
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "c.csv").write_text("id\n1\n")

@@ -380,7 +380,7 @@ def test_mysql_reads_the_catalog_once_until_the_table_list_reloads(monkeypatch):
     assert sum("CONSTRAINT_NAME = 'PRIMARY'" in s for s in log["sql"]) == 2
 
 
-# req: architecture/overview/held-connections
+# req: architecture/connections/held-connections
 def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkeypatch):
     log = _fake(monkeypatch, lambda sql: None if sql.startswith("SET") else (ID, [(1,)]))
     resets = []
@@ -404,7 +404,7 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
     assert resets == [30, SCRIPT_TIMEOUT_SECONDS] * 2
 
 
-# req: architecture/overview/held-connections, architecture/overview/held-dropped
+# req: architecture/connections/held-connections, architecture/connections/held-dropped
 def test_a_reset_restores_the_connection_and_refuses_one_with_an_unread_result():
     sent = []
 

@@ -345,7 +345,7 @@ def test_a_script_document_may_mutate_and_its_rows_are_capped(gql):
     assert len(r.rows.data) == 100 and r.truncated  # the script row cap
 
 
-# req: architecture/overview/held-connections
+# req: architecture/connections/held-connections
 def test_a_mutation_is_sent_on_its_own_connection_not_the_shared_client(gql, monkeypatch):
     used = []
     shared = graphql.shared_client
