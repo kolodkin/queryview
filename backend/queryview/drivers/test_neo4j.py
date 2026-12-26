@@ -28,6 +28,7 @@ from queryview.drivers.base import (
     TextResult,
     query_timeout,
 )
+from queryview.drivers.held import connections, owner
 from queryview.drivers.neo4j import (
     Neo4jConfig,
     Neo4jDriver,
@@ -109,7 +110,7 @@ def fake_bolt(monkeypatch, replies):
         async def close(self):
             log.closed += 1
 
-    def driver(uri, auth=None, connection_timeout=None):
+    def driver(uri, auth=None, connection_timeout=None, liveness_check_timeout=None):
         log.uri.append(uri)
         log.auth.append(auth)
         return _Driver()
@@ -450,3 +451,19 @@ def test_a_server_error_is_its_plain_message(monkeypatch):
     assert asyncio.run(DRIVER.run_query(CFG, "RETURN x", "neo4j", 10, 0, None)) == Err(message)
     assert asyncio.run(DRIVER.describe_query(CFG, "RETURN x", "neo4j")) == Err(message)
     assert asyncio.run(DRIVER.execute_script(CFG, "RETURN x", "neo4j"))[0].message == message
+
+
+# req: connect, held, reused
+def test_a_session_holds_its_driver_between_calls(monkeypatch):
+    log = fake_bolt(monkeypatch, {"RETURN 1": (["1"], [[1]])})
+
+    async def go():
+        owner.set("s1")
+        for _ in range(2):
+            await DRIVER.test(CFG)
+            await asyncio.gather(*connections._tasks)  # back to idle
+        made, closed = len(log.uri), log.closed
+        await connections.close_all()
+        return made, closed, log.closed
+
+    assert asyncio.run(go()) == (1, 0, 1)  # one driver for both calls, closed at shutdown

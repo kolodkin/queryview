@@ -6,8 +6,8 @@ in [query.md](../user_guide/query.md) and
 
 ## Connection
 
-The driver talks Bolt through the official `neo4j` package, one connection per
-request.
+The driver talks Bolt through the official `neo4j` package, its driver
+[held per session](./connect.md#held-connections).
 
 - A Neo4j connection is `bolt://host:port`. <!-- req: connect, neo4j, bolt -->
 - A blank Neo4j username connects without a login.

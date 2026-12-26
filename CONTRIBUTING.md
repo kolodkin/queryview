@@ -26,7 +26,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 
 - [specs/overview.md](docs/specs/overview.md) — the components and the contracts between them.
 - [specs/api.md](docs/specs/api.md) — the rules every endpoint shares, and the endpoint list.
-- [specs/connect.md](docs/specs/connect.md) — how a connection is saved, checked, locked and kept read-only.
+- [specs/connect.md](docs/specs/connect.md) — how a connection is saved, checked, locked, kept read-only and held open.
 - [specs/query.md](docs/specs/query.md) — cursor paging, sorting and time limits.
 - [specs/explorer.md](docs/specs/explorer.md) — what each driver lists, DuckDB folders, and rows as a graph.
 - [specs/workspace.md](docs/specs/workspace.md) — the workspace endpoints.

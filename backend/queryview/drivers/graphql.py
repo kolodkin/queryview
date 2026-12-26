@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -33,8 +34,10 @@ from .base import (
     page_cursor,
     parse_read_only,
     query_timeout,
+    resend_once,
     run_read_only_script,
     run_script,
+    shared_client,
     to_csv,
     to_json_value,
 )
@@ -107,8 +110,7 @@ async def access_token(config: GraphqlConfig, timeout: float, fresh: bool = Fals
         return held[0]
     form = {"grant_type": "client_credentials", "client_id": config.client_id, "client_secret": config.password}
     form |= {k: v for k, v in (("scope", config.scope), ("audience", config.audience)) if v}
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        r = await client.post(config.token_url, data=form)
+    r = await resend_once(lambda: shared_client().post(config.token_url, data=form, timeout=timeout))
     try:
         answer = r.json()
         token = answer["access_token"]
@@ -121,33 +123,38 @@ async def access_token(config: GraphqlConfig, timeout: float, fresh: bool = Fals
     return token
 
 
-async def _send(config: GraphqlConfig, payload: dict[str, Any], timeout: float, fresh: bool) -> tuple[int, bytes]:
+async def _send(
+    config: GraphqlConfig, payload: dict[str, Any], timeout: float, fresh: bool, client: httpx.AsyncClient
+) -> tuple[int, bytes]:
     """One POST: its status and body, read as it arrives and abandoned past MAX_RESPONSE_BYTES."""
     if config.token_url:
         headers = {"Authorization": f"Bearer {await access_token(config, timeout, fresh)}"}
     else:
         headers = {config.header: config.password} if config.password else {}
     body = bytearray()
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream("POST", config.url, json=payload, headers=headers) as r:
-            async for chunk in r.aiter_bytes():
-                body += chunk
-                if len(body) > MAX_RESPONSE_BYTES:
-                    raise GraphqlError(
-                        f"response over {MAX_RESPONSE_BYTES // 2**20} MB: add the API's limit argument, "
-                        "or declare $limit and $offset"
-                    )
-            return r.status_code, bytes(body)
+    async with client.stream("POST", config.url, json=payload, headers=headers, timeout=timeout) as r:
+        async for chunk in r.aiter_bytes():
+            body += chunk
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise GraphqlError(
+                    f"response over {MAX_RESPONSE_BYTES // 2**20} MB: add the API's limit argument, "
+                    "or declare $limit and $offset"
+                )
+        return r.status_code, bytes(body)
 
 
 async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], timeout: float) -> dict[str, Any]:
     """The response's `data`. Raises when the request or the sign-in fails,
     the body is too large, it carries `errors`, or it is not a GraphQL answer.
     An OAuth connection answered 401 signs in afresh and asks once more."""
-    payload = {"query": query, "variables": variables}
-    status, body = await _send(config, payload, timeout, fresh=False)
-    if status == 401 and config.token_url:
-        status, body = await _send(config, payload, timeout, fresh=True)
+    asked = {"query": query, "variables": variables}
+    # A mutation is not sent again, so not on a kept-alive connection the
+    # server may be closing either: it gets its own.
+    safe = not operation_refusal(query)
+    async with nullcontext(shared_client()) if safe else httpx.AsyncClient() as client:
+        status, body = await resend_once(lambda: _send(config, asked, timeout, False, client), safe)
+        if status == 401 and config.token_url:
+            status, body = await _send(config, asked, timeout, True, client)
     try:
         payload = json.loads(body)
     except ValueError:

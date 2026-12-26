@@ -44,6 +44,8 @@ from .drivers.base import (
     query_timeout,
     select_all_sql,
 )
+from .drivers.held import connections
+from .drivers.held import owner as held_for
 
 # --- Storage (SQLite, lazily opened) --------------------------------------
 
@@ -510,14 +512,20 @@ def _get_session_entry(sid: str) -> _SessionState | None:
 def _drop_cached(name: str) -> None:
     """Forget every session's cached state of the saved connection `name`."""
     for sid in [k for k, state in _sessions.items() if state.name == name]:
-        _sessions.pop(sid)
+        _evict(sid)
+
+
+def _evict(sid: str) -> None:
+    """Forget a session's cached state, its held connections with it."""
+    _sessions.pop(sid, None)
+    connections.drop(sid)
 
 
 def _set_session_entry(sid: str, state: _SessionState) -> None:
     _sessions[sid] = state
     _sessions.move_to_end(sid)
     while len(_sessions) > MAX_SESSIONS:
-        _sessions.popitem(last=False)
+        _evict(next(iter(_sessions)))
 
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -549,6 +557,7 @@ def _apply_settings(rec: SessionRec | None) -> int:
     """Set the drivers' per-request timeout to the session's **Query timeout**
     (docs/user_guide/queryview.md) and return its Explorer **Max entries** (docs/user_guide/explorer.md):
     the two settings a driver call needs, read from one row."""
+    held_for.set(rec.id if rec else None)  # whose held connections a driver call uses
     ui = rec.ui if rec else {}
     app, explorer = ui.get("app"), ui.get("explorer")
     timeout = app.get("queryTimeout") if isinstance(app, dict) else None
@@ -765,7 +774,7 @@ async def open_saved(sid: str, name: str, database: str | None = None) -> dict[s
 async def disconnect(sid: str) -> dict[str, Any]:
     """Drop this session's active connection. Saved connections are left intact
     — the Connect page still reopens them."""
-    _sessions.pop(sid, None)
+    _evict(sid)
     await sessions.set_connection(sid, None)
     return {"ok": True}
 
@@ -922,7 +931,7 @@ async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
 def forget_session(sid: str) -> None:
     """Drop a deleted session's in-memory state, its session connections too."""
     _session_conns.pop(sid, None)
-    _sessions.pop(sid, None)
+    _evict(sid)
     _unlocked.pop(sid, None)
     _tokens.pop(sid, None)
 
@@ -987,6 +996,8 @@ async def select_database(sid: str, database: str) -> dict[str, Any]:
         _keep(s, listed)
         if database not in s.databases:
             return unknown
+    if s.database and s.database != database:
+        connections.drop(sid, s.database)  # an idle connection may keep the one just left from being dropped
     s.database = database
     if _session_conn(sid, s.name) is None:
         await _save_selected_database(s.name, database)

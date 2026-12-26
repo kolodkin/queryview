@@ -1,4 +1,5 @@
-"""Postgres driver (asyncpg). Short-lived connections per request; the picker
+"""Postgres driver (asyncpg). A session's connection is held between its
+requests (drivers/held.py); the picker
 lists real databases and the selected one is where queries run.
 
 Rows as a graph (docs/specs/explorer.md, "Rows as a graph"): the
@@ -12,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from typing import Any
 
@@ -44,6 +45,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
+from .held import Held, connections
 from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 _BOOTSTRAP_DBS = ("postgres", "template1")
@@ -94,14 +96,42 @@ async def _raw_connect_bootstrap(c: PgConfig):
     raise last if last is not None else RuntimeError("could not connect")
 
 
-@asynccontextmanager
-async def _connect(c: PgConfig, database: str | None, command_timeout: float | None = None):
-    """Short-lived connection to a specific database, closed on exit."""
-    conn = await _raw_connect(c, database, command_timeout)
-    try:
-        yield conn
-    finally:
-        await conn.close()
+@dataclass(frozen=True)
+class _PgHeld(Held):
+    """A connection to one database, held per timeout and `write` (a script's)."""
+
+    c: PgConfig
+    database: str | None
+    timeout: float
+    write: bool
+    asked: float | None = field(default=None, compare=False)  # the timeout as the caller gave it
+
+    async def open(self) -> Any:
+        return await _raw_connect(self.c, self.database, self.asked)
+
+    async def reset(self, conn: Any) -> None:
+        # An open transaction is rolled back, as closing it did; temporary
+        # tables, settings, prepared statements and locks go.
+        if conn.is_in_transaction():
+            await conn.execute("ROLLBACK")
+        # asyncpg's own caches first: its prepared statements go with DISCARD ALL,
+        # and a cached plan or type would not survive a schema change either.
+        await conn.reload_schema_state()
+        await conn.execute("DISCARD ALL")  # refused inside a transaction, so sent alone
+        # They are gone: the next call would otherwise spend a round trip closing each.
+        conn._stmts_to_close.clear()
+
+    def alive(self, conn: Any) -> bool:
+        return not conn.is_closed()
+
+    def pins(self, database: str) -> bool:
+        return database == self.database  # a database with a connection open cannot be dropped
+
+
+def _connect(c: PgConfig, database: str | None, command_timeout: float | None = None, write: bool = False):
+    """A connection to a specific database: the session's held one, else a short-lived one."""
+    timeout = query_timeout.get() if command_timeout is None else command_timeout
+    return connections.use(_PgHeld(c, database, timeout, write, command_timeout))
 
 
 # `COPY … TO '<file>'` / `TO PROGRAM` write a file or run a command on the server
@@ -226,7 +256,8 @@ class PostgresDriver:
     ) -> DatabasesResult | Err:
         try:
             if config.database:  # connecting checks it is reachable
-                async with _connect(config, config.database):
+                async with _connect(config, config.database) as conn:
+                    await conn.execute("SELECT 1")  # a held connection proves nothing by opening
                     return DatabasesResult([config.database], current=config.database)
             async with _connect_bootstrap(config) as conn:
                 rows = await conn.fetch(
@@ -400,7 +431,7 @@ class PostgresDriver:
         if config.read_only:
             return await run_read_only_script(self, config, sql, database)
         try:
-            async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS) as conn:
+            async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS, write=True) as conn:
 
                 async def run_one(stmt: str) -> StatementResult:
                     try:

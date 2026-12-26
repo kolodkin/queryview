@@ -53,6 +53,11 @@ version, anything else the patch version.
 
 ### Changed
 
+- Postgres, MySQL and Neo4j queries reuse a connection held per session
+  instead of opening one each, and GraphQL requests share one HTTP client: a
+  query no longer pays the connect and TLS round trips. Reads and scripts hold
+  separate connections, and nothing a call left behind survives to the next.
+  See [connect.md](./docs/specs/connect.md#held-connections).
 - Graph: nodes are drawn with a diagonal gradient of their color, and a
   relationship fades from the color of one end to that of the other, on a
   dark gray wash over the page's color.

@@ -1,4 +1,5 @@
-"""MySQL driver (aiomysql). Short-lived connections per request; the
+"""MySQL driver (aiomysql). A session's connection is held between its
+requests (drivers/held.py); the
 picker lists the server's databases and the selected one is where queries run.
 
 Rows as a graph (docs/specs/explorer.md, "Rows as a graph"): keys come from
@@ -11,8 +12,7 @@ from __future__ import annotations
 import asyncio
 import re
 import struct
-from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import aiomysql
@@ -46,6 +46,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
+from .held import Held, connections
 from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 
@@ -135,28 +136,65 @@ async def _raw_connect(c: MySqlConfig, database: str | None, timeout: float | No
         connect_timeout=query_timeout.get(),
         conv=_CONV,
     )
-    # aiomysql always negotiates multi-statements; one call must run one statement,
-    # or `SET SESSION TRANSACTION READ WRITE; DELETE ...` escapes run_sql's read-only session.
     try:
-        await conn._execute_command(COMMAND.COM_SET_OPTION, _MULTI_STATEMENTS_OFF)
-        await conn._read_packet()
-        # Not init_command, which adds a COMMIT round trip.
-        await conn.query(f"SET SESSION max_execution_time = {int(timeout * 1000)}")
+        await _setup(conn, timeout)
     except BaseException:
         conn.close()
         raise
     return conn
 
 
-@asynccontextmanager
-async def _connect(c: MySqlConfig, database: str | None, timeout: float | None = None):
-    """Short-lived connection, closed on exit. close() drops the socket rather
-    than draining an unread result."""
-    conn = await _raw_connect(c, database, timeout)
-    try:
-        yield conn
-    finally:
-        conn.close()
+async def _setup(conn: Any, timeout: float) -> None:
+    # aiomysql always negotiates multi-statements; one call must run one statement,
+    # or `SET SESSION TRANSACTION READ WRITE; DELETE ...` escapes run_sql's read-only session.
+    await conn._execute_command(COMMAND.COM_SET_OPTION, _MULTI_STATEMENTS_OFF)
+    await conn._read_packet()
+    # Not init_command, which adds a COMMIT round trip.
+    await conn.query(f"SET SESSION max_execution_time = {int(timeout * 1000)}")
+
+
+_COM_RESET_CONNECTION = 0x1F  # not among pymysql's COMMAND constants
+
+
+@dataclass(frozen=True)
+class _MyHeld(Held):
+    """A connection on one database, held per timeout and `write` (a script's)."""
+
+    c: MySqlConfig
+    database: str | None
+    timeout: float
+    write: bool
+    asked: float | None = field(default=None, compare=False)  # the timeout as the caller gave it
+
+    async def open(self) -> Any:
+        return await _raw_connect(self.c, self.database, self.asked)
+
+    async def close(self, conn: Any) -> None:
+        conn.close()  # drops the socket rather than draining an unread result
+
+    async def reset(self, conn: Any) -> None:
+        # The server rolls back an open transaction and drops temporary tables
+        # and session settings, as closing it did; the charset it also drops
+        # and a database a script's USE left are set again.
+        if conn._result is not None and conn._result.unbuffered_active:
+            raise RuntimeError("unread result")  # closed instead of drained
+        if not self.database:  # nothing to set it back to after a script's USE
+            raise RuntimeError("no database")
+        await conn._execute_command(_COM_RESET_CONNECTION, b"")
+        await conn._read_ok_packet()
+        await conn.autocommit(True)
+        await conn.set_charset("utf8mb4")
+        await conn.select_db(self.database)
+        await _setup(conn, self.timeout)
+
+    def alive(self, conn: Any) -> bool:
+        # The server's FIN reaches the reader while the connection sits idle.
+        return not conn.closed and not conn._reader.at_eof()
+
+
+def _connect(c: MySqlConfig, database: str | None, timeout: float | None = None, write: bool = False):
+    """A connection: the session's held one, else a short-lived one."""
+    return connections.use(_MyHeld(c, database, query_timeout.get() if timeout is None else timeout, write, timeout))
 
 
 _INTERRUPTED = 1317
@@ -332,7 +370,9 @@ class MySqlDriver:
     ) -> DatabasesResult | Err:
         try:
             if config.database:  # connecting checks it is reachable
-                async with _connect(config, config.database):
+                async with _connect(config, config.database) as conn:
+                    # A held connection proves nothing by opening.
+                    await _fetch(conn, "SELECT 1", None, query_timeout.get())
                     return DatabasesResult([config.database], current=config.database)
             async with _connect(config, None) as conn:
                 _, rows, _ = await _fetch(conn, "SHOW DATABASES", None, query_timeout.get())
@@ -504,7 +544,7 @@ class MySqlDriver:
         if config.read_only:
             return await run_read_only_script(self, config, sql, database, "mysql")
         try:
-            async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS) as conn:
+            async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS, write=True) as conn:
 
                 async def run_one(stmt: str) -> StatementResult:
                     try:

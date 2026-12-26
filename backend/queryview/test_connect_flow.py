@@ -349,3 +349,20 @@ def test_reopening_a_connection_goes_back_to_its_last_database_and_table(monkeyp
     _run(connect.open_saved(rec.id, "lv-b"))
     r = _run(connect.open_saved(rec.id, "lv-a"))
     assert r["database"] is None and "table" not in r
+
+
+# req: connect, held, closed, re-save
+def test_dropping_a_saved_connections_cached_state_closes_its_sessions_held_connections(monkeypatch):
+    dropped = []
+    monkeypatch.setattr(connect.connections, "drop", dropped.append)
+    monkeypatch.setattr(
+        connect,
+        "_sessions",
+        {
+            "s1": SimpleNamespace(name="warehouse"),
+            "s2": SimpleNamespace(name="other"),
+            "s3": SimpleNamespace(name="warehouse"),
+        },
+    )
+    connect._drop_cached("warehouse")
+    assert dropped == ["s1", "s3"] and list(connect._sessions) == ["s2"]

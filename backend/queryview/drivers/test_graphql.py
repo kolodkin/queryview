@@ -355,6 +355,17 @@ def test_a_script_document_may_mutate_and_its_rows_are_capped(gql):
     assert len(r.rows.data) == 100 and r.truncated  # the script row cap
 
 
+# req: connect, held, mutation
+def test_a_mutation_is_sent_on_its_own_connection_not_the_shared_client(gql, monkeypatch):
+    used = []
+    shared = graphql.shared_client
+    monkeypatch.setattr(graphql, "shared_client", lambda: used.append("shared") or shared())
+    (r,) = _run(D.execute_script(_cfg(gql), 'mutation { addItem(name: "own") { id } }', None))
+    assert r.ok and not used
+    (r,) = _run(D.execute_script(_cfg(gql), "{ itemsPaged(limit: 1) { id } }", None))
+    assert r.ok and used
+
+
 # req: scripts, errors, stop, drivers
 def test_a_failed_script_reports_the_error(gql):
     (r,) = _run(D.execute_script(_cfg(gql), "{ failing }", None))
