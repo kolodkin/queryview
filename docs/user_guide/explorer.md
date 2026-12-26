@@ -111,7 +111,7 @@ A condition from a link [waits for Enter](./session.md#links-carry-the-connectio
 
 The browse SELECT always selects `*`, quoted for the connection's driver; where
 each driver's names and estimates come from is in
-[overview.md](../architecture/overview.md#table-listing-per-driver).
+[specs/explorer.md](../specs/explorer.md#table-listing-per-driver).
 
 - An [agent](./mcp.md) can send an armed tab to the Explorer, onto a table of the
   session's database. <!-- req: explorer, agent -->
@@ -165,7 +165,7 @@ shows none. **Aggregate**, the limits, the note and the errors are those of
 Rows that reference the picked one are found by their foreign key column: on a
 large table without an index on it, the fetch runs until it ends or the
 [query timeout](./queryview.md#query-timeout) stops it. The shape of what is
-fetched is in [api.md](../architecture/api.md#rows-as-a-graph).
+fetched is in [specs/explorer.md](../specs/explorer.md#rows-as-a-graph).
 
 ## GraphQL fields
 
@@ -251,7 +251,7 @@ the non-parquet ones also with a `.gz` or `.zst` suffix. The path has a copy
 button, for SQL on the query page; a `*.<ext>` entry has none, and a file added
 later needs a refresh to join it. **Max entries** takes 1–100000 and ignores a
 blank or non-number entry. How files are found and read is in
-[overview.md](../architecture/overview.md#duckdb-folders).
+[specs/explorer.md](../specs/explorer.md#duckdb-folders).
 
 ## Why folder mode lists one level at a time
 

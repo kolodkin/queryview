@@ -140,7 +140,7 @@ A script is split as Cypher ([scripts.md](./scripts.md)).
 - A statement that returns columns shows its rows, cut at the cap.
   <!-- req: scripts, neo4j, rows -->
 
-On a [read-only connection](./overview.md#read-only-connections) it runs in
+On a [read-only connection](./connect.md#read-only-connections) it runs in
 read mode instead.
 
 ## Errors

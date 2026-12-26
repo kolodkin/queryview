@@ -12,28 +12,31 @@ decision goes). This skill holds only what is particular to QueryView. When a
 
 | Doc layer | Doc of record | Test layer | Proved in |
 |---|---|---|---|
-| User | `docs/user_guide/` | Acceptance | any `e2e/*.spec.ts`, by convention `e2e/<feature>.spec.ts` |
-| Architecture and design | `docs/architecture/` | System and integration | `backend/queryview/**/test_*.py`, `frontend/src/**/*.test.ts(x)` naming an architecture statement |
+| Requirements: the user guide | `docs/user_guide/` | Acceptance | any `e2e/*.spec.ts`, by convention `e2e/<feature>.spec.ts` |
+| Spec: architecture and design together | `docs/specs/` | System and integration | `backend/queryview/**/test_*.py`, `frontend/src/**/*.test.ts(x)` naming a spec statement |
 | Implementation | the module's docstring (Python) or leading comment (TypeScript) | Unit | the test file beside the module, named after it, naming no statement |
 
 The docs root is `docs/`. A statement carries its tags in a hidden marker,
 at its end by convention. `docs/user_guide/hooks.md` marks one `<!-- req: hooks, schedule -->`,
-`docs/architecture/hooks.md` marks one `<!-- req: hooks, schedule, tick -->` below it, and
+`docs/specs/hooks.md` marks one `<!-- req: hooks, schedule, tick -->` below it, and
 a test names the second with its tags as written, `# req: hooks, schedule, tick` (`//` in TypeScript), one statement a line.
 `e2e/acceptance.spec.ts` holds one journey per user goal a guide page opens with.
 
 ## Docs layout
 
-QueryView keeps a folder per layer, and merges architecture with design:
+QueryView has a published user guide, so it follows the `devpowers:vmodel` layout for
+one, two folders:
 
-- `docs/user_guide/` stays its own folder at any size: it is published from
-  `README.md`, so architecture never joins a guide page.
-- `docs/architecture/` holds both architecture and design, one page per topic;
-  a page may mix them. `overview.md`, `api.md` and `storage.md` are the project
-  scope.
+- `docs/user_guide/` holds the requirements: what a user sees and does. It is
+  published from `README.md`, so a spec never joins a guide page.
+- `docs/specs/` holds the spec: architecture (the rule) and design (the mechanism)
+  together, one page per topic. A topic has the same page name in both folders
+  (`user_guide/hooks.md`, `specs/hooks.md`).
+- `specs/overview.md`, `specs/api.md` and `specs/storage.md` are the project scope, and
+  a driver with rules of its own has a page.
 - No module keeps docs beside its source: the backend is one package.
 
-A browser test proves no architecture statement, and a backend or frontend test
+A browser test proves no spec statement, and a backend or frontend test
 proves no guide statement. A guide statement with others below it is proved by
 theirs; one with none below it needs a browser test.
 
@@ -54,7 +57,7 @@ theirs; one with none below it needs a browser test.
     hook). It must exit 0: a page with no statement or a test file naming none fails
     like an error.
 - **A failure that starts lower** than the browser test showing it (a driver,
-  a client-side race) is stated on its architecture page, or
+  a client-side race) is stated on its spec page, or
   in the module's docstring or leading comment at implementation.
 
 ## Every file is tagged
@@ -65,7 +68,7 @@ exceptions: the two deployment pages (`user_guide/docker.md`,
 `user_guide/viewer_server_docker.md`), which no test here can prove, and a unit
 test file, which pairs with its module by name (`test_main.py` also with
 `__main__.py`). `docs/user_guide/creds.md` "Why" is the example of a decision
-beside its statement; `docs/architecture/mcp.md` "Why a param value is matched
+beside its statement; `docs/specs/mcp.md` "Why a param value is matched
 as the page's text" is one that spans pages, on the page stating its rule.
 
 ## Writing a doc
@@ -83,8 +86,8 @@ top of it:
   instead.
 - UI labels are **bold**, exactly as the screen shows them. A page about a
   screen may open with a layout sketch; the `devpowers:ascii-sketch` skill draws it.
-- `docs/architecture/api.md` is the endpoint reference. A guide page names an
-  endpoint only where you call it yourself, and links there; bodies and
+- `docs/specs/api.md` lists the endpoints and links the topic pages that hold the rest. A guide page names an
+  endpoint only where you call it yourself, and links to the spec page; bodies and
   responses are not repeated.
 - Links are relative, `./page.md#anchor`. Code is named only when the reader
   must open it, as a module or package path. Code and docstrings that back-link

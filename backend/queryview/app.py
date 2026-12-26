@@ -441,7 +441,7 @@ async def _with_params(
 
 async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple[Target, str] | JSONResponse:
     """A federated widget's query: the target its `connection` and `database`
-    name (docs/architecture/dashboards.md — "Which connection, which database")
+    name (docs/specs/dashboard.md — "Which connection, which database")
     and the SQL with any `values` substituted, or the failed response. A false
     `when` fails it before the connection is looked up."""
     values = await _widget_values(request, b) if "params" in b else {}
@@ -794,7 +794,7 @@ async def dashboards_delete(name: str, request: Request):
     return await _gitsync_json(gitsync.delete(ws, name))
 
 
-# --- Hooks (docs/architecture/hooks.md) ----------------------------------------------
+# --- Hooks (docs/specs/hooks.md) ----------------------------------------------
 
 
 def _with_last_run(h: dict[str, Any], workspace_id: int) -> dict[str, Any]:
@@ -871,7 +871,7 @@ async def hooks_delete(name: str, request: Request):
     return await _gitsync_json(gitsync.delete_hook(ws, name))
 
 
-# --- Saved scripts (docs/architecture/api.md#saved-scripts) ---------------------------
+# --- Saved scripts (docs/specs/scripts.md#saved-scripts) ---------------------------
 
 
 @router.get("/api/scripts")

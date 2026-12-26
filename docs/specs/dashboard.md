@@ -226,7 +226,7 @@ the session's workspace before the other params resolve.
   workspace value is declared, since a newer value would leave the other blocks on the
   older one. <!-- req: dashboard, workspace value, behind, whole run -->
 
-Only [`PUT /api/workspaces/{name}/values/{param}`](./api.md#workspaces) writes a
+Only [`PUT /api/workspaces/{name}/values/{param}`](./workspace.md) writes a
 read-only one.
 
 | Caller | Sends a value | Stored |
@@ -237,3 +237,50 @@ read-only one.
 
 **Why:** sent as is, a page opened before someone else's edit would write its
 old text back on its next re-run of any other selector.
+
+## Saving a dashboard
+
+- `/api/dashboards` saves, lists, reads, renames and deletes a workspace's dashboards by
+  name, the list ordered by name and without their payload.
+  <!-- req: dashboard, save, api, routes -->
+- A missing `name` or `html` is a `400`, an unknown dashboard a `404`, a taken name a
+  `409`. <!-- req: dashboard, save, api, refused -->
+- Federated entries, `when` included, are stored and read back as sent.
+  <!-- req: dashboard, save, api, entries -->
+- A malformed federated entry is left out of the saved dashboard.
+  <!-- req: dashboard, save, api, malformed -->
+- Saving a mixed dashboard, or a `when` naming an undeclared param, is a `400`.
+  <!-- req: dashboard, save, api, mixed -->
+- With `session_id` a save also pushes the dashboard to that live session.
+  <!-- req: dashboard, save, api, push -->
+- Two workspaces can each hold a dashboard of the same name.
+  <!-- req: dashboard, save, api, workspace -->
+- A new name or a rename too long for its folder is a `400`, one differing from
+  another's only by case a `409`. <!-- req: dashboard, save, name, folder -->
+- `list_dashboards` lists the dashboards of the session's workspace.
+  <!-- req: dashboard, agent, list -->
+
+## Isolation & security
+
+A dashboard's HTML renders in
+`<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcdoc=…>`
+**without** `allow-same-origin`, giving it an opaque origin: it can run JS and load CDN
+assets, but has neither the session id nor any credential. A link the page opens with
+`target="_blank"` lands in a normal tab. The page cannot print or download;
+[Snapshot](../user_guide/dashboard.md#snapshot) is the way out. Data reaches the page only
+through the injected `window.queries` and the
+[widget](../user_guide/dashboard_authoring.md#widgets) replies.
+
+- The `window.queries` JSON has `<` escaped, so result data containing `</script>` can't
+  break out of the prologue. <!-- req: dashboard, run, queries, escaped -->
+- A federated run's statuses are injected with the results, as `window.queryStatus` and
+  `window.connections`. <!-- req: dashboard, status, queries, prologue -->
+- The host puts a script-blocking policy ahead of the frame's text and neutralizes every
+  `http-equiv` the frame sent. <!-- req: dashboard, snapshot, no script, policy -->
+- The widget bundle loads only for dashboards that use a tag.
+  <!-- req: dashboard, widget, only when used -->
+
+Persisted dashboards are shared via SQLite and keyed by name within their
+[workspace](../user_guide/workspace.md). The agent HTML
+is untrusted and confined to the sandbox; it never sees connection secrets or
+the session id.
