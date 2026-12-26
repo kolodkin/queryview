@@ -12,7 +12,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from queryview.drivers import held
 from queryview.drivers.base import (
     SCRIPT_ROW_CAP,
     SCRIPT_TIMEOUT_SECONDS,
@@ -24,7 +23,7 @@ from queryview.drivers.base import (
     TextResult,
     query_timeout,
 )
-from queryview.drivers.held import close_all, owner
+from queryview.drivers.held import connections, owner
 from queryview.drivers.postgres import PgConfig, PostgresDriver, _raw_connect, _raw_connect_bootstrap
 
 
@@ -786,10 +785,10 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
         for _ in range(2):
             await d.run_query(cfg, "SELECT 1", "shop", 10, 0, None)
             await d.execute_script(cfg, "BEGIN", "shop")
-            await asyncio.gather(*held._tasks)  # the reset, then back to idle
-        await close_all()
+            await asyncio.gather(*connections._tasks)  # the reset, then back to idle
+        await connections.close_all()
 
     asyncio.run(go())
-    assert opened == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
+    assert opened == [30, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
     # The script's open transaction is rolled back before its connection is used again.
     assert executed == [(1, "DISCARD ALL"), (2, "ROLLBACK"), (2, "DISCARD ALL")] * 2

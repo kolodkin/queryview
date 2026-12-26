@@ -44,7 +44,7 @@ from .drivers.base import (
     query_timeout,
     select_all_sql,
 )
-from .drivers.held import drop
+from .drivers.held import connections
 from .drivers.held import owner as held_for
 
 # --- Storage (SQLite, lazily opened) --------------------------------------
@@ -518,7 +518,7 @@ def _drop_cached(name: str) -> None:
 def _evict(sid: str) -> None:
     """Forget a session's cached state, its held connections with it."""
     _sessions.pop(sid, None)
-    drop(sid)
+    connections.drop(sid)
 
 
 def _set_session_entry(sid: str, state: _SessionState) -> None:
@@ -996,8 +996,8 @@ async def select_database(sid: str, database: str) -> dict[str, Any]:
         _keep(s, listed)
         if database not in s.databases:
             return unknown
-    if s.database != database:
-        drop(sid)  # an idle connection would block a DROP DATABASE of the one just left
+    if s.database and s.database != database:
+        connections.drop(sid, s.database)  # an idle connection may keep the one just left from being dropped
     s.database = database
     if _session_conn(sid, s.name) is None:
         await _save_selected_database(s.name, database)

@@ -348,7 +348,7 @@ def test_reopening_a_connection_goes_back_to_its_last_database_and_table(monkeyp
 # req: architecture/overview/held-dropped
 def test_dropping_a_saved_connections_cached_state_closes_its_sessions_held_connections(monkeypatch):
     dropped = []
-    monkeypatch.setattr(connect, "drop", dropped.append)
+    monkeypatch.setattr(connect.connections, "drop", dropped.append)
     monkeypatch.setattr(
         connect,
         "_sessions",

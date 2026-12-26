@@ -46,7 +46,7 @@ from .base import (
     to_json_value,
     wrap_paginated,
 )
-from .held import held
+from .held import Held, connections
 from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
 
 
@@ -156,40 +156,44 @@ async def _setup(conn: Any, timeout: float) -> None:
 _COM_RESET_CONNECTION = 0x1F  # not among pymysql's COMMAND constants
 
 
-async def _reset(conn: Any, timeout: float, database: str | None) -> None:
-    """Leave nothing of a call on a held connection: the server rolls back an
-    open transaction and drops temporary tables and session settings, as
-    closing it did; the charset it also drops and a database a script's USE
-    left are set again. One with an unread result is closed instead of drained,
-    and so is one opened on no database."""
-    if conn._result is not None and conn._result.unbuffered_active:
-        raise RuntimeError("unread result")
-    if not database:  # nothing to set it back to after a script's USE
-        raise RuntimeError("no database")
-    await conn._execute_command(_COM_RESET_CONNECTION, b"")
-    await conn._read_ok_packet()
-    await conn.autocommit(True)
-    await conn.set_charset("utf8mb4")
-    await conn.select_db(database)
-    await _setup(conn, timeout)
+@dataclass(frozen=True)
+class _MyHeld(Held):
+    """A connection on one database, held per timeout and `write` (a script's)."""
 
+    c: MySqlConfig
+    database: str | None
+    timeout: float
+    write: bool
 
-async def _close(conn: Any) -> None:
-    conn.close()  # drops the socket rather than draining an unread result
+    async def open(self) -> Any:
+        return await _raw_connect(self.c, self.database, self.timeout)
+
+    async def close(self, conn: Any) -> None:
+        conn.close()  # drops the socket rather than draining an unread result
+
+    async def reset(self, conn: Any) -> None:
+        # The server rolls back an open transaction and drops temporary tables
+        # and session settings, as closing it did; the charset it also drops
+        # and a database a script's USE left are set again.
+        if conn._result is not None and conn._result.unbuffered_active:
+            raise RuntimeError("unread result")  # closed instead of drained
+        if not self.database:  # nothing to set it back to after a script's USE
+            raise RuntimeError("no database")
+        await conn._execute_command(_COM_RESET_CONNECTION, b"")
+        await conn._read_ok_packet()
+        await conn.autocommit(True)
+        await conn.set_charset("utf8mb4")
+        await conn.select_db(self.database)
+        await _setup(conn, self.timeout)
+
+    def alive(self, conn: Any) -> bool:
+        # The server's FIN reaches the reader while the connection sits idle.
+        return not conn.closed and not conn._reader.at_eof()
 
 
 def _connect(c: MySqlConfig, database: str | None, timeout: float | None = None, write: bool = False):
-    """A connection: the session's held one for this timeout and `write` (a
-    script's), else a short-lived one."""
-    seconds = query_timeout.get() if timeout is None else timeout
-    return held(
-        ("mysql", c, database, seconds, write),
-        lambda: _raw_connect(c, database, timeout),
-        _close,
-        lambda conn: _reset(conn, seconds, database),
-        # The server's FIN reaches the reader while the connection sits idle.
-        lambda conn: not conn.closed and not conn._reader.at_eof(),
-    )
+    """A connection: the session's held one, else a short-lived one."""
+    return connections.use(_MyHeld(c, database, query_timeout.get() if timeout is None else timeout, write))
 
 
 _INTERRUPTED = 1317

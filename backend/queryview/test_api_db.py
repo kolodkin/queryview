@@ -342,10 +342,10 @@ def test_selecting_another_database_closes_the_sessions_held_connections(monkeyp
     body = {"type": "duckdb", "name": "held-duck", "path": str(tmp_path), "session": True}
     assert c.post("/api/db/connect", json=body).json()["ok"]
     dropped = []
-    monkeypatch.setattr(connect, "drop", dropped.append)
+    monkeypatch.setattr(connect.connections, "drop", lambda *a: dropped.append(a))
     assert c.post("/api/db/database", json={"database": "sub"}).json()["ok"]
     assert c.post("/api/db/database", json={"database": "sub"}).json()["ok"]  # the same one: nothing to close
-    assert dropped == [sid]
+    assert dropped == [(sid, ".")]  # those that pin the database just left
 
 
 # --- Dashboard params: substituted here, not in the browser (docs/user_guide/dashboard_authoring.md#dashboard-parameters) ---

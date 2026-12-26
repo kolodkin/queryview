@@ -116,8 +116,10 @@ run's.
 ## Held connections
 
 <!-- req: held-connections -->
-A session's requests reuse a connection instead of opening one each. What
-stays open, idle, between a session's calls:
+A session's requests reuse a connection instead of opening one each. Each
+driver describes the connections it wants held (how to open, close, reset and
+test one), and one holder keeps them. What stays open, idle, between a
+session's calls:
 
 | Driver | Held | One per |
 | --- | --- | --- |
@@ -145,8 +147,10 @@ A held connection is closed, and the next call opens a fresh one:
 - when the server closed it, or its reset fails or takes over ten seconds;
 - after two idle minutes, by the wall clock too, so a machine that slept
   wakes to none;
-- when its session disconnects, is deleted or selects another database
-  (after the call, if one is using it);
+- when its session disconnects or is deleted (after the call, if one is
+  using it);
+- on Postgres, when its session selects another database: an idle connection
+  would keep the one just left from being dropped;
 - when its saved connection is re-saved or removed, for every session on it;
 - when its session already holds six idle: the longest idle goes;
 - at shutdown.

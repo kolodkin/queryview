@@ -11,7 +11,6 @@ import pytest
 from pymysql.constants import COMMAND, FIELD_TYPE
 from pymysql.err import OperationalError
 
-from queryview.drivers import held
 from queryview.drivers.base import (
     RUN_SQL_TIMEOUT_SECONDS,
     SCRIPT_ROW_CAP,
@@ -23,8 +22,8 @@ from queryview.drivers.base import (
     TablesResult,
     TextResult,
 )
-from queryview.drivers.held import close_all, owner
-from queryview.drivers.mysql import _CONV, MySqlConfig, MySqlDriver, _raw_connect, _reset
+from queryview.drivers.held import connections, owner
+from queryview.drivers.mysql import _CONV, MySqlConfig, MySqlDriver, _MyHeld, _raw_connect
 
 CFG = MySqlConfig("h", 3306, "u", "")
 
@@ -207,7 +206,7 @@ def test_each_connection_gets_its_timeout_server_side(monkeypatch):
     asyncio.run(MySqlDriver().run_sql(CFG, "SELECT 1", "shop", 10))
     asyncio.run(MySqlDriver().execute_script(CFG, "SELECT 1", "shop"))
     asyncio.run(MySqlDriver().run_query(CFG, "SELECT 1", "shop", 10, 0, None))
-    assert log["timeouts"] == [RUN_SQL_TIMEOUT_SECONDS, SCRIPT_TIMEOUT_SECONDS, None]
+    assert log["timeouts"] == [RUN_SQL_TIMEOUT_SECONDS, SCRIPT_TIMEOUT_SECONDS, 30]  # a page: the query timeout
 
 
 def test_errors_become_err(monkeypatch):
@@ -386,22 +385,22 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
     log = _fake(monkeypatch, lambda sql: None if sql.startswith("SET") else (ID, [(1,)]))
     resets = []
 
-    async def reset(conn, timeout, database):
-        resets.append(timeout)
+    async def reset(self, conn):
+        resets.append(self.timeout)
 
-    monkeypatch.setattr("queryview.drivers.mysql._reset", reset)
+    monkeypatch.setattr(_MyHeld, "reset", reset)
 
     async def go():
         owner.set("s1")
         for _ in range(2):
             await MySqlDriver().run_query(CFG, "SELECT 1", "shop", 10, 0, None)
             await MySqlDriver().execute_script(CFG, "SELECT 1", "shop")
-            await asyncio.gather(*held._tasks)  # the reset, then back to idle
+            await asyncio.gather(*connections._tasks)  # the reset, then back to idle
         opened = list(log["timeouts"])
-        await close_all()
+        await connections.close_all()
         return opened
 
-    assert asyncio.run(go()) == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
+    assert asyncio.run(go()) == [30, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
     assert resets == [30, SCRIPT_TIMEOUT_SECONDS] * 2
 
 
@@ -434,7 +433,8 @@ def test_a_reset_restores_the_connection_and_refuses_one_with_an_unread_result()
             sent.append(sql)
 
     conn = _Conn()
-    asyncio.run(_reset(conn, 30, "shop"))
+    shop = _MyHeld(CFG, "shop", 30, write=True)
+    asyncio.run(shop.reset(conn))
     assert sent == [
         0x1F,  # COM_RESET_CONNECTION: transaction, temporary tables, settings
         ("autocommit", True),
@@ -445,6 +445,6 @@ def test_a_reset_restores_the_connection_and_refuses_one_with_an_unread_result()
     ]
     conn._result = SimpleNamespace(unbuffered_active=True)
     with pytest.raises(RuntimeError):  # closed instead of drained
-        asyncio.run(_reset(conn, 30, "shop"))
+        asyncio.run(shop.reset(conn))
     with pytest.raises(RuntimeError):  # opened on no database: never held
-        asyncio.run(_reset(_Conn(), 30, None))
+        asyncio.run(_MyHeld(CFG, None, 30, write=True).reset(_Conn()))
