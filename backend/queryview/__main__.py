@@ -23,6 +23,7 @@ def run(argv: list[str] | None = None) -> None:
     if argv[:1] == ["export-env"]:
         sys.exit(export_env.main(argv[1:]))
     parser = port_parser("queryview")
+    parser.epilog = "`queryview export-env FILE` writes the saved connections out as QV_CONNECTION_ variables."
     parser.add_argument("--host", default="0.0.0.0", help="listen address (default: every interface)")
     parser.add_argument("--api-only", action="store_true", help="serve the API without the built frontend")
     parser.add_argument("--reload", action="store_true", help="restart on code changes (development)")

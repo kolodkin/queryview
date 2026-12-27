@@ -57,6 +57,9 @@ def main(argv: list[str]) -> int:
         except FileExistsError:
             print(f"{path} already exists", file=sys.stderr)
             return 1
+        except OSError as e:
+            print(f"cannot write {path}: {e.strerror}", file=sys.stderr)
+            return 1
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write("\n".join(env_lines(conns)) + "\n")
         print(f"Wrote {len(conns)} connections to {path}. Passwords are in plain text.")

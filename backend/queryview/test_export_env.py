@@ -83,6 +83,14 @@ def test_existing_file_refused(tmp_path, capsys):
     assert f"{path} already exists" in capsys.readouterr().err
 
 
+# req: connect, env, export, file
+def test_a_path_that_cannot_be_created_is_a_message(tmp_path, capsys):
+    _save("warehouse")
+    path = tmp_path / "missing" / "c.env"
+    assert export_env.main([str(path)]) == 1
+    assert capsys.readouterr().err.strip() == f"cannot write {path}: No such file or directory"
+
+
 # req: connect, env, export, locked
 def test_locked_left_out(tmp_path, capsys):
     _save("warehouse")
