@@ -21,6 +21,27 @@ A GraphQL connection's **Secret** is stored the same way. The access token an
 OAuth sign-in returns is never stored: it is kept in memory and fetched again
 after a restart ([specs/graphql.md](../specs/graphql.md#connection)).
 
+## Exporting connections
+
+`queryview export-env <file>`, run on the machine that holds the data directory, writes
+the saved connections to a new file as the
+[environment variables](./connect.md#environment-connections) the server reads.
+<!-- req: connect, env, export -->
+
+```
+queryview export-env connections.env
+```
+
+- **Passwords are in the file in plain text.** It is created readable by you alone, and
+  an existing file is never overwritten.
+- A [locked](./connect.md#locked-connections) connection is left out, and the command
+  names the ones it skipped.
+- The saved connections stay. Delete them on the Connect page before starting with the
+  file, or each name clashes.
+
+There is no button or agent tool for this: QueryView has no login, so only someone
+already on the machine can export.
+
 ## The agent never reads credentials
 
 - The agent's tools return a connection's name, type, scope, creator and settings, never

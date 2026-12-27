@@ -84,3 +84,10 @@ def test_a_bad_connection_in_dotenv_stops_before_serving(started, tmp_path, monk
         run([])
     assert e.value.code == 2 and started == []
     assert "QV_CONNECTION_0_TYPE: unknown connection type" in capsys.readouterr().err
+
+
+def test_export_env_writes_the_file_and_serves_nothing(started, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as e:
+        run(["export-env", str(tmp_path / "c.env")])
+    assert e.value.code == 0 and started == []

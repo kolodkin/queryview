@@ -233,6 +233,26 @@ async def list_connections() -> list[dict[str, Any]]:
         ]
 
 
+async def exportable_connections() -> tuple[list[StoredConnection], list[str], list[str]]:
+    """For `queryview export-env`: the saved connections that are neither locked
+    nor unreadable, then the names of the locked and of the unreadable ones,
+    each most-recently-active first."""
+    await _ensure_schema()
+    stored: list[StoredConnection] = []
+    locked: list[str] = []
+    unreadable: list[str] = []
+    async with AsyncSession(_engine_for_db()) as s:
+        rows = await s.exec(select(Connection).order_by(col(Connection.last_active_at).desc()))
+        for row in rows.all():
+            if row.lock_hash is not None:
+                locked.append(row.name)
+            elif (conn := _row_to_stored(row)) is None:
+                unreadable.append(row.name)
+            else:
+                stored.append(conn)
+    return stored, locked, unreadable
+
+
 async def list_connection_names() -> list[str]:
     """All saved connection names, most-recently-active first."""
     return [c["name"] for c in await list_connections()]

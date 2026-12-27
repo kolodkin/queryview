@@ -72,6 +72,19 @@ read once at startup.
   registered, the skip is logged, and the saved card carries `env_skipped`, the skipped
   `NAME` variable. <!-- req: connect, env, clash, skipped -->
 
+`queryview export-env <file>` writes the saved connections out as those variables
+([creds.md](../user_guide/creds.md#exporting-connections)). It is a command, not a route
+or an agent tool: the app has no login, and whoever runs it already holds the data folder
+and its key.
+
+- The file holds one `QV_CONNECTION_<n>_<FIELD>='value'` line per field and loads as the
+  `.env` the server reads. It is created with mode 600, and an existing file is left alone.
+  <!-- req: connect, env, export, file -->
+- A locked connection is left out of the file entirely and named on the terminal.
+  <!-- req: connect, env, export, locked -->
+- So is one whose config no longer decrypts, and one holding a value with `${`, which a
+  `.env` file would expand. <!-- req: connect, env, export, unreadable -->
+
 ## Locked connections
 
 A request on a session whose active connection is

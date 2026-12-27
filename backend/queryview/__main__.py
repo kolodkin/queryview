@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import uvicorn
 from dotenv import load_dotenv
 
+from . import export_env
 from .env_connections import EnvConnectionError, read
 from .serving import port_of, port_parser
 
@@ -14,7 +16,12 @@ from .serving import port_of, port_parser
 def run(argv: list[str] | None = None) -> None:
     """Serve the app: with the built frontend, or the API alone beside a
     frontend dev server. A `.env` in the working folder fills in variables the
-    shell left unset; a reloading server's workers inherit them."""
+    shell left unset; a reloading server's workers inherit them.
+    `queryview export-env <file>` writes the saved connections out instead."""
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["export-env"]:
+        load_dotenv(".env")  # DATA_DIR and DB_ENCRYPTION_KEY may be set there
+        sys.exit(export_env.main(argv[1:]))
     parser = port_parser("queryview")
     parser.add_argument("--host", default="0.0.0.0", help="listen address (default: every interface)")
     parser.add_argument("--api-only", action="store_true", help="serve the API without the built frontend")
