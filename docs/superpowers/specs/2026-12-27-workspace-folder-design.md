@@ -89,6 +89,11 @@ Our calls, for the user to check:
   git reports unmerged shows as "in conflict" and is not opened or run.
 - **Sync with uncommitted changes** under the workspace's three folders is
   refused, naming the items: save or discard them first.
+- **History and restore are for dashboards only**, as today. Hooks and
+  scripts can get them later.
+- **Hooks and scripts now merge like dashboards.** Today one that differs
+  from the repo's copy stays as it is, unreported (`_merge_hooks`); with git
+  doing the merge it is merged, or is a conflict.
 - **A failed push** leaves the commits in the folder. The workspace shows as
   unsynced and the next Sync pushes them.
 - **A broken file** (unparsable `meta.yaml`, a missing file) lists the item
@@ -191,6 +196,7 @@ Our calls, for the user to check:
   unsynced repo show in the workspace list.
 - Whether the MCP workspace tools expose the two settings, and whether MCP
   gets tools to list a conflict's items.
-- What replaces `commit_sha` in the list responses, if the UI still needs a
-  per-item "changed" mark (git's status of the item's paths).
+- What replaces `commit_sha` in the dashboard list. The UI uses it twice
+  (`DashboardView.tsx`): the "not in git" tag, and the current revision in
+  the history panel. Git's status and log of the item's paths give both.
 - The exact git commands for the checks.
