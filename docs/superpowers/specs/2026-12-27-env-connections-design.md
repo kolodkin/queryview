@@ -1,0 +1,79 @@
+# Connections from environment variables: design
+
+## Intent
+
+Connections come today only from the app database (saved) or from a tab or the
+agent (session). An operator also wants to hand QueryView its connections
+through the environment, so a deployment needs no clicking and keeps its
+passwords out of the app's data directory.
+
+## Goals
+
+- Define connections with numbered environment variables, one variable per field.
+- Same validation and messages as the Connect form.
+- Nothing about them is written to disk.
+
+Non-goals: the viewer server (it keeps its YAML file); reloading variables
+without a restart; locking an environment connection.
+
+## Approaches
+
+1. **In memory, next to the agent's connections (picked).** Smallest change;
+   the password stays only in the environment.
+2. Copied into the database at startup. Puts the password on disk, leaves the
+   connection behind when the variable goes, undoes page edits on restart.
+3. A new read-only kind everywhere. Cleanest to explain, most code.
+
+The user picked 1, then tightened it: an environment connection cannot be
+deleted.
+
+## Design
+
+**Variables** (decided by the user):
+
+```
+QUERYVIEW_CONNECTION_0_NAME=warehouse
+QUERYVIEW_CONNECTION_0_TYPE=clickhouse
+QUERYVIEW_CONNECTION_0_HOST=db.example.internal
+QUERYVIEW_CONNECTION_0_PORT=8443
+QUERYVIEW_CONNECTION_0_PASSWORD=...
+```
+
+- `<n>` numbers the connections; gaps are allowed.
+- `NAME` and `TYPE` are fixed. `TYPE` picks the driver, and every other field
+  (lowercased) goes to that driver's parser as its config, password included.
+- `READ_ONLY` takes `true` or `false`; it is the one value converted from text.
+
+**Startup.** Variables are read once, when the app starts. Each group becomes a
+dict and goes through `parse_driver_config`, the way the viewer server's YAML
+connections do (`backend/queryview/server/config.py`).
+
+- A missing name, unknown type, invalid or unknown field, or a name used twice
+  stops the server with a message naming the variable, never its value.
+- No connection test: a database that is down does not stop the server.
+- A name already used by a saved connection: the environment one is skipped
+  with a logged warning and the saved one stays (decided by the user).
+
+**Where it lives.** In memory, in the process-wide group the agent's
+connections use, with `created_by: "env"`. Every tab and the agent see it and
+can query it.
+
+**What it cannot do** (decided by the user: no delete; the rest follows):
+
+- Not deleted, from the Connect page or by the agent's `remove_connection`.
+  Removing one means unsetting its variables and restarting.
+- Not saved or edited: saving would move it into the database.
+- Not locked: the lock is a column on the saved row, which it does not have.
+  `lock_connection` already refuses it.
+
+**Connect page.** The card shows an "env" badge where the agent badge goes, and
+no delete, save, edit or lock control.
+
+## Left to the builder
+
+- Where the reader lives and how the startup error surfaces.
+- Pages to update: `docs/user_guide/connect.md`, `docs/user_guide/creds.md`,
+  `docs/user_guide/workspace.md` (it says connections are not in environment
+  variables), the matching spec pages, the agent's `list_connections` doc
+  (`created_by` gains `"env"`), `CHANGELOG.md`.
+- Tests per the `vmodel` skill.
