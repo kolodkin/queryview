@@ -67,9 +67,8 @@ can query it.
 - Not locked: the lock is a column on the saved row, which it does not have.
   `lock_connection` already refuses it.
 
-**Connect page.** The card shows an icon marking it as coming from the
-environment (decided by the user), where the agent badge goes, with the
-tooltip "From environment variables", and
+**Connect page.** The card shows an "env" badge where the agent badge goes
+(decided by the user: the badge is enough, no separate icon), and
 no delete, save, edit or lock control.
 
 A saved connection whose name made an environment one be skipped shows a
