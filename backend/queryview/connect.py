@@ -421,6 +421,9 @@ class _SessionConn:
 # See docs/user_guide/connect.md#session-connections.
 _session_conns: dict[str, dict[str, _SessionConn]] = {}
 AGENT_CONNS = ""
+# Saved connection name -> the `QV_CONNECTION_<n>_NAME` it kept an environment
+# connection from registering under (docs/specs/connect.md, "Environment connections").
+env_skipped: dict[str, str] = {}
 
 
 def _conns_of(sid: str) -> dict[str, _SessionConn]:
@@ -430,6 +433,14 @@ def _conns_of(sid: str) -> dict[str, _SessionConn]:
 
 def _session_conn(sid: str, name: str) -> _SessionConn | None:
     return _conns_of(sid).get(name)
+
+
+def _env_refusal(name: str) -> dict[str, Any] | None:
+    """Why an environment connection is neither removed nor saved, or None for any other."""
+    sc = _session_conns.get(AGENT_CONNS, {}).get(name)
+    if sc is None or sc.created_by != "env":
+        return None
+    return {"ok": False, "message": f'"{name}" comes from environment variables; unset them and restart to remove it'}
 
 
 async def _resolve(sid: str, name: str) -> tuple[str, DriverConfig] | None:
@@ -830,8 +841,8 @@ async def delete_connection(sid: str, name: str, passphrase: str) -> dict[str, A
 
 
 async def list_connections_for(sid: str) -> list[dict[str, Any]]:
-    """This session's connections and the agent's, then the saved ones, each
-    tagged with its scope and creator."""
+    """This session's connections, the agent's and the environment's, then the
+    saved ones, each tagged with its scope and creator."""
     own = [
         {
             "name": n,
@@ -844,7 +855,15 @@ async def list_connections_for(sid: str) -> list[dict[str, Any]]:
         }
         for n, c in _conns_of(sid).items()
     ]
-    return own + [{**c, "scope": "saved", "created_by": "user"} for c in await list_connections()]
+    return own + [
+        {
+            **c,
+            "scope": "saved",
+            "created_by": "user",
+            **({"env_skipped": env_skipped[c["name"]]} if c["name"] in env_skipped else {}),
+        }
+        for c in await list_connections()
+    ]
 
 
 async def agent_connections_for(sid: str) -> list[dict[str, Any]]:
@@ -900,6 +919,8 @@ async def save_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Make this session's session connection, or the agent's, a saved one, same
     name and config; the tabs on it keep working, as the name now resolves to the row."""
     owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
+    if owner == AGENT_CONNS and (refused := _env_refusal(name)) is not None:
+        return refused
     # Taken out before the write: a second save or a removal at once finds none.
     sc = _session_conns.get(owner, {}).pop(name, None)
     if sc is None:
@@ -920,6 +941,8 @@ async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Drop the session's connection `name`, or the agent's, disconnecting
     every session on it."""
     owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
+    if owner == AGENT_CONNS and (refused := _env_refusal(name)) is not None:
+        return refused
     if _session_conns.get(owner, {}).pop(name, None) is None:
         return {"ok": False, "message": f'no session connection named "{name}"'}
     remote.notify_all({"type": "connections"})

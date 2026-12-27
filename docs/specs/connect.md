@@ -62,6 +62,15 @@ read once at startup.
 - A missing name or type, an unknown type or field, a field the driver refuses, a name used
   twice or a variable not of that form stops the server before it listens. The message
   names the variable, never a value. <!-- req: connect, env, startup, invalid -->
+- An environment connection is registered without being connected to: a database that is
+  down does not stop the server. <!-- req: connect, env, startup, no test -->
+- It lives in memory beside the agent's connections, `created_by: "env"`: every session and
+  the agent resolve it, and no row is written. <!-- req: connect, env, memory -->
+- Deleting it, the agent's `remove_connection`, saving it, locking it and connecting the
+  form under its name are refused. <!-- req: connect, env, fixed -->
+- A saved connection of the same name keeps the name: the environment one is not
+  registered, the skip is logged, and the saved card carries `env_skipped`, the skipped
+  `NAME` variable. <!-- req: connect, env, clash, skipped -->
 
 ## Locked connections
 

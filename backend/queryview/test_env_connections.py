@@ -4,9 +4,20 @@ validation, and the faults that stop startup (docs/specs/connect.md,
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Coroutine
+from typing import Any, TypeVar
+
 import pytest
 
-from queryview.env_connections import EnvConnectionError, read
+from queryview import connect, sessions
+from queryview.connect import AGENT_CONNS
+from queryview.drivers.clickhouse import ChConfig
+from queryview.drivers.duckdb import DuckConfig
+from queryview.env_connections import EnvConnectionError, read, register
+from queryview.mcp_server import list_connections, remove_connection
+
+T = TypeVar("T")
 
 CH = {
     "QV_CONNECTION_0_NAME": "warehouse",
@@ -72,3 +83,89 @@ def test_fault_names_the_variable_never_a_value(environ, message):
         read(environ)
     assert str(e.value) == message
     assert "s3cret" not in str(e.value)
+
+
+# --- Served from memory ---------------------------------------------------
+
+REFUSED = '"warehouse" comes from environment variables; unset them and restart to remove it'
+
+
+def _run(coro: Coroutine[Any, Any, T]) -> T:
+    return asyncio.run(coro)
+
+
+def _forget() -> None:
+    connect._session_conns.get(AGENT_CONNS, {}).pop("warehouse", None)
+    connect.env_skipped.clear()
+
+
+@pytest.fixture
+def sid():
+    """A session on a server that registered CH; nothing of it outlives the test."""
+    _forget()
+    _run(register(CH))
+    yield _run(sessions.create_session()).id
+    _forget()
+
+
+def _cards(sid: str) -> list[dict[str, Any]]:
+    return [c for c in _run(connect.list_connections_for(sid)) if c["name"] == "warehouse"]
+
+
+# req: connect, env, startup, no test
+# req: connect, env, memory
+def test_registered_without_connecting(sid):
+    [c] = _cards(sid)  # db.example.internal answers nobody
+    assert (c["scope"], c["created_by"], c["locked"]) == ("session", "env", False)
+    assert "warehouse" not in _run(connect.list_connection_names())
+
+
+# req: connect, env, memory
+def test_the_agent_lists_it(sid):
+    listed = _run(list_connections(sid))["connections"]
+    assert [c["created_by"] for c in listed if c["name"] == "warehouse"] == ["env"]
+
+
+# req: connect, env, fixed
+def test_cannot_be_deleted(sid):
+    assert _run(connect.delete_connection(sid, "warehouse", "")) == {"ok": False, "message": REFUSED}
+    assert len(_cards(sid)) == 1
+
+
+# req: connect, env, fixed
+def test_agent_cannot_remove(sid):
+    assert _run(remove_connection("warehouse")) == {"ok": False, "message": REFUSED}
+    assert len(_cards(sid)) == 1
+
+
+# req: connect, env, fixed
+def test_cannot_be_saved(sid):
+    assert _run(connect.save_session_connection(sid, "warehouse")) == {"ok": False, "message": REFUSED}
+    assert "warehouse" not in _run(connect.list_connection_names())
+
+
+# req: connect, env, fixed
+def test_cannot_be_locked(sid):
+    assert not _run(connect.lock_connection(sid, "warehouse", "passphrase"))["ok"]
+    assert _cards(sid)[0]["locked"] is False
+
+
+# req: connect, env, fixed
+def test_form_connect_under_its_name_refused(sid, tmp_path):
+    r = _run(connect.connect_new(sid, "warehouse", DuckConfig(str(tmp_path / "w.duckdb")), "duckdb", new=True))
+    assert not r["ok"]
+    assert "warehouse" not in _run(connect.list_connection_names())
+
+
+# req: connect, env, clash, skipped
+def test_saved_namesake_wins(caplog):
+    _forget()
+    _run(connect._save_active_connection("warehouse", ChConfig("h", 8123, "u", "p"), "clickhouse"))
+    try:
+        _run(register(CH))
+        [c] = _cards(_run(sessions.create_session()).id)
+        assert (c["scope"], c["env_skipped"]) == ("saved", "QV_CONNECTION_0_NAME")
+        assert "QV_CONNECTION_0_NAME" in caplog.text and "s3cret" not in caplog.text
+    finally:
+        _forget()
+        _run(connect.delete_connection("", "warehouse", ""))

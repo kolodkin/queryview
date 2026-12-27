@@ -6,18 +6,21 @@ the variable, never a value."""
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .connect import parse_driver_config
+from . import connect
+from .connect import AGENT_CONNS, _SessionConn, parse_driver_config
 from .drivers import DRIVERS
 from .drivers.base import DriverConfig
 
 PREFIX = "QV_CONNECTION_"
 _VARIABLE = re.compile(r"QV_CONNECTION_(\d+)_([A-Z0-9_]+)")
 _BOOLEANS = {"true": True, "false": False}
+log = logging.getLogger("queryview.env_connections")
 
 
 class EnvConnectionError(Exception):
@@ -75,3 +78,17 @@ def read(environ: Mapping[str, str]) -> list[EnvConnection]:
         first[conn.name] = index
         found.append(conn)
     return found
+
+
+async def register(environ: Mapping[str, str]) -> None:
+    """Put the environment's connections beside the agent's, unconnected. A
+    saved connection keeps its name: the environment one is skipped."""
+    saved = set(await connect.list_connection_names())
+    for conn in read(environ):
+        if conn.name in saved:
+            variable = f"{PREFIX}{conn.index}_NAME"
+            connect.env_skipped[conn.name] = variable
+            log.warning("%s skipped: a saved connection already has this name", variable)
+            continue
+        entry = _SessionConn(conn.type, conn.config, "env", connect._now_ms())
+        connect._session_conns.setdefault(AGENT_CONNS, {})[conn.name] = entry

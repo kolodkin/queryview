@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import os
+
 import uvicorn
 from dotenv import load_dotenv
 
+from .env_connections import EnvConnectionError, read
 from .serving import port_of, port_parser
 
 
@@ -18,6 +21,10 @@ def run(argv: list[str] | None = None) -> None:
     parser.add_argument("--reload", action="store_true", help="restart on code changes (development)")
     args = parser.parse_args(argv)
     load_dotenv(".env")
+    try:
+        read(os.environ)  # the app registers them; a fault is reported here, before it serves
+    except EnvConnectionError as e:
+        parser.error(str(e))
     # Named, not built here: a reloading server re-imports its app by name.
     factory = "queryview.app:create_api_app" if args.api_only else "queryview.app:create_app"
     uvicorn.run(factory, factory=True, host=args.host, port=port_of(args), reload=args.reload)
