@@ -73,9 +73,6 @@ version, anything else the patch version.
 
 ### Removed
 
-- **Breaking:** the viewer server is gone: the `queryview-server` command, its
-  page and its `QV_CONFIG` file. Share a dashboard as a **Snapshot**, or run
-  the app itself.
 - **Breaking:** the `new_connection` MCP tool. Call `add_connection`, then a
   `new_*` tool naming the connection.
 
