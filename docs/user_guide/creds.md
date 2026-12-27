@@ -34,19 +34,18 @@ queryview export-env connections.env
 
 - **Passwords are in the file in plain text.** It is created readable by you alone, and
   an existing file is never overwritten.
-- A [locked](./connect.md#locked-connections) connection is left out, and the command
-  names the ones it skipped.
+- A [locked](./connect.md#locked-connections) connection is left out, and so is one with
+  a value such a file would change (one holding `${`). The command names each one skipped.
 - The saved connections stay. Delete them on the Connect page before starting with the
   file, or each name clashes.
 - Use the file as the `.env` in the folder the server starts in. It is not a Docker
   `--env-file` or a shell script: values are quoted, and one may span lines.
-- A connection whose values such a file would change (one holding `${`) is skipped and
-  named too.
 - The database you picked on a connection that lists them all is not in the file: set
   `DATABASE` on it if a hook or dashboard relies on that pick.
 
-There is no button or agent tool for this: QueryView has no login, so only someone
-already on the machine can export.
+**Why a command:** QueryView has no login, so a button or agent tool would hand every
+password to whoever reaches the port. Whoever runs the command already holds the data
+directory and its key.
 
 ## The agent never reads credentials
 

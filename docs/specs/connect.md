@@ -75,9 +75,8 @@ read once at startup.
   one, on its `DATABASE`. <!-- req: connect, env, hooks -->
 
 `queryview export-env <file>` writes the saved connections out as those variables
-([creds.md](../user_guide/creds.md#exporting-connections)). It is a command, not a route
-or an agent tool: the app has no login, and whoever runs it already holds the data folder
-and its key.
+([creds.md](../user_guide/creds.md#exporting-connections), which says why it is a command
+and not a route).
 
 - The file holds one `QV_CONNECTION_<n>_<FIELD>='value'` line per field and loads as the
   `.env` the server reads. It is created with mode 600, and an existing file is left alone.
