@@ -109,7 +109,6 @@ queryview export-env connections.env
 
 - Where the reader lives and how the startup error surfaces.
 - Pages to update: `docs/user_guide/connect.md`, `docs/user_guide/creds.md`,
-  `docs/user_guide/workspace.md` (it says connections are not in environment
-  variables), the matching spec pages, the agent's `list_connections` doc
-  (`created_by` gains `"env"`), `CHANGELOG.md`.
+  the matching spec pages, the agent's `list_connections` doc (`created_by`
+  gains `"env"`), `CHANGELOG.md`.
 - Tests per the `vmodel` skill.
