@@ -52,7 +52,8 @@ connections do (`backend/queryview/server/config.py`).
   stops the server with a message naming the variable, never its value.
 - No connection test: a database that is down does not stop the server.
 - A name already used by a saved connection: the environment one is skipped
-  with a logged warning and the saved one stays (decided by the user).
+  and the saved one stays. The skip is logged and shown on the Connect page
+  (decided by the user: a log line alone is not enough).
 
 **Where it lives.** In memory, in the process-wide group the agent's
 connections use, with `created_by: "env"`. Every tab and the agent see it and
@@ -68,6 +69,12 @@ can query it.
 
 **Connect page.** The card shows an "env" badge where the agent badge goes, and
 no delete, save, edit or lock control.
+
+A saved connection whose name made an environment one be skipped shows a
+warning icon on its card. Its tooltip says which variable was skipped, e.g.
+"QUERYVIEW_CONNECTION_2_NAME has this name and was skipped; rename or delete
+one of them and restart". The icon stays until a restart finds no clash.
+Where the icon sits and its wording are the builder's call.
 
 ## Left to the builder
 
