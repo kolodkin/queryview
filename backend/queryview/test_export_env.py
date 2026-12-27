@@ -127,6 +127,18 @@ def test_says_what_it_wrote(tmp_path, capsys):
     assert "Use it as the .env in the server's working folder; it is not a Docker or shell env file." in out
 
 
+# req: connect, env, export, picked database
+def test_names_a_connection_whose_picked_database_is_not_kept(tmp_path, capsys):
+    _save("warehouse")
+    _sql("UPDATE connections SET database = 'sales_reporting' WHERE name = ?", "warehouse")
+    path = tmp_path / "c.env"
+    assert export_env.main([str(path)]) == 0
+    assert _exported(path)["warehouse"].config.database == ""
+    assert "The picked database is not exported (set DATABASE where a hook or dashboard needs it): warehouse" in (
+        capsys.readouterr().out
+    )
+
+
 # req: connect, env, export, file
 def test_nothing_to_export(tmp_path, capsys, monkeypatch):
     async def none():

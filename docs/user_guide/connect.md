@@ -238,6 +238,9 @@ QV_CONNECTION_0_PASSWORD=...
 - Its card has an `env` badge and no **💾**, **✎**, lock or **✕**: to change or remove it,
   change its variables and restart. Every tab and the agent can open it.
   <!-- req: connect, env, card -->
+- It cannot be [locked](#locked-connections), so the agent and
+  [hooks](./hooks.md) can always use it. Keep a connection the agent must not reach as a
+  locked saved one.
 - A saved connection that already has the name keeps it. Its card then shows **⚠**,
   naming the variable that was skipped: rename or delete one of the two and restart.
   <!-- req: connect, env, clash -->

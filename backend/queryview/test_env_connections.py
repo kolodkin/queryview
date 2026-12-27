@@ -76,6 +76,8 @@ FORM = "expected QV_CONNECTION_<number>_<FIELD>"
         ({"QV_CONNECTION_NAME": "x"}, f"QV_CONNECTION_NAME: {FORM}"),
         ({"QV_CONNECTION_0": "x"}, f"QV_CONNECTION_0: {FORM}"),
         ({"QV_CONNECTION_0_host": "x"}, f"QV_CONNECTION_0_host: {FORM}"),
+        ({**CH, "QV_CONNECTION_00_NAME": "x"}, f"QV_CONNECTION_00_NAME: {FORM}"),
+        ({f"QV_CONNECTION_{'9' * 5000}_NAME": "x"}, f"QV_CONNECTION_{'9' * 5000}_NAME: {FORM}"),
     ],
 )
 def test_fault_names_the_variable_never_a_value(environ, message):

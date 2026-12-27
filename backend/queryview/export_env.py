@@ -66,6 +66,10 @@ def main(argv: list[str]) -> int:
         ("Skipped locked", locked),
         ("Skipped unreadable", unreadable),
         ("Skipped (a .env file would change a value)", changed),
+        (
+            "The picked database is not exported (set DATABASE where a hook or dashboard needs it)",
+            [c.name for c in conns if c.database and not getattr(c.config, "database", c.database)],
+        ),
     ):
         if names:
             print(f"{label}: {', '.join(names)}")

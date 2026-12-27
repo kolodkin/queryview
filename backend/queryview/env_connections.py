@@ -18,7 +18,8 @@ from .drivers import DRIVERS
 from .drivers.base import DriverConfig
 
 PREFIX = "QV_CONNECTION_"
-_VARIABLE = re.compile(r"QV_CONNECTION_(\d+)_([A-Z0-9_]+)")
+# No leading zero: `01` and `1` would otherwise be one connection, one value lost.
+_VARIABLE = re.compile(r"QV_CONNECTION_(0|[1-9]\d{0,8})_([A-Z0-9_]+)")
 _BOOLEANS = {"true": True, "false": False}
 log = logging.getLogger("queryview.env_connections")
 

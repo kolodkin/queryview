@@ -53,8 +53,8 @@ within the session's [query timeout](../user_guide/queryview.md#query-timeout).
 Connections also come from [environment variables](../user_guide/connect.md#environment-connections),
 read once at startup.
 
-- A variable is `QV_CONNECTION_<n>_<FIELD>`. The variables sharing a number make one
-  connection, gaps in the numbers allowed: `NAME` and `TYPE` are its name and driver, and
+- A variable is `QV_CONNECTION_<n>_<FIELD>`, `<n>` written without a leading zero. The
+  variables sharing a number make one connection, gaps in the numbers allowed: `NAME` and `TYPE` are its name and driver, and
   every other field, lower-cased, goes to that driver's check as the form's does.
   <!-- req: connect, env, variables, grouped -->
 - `READ_ONLY` takes `true` or `false`, the one value converted from text.
@@ -87,6 +87,8 @@ and its key.
 - So is one whose config no longer decrypts, and one holding a value a `.env` file would
   change: `${` is expanded, a carriage return read as a newline.
   <!-- req: connect, env, export, unreadable -->
+- The database picked on a connection that lists them all is not exported; the command
+  names such a connection. <!-- req: connect, env, export, picked database -->
 
 ## Locked connections
 

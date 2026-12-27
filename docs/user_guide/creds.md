@@ -42,6 +42,8 @@ queryview export-env connections.env
   `--env-file` or a shell script: values are quoted, and one may span lines.
 - A connection whose values such a file would change (one holding `${`) is skipped and
   named too.
+- The database you picked on a connection that lists them all is not in the file: set
+  `DATABASE` on it if a hook or dashboard relies on that pick.
 
 There is no button or agent tool for this: QueryView has no login, so only someone
 already on the machine can export.
