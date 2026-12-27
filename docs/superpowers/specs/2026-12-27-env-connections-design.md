@@ -39,6 +39,8 @@ QV_CONNECTION_0_PORT=8443
 QV_CONNECTION_0_PASSWORD=...
 ```
 
+- The prefix is `QV_CONNECTION_`: `QV_` matches the viewer server's
+  `QV_CONFIG`, and `CONNECTION` is spelled out as the Connect page has it.
 - `<n>` numbers the connections; gaps are allowed.
 - `NAME` and `TYPE` are fixed. `TYPE` picks the driver, and every other field
   (lowercased) goes to that driver's parser as its config, password included.
