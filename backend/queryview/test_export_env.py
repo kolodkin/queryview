@@ -106,13 +106,14 @@ def test_unreadable_skipped(tmp_path, capsys):
 
 
 # req: connect, env, export, unreadable
-def test_a_value_dotenv_would_expand_is_skipped(tmp_path, capsys):
+@pytest.mark.parametrize("password", ["pre${HOME}post", "line\rreturn"])
+def test_a_value_dotenv_would_change_is_skipped(tmp_path, capsys, password):
     _save("warehouse")
-    _save("expands", "pre${HOME}post")
+    _save("expands", password)
     path = tmp_path / "c.env"
     assert export_env.main([str(path)]) == 0
     assert "expands" not in path.read_text() and "warehouse" in _exported(path)
-    assert "Skipped (a value holds ${, which a .env file expands): expands" in capsys.readouterr().out
+    assert "Skipped (a .env file would change a value): expands" in capsys.readouterr().out
 
 
 # req: connect, env, export, file
@@ -123,6 +124,7 @@ def test_says_what_it_wrote(tmp_path, capsys):
     out = capsys.readouterr().out
     assert f"to {path}. Passwords are in plain text." in out
     assert "The saved copies remain: delete them on the Connect page" in out
+    assert "Use it as the .env in the server's working folder; it is not a Docker or shell env file." in out
 
 
 # req: connect, env, export, file

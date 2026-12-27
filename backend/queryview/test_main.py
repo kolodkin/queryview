@@ -8,7 +8,7 @@ import os
 import pytest
 import uvicorn
 
-from queryview import serving
+from queryview import export_env, serving
 from queryview.__main__ import run
 
 
@@ -86,8 +86,10 @@ def test_a_bad_connection_in_dotenv_stops_before_serving(started, tmp_path, monk
     assert "QV_CONNECTION_0_TYPE: unknown connection type" in capsys.readouterr().err
 
 
-def test_export_env_writes_the_file_and_serves_nothing(started, tmp_path, monkeypatch):
+def test_export_env_runs_the_export_and_serves_nothing(started, tmp_path, monkeypatch):
+    asked: list[list[str]] = []
+    monkeypatch.setattr(export_env, "main", lambda argv: asked.append(argv) or 3)
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit) as e:
-        run(["export-env", str(tmp_path / "c.env")])
-    assert e.value.code == 0 and started == []
+        run(["export-env", "c.env"])
+    assert (e.value.code, asked, started) == (3, [["c.env"]], [])

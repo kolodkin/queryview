@@ -28,9 +28,10 @@ def _fields(conn: StoredConnection) -> dict[str, object]:
     return {"name": conn.name, "type": conn.type, **DRIVERS[conn.type].config_to_dict(conn.config)}
 
 
-def _expands(conn: StoredConnection) -> bool:
-    """Whether a `.env` reader would rewrite one of its values: `${…}` is expanded even when quoted."""
-    return any("${" in str(v) for v in _fields(conn).values())
+def _changed(conn: StoredConnection) -> bool:
+    """Whether a `.env` reader would rewrite one of its values: `${…}` is
+    expanded even when quoted, and a carriage return is read as a newline."""
+    return any("${" in str(v) or "\r" in str(v) for v in _fields(conn).values())
 
 
 def env_lines(conns: list[StoredConnection]) -> list[str]:
@@ -48,8 +49,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("file", help="the file to create; an existing one is not overwritten")
     path = parser.parse_args(argv).file
     stored, locked, unreadable = asyncio.run(connect.exportable_connections())
-    conns = [c for c in stored if not _expands(c)]
-    expanding = [c.name for c in stored if _expands(c)]
+    conns = [c for c in stored if not _changed(c)]
+    changed = [c.name for c in stored if _changed(c)]
     if conns:
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -64,7 +65,7 @@ def main(argv: list[str]) -> int:
     for label, names in (
         ("Skipped locked", locked),
         ("Skipped unreadable", unreadable),
-        ("Skipped (a value holds ${, which a .env file expands)", expanding),
+        ("Skipped (a .env file would change a value)", changed),
     ):
         if names:
             print(f"{label}: {', '.join(names)}")
@@ -72,4 +73,5 @@ def main(argv: list[str]) -> int:
         print(
             "The saved copies remain: delete them on the Connect page, or each exported name clashes at the next start."
         )
+        print("Use it as the .env in the server's working folder; it is not a Docker or shell env file.")
     return 0

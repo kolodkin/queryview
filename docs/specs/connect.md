@@ -71,6 +71,8 @@ read once at startup.
 - A saved connection of the same name keeps the name: the environment one is not
   registered, the skip is logged, and the saved card carries `env_skipped`, the skipped
   `NAME` variable. <!-- req: connect, env, clash, skipped -->
+- A [hook's](./hooks.md) `query` resolves an environment connection as it does a saved
+  one, on its `DATABASE`. <!-- req: connect, env, hooks -->
 
 `queryview export-env <file>` writes the saved connections out as those variables
 ([creds.md](../user_guide/creds.md#exporting-connections)). It is a command, not a route
@@ -82,8 +84,9 @@ and its key.
   <!-- req: connect, env, export, file -->
 - A locked connection is left out of the file entirely and named on the terminal.
   <!-- req: connect, env, export, locked -->
-- So is one whose config no longer decrypts, and one holding a value with `${`, which a
-  `.env` file would expand. <!-- req: connect, env, export, unreadable -->
+- So is one whose config no longer decrypts, and one holding a value a `.env` file would
+  change: `${` is expanded, a carriage return read as a newline.
+  <!-- req: connect, env, export, unreadable -->
 
 ## Locked connections
 

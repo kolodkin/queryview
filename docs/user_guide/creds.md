@@ -38,6 +38,10 @@ queryview export-env connections.env
   names the ones it skipped.
 - The saved connections stay. Delete them on the Connect page before starting with the
   file, or each name clashes.
+- Use the file as the `.env` in the folder the server starts in. It is not a Docker
+  `--env-file` or a shell script: values are quoted, and one may span lines.
+- A connection whose values such a file would change (one holding `${`) is skipped and
+  named too.
 
 There is no button or agent tool for this: QueryView has no login, so only someone
 already on the machine can export.

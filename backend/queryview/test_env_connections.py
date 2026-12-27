@@ -157,6 +157,18 @@ def test_form_connect_under_its_name_refused(sid, tmp_path):
     assert "warehouse" not in _run(connect.list_connection_names())
 
 
+# req: connect, env, hooks
+def test_a_hook_resolves_it_like_a_saved_one():
+    _forget()
+    environ = {**CH, "QV_CONNECTION_0_DATABASE": "sales_reporting"}
+    _run(register(environ))
+    try:
+        target = _run(connect.saved_target("warehouse", None))
+        assert target == ("clickhouse", read(environ)[0].config, "sales_reporting")
+    finally:
+        _forget()
+
+
 # req: connect, env, clash, skipped
 def test_saved_namesake_wins(caplog):
     _forget()

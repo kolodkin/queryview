@@ -502,17 +502,23 @@ async def connection_target(
 
 
 async def saved_target(name: str, database: str | None) -> tuple[str, DriverConfig, str | None] | tuple[str, str]:
-    """`connection_target` for a saved connection with no session, as a hook
-    runs it: a locked connection is refused, since no tab can unlock it here."""
-    stored = await _connection_by_name(name)
-    if stored is None:
-        return "unknown", f'unknown connection "{name}"'
-    if await _lock_hash_of(name) is not None:
-        return "locked", f'connection "{name}" is locked'
-    database = database or stored.database or getattr(stored.config, "database", None) or None
-    if DRIVERS[stored.type].requires_database and not database:
+    """`connection_target` for a saved or environment connection with no
+    session, as a hook runs it: a locked connection is refused, since no tab
+    can unlock it here."""
+    env = _session_conns.get(AGENT_CONNS, {}).get(name)
+    if env is not None and env.created_by == "env":
+        conn_type, config, picked = env.type, env.config, None
+    else:
+        stored = await _connection_by_name(name)
+        if stored is None:
+            return "unknown", f'unknown connection "{name}"'
+        if await _lock_hash_of(name) is not None:
+            return "locked", f'connection "{name}" is locked'
+        conn_type, config, picked = stored.type, stored.config, stored.database
+    database = database or picked or getattr(config, "database", None) or None
+    if DRIVERS[conn_type].requires_database and not database:
         return "failed", f'no database selected on "{name}"'
-    return stored.type, stored.config, database
+    return conn_type, config, database
 
 
 def parse_driver_config(body: dict[str, Any]) -> tuple[str, DriverConfig | None, str | None]:
