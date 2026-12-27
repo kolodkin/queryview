@@ -11,6 +11,10 @@ version, anything else the patch version.
 
 ### Added
 
+- Connections from environment variables: `QV_CONNECTION_<n>_<FIELD>`
+  (`QV_CONNECTION_0_NAME`, `QV_CONNECTION_0_TYPE`, `QV_CONNECTION_0_HOST`, …) define
+  connections read at startup and kept in memory only. See
+  [connect.md](./docs/user_guide/connect.md#environment-connections).
 - Explorer: a **Where** box beside **Order by** filters the table's rows by a
   condition you type (`total > 100`, or `n.source = 'inferred'` on Neo4j). The
   URL carries it; opened from a link, it waits for Enter. See

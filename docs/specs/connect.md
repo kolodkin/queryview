@@ -48,6 +48,21 @@ within the session's [query timeout](../user_guide/queryview.md#query-timeout).
 - **Test** and connecting both refuse a root with a comma, which DuckDB reads as a list.
   <!-- req: connect, folder, comma -->
 
+## Environment connections
+
+Connections also come from [environment variables](../user_guide/connect.md#environment-connections),
+read once at startup.
+
+- A variable is `QV_CONNECTION_<n>_<FIELD>`. The variables sharing a number make one
+  connection, gaps in the numbers allowed: `NAME` and `TYPE` are its name and driver, and
+  every other field, lower-cased, goes to that driver's check as the form's does.
+  <!-- req: connect, env, variables, grouped -->
+- `READ_ONLY` takes `true` or `false`, the one value converted from text.
+  <!-- req: connect, env, variables, read only -->
+- A missing name or type, an unknown type or field, a field the driver refuses, a name used
+  twice or a variable not of that form stops the server before it listens. The message
+  names the variable, never a value. <!-- req: connect, env, startup, invalid -->
+
 ## Locked connections
 
 A request on a session whose active connection is
