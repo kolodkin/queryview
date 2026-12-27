@@ -32,11 +32,11 @@ deleted.
 **Variables** (decided by the user):
 
 ```
-QUERYVIEW_CONNECTION_0_NAME=warehouse
-QUERYVIEW_CONNECTION_0_TYPE=clickhouse
-QUERYVIEW_CONNECTION_0_HOST=db.example.internal
-QUERYVIEW_CONNECTION_0_PORT=8443
-QUERYVIEW_CONNECTION_0_PASSWORD=...
+QV_CONNECTION_0_NAME=warehouse
+QV_CONNECTION_0_TYPE=clickhouse
+QV_CONNECTION_0_HOST=db.example.internal
+QV_CONNECTION_0_PORT=8443
+QV_CONNECTION_0_PASSWORD=...
 ```
 
 - `<n>` numbers the connections; gaps are allowed.
@@ -73,7 +73,7 @@ no delete, save, edit or lock control.
 
 A saved connection whose name made an environment one be skipped shows a
 warning icon on its card. Its tooltip says which variable was skipped, e.g.
-"QUERYVIEW_CONNECTION_2_NAME has this name and was skipped; rename or delete
+"QV_CONNECTION_2_NAME has this name and was skipped; rename or delete
 one of them and restart". The icon stays until a restart finds no clash.
 Where the icon sits and its wording are the builder's call.
 
