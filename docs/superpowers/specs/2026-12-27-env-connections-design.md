@@ -13,7 +13,7 @@ passwords out of the app's data directory.
 - Same validation and messages as the Connect form.
 - Nothing about them is written to disk.
 
-Non-goals: the viewer server (it keeps its YAML file); reloading variables
+Non-goals: deleting saved connections on export; the viewer server (it keeps its YAML file); reloading variables
 without a restart; locking an environment connection.
 
 ## Approaches
@@ -78,6 +78,32 @@ warning icon on its card. Its tooltip says which variable was skipped, e.g.
 "QV_CONNECTION_2_NAME has this name and was skipped; rename or delete
 one of them and restart". The icon stays until a restart finds no clash.
 Where the icon sits and its wording are the builder's call.
+
+## Export to an env file
+
+Requested by the user: a way to dump the saved connections to an env file.
+
+```
+queryview export-env connections.env
+```
+
+- A command run on the server machine, not a page button or an agent tool
+  (decided with the user). The app has no login and listens on every interface
+  by default, so a download would hand every password to whoever reaches the
+  port; the agent never sees a password today. The command needs the data
+  folder and its key, which already allow decrypting everything.
+- Writes the `QV_CONNECTION_<n>_<FIELD>` lines the server reads, quoted so the
+  file loads as the `.env` the app already reads from its working folder.
+- The file is created with mode 600; an existing file is not overwritten.
+- Passwords are plain text; the command says so when it finishes.
+- Saved connections only. Session, agent and environment ones live in the
+  running server's memory.
+- Locked connections are skipped entirely (decided by the user): nothing about
+  them is in the file. The command prints the names it skipped, so the operator
+  knows the export is partial (the builder's call; names already show on the
+  Connect page).
+- The saved copies stay. Restarting with the file clashes on every name until
+  the saved ones are deleted; the command says this too.
 
 ## Left to the builder
 
