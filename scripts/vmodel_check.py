@@ -25,7 +25,7 @@ ID_RE = re.compile(TAGS)
 STATEMENT_RE = re.compile(r"<!--\s*req:\s*(.*?)\s*-->")
 MARKER_RE = re.compile(r"^\s*(?://|#)\s*req:\s*(.*?)\s*$")
 # Guide pages no test here can prove (running the image); exempt from the untagged-page gap.
-UNTESTED = {"user_guide/docker.md", "user_guide/viewer_server_docker.md"}
+UNTESTED = {"user_guide/docker.md"}
 
 
 @dataclass

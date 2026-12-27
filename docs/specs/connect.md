@@ -114,7 +114,7 @@ A session's requests reuse a connection instead of opening one each
   <!-- req: connect, held, reused -->
 - No session uses another's held connection, and a script never runs on the one reads
   use. <!-- req: connect, held, separate -->
-- A call outside a session (the agent's, the viewer server's) opens and closes its own.
+- A call outside a session (the agent's) opens and closes its own.
   <!-- req: connect, held, no session -->
 - A held connection is reset before its next call: an open transaction is rolled back,
   and temporary tables, session settings, prepared statements and locks are gone, as

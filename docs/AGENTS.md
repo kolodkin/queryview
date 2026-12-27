@@ -10,8 +10,6 @@
 - A page holds one layer's content; a spec page may mix architecture and design. A statement a test proves
   is a full sentence, bullet or table row with its tags in a hidden marker,
   `<!-- req: … -->`. The project `vmodel` skill says how.
-- The viewer server (`queryview-server`) follows the same layers. Its docs
-  never go in an app page; an app page only links in.
 - A new guide page joins the `README.md` docs list; any other new page joins
   `CONTRIBUTING.md`.
 - **A design is written before it is built**, as

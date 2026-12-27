@@ -4,8 +4,7 @@ The FastAPI backend exposes a small JSON API under `/api/*`. This page holds the
 rules and the endpoint list; the rest sit with their topic:
 [workspaces](./workspace.md), [hooks](./hooks.md#endpoints),
 [saved scripts](./scripts.md#saved-scripts), [YAML](./export_import.md),
-[git sync](./gitsync.md#endpoints) and the
-[viewer server](./viewer_server.md).
+and [git sync](./gitsync.md#endpoints).
 
 - A body that saves or tests a connection is checked by its driver
   ([connect.md](./connect.md#what-a-driver-checks)).
