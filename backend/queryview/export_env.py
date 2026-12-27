@@ -49,8 +49,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("file", help="the file to create; an existing one is not overwritten")
     path = parser.parse_args(argv).file
     stored, locked, unreadable = asyncio.run(connect.exportable_connections())
-    conns = [c for c in stored if not _changed(c)]
-    changed = [c.name for c in stored if _changed(c)]
+    changed = [c for c in stored if _changed(c)]
+    conns = [c for c in stored if c not in changed]
     if conns:
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -65,10 +65,10 @@ def main(argv: list[str]) -> int:
     for label, names in (
         ("Skipped locked", locked),
         ("Skipped unreadable", unreadable),
-        ("Skipped (a .env file would change a value)", changed),
+        ("Skipped (a .env file would change a value)", [c.name for c in changed]),
         (
             "The picked database is not exported (set DATABASE where a hook or dashboard needs it)",
-            [c.name for c in conns if c.database and not getattr(c.config, "database", c.database)],
+            [c.name for c in conns if c.database and getattr(c.config, "database", None) == ""],
         ),
     ):
         if names:

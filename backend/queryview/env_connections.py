@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import connect
-from .connect import AGENT_CONNS, _SessionConn, parse_driver_config
+from .connect import parse_driver_config
 from .drivers import DRIVERS
 from .drivers.base import DriverConfig
 
@@ -84,12 +84,7 @@ def read(environ: Mapping[str, str]) -> list[EnvConnection]:
 async def register(environ: Mapping[str, str]) -> None:
     """Put the environment's connections beside the agent's, unconnected. A
     saved connection keeps its name: the environment one is skipped."""
-    saved = set(await connect.list_connection_names())
     for conn in read(environ):
-        if conn.name in saved:
-            variable = f"{PREFIX}{conn.index}_NAME"
-            connect.env_skipped[conn.name] = variable
+        variable = f"{PREFIX}{conn.index}_NAME"
+        if not await connect.add_env_connection(conn.name, conn.type, conn.config, variable):
             log.warning("%s skipped: a saved connection already has this name", variable)
-            continue
-        entry = _SessionConn(conn.type, conn.config, "env", connect._now_ms())
-        connect._session_conns.setdefault(AGENT_CONNS, {})[conn.name] = entry

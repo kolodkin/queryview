@@ -436,8 +436,9 @@ class _SessionConn:
 
 # Session connections: sid -> name -> connection. Memory only — never written to
 # the connections table, invisible to other sessions, gone on restart or when
-# the session is deleted. The agent's sit under AGENT_CONNS, no session's id:
-# every session resolves them, and only a remove or a restart drops them.
+# the session is deleted. The agent's and the environment's sit under
+# AGENT_CONNS, no session's id: every session resolves them. A remove or a
+# restart drops the agent's; the environment's stay as long as their variables.
 # See docs/user_guide/connect.md#session-connections.
 _session_conns: dict[str, dict[str, _SessionConn]] = {}
 AGENT_CONNS = ""
@@ -455,12 +456,27 @@ def _session_conn(sid: str, name: str) -> _SessionConn | None:
     return _conns_of(sid).get(name)
 
 
+def _env_conn(name: str) -> _SessionConn | None:
+    """The environment connection `name`, if it is one."""
+    sc = _session_conn(AGENT_CONNS, name)
+    return sc if sc is not None and sc.created_by == "env" else None
+
+
 def _env_refusal(name: str) -> dict[str, Any] | None:
     """Why an environment connection is neither removed nor saved, or None for any other."""
-    sc = _session_conns.get(AGENT_CONNS, {}).get(name)
-    if sc is None or sc.created_by != "env":
+    if _env_conn(name) is None:
         return None
     return {"ok": False, "message": f'"{name}" comes from environment variables; unset them and restart to remove it'}
+
+
+async def add_env_connection(name: str, conn_type: str, config: DriverConfig, variable: str) -> bool:
+    """Register an environment connection, unconnected. False when a saved
+    connection has the name: that one keeps it, and its card names `variable`."""
+    if name in await list_connection_names():
+        env_skipped[name] = variable
+        return False
+    _session_conns.setdefault(AGENT_CONNS, {})[name] = _SessionConn(conn_type, config, "env", _now_ms())
+    return True
 
 
 async def _resolve(sid: str, name: str) -> tuple[str, DriverConfig] | None:
@@ -505,8 +521,8 @@ async def saved_target(name: str, database: str | None) -> tuple[str, DriverConf
     """`connection_target` for a saved or environment connection with no
     session, as a hook runs it: a locked connection is refused, since no tab
     can unlock it here."""
-    env = _session_conns.get(AGENT_CONNS, {}).get(name)
-    if env is not None and env.created_by == "env":
+    env = _env_conn(name)
+    if env is not None:
         conn_type, config, picked = env.type, env.config, None
     else:
         stored = await _connection_by_name(name)
@@ -945,7 +961,7 @@ async def save_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Make this session's session connection, or the agent's, a saved one, same
     name and config; the tabs on it keep working, as the name now resolves to the row."""
     owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
-    if owner == AGENT_CONNS and (refused := _env_refusal(name)) is not None:
+    if (refused := _env_refusal(name)) is not None:
         return refused
     # Taken out before the write: a second save or a removal at once finds none.
     sc = _session_conns.get(owner, {}).pop(name, None)
@@ -967,7 +983,7 @@ async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Drop the session's connection `name`, or the agent's, disconnecting
     every session on it."""
     owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
-    if owner == AGENT_CONNS and (refused := _env_refusal(name)) is not None:
+    if (refused := _env_refusal(name)) is not None:
         return refused
     if _session_conns.get(owner, {}).pop(name, None) is None:
         return {"ok": False, "message": f'no session connection named "{name}"'}

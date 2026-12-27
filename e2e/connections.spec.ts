@@ -441,70 +441,52 @@ for (const c of [DUCK, caseById("sqlite")]) {
 
 // --- Environment connections (docs/user_guide/connect.md#environment-connections) ---
 
-/** `QV_CONNECTION_0_*` for a DuckDB file connection named `name`. */
-const envConnection = (name: string, path: string) => ({
-  QV_CONNECTION_0_NAME: name,
-  QV_CONNECTION_0_TYPE: "duckdb",
-  QV_CONNECTION_0_PATH: path,
+/** `QV_CONNECTION_<n>_*` for a DuckDB file connection named `name`. */
+const envConnection = (n: number, name: string, path: string) => ({
+  [`QV_CONNECTION_${n}_NAME`]: name,
+  [`QV_CONNECTION_${n}_TYPE`]: "duckdb",
+  [`QV_CONNECTION_${n}_PATH`]: path,
 });
 
 /** A page of its own on an app the test started: the `context` fixture's
  * pages carry a session of the worker's app. */
-async function pageOn(browser: Browser, url: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(url);
-  await expect(page.getByTestId("nav-connect")).toBeVisible();
-  return page;
-}
+const pageOn = async (browser: Browser, url: string): Promise<Page> =>
+  (await browser.newContext({ baseURL: url })).newPage();
 
-async function openConnectOn(page: Page): Promise<void> {
-  await page.getByTestId("nav-connect").click();
-  await expect(page.getByTestId("connect-page")).toBeVisible();
-}
-
+// One start to save a connection, one on the variables: `dup` clashes with it, `from_env` does not.
 // req: connect, env, variables
 // req: connect, env, card
-test("A connection from the environment has an env badge and no controls", async ({ browser, seeds }) => {
-  const app = await startApp(envConnection("from_env", await seeds.duckdb()));
-  try {
-    const page = await pageOn(browser, app.url);
-    await openConnectOn(page);
-    const env = card(page, "from_env");
-    await expect(env.getByTestId("conn-env-badge")).toHaveText("env");
-    for (const control of ["conn-save", "conn-edit", "conn-lock", "conn-delete"])
-      await expect(env.getByTestId(control)).toHaveCount(0);
-    await env.click();
-    await expect(page.getByTestId("connection-status")).toContainText("from_env");
-    await page.context().close();
-  } finally {
-    await app.stop();
-  }
-});
-
 // req: connect, env, clash
-test("A saved connection that kept an environment one out carries a warning", async ({ browser, seeds }) => {
+test("Environment connections: an env badge and no controls, a warning on a clash", async ({ browser, seeds }) => {
   const seed = await seeds.duckdb();
   const dataDir = mkdtempSync(join(tmpdir(), "qv-e2e-env-"));
   try {
     const first = await startApp({}, dataDir);
     try {
       const page = await pageOn(browser, first.url);
+      await openConnect(page);
       const headers = { "X-QV-Session": await sessionId(page) };
       await api(`${first.url}/api/db/connect`, { json: { type: "duckdb", name: "dup", path: seed }, headers });
       await page.context().close();
     } finally {
       await first.stop();
     }
-    const second = await startApp(envConnection("dup", seed), dataDir);
+    const second = await startApp({ ...envConnection(0, "dup", seed), ...envConnection(1, "from_env", seed) }, dataDir);
     try {
       const page = await pageOn(browser, second.url);
-      await openConnectOn(page);
+      await openConnect(page);
       await expect(card(page, "dup")).toHaveCount(1);
       await expect(card(page, "dup").getByTestId("conn-env-badge")).toHaveCount(0);
       await expect(card(page, "dup").getByTestId("conn-env-skipped")).toHaveAttribute(
         "title",
         "QV_CONNECTION_0_NAME has this name and was skipped; rename or delete one of them and restart",
       );
+      const env = card(page, "from_env");
+      await expect(env.getByTestId("conn-env-badge")).toHaveText("env");
+      for (const control of ["conn-save", "conn-edit", "conn-lock", "conn-delete"])
+        await expect(env.getByTestId(control)).toHaveCount(0);
+      await env.click();
+      await expect(page.getByTestId("connection-status")).toContainText("from_env");
       await page.context().close();
     } finally {
       await second.stop();

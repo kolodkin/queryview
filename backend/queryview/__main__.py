@@ -19,15 +19,14 @@ def run(argv: list[str] | None = None) -> None:
     shell left unset; a reloading server's workers inherit them.
     `queryview export-env <file>` writes the saved connections out instead."""
     argv = sys.argv[1:] if argv is None else argv
+    load_dotenv(".env")
     if argv[:1] == ["export-env"]:
-        load_dotenv(".env")  # DATA_DIR and DB_ENCRYPTION_KEY may be set there
         sys.exit(export_env.main(argv[1:]))
     parser = port_parser("queryview")
     parser.add_argument("--host", default="0.0.0.0", help="listen address (default: every interface)")
     parser.add_argument("--api-only", action="store_true", help="serve the API without the built frontend")
     parser.add_argument("--reload", action="store_true", help="restart on code changes (development)")
     args = parser.parse_args(argv)
-    load_dotenv(".env")
     try:
         read(os.environ)  # the app registers them; a fault is reported here, before it serves
     except EnvConnectionError as e:

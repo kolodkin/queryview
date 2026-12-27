@@ -534,6 +534,9 @@ function SavedCard({
   const saved = conn.scope !== 'session'
   // From the environment: unset its variables and restart to change it, so no controls.
   const fixed = conn.created_by === 'env'
+  const skipped =
+    conn.env_skipped &&
+    `${conn.env_skipped} has this name and was skipped; rename or delete one of them and restart`
   // Buttons inside the card stop the click from opening it.
   const inCard = (f: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -569,13 +572,13 @@ function SavedCard({
             <span className="block text-xs text-slate-400">
               {label}
               <AgentBadge conn={conn} className="ml-2" />
-              {conn.env_skipped && (
+              {skipped && (
                 <span
                   data-testid="conn-env-skipped"
                   role="img"
                   className="ml-2 text-amber-300"
-                  title={`${conn.env_skipped} has this name and was skipped; rename or delete one of them and restart`}
-                  aria-label={`${conn.env_skipped} has this name and was skipped; rename or delete one of them and restart`}
+                  title={skipped}
+                  aria-label={skipped}
                 >
                   ⚠
                 </span>
