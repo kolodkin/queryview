@@ -532,6 +532,8 @@ function SavedCard({
 }) {
   const label = labelOf(conn.type)
   const saved = conn.scope !== 'session'
+  // From the environment: unset its variables and restart to change it, so no controls.
+  const fixed = conn.created_by === 'env'
   // Buttons inside the card stop the click from opening it.
   const inCard = (f: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -567,6 +569,17 @@ function SavedCard({
             <span className="block text-xs text-slate-400">
               {label}
               <AgentBadge conn={conn} className="ml-2" />
+              {conn.env_skipped && (
+                <span
+                  data-testid="conn-env-skipped"
+                  role="img"
+                  className="ml-2 text-amber-300"
+                  title={`${conn.env_skipped} has this name and was skipped; rename or delete one of them and restart`}
+                  aria-label={`${conn.env_skipped} has this name and was skipped; rename or delete one of them and restart`}
+                >
+                  ⚠
+                </span>
+              )}
             </span>
           </span>
           {busy ? (
@@ -587,7 +600,7 @@ function SavedCard({
       </span>
       {/* The card's controls, stacked on its right edge: save or lock and edit, then delete. */}
       <span className="flex shrink-0 flex-col gap-1">
-        {!saved && (
+        {!saved && !fixed && (
           <button
             type="button"
             data-testid="conn-save"
@@ -630,17 +643,19 @@ function SavedCard({
             ✎
           </button>
         )}
-        <button
-          type="button"
-          data-testid="conn-delete"
-          onClick={inCard(onDelete)}
-          disabled={disabled}
-          aria-label={`Delete ${conn.name}`}
-          title="Delete the connection"
-          className="glass-btn px-2 py-0.5 text-xs text-slate-500 hover:text-red-300"
-        >
-          ✕
-        </button>
+        {!fixed && (
+          <button
+            type="button"
+            data-testid="conn-delete"
+            onClick={inCard(onDelete)}
+            disabled={disabled}
+            aria-label={`Delete ${conn.name}`}
+            title="Delete the connection"
+            className="glass-btn px-2 py-0.5 text-xs text-slate-500 hover:text-red-300"
+          >
+            ✕
+          </button>
+        )}
       </span>
     </div>
   )
