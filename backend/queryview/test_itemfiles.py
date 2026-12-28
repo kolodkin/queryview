@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
+
+import pytest
 
 from queryview import itemfiles
 
@@ -73,3 +76,18 @@ def test_only_a_plain_name_is_a_folder_name():
     assert itemfiles.is_folder_name("stock") and itemfiles.is_folder_name("Sales %2F EU")
     for bad in ("", ".", "..", "a/b", "a\\b", "a\0b"):
         assert not itemfiles.is_folder_name(bad), bad
+
+
+def test_a_case_only_move_that_fails_puts_the_folder_back(tmp_path, monkeypatch):
+    itemfiles.write(tmp_path / "sales", {"x": "1"}, ("x",))
+    rename = Path.rename
+
+    def failing(self, target):
+        if Path(target).name == "Sales":
+            raise OSError("disk says no")
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", failing)
+    with pytest.raises(OSError, match="disk says no"):
+        itemfiles.move(tmp_path / "sales", tmp_path / "Sales")
+    assert [p.name for p in tmp_path.iterdir()] == ["sales"]

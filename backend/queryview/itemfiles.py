@@ -94,7 +94,12 @@ def move(src: Path, dst: Path) -> None:
     if src.name.lower() == dst.name.lower() and src.parent == dst.parent:
         via = src.parent / ".renaming"
         src.rename(via)
-        src = via
+        try:
+            via.rename(dst)
+        except OSError:
+            via.rename(src)  # back under its old name: a dot folder is listed nowhere
+            raise
+        return
     src.rename(dst)
 
 
