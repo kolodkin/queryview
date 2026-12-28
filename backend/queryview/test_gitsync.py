@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from queryview import gitsync, hooks, itemfiles, saved_scripts, workspaces
+from queryview import gitsync, hooks, itemfiles, saved_scripts, workspaces, yamlio
 from queryview.dashboards import (
     dashboard_from_files,
     dashboard_reldir,
@@ -741,3 +741,16 @@ def test_git_times_out_instead_of_hanging(monkeypatch):
 # req: gitsync, status, no lock
 def test_git_runs_without_optional_locks(tmp_path):
     assert _run(gitsync._git("-c", "alias.lockenv=!echo $GIT_OPTIONAL_LOCKS", "lockenv", cwd=tmp_path)).strip() == "0"
+
+
+# req: export, api, import, open merge
+def test_an_import_is_refused_while_a_merge_is_open(ws_a, ws_b):
+    _conflict(ws_a, ws_b)
+    _, doc = _run(yamlio.export("script", "one", ws_a))
+    file = workspaces.items_dir(ws_b) / "scripts" / "one" / "script.sql"
+    before = file.read_text()
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.import_text(ws_b, doc))
+    assert e.value.status == 409 and file.read_text() == before
+    _run(gitsync.cancel_sync(ws_b))
+    assert _run(gitsync.import_text(ws_b, doc))["scripts"] == 1

@@ -15,7 +15,7 @@ from typing import Any
 
 import yaml
 
-from . import connect, hooks, itemfiles, saved_scripts, workspaces
+from . import connect, hooks, itemfiles, saved_scripts, workspaces, yamlio
 from .dashboard_entries import Entry, upgrade
 from .dashboards import (
     _REQUIRED_FILES,
@@ -393,6 +393,14 @@ async def _ready(ws: WorkspaceRec) -> None:
     """Refuse a change while the folder is mid-merge or mid-rebase."""
     if why := await busy_error(ws):
         raise GitSyncError(why, status=409)
+
+
+async def import_text(ws: WorkspaceRec, text: str) -> dict[str, Any]:
+    """yamlio.import_text as a change to the folder: one at a time, and none
+    while a merge is open. The files are written, not committed."""
+    async with _lock(ws):
+        await _ready(ws)
+        return await yamlio.import_text(text, ws.id)
 
 
 def _rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...]) -> str | None:

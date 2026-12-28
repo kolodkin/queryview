@@ -1071,8 +1071,8 @@ async def import_yaml(request: Request):
     if not text.strip():
         return JSONResponse({"ok": False, "message": "YAML body required"}, status_code=400)
     try:
-        r = await yamlio.import_text(text, ws.id)
-    except yamlio.YamlIOError as e:
+        r = await gitsync.import_text(ws, text)
+    except (yamlio.YamlIOError, gitsync.GitSyncError) as e:
         return _status_error(e)
     return {"ok": True, **r}
 

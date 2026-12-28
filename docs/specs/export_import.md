@@ -18,6 +18,9 @@ documents and imported back — one at a time or a whole workspace at once. See
   <!-- req: export, files -->
 - An empty body, invalid YAML or an unknown `kind` is a `400`.
   <!-- req: export, api, import refused -->
+- An import waits its turn behind a save or sync of the workspace, and while a merge
+  is open in its folder it is a `409` that writes nothing.
+  <!-- req: export, api, import, open merge -->
 - An import checks every entry, a hook's and a script's rules included, before it writes
   any. <!-- req: export, format, checked -->
 - An entry without a required field is refused; a workspace document may be empty.
