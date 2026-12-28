@@ -11,6 +11,7 @@ import yaml
 from queryview import hooks, saved_scripts
 from queryview.dashboard_entries import MIXED
 from queryview.dashboards import get_dashboard, upsert_dashboard
+from queryview.itemfiles import name_error, slug, unslug
 from queryview.workspaces import DEFAULT_WORKSPACE
 from queryview.workspaces import resolve as resolve_ws
 from queryview.yamlio import (
@@ -21,10 +22,7 @@ from queryview.yamlio import (
     export_dashboard,
     export_workspace,
     import_text,
-    name_error,
     parse_document,
-    slug,
-    unslug,
 )
 
 
@@ -375,3 +373,29 @@ def test_a_document_with_an_unknown_key_is_refused(doc, said, default_ws_id):
     with pytest.raises(YamlIOError) as e:
         _run(import_text(doc, default_ws_id))
     assert e.value.status == 400 and str(e.value).endswith(said)
+
+
+# req: export, files
+def test_export_reads_files_and_import_writes_them(clone_base):
+    ws = _run(resolve_ws(DEFAULT_WORKSPACE))
+    d = clone_base / str(ws.id) / "scripts" / "by_hand"
+    d.mkdir(parents=True)
+    (d / "script.sql").write_text("SELECT 42")
+    text = _run(export_workspace(ws.id))
+    assert "by_hand" in text and "SELECT 42" in text
+    (d / "script.sql").unlink()
+    d.rmdir()
+    _run(import_text(text, ws.id))
+    assert (d / "script.sql").read_text() == "SELECT 42"
+
+
+# req: export, broken, refused
+def test_export_of_a_broken_item_is_refused(clone_base):
+    ws = _run(resolve_ws(DEFAULT_WORKSPACE))
+    d = clone_base / str(ws.id) / "scripts" / "bad"
+    d.mkdir(parents=True)
+    (d / "script.sql").write_text(" ")
+    for kind, name in (("script", "bad"), ("workspace", "")):
+        with pytest.raises(YamlIOError) as e:
+            _run(export(kind, name, ws))
+        assert e.value.status == 409 and "script is required" in str(e.value)

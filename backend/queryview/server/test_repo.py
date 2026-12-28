@@ -8,7 +8,8 @@ import shutil
 
 import pytest
 
-from queryview.gitsync import GitSyncError, dashboard_to_files
+from queryview.dashboards import dashboard_to_files
+from queryview.gitsync import GitSyncError
 from queryview.server.repo import Repo
 
 SALES = {"name": "sales", "html": "<p>hi</p>", "queries": {"q": "SELECT 1 AS n"}, "params": []}

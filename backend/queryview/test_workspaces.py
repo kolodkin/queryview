@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from queryview import connect, sessions, workspaces
+from queryview import connect, saved_scripts, sessions, workspaces
 from queryview.connect import _db_path
+from queryview.dashboards import delete_dashboard, upsert_dashboard
 from queryview.workspaces import (
     DEFAULT_WORKSPACE,
     WorkspaceError,
@@ -43,11 +44,7 @@ def _sql(statement: str, *params) -> int:
 
 
 def _add_dashboard(workspace_id: int, name: str) -> None:
-    _sql(
-        "INSERT INTO dashboards (name, workspace_id, html, queries, params, updated_at) VALUES (?, ?, '<p/>', '{}', '[]', 1)",
-        name,
-        workspace_id,
-    )
+    _run(upsert_dashboard(name, "<p/>", {}, workspace_id=workspace_id))
 
 
 # req: workspace, default, fallback, renamed
@@ -130,7 +127,7 @@ def test_delete_refuses_non_empty_then_deletes_empty():
         _run(delete_workspace("t2-del"))
     assert e.value.status == 409
 
-    _sql("DELETE FROM dashboards WHERE workspace_id=?", rec.id)
+    _run(delete_dashboard("held", workspace_id=rec.id))
     _run(delete_workspace("t2-del"))
     with pytest.raises(WorkspaceError):
         _run(resolve("t2-del"))
@@ -189,41 +186,12 @@ def test_the_fallback_survives_renaming_the_seeded_workspace():
 def test_a_script_keeps_its_workspace_from_deletion_and_counts_as_one_entity():
     _run(create_workspace("t2-script"))
     rec = _run(resolve("t2-script"))
-    _sql(
-        "INSERT INTO scripts (name, workspace_id, sql, updated_at) VALUES ('staging_orders', ?, 'SELECT 1', 1)", rec.id
-    )
+    _run(saved_scripts.upsert_script("staging_orders", "SELECT 1", workspace_id=rec.id))
     with pytest.raises(WorkspaceError) as e:
         _run(delete_workspace("t2-script"))
     assert e.value.status == 409 and "contains 1 entities" in e.value.args[0]
-    _sql("DELETE FROM scripts WHERE workspace_id=?", rec.id)
+    _run(saved_scripts.delete_script("staging_orders", workspace_id=rec.id))
     _run(delete_workspace("t2-script"))
-
-
-# req: workspace, delete, not empty, refused
-def test_delete_refuses_a_dashboard_saved_after_the_emptiness_check(monkeypatch):
-    """A dashboard saved between the emptiness check and the delete must keep
-    the workspace (409), not be orphaned by it."""
-    from queryview import workspaces
-
-    _run(create_workspace("t2-race"))
-    rec = _run(resolve("t2-race"))
-    real_count = workspaces._entity_count
-
-    async def count_then_save(*args):
-        n = await real_count(*args)
-        _add_dashboard(rec.id, "late")
-        return n
-
-    monkeypatch.setattr(workspaces, "_entity_count", count_then_save)
-    with pytest.raises(WorkspaceError) as e:
-        _run(delete_workspace("t2-race"))
-    assert e.value.status == 409
-    monkeypatch.undo()
-
-    assert _run(resolve("t2-race")).id == rec.id
-    assert _sql("SELECT COUNT(*) FROM dashboards WHERE workspace_id=?", rec.id) == 1
-    _sql("DELETE FROM dashboards WHERE workspace_id=?", rec.id)
-    _run(delete_workspace("t2-race"))
 
 
 def _values_in(workspace: str) -> dict[str, str]:

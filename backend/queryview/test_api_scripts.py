@@ -42,3 +42,20 @@ def test_refusals(client):
     assert client.post("/api/scripts/one/rename", json={"new_name": "bad name"}).status_code == 400
     assert client.post("/api/scripts/missing/rename", json={"new_name": "x"}).status_code == 404
     assert client.post("/api/scripts/one/rename", json={"new_name": "two"}).status_code == 409
+
+
+# req: storage, folder, broken
+def test_broken_items_are_a_422_and_listed_with_error(default_ws_id, clone_base):
+    base = clone_base / str(default_ws_id)
+    for kind, files in (
+        ("scripts", {"script.sql": " "}),
+        ("hooks", {"hook.py": "x", "meta.yaml": "every: ["}),
+        ("dashboards", {"dashboard.html": "<p/>", "queries.yaml": "q: ["}),
+    ):
+        (base / kind / "bad").mkdir(parents=True)
+        for name, text in files.items():
+            (base / kind / "bad" / name).write_text(text)
+        c = TestClient(app)
+        got = c.get(f"/api/{kind}/bad")
+        assert got.status_code == 422 and got.json()["message"], kind
+        assert c.get(f"/api/{kind}").json()[kind][0]["error"] == got.json()["message"], kind

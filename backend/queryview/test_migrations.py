@@ -24,13 +24,13 @@ def test_fresh_db_is_migrated_to_head():
         # application tables.
         assert {
             "connections",
-            "dashboards",
             "workspaces",
             "workspace_values",
-            "hooks",
-            "scripts",
             "alembic_version",
         } <= names, f"missing tables, got {sorted(names)}"
+
+        # Dashboards, hooks and scripts are files in the workspace's folder.
+        assert not {"dashboards", "hooks", "scripts"} & names
 
         versions = [r[0] for r in con.execute("SELECT version_num FROM alembic_version")]
     finally:

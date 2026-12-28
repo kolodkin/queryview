@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from . import hooks
+from . import hooks, itemfiles
 from .workspaces import WorkspaceError, create_workspace, delete_workspace, resolve, update_workspace
 
 
@@ -116,3 +116,46 @@ def test_hook_from_files_reads_the_script_and_meta():
 def test_hook_from_files_refuses_a_meta_that_is_not_a_mapping():
     with pytest.raises(ValueError, match="meta.yaml must be a mapping"):
         hooks.hook_from_files({"hook.py": OK, "meta.yaml": "- a\n"})
+
+
+_SCRIPT = "async def hook():\n    return '1'\n"
+
+
+# req: storage, folder, files
+# req: hooks, store, row
+def test_hook_is_files_in_the_folder(default_ws_id, clone_base):
+    _run(hooks.upsert_hook("stock", _SCRIPT, 60, ["TOKEN"], workspace_id=default_ws_id))
+    d = clone_base / str(default_ws_id) / "hooks" / "stock"
+    assert (d / "hook.py").read_text() == _SCRIPT and (d / "meta.yaml").exists()
+    got = _run(hooks.get_hook("stock", default_ws_id))
+    assert got["every"] == 60 and got["env"] == ["TOKEN"] and got["rev"]
+
+
+# req: storage, folder, disk
+def test_edit_on_disk_is_what_get_returns(default_ws_id, clone_base):
+    _run(hooks.upsert_hook("stock", _SCRIPT, 60, [], workspace_id=default_ws_id))
+    before = _run(hooks.get_hook("stock", default_ws_id))["rev"]
+    (clone_base / str(default_ws_id) / "hooks" / "stock" / "hook.py").write_text(_SCRIPT.replace("1", "2"))
+    got = _run(hooks.get_hook("stock", default_ws_id))
+    assert "'2'" in got["script"] and got["rev"] != before
+
+
+# req: storage, folder, broken
+def test_broken_hook_is_listed_with_its_error(default_ws_id, clone_base):
+    d = clone_base / str(default_ws_id) / "hooks" / "stock"
+    d.mkdir(parents=True)
+    (d / "hook.py").write_text("<<<<<<< HEAD\n")
+    (d / "meta.yaml").write_text("every: [")
+    listed = _run(hooks.list_hooks(default_ws_id))
+    assert [(h["name"], h["every"]) for h in listed] == [("stock", None)] and listed[0]["error"]
+    with pytest.raises(itemfiles.ItemError):
+        _run(hooks.get_hook("stock", default_ws_id))
+
+
+# req: storage, folder, case
+def test_case_only_twin_refused(default_ws_id):
+    _run(hooks.upsert_hook("stock", _SCRIPT, 60, [], workspace_id=default_ws_id))
+    with pytest.raises(ValueError, match="letter case"):
+        _run(hooks.upsert_hook("Stock", _SCRIPT, 60, [], workspace_id=default_ws_id))
+    _run(hooks.rename_hook("stock", "Stock", workspace_id=default_ws_id))  # its own name, recased
+    assert [h["name"] for h in _run(hooks.list_hooks(default_ws_id))] == ["Stock"]

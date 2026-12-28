@@ -1,13 +1,13 @@
 # Storage
 
-Where connections live and how they are kept: the SQLite data directory, migrations, the `connections` table and config encryption. Connecting from the app is in [connect.md](../user_guide/connect.md).
+Where connections and workspace items live and how they are kept: the SQLite data directory, migrations, the `connections` table, config encryption and the workspace folder. Connecting from the app is in [connect.md](../user_guide/connect.md).
 
 ## Storage & migrations
 
 - QueryView's state lives in one data directory, `DATA_DIR`, `~/.queryview` when unset,
   which is created if missing. <!-- req: storage, data dir, default -->
 - The data directory holds the SQLite file `db.sqlite`, the key file `encryption.key`
-  and the git clones under `gitsync`. <!-- req: storage, data dir, files -->
+  and the workspaces' own folders under `gitsync`. <!-- req: storage, data dir, files -->
 
 The backend is **single-process** — SQLite is single-writer, so one process owns
 the file, and no cross-process migration lock is needed. The schema is owned by
@@ -101,16 +101,35 @@ Its saves commit nothing until then.
 - Workspace values follow a renamed workspace, are deleted with it, and do not keep it
   from being deleted. <!-- req: dashboard, workspace value, stored, deleted -->
 
-- A hook is one row of `hooks`: `workspace_id`, `name`, `script`, `every` (seconds),
-  `env` (a JSON list of variable names) and `updated_at`, unique per workspace and name.
-  <!-- req: hooks, store, row -->
+## Workspace folder
+
+A workspace's dashboards, hooks and saved scripts are files in its
+[folder](./workspace.md), and the database holds none of them.
+
+| Kind | Folder | Files |
+|---|---|---|
+| Dashboard | `dashboards/{name}/`, the name percent-encoded where a folder cannot hold it | `dashboard.html`, `queries.yaml`, and `meta.yaml` when it declares params |
+| Hook | `hooks/{name}/` | `hook.py`, `meta.yaml` (`every`, `env`) |
+| Saved script | `scripts/{name}/` | `script.sql` |
+
+- An item is its folder's files: a save writes them, and nothing else holds a copy.
+  <!-- req: storage, folder, files -->
+- An item is read from its files each time, so an edit made on disk is what a list or
+  an open returns next. <!-- req: storage, folder, disk -->
+- An item whose files cannot be read as one is listed with why in `error`, and opening
+  it is a `422` with that text. <!-- req: storage, folder, broken -->
+- A name that differs from another item's of its kind only by letter case is refused.
+  <!-- req: storage, folder, case -->
+- An item's `updated_at` is when the newest of its files last changed.
+- A hook is the folder `hooks/{name}/`: `hook.py` is its script, and `meta.yaml` holds
+  `every` (seconds) and `env` (a list of variable names). <!-- req: hooks, store, row -->
 - The schedule reads the hooks of every workspace, each with its workspace's name.
   <!-- req: hooks, store, all -->
-- Hook rows follow a renamed workspace and, like dashboards, keep it from being deleted.
+- Hooks follow a renamed workspace and, like dashboards, keep it from being deleted.
   <!-- req: hooks, store, workspace -->
-- A saved script is one row of `scripts`: `workspace_id`, `name`, `sql` and
-  `updated_at`, unique per workspace and name. <!-- req: scripts, save, row -->
-- Script rows follow a renamed workspace. <!-- req: scripts, save, row, renamed -->
+- A saved script is the folder `scripts/{name}/` holding `script.sql`.
+  <!-- req: scripts, save, row -->
+- Scripts follow a renamed workspace. <!-- req: scripts, save, row, renamed -->
 - A script, like a dashboard or a hook, keeps its workspace from being deleted.
   <!-- req: scripts, save, row, kept -->
 
@@ -137,14 +156,13 @@ written, which an agent can fix in one step.
 ## Renamed keys
 
 Query text is `query`, a `;`-separated script is `script`, and each statement
-of a script run is `statement`. The `scripts.sql` column maps to `script` in
-the API.
+of a script run is `statement`.
 
 A dashboard's old keys are a query entry's `sql` (now `query`) and a param's
 `options_sql` (now `options_query`).
 
-- A stored row and what a browser saves or runs still load with the old keys, which read
-  as the new ones. <!-- req: storage, upgrade, old keys, read -->
+- A dashboard's files and what a browser saves or runs still load with the old keys,
+  which read as the new ones. <!-- req: storage, upgrade, old keys, read -->
 - A workspace's git-sync repo, the viewer server's too, reads them the same way, at any
   commit. <!-- req: storage, upgrade, old keys, repo -->
 - A YAML import and an agent's tool arguments, a folder passed as `dir` included, take

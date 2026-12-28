@@ -11,12 +11,13 @@ from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar
 from urllib.parse import unquote, urlsplit, urlunsplit
 
-from sqlalchemy import column, delete, exists, func, literal, table, update
+from sqlalchemy import column, delete, literal, table, update
 from sqlalchemy import select as sa_select
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Field, SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from . import itemfiles
 from .connect import _data_dir, _decrypt_str, _encrypt_str, _engine_for_db, _ensure_schema
 
 # The name the first workspace is seeded with. It can be renamed, so nothing
@@ -166,6 +167,19 @@ async def _check_folder(s: AsyncSession, row: Workspace) -> None:
             raise WorkspaceError(f"subfolder {row.subfolder!r} holds other files: {', '.join(strays[:3])}", status=400)
 
 
+async def all_recs() -> list[WorkspaceRec]:
+    """Every workspace, oldest first."""
+    await _ensure_schema()
+    async with AsyncSession(_engine_for_db()) as s:
+        rows = (await s.exec(select(Workspace).order_by(col(Workspace.id)))).all()
+    return [_to_rec(r) for r in rows]
+
+
+def item_count(ws: WorkspaceRec) -> int:
+    """How many dashboards, hooks and scripts the workspace's folder holds."""
+    return sum(len(itemfiles.folders(items_dir(ws) / kind)) for kind in ITEM_FOLDERS)
+
+
 async def by_id(workspace_id: int) -> WorkspaceRec:
     """The workspace with this id; KeyError when it is gone."""
     await _ensure_schema()
@@ -189,9 +203,6 @@ def _valid_name(name: str) -> str:
 # Sessions name their workspace. This module can't import sessions (sessions ->
 # connect -> here), so it reaches the table through a bare table clause.
 _sessions_table = table("sessions", column("id"), column("workspace"))
-_dashboards_table = table("dashboards", column("workspace_id"))
-_hooks_table = table("hooks", column("workspace_id"))
-_scripts_table = table("scripts", column("workspace_id"))
 
 
 def _move_sessions(old: str, new: str):
@@ -310,25 +321,17 @@ async def update_workspace(
         await s.commit()
 
 
-async def _entity_count(s: AsyncSession, workspace_id: int) -> int:
-    """How many entities (dashboards, hooks, scripts) the workspace still owns."""
-    conn = await s.connection()  # the session's own transaction
-    total = 0
-    for t in (_dashboards_table, _hooks_table, _scripts_table):
-        total += (await conn.execute(sa_select(func.count()).where(t.c.workspace_id == workspace_id))).scalar() or 0
-    return int(total)
-
-
 async def delete_workspace(name: str) -> str:
-    """Delete an empty workspace; 409 while it still owns entities, or if it is
-    the last one. Sessions on it move to the fallback workspace, whose name is
-    returned. The git remote keeps its history — this only removes the row."""
+    """Delete an empty workspace; 409 while its folder still holds items, or if
+    it is the last one. Sessions on it move to the fallback workspace, whose
+    name is returned. This only removes the row: the caller removes
+    QueryView's own folder."""
     await _ensure_schema()
     async with AsyncSession(_engine_for_db()) as s:
         row = (await s.exec(select(Workspace).where(Workspace.name == name))).first()
         if row is None:
             raise WorkspaceError(f"unknown workspace {name!r}", status=404)
-        count = await _entity_count(s, row.id)  # type: ignore[arg-type]
+        count = item_count(_to_rec(row))
         if count:
             raise WorkspaceError(
                 f"workspace {name!r} still contains {count} entities; delete them first",
@@ -340,14 +343,7 @@ async def delete_workspace(name: str) -> str:
         if others is None:
             raise WorkspaceError("can't delete the last workspace", status=409)
         moved_to = others.name  # read before the commit expires it
-        # Delete the row only if still empty: the count above ran before the
-        # first write, so an entity saved since keeps the workspace.
-        still_empty = [
-            ~exists().where(t.c.workspace_id == row.id) for t in (_dashboards_table, _hooks_table, _scripts_table)
-        ]
-        gone = await s.exec(delete(Workspace).where(col(Workspace.id) == row.id, *still_empty))
-        if gone.rowcount != 1:
-            raise WorkspaceError(f"workspace {name!r} is no longer empty; delete its entities first", status=409)
+        await s.exec(delete(Workspace).where(col(Workspace.id) == row.id))
         await s.exec(delete(WorkspaceValue).where(col(WorkspaceValue.workspace_id) == row.id))
         await s.exec(_move_sessions(name, moved_to))
         await s.commit()

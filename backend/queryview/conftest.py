@@ -6,7 +6,9 @@ real one, and resets the lazy module-level engine/schema state in
 
 from __future__ import annotations
 
+import asyncio
 import os
+import shutil
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -54,25 +56,21 @@ def git_env(tmp_path, clone_base):
 
 @pytest.fixture
 def wipe_workspace_entities():
-    """A callable that deletes every entity a workspace owns — teardown for
-    import tests that must leave a non-default workspace empty so
+    """A callable that deletes every item a workspace's folder holds — teardown
+    for import tests that must leave a non-default workspace empty so
     delete_workspace accepts it."""
-    import asyncio
-
-    from sqlalchemy import text
 
     def _wipe(workspace_id: int) -> None:
-        import queryview.connect as c
-
-        async def go():
-            async with c._engine_for_db().begin() as conn:
-                await conn.execute(text("DELETE FROM dashboards WHERE workspace_id = :w"), {"w": workspace_id})
-                await conn.execute(text("DELETE FROM hooks WHERE workspace_id = :w"), {"w": workspace_id})
-                await conn.execute(text("DELETE FROM scripts WHERE workspace_id = :w"), {"w": workspace_id})
-
-        asyncio.run(go())
+        ws = asyncio.run(workspaces.by_id(workspace_id))
+        for kind in workspaces.ITEM_FOLDERS:
+            shutil.rmtree(workspaces.items_dir(ws) / kind, ignore_errors=True)
 
     return _wipe
+
+
+@pytest.fixture(autouse=True)
+def _own_folders(clone_base):
+    """Every test's workspace folders are in its own tmpdir."""
 
 
 @pytest.fixture

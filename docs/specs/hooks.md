@@ -19,6 +19,10 @@ into save, sync or delete: the next tick sees the change.
   <!-- req: hooks, schedule, due, interval -->
 - Due hooks run one after another, so a hook never overlaps itself.
   <!-- req: hooks, schedule, order -->
+- A hook whose files are broken does not run, and its last run shows the error.
+  <!-- req: hooks, schedule, broken -->
+- A workspace whose folder is gone has no hooks, and the other workspaces' hooks run.
+  <!-- req: hooks, schedule, folder gone -->
 - What ran last, when, and how it ended is kept in memory, and dropped for a hook that
   is deleted or renamed. <!-- req: hooks, schedule, status -->
 - A hook whose workspace is deleted during the tick stores nothing.

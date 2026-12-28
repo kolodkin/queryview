@@ -2,6 +2,7 @@ import asyncio
 
 import pytest
 
+from . import itemfiles, saved_scripts
 from .saved_scripts import (
     all_scripts,
     delete_script,
@@ -88,3 +89,30 @@ def test_fields_error():
     assert script_fields_error("ok", "  ") == "script is required"
     assert script_fields_error("ok", "x" * 100_001) == "script is longer than 100,000 characters"
     assert script_fields_error("ok", "x" * 100_000) is None
+
+
+# req: storage, folder, files
+# req: scripts, save, row
+def test_script_is_a_file_in_the_folder(default_ws_id, clone_base):
+    _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=default_ws_id))
+    f = clone_base / str(default_ws_id) / "scripts" / "top" / "script.sql"
+    assert f.read_text() == "SELECT 1"
+    f.write_text("SELECT 2")
+    assert _run(saved_scripts.get_script("top", default_ws_id))["script"] == "SELECT 2"
+
+
+# req: storage, folder, broken
+def test_broken_script_is_listed_with_its_error(default_ws_id, clone_base):
+    d = clone_base / str(default_ws_id) / "scripts" / "top"
+    d.mkdir(parents=True)
+    (d / "script.sql").write_text("   ")
+    assert _run(saved_scripts.list_scripts(default_ws_id))[0]["error"] == "script is required"
+    with pytest.raises(itemfiles.ItemError):
+        _run(saved_scripts.get_script("top", default_ws_id))
+
+
+# req: storage, folder, case
+def test_script_case_only_twin_refused(default_ws_id):
+    _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=default_ws_id))
+    with pytest.raises(ValueError, match="letter case"):
+        _run(saved_scripts.upsert_script("Top", "SELECT 1", workspace_id=default_ws_id))

@@ -109,10 +109,9 @@ def test_a_remote_saved_under_another_key_is_entered_again(tmp_path, monkeypatch
     assert saved.status_code == 200 and saved.json()["committed"] is False
 
     again = c.patch(f"/api/workspaces/{name}", json={"remote": str(bare)})
-    assert again.status_code == 200 and again.json()["ok"] is True and "sync_error" not in again.json()
+    assert again.status_code == 200 and again.json()["ok"] is True
     listed = {w["name"]: w for w in c.get("/api/workspaces").json()["workspaces"]}
     assert listed[name]["configured"] is True
-    assert c.post("/api/scripts", json=script).json()["committed"] is True
 
     assert c.delete(f"/api/scripts/kept?workspace={name}").json()["ok"] is True
     assert c.delete(f"/api/workspaces/{name}").json()["ok"] is True

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from queryview.gitsync import dashboard_reldir, dashboard_to_files
+from queryview.dashboards import dashboard_reldir, dashboard_to_files
 
 
 @dataclass

@@ -1,0 +1,149 @@
+"""A workspace item's files: a dashboard, hook or script is one folder of
+files under the workspace's folder (docs/specs/storage.md, "Workspace
+folder"). Plain file operations: no git, no database."""
+
+from __future__ import annotations
+
+import hashlib
+import shutil
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
+
+import yaml
+
+
+class ItemError(ValueError):
+    """An item whose files cannot be read as one; the text is shown to the user."""
+
+
+def read(folder: Path, names: tuple[str, ...]) -> dict[str, str] | None:
+    """The files of `names` the folder holds; None when there is no folder."""
+    if not folder.is_dir():
+        return None
+    out: dict[str, str] = {}
+    for n in names:
+        try:
+            out[n] = (folder / n).read_bytes().decode("utf-8")
+        except FileNotFoundError:
+            continue
+        except (OSError, UnicodeDecodeError) as e:
+            raise ItemError(f"{n} cannot be read: {e}") from e
+    return out
+
+
+def write(folder: Path, files: dict[str, str]) -> None:
+    """Make the folder hold exactly `files`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.iterdir():
+        if old.name not in files:
+            shutil.rmtree(old) if old.is_dir() else old.unlink()
+    for n, text in files.items():
+        (folder / n).write_bytes(text.encode("utf-8"))  # bytes: line endings stay as given
+
+
+def folders(parent: Path) -> list[str]:
+    """The item folders under `parent`, sorted; none start with a dot."""
+    if not parent.is_dir():
+        return []
+    return sorted(p.name for p in parent.iterdir() if p.is_dir() and not p.name.startswith("."))
+
+
+def rev(folder: Path, names: tuple[str, ...]) -> str | None:
+    """A hash of the folder's files, to tell whether they changed on disk;
+    None when there is no folder."""
+    if not folder.is_dir():
+        return None
+    h = hashlib.sha256()
+    for n in names:
+        try:
+            data = (folder / n).read_bytes()
+        except OSError:
+            continue
+        h.update(n.encode() + b"\0" + str(len(data)).encode() + b"\0" + data)
+    return h.hexdigest()
+
+
+def updated_at(folder: Path, names: tuple[str, ...]) -> int:
+    """When the newest of the folder's files changed, unix ms; 0 with none."""
+    times = [(folder / n).stat().st_mtime_ns for n in names if (folder / n).is_file()]
+    return max(times) // 1_000_000 if times else 0
+
+
+def twin(parent: Path, folder: str) -> str | None:
+    """Another folder under `parent` that differs from `folder` only by letter case."""
+    return next((f for f in folders(parent) if f != folder and f.lower() == folder.lower()), None)
+
+
+def move(src: Path, dst: Path) -> None:
+    """Rename a folder. A case-only change goes through a name no item has: a
+    case-insensitive disk refuses it otherwise."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.name.lower() == dst.name.lower() and src.parent == dst.parent:
+        via = src.parent / ".renaming"
+        src.rename(via)
+        src = via
+    src.rename(dst)
+
+
+# --- YAML and names ---------------------------------------------------------
+
+
+def _repr_str(dumper: yaml.SafeDumper, data: str):
+    # Multiline strings (SQL, HTML) as literal blocks for readable
+    # files and diffs.
+    style = "|" if "\n" in data else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", data, style=style)
+
+
+class _Dumper(yaml.SafeDumper):
+    pass
+
+
+_Dumper.add_representer(str, _repr_str)
+
+
+def dump_yaml(data: Any) -> str:
+    return yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True)
+
+
+_SAFE = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._ -")
+
+
+def slug(name: str) -> str:
+    """Filesystem-safe name: percent-encode (UTF-8) anything outside
+    [A-Za-z0-9._ -] plus a leading dot. Used for export download filenames,
+    whose readers trust the file content and never the name, and for gitsync
+    repo folders, where the folder is the dashboard's name (`unslug`)."""
+    out: list[str] = []
+    for i, ch in enumerate(name):
+        if ch in _SAFE and not (ch == "." and i == 0):
+            out.append(ch)
+        else:
+            out.append("".join(f"%{b:02X}" for b in ch.encode("utf-8")))
+    return "".join(out)
+
+
+def unslug(folder: str) -> str | None:
+    """The name `slug` writes as `folder`, or None for any other spelling, so
+    two folders never decode to one name, and for a blank name."""
+    name = unquote(folder)
+    return name if name.strip() and slug(name) == folder else None
+
+
+_MAX_FOLDER_BYTES = 255  # one path component, on every common filesystem
+
+
+def name_error(name: str, others: list[str]) -> tuple[int, str] | None:
+    """Why a dashboard named `name` can't join `others`, as (HTTP status,
+    message); None when it can, or is already one of them. A name must fit a
+    repo folder and stay apart from the others on a case-insensitive disk."""
+    folder = slug(name)
+    if name in others:
+        return None
+    if len(folder) > _MAX_FOLDER_BYTES:
+        return 400, f"dashboard name is too long: {len(folder)} bytes encoded, at most {_MAX_FOLDER_BYTES}"
+    twin = next((o for o in others if slug(o).lower() == folder.lower()), None)
+    if twin is not None:
+        return 409, f"dashboard {twin!r} already exists: names must differ by more than letter case"
+    return None

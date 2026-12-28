@@ -22,8 +22,7 @@ Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
   <!-- req: workspace, default, fallback, renamed -->
 - Deleting a workspace moves its sessions to the fallback workspace, which the reply
   names. <!-- req: workspace, delete, empty, sessions -->
-- A workspace that still owns an entity is a `409`, also when the entity is saved during
-  the delete. <!-- req: workspace, delete, not empty, refused -->
+- A workspace whose folder still holds an item is a `409`. <!-- req: workspace, delete, not empty, refused -->
 - Deleting the only workspace is a `409`. <!-- req: workspace, delete, last, refused -->
 - A workspace's files are in `{data dir}/gitsync/{workspace id}/`, or in its
   `local_path` when one is set; with a `subfolder`, in that folder below it.

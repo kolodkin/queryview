@@ -1,40 +1,25 @@
-"""Hook store: a hook's script, interval and environment names, keyed by name
-within a workspace. Mirrors dashboards.py. How a hook runs is in hook_run.py;
-the table is described in docs/specs/storage.md."""
+"""Hook store: a hook is a folder, `hooks/{name}/`, in its workspace's folder,
+holding hook.py and meta.yaml (every, env). Mirrors dashboards.py. How a hook
+runs is in hook_run.py; the layout is in docs/specs/storage.md."""
 
 from __future__ import annotations
 
-import json
 import re
-from typing import Any, ClassVar
+import shutil
+from pathlib import Path
+from typing import Any
 
 import yaml
-from sqlalchemy import UniqueConstraint
-from sqlmodel import Field, SQLModel, col, select
-from sqlmodel.ext.asyncio.session import AsyncSession
 
-from .connect import _engine_for_db, _ensure_schema, _now_ms
+from . import itemfiles, workspaces
 from .dashboard_params import _IDENT
+from .itemfiles import ItemError, dump_yaml
 from .strict import Strict, refusal
-from .workspaces import Workspace
 
 MIN_EVERY = 60
 MAX_SCRIPT = 20_000
-# A hook's folder: an agent's draft (and, in git, hooks/{name}/).
+# A hook's folder: an agent's draft, and hooks/{name}/ in the workspace's folder.
 HOOK_FILES = ("hook.py", "meta.yaml")
-
-
-class Hook(SQLModel, table=True):
-    __tablename__: ClassVar[str] = "hooks"
-    __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_hooks_ws_name"),)
-
-    id: int | None = Field(default=None, primary_key=True)
-    name: str = Field(index=True)  # unique per workspace; also the workspace parameter it sets
-    workspace_id: int  # owning workspace (workspaces.id)
-    script: str  # defines `async def hook()`
-    every: int  # seconds between scheduled runs
-    env: str = Field(default="[]")  # JSON text: environment variable names
-    updated_at: int  # unix ms
 
 
 def hook_name_error(name: object) -> str | None:
@@ -82,97 +67,100 @@ def hook_from_files(texts: dict[str, str]) -> dict[str, Any]:
     return {"script": texts["hook.py"], "every": meta.get("every"), "env": meta.get("env")}
 
 
-def _where(name: str, workspace_id: int):
-    return select(Hook).where(Hook.name == name, Hook.workspace_id == workspace_id)
+def hook_reldir(name: str) -> str:
+    return f"hooks/{name}"
 
 
-def _env(text: str) -> list[str]:
+def hook_to_files(h: dict[str, Any]) -> dict[str, str]:
+    return {"hook.py": h["script"], "meta.yaml": dump_yaml({"every": h["every"], "env": h["env"]})}
+
+
+async def _parent(workspace_id: int) -> Path:
+    return workspaces.items_dir(await workspaces.by_id(workspace_id)) / "hooks"
+
+
+def _load(folder: Path, name: str) -> dict[str, Any] | None:
+    """The hook in `folder`, None when there is none; ItemError when its
+    files break a hook's rules."""
+    texts = itemfiles.read(folder, HOOK_FILES)
+    if texts is None:
+        return None
+    if "hook.py" not in texts:
+        raise ItemError("hook.py is missing")
     try:
-        value = json.loads(text)
-    except (ValueError, TypeError):
-        return []
-    return [n for n in value if isinstance(n, str)] if isinstance(value, list) else []
+        h = hook_from_files(texts)
+    except ValueError as e:
+        raise ItemError(str(e)) from e
+    h = {"name": name, "script": h["script"], "every": h["every"], "env": [] if h["env"] is None else h["env"]}
+    if why := hook_fields_error(name, h["script"], h["every"], h["env"]):
+        raise ItemError(why)
+    return {**h, "updated_at": itemfiles.updated_at(folder, HOOK_FILES), "rev": itemfiles.rev(folder, HOOK_FILES)}
 
 
-def _payload(row: Hook) -> dict[str, Any]:
-    return {
-        "name": row.name,
-        "script": row.script,
-        "every": row.every,
-        "env": _env(row.env),
-        "updated_at": row.updated_at,
-    }
+def _listed(parent: Path) -> list[dict[str, Any]]:
+    """Every hook folder under `parent`, by name: _load's shape, or
+    {name, updated_at, error} for a broken one."""
+    out = []
+    for name in itemfiles.folders(parent):
+        try:
+            h = _load(parent / name, name)
+        except ItemError as e:
+            h = {"name": name, "updated_at": itemfiles.updated_at(parent / name, HOOK_FILES), "error": str(e)}
+        if h is not None:
+            out.append(h)
+    return out
+
+
+def _check_twin(parent: Path, name: str, label: str) -> None:
+    if not (parent / name).is_dir() and (other := itemfiles.twin(parent, name)) is not None:
+        raise ValueError(f"{label} {other!r} already exists: names must differ by more than letter case")
 
 
 async def upsert_hook(name: str, script: str, every: int, env: list[str], *, workspace_id: int) -> None:
-    """Insert or replace a hook by (workspace, name)."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        row = (await s.exec(_where(name, workspace_id))).first()
-        if row is None:
-            row = Hook(name=name, workspace_id=workspace_id, script="", every=MIN_EVERY, updated_at=0)
-        row.script = script
-        row.every = every
-        row.env = json.dumps(env)
-        row.updated_at = _now_ms()
-        s.add(row)
-        await s.commit()
+    """Write a hook's files. ValueError for a name that differs from another
+    hook's only by letter case."""
+    parent = await _parent(workspace_id)
+    _check_twin(parent, name, "hook")
+    itemfiles.write(parent / name, hook_to_files({"script": script, "every": every, "env": env}))
 
 
 async def get_hook(name: str, workspace_id: int) -> dict[str, Any] | None:
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        row = (await s.exec(_where(name, workspace_id))).first()
-    return _payload(row) if row is not None else None
+    """{name, script, every, env, updated_at, rev}, or None. ItemError when broken."""
+    return _load(await _parent(workspace_id) / name, name)
 
 
 async def list_hooks(workspace_id: int) -> list[dict[str, Any]]:
-    """One workspace's hooks ordered by name, without the script."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (await s.exec(select(Hook).where(Hook.workspace_id == workspace_id).order_by(Hook.name))).all()
-    return [{"name": r.name, "every": r.every, "updated_at": r.updated_at} for r in rows]
+    """One workspace's hooks ordered by name, without the script; `error`
+    says why a broken one cannot run, and it has no `every`."""
+    return [
+        {"name": h["name"], "every": h.get("every"), "updated_at": h["updated_at"], "error": h.get("error")}
+        for h in _listed(await _parent(workspace_id))
+    ]
 
 
 async def all_hooks() -> list[dict[str, Any]]:
-    """Every workspace's hooks, each with its `workspace_id` and `workspace` name."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (
-            await s.exec(
-                select(Hook, Workspace.name)
-                .join(Workspace, col(Workspace.id) == col(Hook.workspace_id))
-                .order_by(col(Hook.workspace_id), col(Hook.name))
-            )
-        ).all()
-    return [{**_payload(h), "workspace_id": h.workspace_id, "workspace": ws} for h, ws in rows]
+    """Every workspace's hooks, each with its `workspace_id` and `workspace`
+    name; a broken one is {name, updated_at, error} with those two."""
+    out = []
+    for ws in await workspaces.all_recs():
+        for h in _listed(workspaces.items_dir(ws) / "hooks"):
+            out.append({**h, "workspace_id": ws.id, "workspace": ws.name})
+    return out
 
 
 async def rename_hook(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a hook; KeyError when `old` is missing, ValueError when `new` is taken."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (
-            await s.exec(select(Hook).where(col(Hook.name).in_([old, new]), Hook.workspace_id == workspace_id))
-        ).all()
-        by_name = {r.name: r for r in rows}
-        if old not in by_name:
-            raise KeyError(old)
-        if new in by_name:
-            raise ValueError(f"hook {new!r} already exists")
-        row = by_name[old]
-        row.name = new
-        row.updated_at = _now_ms()
-        s.add(row)
-        await s.commit()
+    parent = await _parent(workspace_id)
+    if not (parent / old).is_dir():
+        raise KeyError(old)
+    if old.lower() != new.lower() and ((parent / new).is_dir() or itemfiles.twin(parent, new) is not None):
+        raise ValueError(f"hook {new!r} already exists")
+    itemfiles.move(parent / old, parent / new)
 
 
 async def delete_hook(name: str, *, workspace_id: int) -> None:
     """Delete a hook; KeyError when it doesn't exist."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        row = (await s.exec(_where(name, workspace_id))).first()
-        if row is None:
-            raise KeyError(name)
-        await s.delete(row)
-        await s.commit()
+    folder = await _parent(workspace_id) / name
+    if not folder.is_dir():
+        raise KeyError(name)
+    shutil.rmtree(folder)

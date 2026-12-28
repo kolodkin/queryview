@@ -1,6 +1,6 @@
-"""One-off: rewrite the dashboards stored before `sql` became `query` (and
-`options_sql` became `options_query`) under the new keys, pushing each rewrite
-in a synced workspace. Run it with QueryView stopped, from the folder (and
+"""One-off: rewrite the dashboard files written before `sql` became `query`
+(and `options_sql` became `options_query`) under the new keys, without a
+commit: the next Save commits them. Run it with QueryView stopped, from the folder (and
 DATA_DIR) the server uses: `python -m queryview.migrations.upgrade_query_keys`.
 Docs: docs/specs/storage.md, "Renamed keys"."""
 

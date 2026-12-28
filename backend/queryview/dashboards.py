@@ -1,57 +1,108 @@
-"""Dashboard store: dashboards (HTML layout + named SQL queries) keyed by name
-within a workspace. Reuses connect.py's SQLite engine, mirroring queries.py.
-Also hosts the shared upsert-and-push helper that both the REST endpoint and
-the MCP tool call."""
+"""Dashboard store: a dashboard (HTML layout + named SQL queries) is a folder
+of files, `dashboards/{slug(name)}/`, in its workspace's folder: dashboard.html,
+queries.yaml and, when it declares params, meta.yaml. The folder carries the
+name. See docs/specs/storage.md, "Workspace folder"."""
 
 from __future__ import annotations
 
-import json
-from typing import Any, ClassVar
+import shutil
+from pathlib import Path
+from typing import Any
 
-from sqlalchemy import UniqueConstraint
-from sqlmodel import Field, SQLModel, col, select
-from sqlmodel.ext.asyncio.session import AsyncSession
+import yaml
 
-from .connect import _engine_for_db, _ensure_schema, _now_ms
-from .dashboard_entries import Entry, upgrade
+from . import itemfiles, workspaces
+from .dashboard_entries import Entry, is_federated, queries_error, upgrade
+from .itemfiles import ItemError, dump_yaml, slug, unslug
+from .strict import Strict, refusal
+from .validation import dashboard_params_error
+
+# meta.yaml is optional, the other two make a folder a dashboard.
+DASHBOARD_FILES = ("meta.yaml", "dashboard.html", "queries.yaml")
+_REQUIRED_FILES = DASHBOARD_FILES[1:]
 
 
-class Dashboard(SQLModel, table=True):
-    __tablename__: ClassVar[str] = "dashboards"
-    __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_dashboards_ws_name"),)
+def dashboard_reldir(name: str) -> str:
+    return f"dashboards/{slug(name)}"
 
-    id: int | None = Field(default=None, primary_key=True)
-    name: str = Field(index=True)  # unique per workspace, not globally
-    workspace_id: int  # owning workspace (workspaces.id)
-    html: str  # agent-authored HTML document
-    queries: str  # JSON text: {query_name: SQL}
-    params: str = Field(default="[]")  # JSON text: selector specs (docs/user_guide/dashboard_authoring.md)
-    updated_at: int  # unix ms
-    commit_sha: str | None = None  # git commit whose content this row holds; None when unsynced or edited since
+
+def dashboard_to_files(d: dict[str, Any]) -> dict[str, str]:
+    """A dashboard (as returned by get_dashboard) as its files. Its name is
+    not among them: the folder carries it."""
+    return {
+        **({"meta.yaml": dump_yaml({"params": d["params"]})} if d.get("params") else {}),
+        "dashboard.html": d["html"],
+        "queries.yaml": dump_yaml(d["queries"] or {}),
+    }
+
+
+class DashboardMeta(Strict):
+    params: Any = None
+
+
+def fields_error(queries: Any, params: Any) -> str | None:
+    """Why these queries and params cannot be a dashboard's, or None."""
+    err = queries_error(queries, params) or dashboard_params_error(params)
+    if err is None:
+        try:
+            is_federated(queries, params)
+        except ValueError as e:
+            err = str(e)
+    return err
+
+
+def dashboard_from_files(files: dict[str, str], name: str | None = None, legacy: bool = False) -> dict[str, Any]:
+    """Inverse of dashboard_to_files, named `name`: a folder's name, or None
+    for an agent's folder. `legacy` reads the pre-rename keys (`sql`,
+    `options_sql`): a repo's history holds them for good. ItemError when the
+    files are no dashboard."""
+    missing = [f for f in _REQUIRED_FILES if f not in files]
+    if missing:
+        raise ItemError(f"malformed dashboard file: {missing[0]} is missing")
+    try:
+        meta = yaml.safe_load(files.get("meta.yaml", ""))
+        queries = yaml.safe_load(files["queries.yaml"])
+    except yaml.YAMLError as e:
+        raise ItemError(f"malformed dashboard file: {e}") from e
+    meta = {} if meta is None else meta
+    if not isinstance(meta, dict):
+        raise ItemError("malformed dashboard file: meta.yaml must be a mapping")
+    if why := refusal(DashboardMeta, meta):
+        raise ItemError(f"malformed dashboard file: meta.yaml: {why}")
+    params = meta.get("params")
+    if legacy:
+        queries, params = upgrade(queries, params)
+    queries, params = queries or {}, params or []
+    if err := fields_error(queries, params):
+        raise ItemError(f"malformed dashboard file: {err}")
+    return {"name": name, "html": files["dashboard.html"], "queries": queries, "params": params}
+
+
+async def _base(workspace_id: int) -> Path:
+    return workspaces.items_dir(await workspaces.by_id(workspace_id))
+
+
+def _load(folder: Path, name: str) -> dict[str, Any] | None:
+    files = itemfiles.read(folder, DASHBOARD_FILES)
+    if files is None:
+        return None
+    d = dashboard_from_files(files, name, legacy=True)
+    return {**d, "rev": itemfiles.rev(folder, DASHBOARD_FILES)}
 
 
 async def upsert_dashboards(items: list[dict[str, Any]], *, workspace_id: int) -> None:
-    """Upsert many dashboards — each a dict with `name`, `html`, a `queries`
-    dict, an optional `params` list and an optional `commit_sha` — in one
-    transaction, keyed by (workspace, name). `queries` and `params` are
-    serialized to JSON text. A write without `commit_sha` clears it."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        for d in items:
-            row = (
-                await s.exec(
-                    select(Dashboard).where(Dashboard.name == d["name"], Dashboard.workspace_id == workspace_id)
-                )
-            ).first()
-            if row is None:
-                row = Dashboard(name=d["name"], workspace_id=workspace_id, html="", queries="", updated_at=0)
-            row.html = d["html"]
-            row.queries = json.dumps(d["queries"])
-            row.params = json.dumps(d.get("params") or [])
-            row.commit_sha = d.get("commit_sha")
-            row.updated_at = _now_ms()
-            s.add(row)
-        await s.commit()
+    """Write many dashboards, each a dict with `name`, `html`, a `queries`
+    dict and an optional `params` list. ValueError for a name that differs
+    from another dashboard's only by letter case."""
+    parent = await _base(workspace_id) / "dashboards"
+    for d in items:
+        folder = slug(d["name"])
+        if (other := itemfiles.twin(parent, folder)) is not None and not (parent / folder).is_dir():
+            taken = unslug(other) or other
+            raise ValueError(f"dashboard {taken!r} already exists: names must differ by more than letter case")
+    for d in items:
+        files = dashboard_to_files({"html": d["html"], "queries": d["queries"], "params": d.get("params") or []})
+        itemfiles.write(parent / slug(d["name"]), files)
 
 
 async def upsert_dashboard(
@@ -61,117 +112,69 @@ async def upsert_dashboard(
     params: list[dict[str, Any]] | None = None,
     *,
     workspace_id: int,
-    commit_sha: str | None = None,
 ) -> None:
-    """Upsert a dashboard by (workspace, name); `queries`/`params` are serialized to JSON text."""
     await upsert_dashboards(
-        [{"name": name, "html": html, "queries": queries, "params": params or [], "commit_sha": commit_sha}],
-        workspace_id=workspace_id,
+        [{"name": name, "html": html, "queries": queries, "params": params or []}], workspace_id=workspace_id
     )
 
 
-async def set_commit_sha(name: str, commit_sha: str | None, *, workspace_id: int) -> None:
-    """Record the git commit a dashboard's unchanged content matches (no-op when missing)."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        row = (
-            await s.exec(select(Dashboard).where(Dashboard.name == name, Dashboard.workspace_id == workspace_id))
-        ).first()
-        if row is not None:
-            row.commit_sha = commit_sha
-            s.add(row)
-            await s.commit()
-
-
-async def rename_dashboard(old: str, new: str, *, workspace_id: int, commit_sha: str | None = None) -> None:
+async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a dashboard; KeyError when `old` is missing, ValueError when `new` is taken."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (
-            await s.exec(
-                select(Dashboard).where(col(Dashboard.name).in_([old, new]), Dashboard.workspace_id == workspace_id)
-            )
-        ).all()
-        by_name = {r.name: r for r in rows}
-        if old not in by_name:
-            raise KeyError(old)
-        if new in by_name:
-            raise ValueError(f"dashboard {new!r} already exists")
-        row = by_name[old]
-        row.name = new
-        row.commit_sha = commit_sha
-        row.updated_at = _now_ms()
-        s.add(row)
-        await s.commit()
+    parent = await _base(workspace_id) / "dashboards"
+    src, dst = parent / slug(old), parent / slug(new)
+    if not src.is_dir():
+        raise KeyError(old)
+    case_only = slug(old).lower() == slug(new).lower()
+    if (dst.is_dir() and not case_only) or (not case_only and itemfiles.twin(parent, slug(new)) is not None):
+        raise ValueError(f"dashboard {new!r} already exists")
+    itemfiles.move(src, dst)
 
 
 async def delete_dashboard(name: str, *, workspace_id: int) -> None:
     """Delete a dashboard; KeyError when it doesn't exist."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        row = (
-            await s.exec(select(Dashboard).where(Dashboard.name == name, Dashboard.workspace_id == workspace_id))
-        ).first()
-        if row is None:
-            raise KeyError(name)
-        await s.delete(row)
-        await s.commit()
-
-
-def _payload(row: Dashboard) -> dict[str, Any]:
-    """A row's full payload with `queries`/`params` parsed back (leniently —
-    unparsable stored text degrades to empty)."""
-    queries, params = upgrade(_loads(row.queries, {}), _loads(row.params, []))
-    return {"name": row.name, "html": row.html, "queries": queries, "params": params, "commit_sha": row.commit_sha}
-
-
-async def legacy_names(workspace_id: int) -> list[str]:
-    """The dashboards whose stored JSON still holds a key from before the `query` rename."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (await s.exec(select(Dashboard).where(Dashboard.workspace_id == workspace_id))).all()
-    old = [(_loads(r.queries, {}), _loads(r.params, [])) for r in rows]
-    return [r.name for r, o in zip(rows, old, strict=True) if upgrade(*o) != o]
-
-
-def _loads(text: str, empty: Any) -> Any:
-    try:
-        value = json.loads(text)
-    except (ValueError, TypeError):
-        return empty
-    return value if isinstance(value, type(empty)) else empty
+    folder = await _base(workspace_id) / dashboard_reldir(name)
+    if not folder.is_dir():
+        raise KeyError(name)
+    shutil.rmtree(folder)
 
 
 async def get_dashboard(name: str, workspace_id: int) -> dict[str, Any] | None:
-    """A single dashboard with its `queries` parsed back to a dict, or None."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        row = (
-            await s.exec(select(Dashboard).where(Dashboard.name == name, Dashboard.workspace_id == workspace_id))
-        ).first()
-    return _payload(row) if row is not None else None
+    """A single dashboard, {name, html, queries, params, rev}, or None.
+    ItemError when its files are broken."""
+    return _load(await _base(workspace_id) / dashboard_reldir(name), name)
+
+
+async def dashboard_exists(name: str, workspace_id: int) -> bool:
+    """Whether the dashboard has a folder, broken or not."""
+    return (await _base(workspace_id) / dashboard_reldir(name)).is_dir()
+
+
+def _names(parent: Path) -> list[tuple[str, Path]]:
+    """Every dashboard folder's (name, path), ordered by name. A folder name
+    QueryView does not write is listed by that name."""
+    found = [(unslug(f) or f, parent / f) for f in itemfiles.folders(parent)]
+    return sorted(found)
 
 
 async def list_dashboards(workspace_id: int) -> list[dict[str, Any]]:
-    """One workspace's dashboards ordered by name, without the html/queries payload."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (
-            await s.exec(select(Dashboard).where(Dashboard.workspace_id == workspace_id).order_by(Dashboard.name))
-        ).all()
-    return [{"name": r.name, "updated_at": r.updated_at, "commit_sha": r.commit_sha} for r in rows]
+    """One workspace's dashboards ordered by name, without the html/queries
+    payload; `error` says why a broken one cannot be opened."""
+    out = []
+    for name, folder in _names(await _base(workspace_id) / "dashboards"):
+        try:
+            _load(folder, name)
+            error = None
+        except ItemError as e:
+            error = str(e)
+        out.append({"name": name, "updated_at": itemfiles.updated_at(folder, DASHBOARD_FILES), "error": error})
+    return out
 
 
 async def list_dashboards_full(workspace_id: int) -> list[dict[str, Any]]:
-    """One workspace's dashboards ordered by name, with the full payload in
-    get_dashboard's shape (`queries` parsed to a dict). Used by the
-    whole-workspace YAML export."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (
-            await s.exec(select(Dashboard).where(Dashboard.workspace_id == workspace_id).order_by(Dashboard.name))
-        ).all()
-    return [_payload(r) for r in rows]
+    """One workspace's dashboards ordered by name, each in get_dashboard's
+    shape: the whole-workspace YAML export. ItemError for a broken one."""
+    found = [_load(folder, name) for name, folder in _names(await _base(workspace_id) / "dashboards")]
+    return [d for d in found if d is not None]
 
 
 def _dashboard_event(

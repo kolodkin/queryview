@@ -37,9 +37,10 @@ from .connect import (
 )
 from .dashboard_entries import Entry
 from .dashboard_params import parse_params
-from .dashboards import _dashboard_event, get_dashboard
+from .dashboards import DASHBOARD_FILES, _dashboard_event, dashboard_exists, dashboard_from_files
 from .drivers import DRIVERS
 from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, DriverConfig, agent_file_paths, in_agent_paths, is_inside
+from .itemfiles import ItemError
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
 
@@ -594,7 +595,7 @@ async def push_dashboard(
             return _push_failed(_FILE_REFUSED)
     if federated and (refusal := await _named_refusal(session_id, queries, params)):
         return _push_failed(refusal)
-    if name and await get_dashboard(name, (await _session_workspace_rec(session_id)).id) is None:
+    if name and not await dashboard_exists(name, (await _session_workspace_rec(session_id)).id):
         return _push_failed(_NEW_NAME.format(kind="dashboard", name=name))
     pushed, message = await push(session_id, _dashboard_event(name or "", html, dict(queries), params))
     return _with_url(
@@ -785,7 +786,10 @@ async def push_hook(
             return _hook_refused(str(e))
     saved: dict[str, Any] = {"script": None, "every": 600, "env": []}
     if name:
-        found = await hooks.get_hook(name, (await _session_workspace_rec(session_id)).id)
+        try:
+            found = await hooks.get_hook(name, (await _session_workspace_rec(session_id)).id)
+        except ItemError as e:
+            return _hook_refused(f"hook {name!r} is broken: {e}")
         if found is None:
             return _hook_refused(_NEW_NAME.format(kind="hook", name=name))
         saved = found
@@ -843,9 +847,9 @@ _DIR_FILE_MAX = 5_000_000  # bytes; far above any real dashboard
 def _read_dashboard_dir(path: str, html: bool = True) -> dict[str, Any]:
     """A dashboard (name None when meta.yaml gives none) from a folder in the
     git-sync layout; without `html`, dashboard.html is not read."""
-    files = tuple(f for f in gitsync.DASHBOARD_FILES if html or f != "dashboard.html")
+    files = tuple(f for f in DASHBOARD_FILES if html or f != "dashboard.html")
     texts = _read_dir(path, files, {"meta.yaml"})
-    return gitsync.dashboard_from_files({"dashboard.html": "", **texts})
+    return dashboard_from_files({"dashboard.html": "", **texts})
 
 
 def _read_dir(path: str, files: tuple[str, ...], optional: set[str]) -> dict[str, str]:

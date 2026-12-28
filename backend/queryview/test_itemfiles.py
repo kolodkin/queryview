@@ -1,0 +1,61 @@
+"""The file helper under the three stores: a folder's files, its rev, moves."""
+
+from __future__ import annotations
+
+import os
+
+from queryview import itemfiles
+
+
+def test_write_then_read_holds_exactly_files(tmp_path):
+    d = tmp_path / "a"
+    itemfiles.write(d, {"x.txt": "1", "y.txt": "2"})
+    itemfiles.write(d, {"x.txt": "3"})
+    assert itemfiles.read(d, ("x.txt", "y.txt")) == {"x.txt": "3"}
+    assert itemfiles.read(tmp_path / "none", ("x.txt",)) is None
+
+
+def test_write_keeps_line_endings_as_given(tmp_path):
+    itemfiles.write(tmp_path / "a", {"x.txt": "1\r\n2\n"})
+    assert (tmp_path / "a" / "x.txt").read_bytes() == b"1\r\n2\n"
+    assert itemfiles.read(tmp_path / "a", ("x.txt",)) == {"x.txt": "1\r\n2\n"}
+
+
+def test_rev_changes_with_content(tmp_path):
+    d = tmp_path / "a"
+    itemfiles.write(d, {"x.txt": "1"})
+    r = itemfiles.rev(d, ("x.txt", "y.txt"))
+    (d / "x.txt").write_text("2")
+    assert r and itemfiles.rev(d, ("x.txt", "y.txt")) != r
+    (d / "x.txt").write_text("1")
+    assert itemfiles.rev(d, ("x.txt", "y.txt")) == r
+    assert itemfiles.rev(tmp_path / "none", ("x.txt",)) is None
+
+
+def test_updated_at_is_the_newest_file(tmp_path):
+    d = tmp_path / "a"
+    itemfiles.write(d, {"x.txt": "1", "y.txt": "2"})
+    os.utime(d / "x.txt", (1000, 1000))
+    os.utime(d / "y.txt", (2000, 2000))
+    assert itemfiles.updated_at(d, ("x.txt", "y.txt")) == 2_000_000
+
+
+def test_folders_lists_sorted_and_skips_dot_names_and_files(tmp_path):
+    for n in ("b", "a", ".renaming"):
+        (tmp_path / n).mkdir()
+    (tmp_path / "file.txt").write_text("x")
+    assert itemfiles.folders(tmp_path) == ["a", "b"]
+    assert itemfiles.folders(tmp_path / "none") == []
+
+
+def test_move_case_only(tmp_path):
+    itemfiles.write(tmp_path / "sales", {"x": "1"})
+    itemfiles.move(tmp_path / "sales", tmp_path / "Sales")
+    assert itemfiles.folders(tmp_path) == ["Sales"]
+
+
+def test_twin(tmp_path):
+    itemfiles.write(tmp_path / "Sales", {"x": "1"})
+    assert itemfiles.twin(tmp_path, "sales") == "Sales"
+    assert itemfiles.twin(tmp_path, "Sales") is None
+    assert itemfiles.twin(tmp_path / "none", "sales") is None

@@ -68,6 +68,7 @@ from .dashboards import get_dashboard, list_dashboards
 from .drivers import DRIVERS
 from .drivers.base import Err, close_client, page_cursor
 from .drivers.held import connections
+from .itemfiles import ItemError
 from .mcp_server import mcp
 from .serving import serve_static
 from .strict import refusal
@@ -83,6 +84,11 @@ async def _read_json(request: Request) -> Any:
 
 def _clean_str(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
+
+
+async def _item_error(request: Request, e: Exception) -> JSONResponse:
+    """A broken item's files (docs/specs/storage.md, "Workspace folder"): a 422 saying why."""
+    return JSONResponse({"ok": False, "message": str(e)}, status_code=422)
 
 
 def _status_error(
@@ -1154,6 +1160,7 @@ def create_app(frontend: bool = True) -> FastAPI:
     app.mount("/mcp", mcp.streamable_http_app(streamable_http_path="/", stateless_http=True))
     app.middleware("http")(session_header)
     app.include_router(router)
+    app.add_exception_handler(ItemError, _item_error)
     if frontend:
         # Last: it matches every path the routes above did not.
         app.add_api_route("/{full_path:path}", spa, methods=["GET"])
