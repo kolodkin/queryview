@@ -98,7 +98,7 @@ def test_script_is_a_file_in_the_folder(default_ws_id, clone_base):
     f = clone_base / str(default_ws_id) / "scripts" / "top" / "script.sql"
     assert f.read_text() == "SELECT 1"
     f.write_text("SELECT 2")
-    assert _run(saved_scripts.get_script("top", default_ws_id))["script"] == "SELECT 2"
+    assert (_run(saved_scripts.get_script("top", default_ws_id)) or {})["script"] == "SELECT 2"
 
 
 # req: storage, folder, broken

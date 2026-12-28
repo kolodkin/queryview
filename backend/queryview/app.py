@@ -1104,9 +1104,6 @@ async def workspaces_update(name: str, request: Request):
     current = kwargs.get("new_name") or name
     after = await workspaces.resolve(current)
     changed = (after.remote, after.branch) != (before.remote, before.branch)
-    if changed:
-        # A different repo: the old clone and sync state no longer apply.
-        gitsync.forget(before.id)
     # Entering a remote (even the same one again) merges whatever it holds.
     if after.remote and (changed or kwargs.get("remote")):
         return {"ok": True, **(await _sync_attached(current))}

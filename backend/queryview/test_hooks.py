@@ -127,16 +127,16 @@ def test_hook_is_files_in_the_folder(default_ws_id, clone_base):
     _run(hooks.upsert_hook("stock", _SCRIPT, 60, ["TOKEN"], workspace_id=default_ws_id))
     d = clone_base / str(default_ws_id) / "hooks" / "stock"
     assert (d / "hook.py").read_text() == _SCRIPT and (d / "meta.yaml").exists()
-    got = _run(hooks.get_hook("stock", default_ws_id))
+    got = _run(hooks.get_hook("stock", default_ws_id)) or {}
     assert got["every"] == 60 and got["env"] == ["TOKEN"] and got["rev"]
 
 
 # req: storage, folder, disk
 def test_edit_on_disk_is_what_get_returns(default_ws_id, clone_base):
     _run(hooks.upsert_hook("stock", _SCRIPT, 60, [], workspace_id=default_ws_id))
-    before = _run(hooks.get_hook("stock", default_ws_id))["rev"]
+    before = (_run(hooks.get_hook("stock", default_ws_id)) or {})["rev"]
     (clone_base / str(default_ws_id) / "hooks" / "stock" / "hook.py").write_text(_SCRIPT.replace("1", "2"))
-    got = _run(hooks.get_hook("stock", default_ws_id))
+    got = _run(hooks.get_hook("stock", default_ws_id)) or {}
     assert "'2'" in got["script"] and got["rev"] != before
 
 

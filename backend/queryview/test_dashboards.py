@@ -453,7 +453,7 @@ def test_dashboard_is_files_in_the_folder(default_ws_id, clone_base):
     assert (d / "dashboard.html").read_text() == "<p>v1</p>" and (d / "queries.yaml").exists()
     assert not (d / "meta.yaml").exists()
     (d / "dashboard.html").write_text("<p>v2</p>")
-    got = _run(get_dashboard("Sales / EU", default_ws_id))
+    got = _run(get_dashboard("Sales / EU", default_ws_id)) or {}
     assert got["html"] == "<p>v2</p>" and got["rev"] and "commit_sha" not in got
 
 
