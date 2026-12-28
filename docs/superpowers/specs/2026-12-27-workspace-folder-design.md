@@ -71,6 +71,8 @@ Said by the user:
   refused (`409`, "changed on disk, reload") and writes nothing. The tab's
   load carries a hash of the item's files for the check.
 - QueryView's own folder is where the clone is today.
+- An upgraded synced workspace whose clone is behind its remote is not
+  handled: there is one installation today, and its agent sorts it out.
 - The subfolder must be empty or already hold QueryView data, and the viewer
   server gets the setting.
 
@@ -127,11 +129,7 @@ Our calls, for the user to check:
 
 ## Open
 
-- **Upgrading a synced workspace whose clone is behind.** Rows written over
-  an old clone would show as changed when they are not. Proposed: the upgrade
-  fetches where it can and moves the clone to the remote's head before
-  writing the rows. Offline, it writes over what is there and the first Sync
-  sorts it out, possibly as a conflict.
+Nothing.
 
 ## Approaches
 
