@@ -16,6 +16,14 @@ import yaml
 _CONFLICT = re.compile(r"^<{7} .*^={7}$.*^>{7} ", re.M | re.S)
 
 
+# Each kind's folder under the workspace's, and the file names an item of it has.
+ITEM_FILES = {
+    "dashboards": ("meta.yaml", "dashboard.html", "queries.yaml"),
+    "hooks": ("hook.py", "meta.yaml"),
+    "scripts": ("script.sql",),
+}
+
+
 class ItemError(ValueError):
     """An item whose files cannot be read as one; the text is shown to the user."""
 
@@ -46,6 +54,9 @@ def is_folder_name(name: object) -> bool:
 def write(folder: Path, files: dict[str, str], names: tuple[str, ...]) -> None:
     """Make the folder hold `files`, dropping the others of `names`: a file
     that is not the item's is left alone."""
+    for n, text in files.items():
+        if _CONFLICT.search(text):  # it would read back as in conflict, and never open again
+            raise ValueError(f"{n} holds git conflict marker lines")
     folder.mkdir(parents=True, exist_ok=True)
     for n in names:
         if n not in files:
@@ -61,19 +72,38 @@ def folders(parent: Path) -> list[str]:
     return sorted(p.name for p in parent.iterdir() if p.is_dir() and not p.name.startswith("."))
 
 
+def is_item(folder: Path, names: tuple[str, ...]) -> bool:
+    """Whether the folder holds one of an item's files: any other folder, such
+    as a project's own `scripts/deploy/`, is not QueryView's to list or delete."""
+    return any((folder / n).is_file() for n in names)
+
+
+def items(parent: Path, names: tuple[str, ...]) -> list[str]:
+    """The folders under `parent` that are items, sorted."""
+    return [f for f in folders(parent) if is_item(parent / f, names)]
+
+
+def rev_of(files: dict[str, bytes], names: tuple[str, ...]) -> str:
+    """The hash `rev` gives a folder holding exactly `files`."""
+    h = hashlib.sha256()
+    for n in names:
+        if n in files:
+            h.update(n.encode() + b"\0" + str(len(files[n])).encode() + b"\0" + files[n])
+    return h.hexdigest()
+
+
 def rev(folder: Path, names: tuple[str, ...]) -> str | None:
     """A hash of the folder's files, to tell whether they changed on disk;
     None when there is no folder."""
     if not folder.is_dir():
         return None
-    h = hashlib.sha256()
+    held: dict[str, bytes] = {}
     for n in names:
         try:
-            data = (folder / n).read_bytes()
+            held[n] = (folder / n).read_bytes()
         except OSError:
             continue
-        h.update(n.encode() + b"\0" + str(len(data)).encode() + b"\0" + data)
-    return h.hexdigest()
+    return rev_of(held, names)
 
 
 def updated_at(folder: Path, names: tuple[str, ...]) -> int:

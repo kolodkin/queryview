@@ -399,3 +399,20 @@ def test_export_of_a_broken_item_is_refused(clone_base):
         with pytest.raises(YamlIOError) as e:
             _run(export(kind, name, ws))
         assert e.value.status == 409 and "script is required" in str(e.value)
+
+
+# req: export, format, all or nothing
+def test_import_with_a_hook_twin_writes_nothing(default_ws_id):
+    _run(hooks.upsert_hook("imp_refresh", "async def hook():\n    return '1'\n", 60, [], workspace_id=default_ws_id))
+    doc = {
+        "kind": "workspace",
+        "dashboards": [{"name": "imp partial", "html": "<p>x</p>", "queries": {}}],
+        "hooks": [{"name": "Imp_refresh", "script": "async def hook():\n    return '2'\n", "every": 60}],
+        "scripts": [],
+    }
+    try:
+        with pytest.raises(YamlIOError) as e:
+            _run(import_text(yaml.safe_dump(doc), default_ws_id))
+        assert e.value.status == 409 and _run(get_dashboard("imp partial", default_ws_id)) is None
+    finally:
+        _run(hooks.delete_hook("imp_refresh", workspace_id=default_ws_id))

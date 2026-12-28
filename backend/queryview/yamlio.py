@@ -12,8 +12,9 @@ from typing import Any
 
 import yaml
 
+from . import workspaces
 from .dashboards import fields_error, get_dashboard, list_dashboards, list_dashboards_full, upsert_dashboards
-from .hooks import all_hooks, get_hook, hook_fields_error, upsert_hook
+from .hooks import _check_twin, all_hooks, get_hook, hook_fields_error, upsert_hook
 from .itemfiles import ItemError, dump_yaml, name_error, slug
 from .saved_scripts import all_scripts, get_script, script_fields_error, upsert_script
 from .strict import Strict, Text, refusal
@@ -254,6 +255,11 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
             raise YamlIOError(err[1], status=err[0])
         names.append(d["name"])
     try:
+        # Every name is checked before the first write: a refused file changes nothing.
+        ws = await workspaces.by_id(workspace_id)
+        for label, folder, entries in (("hook", "hooks", hooks), ("script", "scripts", scripts)):
+            for e in entries:
+                _check_twin(workspaces.items_dir(ws) / folder, e["name"], label)
         if dashboards:
             await upsert_dashboards(dashboards, workspace_id=workspace_id)
         for h in hooks:

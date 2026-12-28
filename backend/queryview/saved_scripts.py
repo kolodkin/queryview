@@ -18,7 +18,7 @@ MAX_SQL = 100_000
 # Keeps scripts/{name}/ within a filesystem name limit.
 MAX_NAME = 100
 # A script's folder, scripts/{name}/.
-SCRIPT_FILES = ("script.sql",)
+SCRIPT_FILES = itemfiles.ITEM_FILES["scripts"]
 
 
 def script_name_error(name: object) -> str | None:
@@ -69,7 +69,7 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
 
 def _listed(parent: Path) -> list[dict[str, Any]]:
     out = []
-    for name in itemfiles.folders(parent):
+    for name in itemfiles.items(parent, SCRIPT_FILES):
         try:
             sc = _load(parent / name, name)
         except ItemError as e:
@@ -114,7 +114,7 @@ async def all_scripts() -> list[dict[str, Any]]:
 async def rename_script(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a script; KeyError when `old` is missing, ValueError when `new` is taken."""
     parent = await _parent(workspace_id)
-    if not itemfiles.is_folder_name(old) or not (parent / old).is_dir():
+    if not itemfiles.is_folder_name(old) or not itemfiles.is_item(parent / old, SCRIPT_FILES):
         raise KeyError(old)
     if not itemfiles.is_folder_name(new):
         raise ValueError(f"script name {new!r} is not a folder name")
@@ -126,6 +126,6 @@ async def rename_script(old: str, new: str, *, workspace_id: int) -> None:
 async def delete_script(name: str, *, workspace_id: int) -> None:
     """Delete a script; KeyError when it doesn't exist."""
     folder = await _parent(workspace_id) / name
-    if not itemfiles.is_folder_name(name) or not folder.is_dir():
+    if not itemfiles.is_folder_name(name) or not itemfiles.is_item(folder, SCRIPT_FILES):
         raise KeyError(name)
     shutil.rmtree(folder)

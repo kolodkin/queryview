@@ -5,6 +5,7 @@ docs/user_guide/workspace.md."""
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -146,6 +147,7 @@ def _git_top(path: Path) -> tuple[str | None, str | None]:
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "LC_ALL": "C"},  # the message below is matched in English
     )
     if done.returncode == 0:
         return done.stdout.strip(), None
@@ -192,7 +194,7 @@ async def all_recs() -> list[WorkspaceRec]:
 
 def item_count(ws: WorkspaceRec) -> int:
     """How many dashboards, hooks and scripts the workspace's folder holds."""
-    return sum(len(itemfiles.folders(items_dir(ws) / kind)) for kind in ITEM_FOLDERS)
+    return sum(len(itemfiles.items(items_dir(ws) / kind, names)) for kind, names in itemfiles.ITEM_FILES.items())
 
 
 async def by_id(workspace_id: int) -> WorkspaceRec:

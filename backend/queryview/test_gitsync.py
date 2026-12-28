@@ -773,3 +773,62 @@ def test_a_commit_waits_out_a_lock_the_users_git_holds(local_ws, local_repo, mon
         _run(gitsync.save_script(local_ws, _script("stuck", "SELECT 2")))
     lock.unlink()
     assert e.value.status == 409
+
+
+# req: gitsync, commit, refused by git, again
+def test_a_save_git_refused_can_be_sent_again(local_ws, local_repo):
+    rev = _run(gitsync.save_script(local_ws, _script("top", "SELECT 1")))["rev"]
+    hook = local_repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.save_script(local_ws, _script("top", "SELECT 2"), rev))
+    assert e.value.status == 409
+    hook.unlink()
+    assert _run(gitsync.save_script(local_ws, _script("top", "SELECT 2"), rev))["committed"]  # the tab's rev is stale
+    with pytest.raises(GitSyncError, match="changed on disk"):
+        _run(gitsync.save_script(local_ws, _script("top", "SELECT 3"), rev))
+
+
+# req: gitsync, remote, locale
+def test_git_runs_in_the_c_locale(tmp_path, monkeypatch):
+    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
+    assert _run(gitsync._git("-c", "alias.loc=!echo $LC_ALL", "loc", cwd=tmp_path)).strip() == "C"
+    seen = {}
+    run = subprocess.run
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: seen.update(kw) or run(*a, **kw))
+    assert workspaces._git_top(tmp_path) == (None, None) and seen["env"]["LC_ALL"] == "C"
+
+
+# req: gitsync, remote, locale
+def test_restore_reads_a_folder_named_with_any_character(local_repo):
+    _run(workspaces.create_workspace("gs-sub", local_path=str(local_repo), subfolder="données"))
+    ws = _run(workspaces.resolve("gs-sub"))
+    try:
+        first = _run(gitsync.save(ws, _board("<p>v1</p>")))["sha"]
+        _run(gitsync.save(ws, _board("<p>v2</p>")))
+        assert _run(gitsync.restore(ws, "dashboard", "sales", first))["restored"] and _html(ws) == "<p>v1</p>"
+    finally:
+        _run(gitsync.delete(ws, "sales"))
+        _run(workspaces.delete_workspace("gs-sub"))
+
+
+# req: storage, folder, marker text
+def test_text_with_conflict_markers_is_not_saved(local_ws, local_repo):
+    text = "<<<<<<< HEAD\nSELECT 1\n=======\nSELECT 2\n>>>>>>> main\n"
+    with pytest.raises(GitSyncError, match="conflict marker") as e:
+        _run(gitsync.save_script(local_ws, _script("marked", text)))
+    assert e.value.status == 409 and not (local_repo / "scripts" / "marked").exists()
+
+
+# req: storage, folder, not an item
+def test_a_project_folder_that_is_no_item_is_left_alone(local_ws, local_repo):
+    run = local_repo / "scripts" / "deploy" / "run.sh"
+    run.parent.mkdir(parents=True)
+    run.write_text("echo deploy\n")
+    assert _run(saved_scripts.list_scripts(local_ws.id)) == [] and workspaces.item_count(local_ws) == 0
+    for change in (gitsync.delete_script(local_ws, "deploy"), gitsync.rename_script(local_ws, "deploy", "other")):
+        with pytest.raises(GitSyncError) as e:
+            _run(change)
+        assert e.value.status == 404
+    assert run.read_text() == "echo deploy\n"

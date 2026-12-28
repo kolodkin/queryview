@@ -15,12 +15,14 @@ def test_a_stale_rev_is_a_409_on_every_save_route(clone_base, default_ws_id):
         "hooks": {"name": "stock", "script": "async def hook():\n    return '1'\n", "every": 60, "env": []},
         "dashboards": {"name": "sales", "html": "<p/>", "queries": {"q": "SELECT 1"}},
     }
+    changed = {"scripts": {"script": "SELECT 2"}, "hooks": {"every": 120}, "dashboards": {"html": "<p>new</p>"}}
     for kind, body in bodies.items():
         assert c.post(f"/api/{kind}", json={**body, "rev": None}).json()["ok"], kind
         rev = c.get(f"/api/{kind}/{body['name']}").json()["rev"]
-        stale = c.post(f"/api/{kind}", json={**body, "rev": "0" * 64})
+        other = {**body, **changed[kind]}  # the same content again would pass: nothing to lose
+        stale = c.post(f"/api/{kind}", json={**other, "rev": "0" * 64})
         assert stale.status_code == 409 and stale.json()["message"] == "changed on disk, reload", kind
-        assert c.post(f"/api/{kind}", json={**body, "rev": None}).status_code == 409, kind  # it exists now
+        assert c.post(f"/api/{kind}", json={**other, "rev": None}).status_code == 409, kind  # it exists now
         again = c.post(f"/api/{kind}", json={**body, "rev": rev}).json()
         assert again["ok"] and again["rev"] == rev, kind  # unchanged content: the same rev, for the next save
         assert c.post(f"/api/{kind}", json=body).json()["ok"], kind  # no rev: not checked

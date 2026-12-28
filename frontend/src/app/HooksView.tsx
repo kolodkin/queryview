@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 
 import { CopyName } from './controls/CopyName'
 import { SaveButton } from './controls/SaveButton'
+import { announceGitSync } from './gitsync'
+import { useUncommitted } from './useUncommitted'
 import ExportImportControls from './controls/ExportImportControls'
 import TextareaSizes from './controls/TextareaSizes'
 import {
@@ -48,6 +50,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
   const [ran, setRan] = useState<HookResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false) // the Save in flight, for its label
+  const uncommitted = useUncommitted('hook')
   const [error, setError] = useState<string | null>(null)
   const [rows, setRows] = useState(12)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -100,8 +103,10 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
     setError(null)
     try {
       const r = await request()
-      if (r.ok) await then(r)
-      else setError(r.message ?? 'request failed')
+      if (r.ok) {
+        await then(r)
+        announceGitSync() // the unsynced and not-committed marks
+      } else setError(r.message ?? 'request failed')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'request failed')
     } finally {
@@ -226,7 +231,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
         <SaveButton
           testid="hook-save"
           saving={saving}
-          saved={saved}
+          saved={saved && !uncommitted(name)}
           disabled={busy || every === null || !script.trim()}
           onClick={() => void save()}
         />

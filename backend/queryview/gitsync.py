@@ -24,6 +24,7 @@ from .dashboards import (
     dashboard_exists,
     dashboard_from_files,
     dashboard_reldir,
+    dashboard_to_files,
     delete_dashboard,
     get_dashboard,
     list_dashboards,
@@ -111,6 +112,7 @@ async def _git(
     blocked request. A credential, when passed, arrives via the environment."""
     env = {**os.environ, **(extra_env or {})}
     env["GIT_TERMINAL_PROMPT"] = "0"
+    env["LC_ALL"] = "C"  # git's messages are matched in English
     # A status must not hold index.lock: a save, or the user's own git, would fail on it.
     env["GIT_OPTIONAL_LOCKS"] = "0"
     env["GIT_SSH_COMMAND"] = f"{os.environ.get('GIT_SSH_COMMAND', 'ssh')} -o BatchMode=yes"
@@ -169,9 +171,10 @@ async def _origin_head(wd: Path, ws: WorkspaceRec) -> str | None:
 
 async def _tree_files(wd: Path, ref: str, *paths: str) -> dict[str, str]:
     """{path: blob oid} for every file in the tree at `ref` (under `paths` if given)."""
-    out = await _git("ls-tree", "-r", ref, *(["--", *paths] if paths else []), cwd=wd)
+    # -z: without it git quotes a path holding any character outside ASCII.
+    out = await _git("ls-tree", "-r", "-z", ref, *(["--", *paths] if paths else []), cwd=wd)
     files: dict[str, str] = {}
-    for line in out.splitlines():
+    for line in filter(None, out.split("\0")):
         meta, _, fpath = line.partition("\t")
         files[fpath] = meta.split()[2]
     return files
@@ -351,10 +354,13 @@ def _rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...]) -> str | None:
     return itemfiles.rev(workspaces.items_dir(ws) / reldir, files)
 
 
-def _check_rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...], rev: str | None) -> None:
+def _check_rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...], rev: str | None, new: dict[str, str]) -> None:
     """Refuse a save of an item whose files changed since the tab loaded them
-    (`rev`: what it loaded, None for a new item)."""
-    if rev != ANY_REV and rev != _rev(ws, reldir, files):
+    (`rev`: what it loaded, None for a new item). A save of what the files
+    already hold (`new`) passes: its commit was refused, and it is sent again."""
+    if rev == ANY_REV or rev == (held := _rev(ws, reldir, files)):
+        return
+    if held != itemfiles.rev_of({n: text.encode("utf-8") for n, text in new.items()}, files):
         raise GitSyncError("changed on disk, reload", status=409)
 
 
@@ -372,7 +378,8 @@ async def save(ws: WorkspaceRec, d: dict[str, Any], rev: str | None = ANY_REV) -
     reldir = dashboard_reldir(d["name"])
     async with _lock(ws):
         await _ready(ws)
-        _check_rev(ws, reldir, DASHBOARD_FILES, rev)
+        new = dashboard_to_files({"html": d["html"], "queries": d["queries"], "params": d.get("params") or []})
+        _check_rev(ws, reldir, DASHBOARD_FILES, rev, new)
         await _check_new_name(ws, d["name"])
         await _store(upsert_dashboard(d["name"], d["html"], d["queries"], d.get("params"), workspace_id=ws.id))
         return {**await _commit(ws, f"store dashboard {d['name']}", reldir), "rev": _rev(ws, reldir, DASHBOARD_FILES)}
@@ -458,7 +465,8 @@ async def save_hook(ws: WorkspaceRec, h: dict[str, Any], rev: str | None = ANY_R
     reldir = hooks.hook_reldir(h["name"])
     async with _lock(ws):
         await _ready(ws)
-        _check_rev(ws, reldir, hooks.HOOK_FILES, rev)
+        new = hooks.hook_to_files({"script": h["script"], "every": h["every"], "env": h["env"]})
+        _check_rev(ws, reldir, hooks.HOOK_FILES, rev, new)
         await _store(hooks.upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=ws.id), "hook")
         return {**await _commit(ws, f"store hook {h['name']}", reldir), "rev": _rev(ws, reldir, hooks.HOOK_FILES)}
 
@@ -482,7 +490,7 @@ async def save_script(ws: WorkspaceRec, s: dict[str, Any], rev: str | None = ANY
     reldir = saved_scripts.script_reldir(s["name"])
     async with _lock(ws):
         await _ready(ws)
-        _check_rev(ws, reldir, saved_scripts.SCRIPT_FILES, rev)
+        _check_rev(ws, reldir, saved_scripts.SCRIPT_FILES, rev, {"script.sql": s["script"]})
         await _store(saved_scripts.upsert_script(s["name"], s["script"], workspace_id=ws.id), "script")
         commit = await _commit(ws, f"store script {s['name']}", reldir)
         return {**commit, "rev": _rev(ws, reldir, saved_scripts.SCRIPT_FILES)}

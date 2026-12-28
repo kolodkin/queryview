@@ -19,7 +19,7 @@ from .strict import Strict, refusal
 MIN_EVERY = 60
 MAX_SCRIPT = 20_000
 # A hook's folder: an agent's draft, and hooks/{name}/ in the workspace's folder.
-HOOK_FILES = ("hook.py", "meta.yaml")
+HOOK_FILES = itemfiles.ITEM_FILES["hooks"]
 
 
 def hook_name_error(name: object) -> str | None:
@@ -102,7 +102,7 @@ def _listed(parent: Path) -> list[dict[str, Any]]:
     """Every hook folder under `parent`, by name: _load's shape, or
     {name, updated_at, error} for a broken one."""
     out = []
-    for name in itemfiles.folders(parent):
+    for name in itemfiles.items(parent, HOOK_FILES):
         try:
             h = _load(parent / name, name)
         except ItemError as e:
@@ -155,7 +155,7 @@ async def all_hooks() -> list[dict[str, Any]]:
 async def rename_hook(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a hook; KeyError when `old` is missing, ValueError when `new` is taken."""
     parent = await _parent(workspace_id)
-    if not itemfiles.is_folder_name(old) or not (parent / old).is_dir():
+    if not itemfiles.is_folder_name(old) or not itemfiles.is_item(parent / old, HOOK_FILES):
         raise KeyError(old)
     if not itemfiles.is_folder_name(new):
         raise ValueError(f"hook name {new!r} is not a folder name")
@@ -167,6 +167,6 @@ async def rename_hook(old: str, new: str, *, workspace_id: int) -> None:
 async def delete_hook(name: str, *, workspace_id: int) -> None:
     """Delete a hook; KeyError when it doesn't exist."""
     folder = await _parent(workspace_id) / name
-    if not itemfiles.is_folder_name(name) or not folder.is_dir():
+    if not itemfiles.is_folder_name(name) or not itemfiles.is_item(folder, HOOK_FILES):
         raise KeyError(name)
     shutil.rmtree(folder)
