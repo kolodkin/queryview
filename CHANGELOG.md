@@ -67,7 +67,8 @@ version, anything else the patch version.
   workspace's folder, `{data dir}/gitsync/{workspace id}/` or a folder of
   yours set as the workspace's **Local path**, and no longer rows in the
   database. Export each workspace before upgrading and import it after: the
-  upgrade drops the rows.
+  upgrade drops the rows (steps in `docs/user_guide/export_import.md`,
+  "Upgrading to 0.2.0").
 - **Breaking:** **Save**, **Rename** and **Delete** commit in a workspace
   whose folder is a git repo and no longer push. A save of an item whose files
   changed on disk since the page loaded it is refused with

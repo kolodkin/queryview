@@ -728,7 +728,7 @@ async def _mark_hook_errors(sid: str, params: list[dict[str, Any]]) -> None:
                 p["hook_value_at"] = failed["value_at"]
 
 
-# The user's Save: upsert a dashboard (in a synced workspace also one commit,
+# The user's Save: upsert a dashboard (in a repo also one commit,
 # docs/user_guide/gitsync.md) and, with a session_id, push it to a live browser session.
 @router.post("/api/dashboards")
 async def dashboards_upsert(request: Request):
@@ -780,7 +780,7 @@ async def dashboards_get(name: str, request: Request):
     return d
 
 
-# Rename / Delete: a user action, one commit in a synced workspace (docs/user_guide/gitsync.md).
+# Rename / Delete: a user action, one commit in a repo (docs/user_guide/gitsync.md).
 # `:path`: a name may contain "/", which arrives decoded.
 @router.post("/api/dashboards/{name:path}/rename")
 async def dashboards_rename(name: str, request: Request):

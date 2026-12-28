@@ -515,7 +515,7 @@ test("an agent push lands on the scratchpad", async ({ duckPage: page, baseURL, 
 
 // req: gitsync, scripts, commit
 test("a workspace in a repo commits its scripts", async ({ page, seeds, baseURL }) => {
-  test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
+  test.skip(!(await gitConfigured(baseURL!)), "the default workspace is not a git repo on this stack");
   const name = scriptName();
   const sql = "DELETE FROM staging_orders";
   try {

@@ -61,10 +61,6 @@ def _workdir(ws: WorkspaceRec) -> Path:
     return workspaces.root(ws)
 
 
-def configured(ws: WorkspaceRec) -> bool:
-    return bool(ws.remote)
-
-
 def forget(workspace_id: int) -> None:
     """Remove QueryView's own folder of a workspace that is gone."""
     shutil.rmtree(workspaces.folder_base() / str(workspace_id), ignore_errors=True)
