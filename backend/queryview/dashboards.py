@@ -5,7 +5,6 @@ name. See docs/specs/storage.md, "Workspace folder"."""
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -138,10 +137,10 @@ async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
 
 async def delete_dashboard(name: str, *, workspace_id: int) -> None:
     """Delete a dashboard; KeyError when it doesn't exist."""
-    folder = await _base(workspace_id) / dashboard_reldir(name)
-    if not itemfiles.is_folder_name(slug(name)) or not itemfiles.is_item(folder, DASHBOARD_FILES):
-        raise KeyError(name)
-    shutil.rmtree(folder)
+    try:
+        itemfiles.delete(await _base(workspace_id) / "dashboards", slug(name), DASHBOARD_FILES)
+    except KeyError:
+        raise KeyError(name) from None  # by its name, not its folder's
 
 
 async def get_dashboard(name: str, workspace_id: int) -> dict[str, Any] | None:

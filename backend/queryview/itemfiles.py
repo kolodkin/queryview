@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import shutil
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -141,10 +140,15 @@ def rename(parent: Path, old: str, new: str, names: tuple[str, ...], label: str)
 
 
 def delete(parent: Path, name: str, names: tuple[str, ...]) -> None:
-    """Delete the item `name`; KeyError when it is no item."""
-    if not is_folder_name(name) or not is_item(parent / name, names):
+    """Delete the item `name`: its own files, and the folder unless something
+    else is in it. KeyError when it is no item."""
+    folder = parent / name
+    if not is_folder_name(name) or not is_item(folder, names):
         raise KeyError(name)
-    shutil.rmtree(parent / name)
+    for n in names:
+        (folder / n).unlink(missing_ok=True)
+    if not any(folder.iterdir()):
+        folder.rmdir()
 
 
 def move(src: Path, dst: Path) -> None:
