@@ -47,7 +47,6 @@ QueryView's own clone, item by item.
   deletes the folder.
 - A commit never carries the user's other work: not files outside the item's
   folder, and not changes the user had staged.
-- An upgrade loses nothing and shows the same dashboards, scripts and hooks.
 
 ## Decided
 
@@ -73,8 +72,10 @@ Said by the user:
 - QueryView's own folder is where the clone is today.
 - It is a breaking change: the release that carries it is `0.2.0`, and its
   `CHANGELOG.md` entry says so.
-- An upgraded synced workspace whose clone is behind its remote is not
-  handled: there is one installation today, and its agent sorts it out.
+- Nothing copies the database's rows into files at upgrade. Before
+  upgrading, the user exports each workspace to YAML, and imports it after.
+  A synced workspace's clone that is behind its remote is not handled either:
+  there is one installation today, and its agent sorts it out.
 - The subfolder must be empty or already hold QueryView data, and the viewer
   server gets the setting.
 
@@ -124,8 +125,6 @@ Our calls, for the user to check:
 - **The subfolder** is a relative path: no leading `/`, no `..`, no `.git`
   segment. When set it must hold nothing, or only `dashboards/`, `hooks/` and
   `scripts/`, untracked files included. The top of a folder is never checked.
-- **Upgrade** writes every workspace's rows out as files once, on first
-  start. The three tables stay, unread, for one release as a backup.
 - **The legacy-key upgrade** (`migrations/upgrade_query_keys.py`) rewrites
   files and makes no commit; the next save commits them.
 
@@ -148,7 +147,7 @@ Nothing.
 
 - **Data.** `workspaces` gains `local_path` and `subfolder`, nullable text,
   stored plain. The `dashboards`, `hooks` and `scripts` tables are no longer
-  read or written; a later release drops them. `commit_sha` and the
+  dropped by a migration. `commit_sha` and the
   `{id}.sync.json` state file go.
 - **Store.** `dashboards.py`, `hooks.py` and `saved_scripts.py` keep their
   functions and read and write the workspace's folder, through the existing
@@ -172,9 +171,6 @@ Nothing.
   hook that is broken or in conflict does not run and shows its error.
 - **Export and import.** The YAML export reads the files; the import writes
   them, without a commit.
-- **Upgrade.** A startup step, once: for each workspace, make its three
-  folders match its rows, items the rows lack removed. In a synced workspace
-  the differences from the clone's commit show as uncommitted changes.
 - **API and UI.** Workspace create and update accept `local_path` and
   `subfolder`. The Manage panel gets the two fields. The conflict list and
   its per-item actions are replaced by the notice, the folder path, and
