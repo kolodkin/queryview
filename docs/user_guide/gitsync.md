@@ -8,6 +8,17 @@ see [export_import.md](./export_import.md). Connections are never written to the
 folder (their config holds credentials). The rules behind this page are in
 [specs/gitsync.md](../specs/gitsync.md).
 
+## What each action does
+
+| Action | Files in the folder | Commit | Remote |
+| --- | --- | --- | --- |
+| A file changed on disk, by you, an editor or an agent | changed | none: the item is `not committed` | untouched |
+| **Import**, **Restore**, an agent's push | written | none: the item is `not committed` | untouched |
+| **Save**, **Rename**, **Delete** | written | [one commit](#committing) | untouched |
+| **Sync** | merged with the remote's | a merge commit when both sides changed | [fetched and pushed](#sync) |
+
+A `not committed` item becomes a commit at its next **Save**; **Sync** waits for that.
+
 ## Configuration
 
 A workspace's folder is a repo in one of two ways:
