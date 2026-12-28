@@ -1,0 +1,364 @@
+"""Git for a workspace's folder: Save is a commit of the item's own paths,
+in a temp repo of the user's with staged and unstaged work that must survive."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from queryview import gitsync, saved_scripts, workspaces
+from queryview.dashboards import dashboard_from_files, dashboard_reldir, dashboard_to_files, get_dashboard
+from queryview.gitsync import GitSyncError
+from queryview.workspaces import DEFAULT_WORKSPACE, WorkspaceRec
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+def _out(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True).stdout
+
+
+def _log(repo: Path) -> list[str]:
+    return _out(repo, "log", "--format=%s").splitlines()
+
+
+def _status(repo: Path) -> str:
+    return _out(repo, "status", "--porcelain")
+
+
+def _committed_files(repo: Path) -> list[str]:
+    return _out(repo, "show", "--name-only", "--no-renames", "--format=", "HEAD").split()
+
+
+@pytest.fixture
+def default_ws() -> WorkspaceRec:
+    return _run(workspaces.resolve(DEFAULT_WORKSPACE))
+
+
+@pytest.fixture
+def local_ws(local_repo):
+    """A workspace on the user's repo, with its staged and unstaged work."""
+    _run(workspaces.create_workspace("gs-local", local_path=str(local_repo)))
+    yield _run(workspaces.resolve("gs-local"))
+    for kind in workspaces.ITEM_FOLDERS:
+        subprocess.run(["rm", "-rf", str(local_repo / kind)], check=True)
+    _run(workspaces.delete_workspace("gs-local"))
+
+
+_SCRIPT = {"name": "top", "script": "SELECT 1"}
+_HOOK = {"name": "stock", "script": "async def hook():\n    return '1'\n", "every": 60, "env": []}
+_BOARD = {"name": "Sales", "html": "<p>v1</p>", "queries": {"q": "SELECT 1"}, "params": []}
+
+
+# req: gitsync, repo, plain
+def test_save_in_plain_folder_only_writes(default_ws):
+    assert _run(gitsync.is_repo(default_ws)) is False
+    out = _run(gitsync.save_script(default_ws, _SCRIPT))
+    assert out == {"committed": False, "sha": None}
+    assert _run(saved_scripts.get_script("top", default_ws.id))
+    assert _run(gitsync.rename_script(default_ws, "top", "top2")) == {"committed": False, "sha": None}
+    assert _run(gitsync.delete_script(default_ws, "top2")) == {"committed": False, "sha": None}
+
+
+# req: gitsync, commit, own paths
+# req: gitsync, scripts, commit, folder
+def test_save_commits_only_the_item(local_ws, local_repo):
+    assert _run(gitsync.is_repo(local_ws)) is True
+    before = _status(local_repo)
+    out = _run(gitsync.save_script(local_ws, _SCRIPT))
+    assert out["committed"] and out["sha"] == _out(local_repo, "rev-parse", "HEAD").strip()
+    assert _log(local_repo)[0] == "store script top"
+    assert _status(local_repo) == before  # staged and unstaged work untouched
+    assert _committed_files(local_repo) == ["scripts/top/script.sql"]
+
+
+# req: gitsync, commit, own paths
+# req: gitsync, commit, rename, moved
+# req: gitsync, commit, removed
+def test_rename_and_delete_leave_user_work(local_ws, local_repo):
+    _run(gitsync.save_script(local_ws, _SCRIPT))
+    before = _status(local_repo)
+    assert _run(gitsync.rename_script(local_ws, "top", "Top"))["committed"]  # a change of case alone
+    assert _log(local_repo)[0] == "rename script top → Top"
+    assert sorted(_committed_files(local_repo)) == ["scripts/Top/script.sql", "scripts/top/script.sql"]
+    assert _run(gitsync.delete_script(local_ws, "Top"))["committed"]
+    assert _log(local_repo)[0] == "delete script Top" and not (local_repo / "scripts" / "Top").exists()
+    assert _status(local_repo) == before
+    assert len(_log(local_repo)) == 4  # start, store, rename, delete
+
+
+# req: gitsync, commit, dashboard, unchanged
+def test_save_that_changes_nothing_makes_no_commit(local_ws, local_repo):
+    _run(gitsync.save(local_ws, _BOARD))
+    n = len(_log(local_repo))
+    assert _run(gitsync.save(local_ws, _BOARD)) == {"committed": False, "sha": None}
+    assert len(_log(local_repo)) == n
+
+
+# req: gitsync, hooks, commit, folder
+def test_hook_and_dashboard_commit_their_folders(local_ws, local_repo):
+    _run(gitsync.save_hook(local_ws, _HOOK))
+    assert sorted(_committed_files(local_repo)) == ["hooks/stock/hook.py", "hooks/stock/meta.yaml"]
+    _run(gitsync.save(local_ws, _BOARD))
+    assert sorted(_committed_files(local_repo)) == ["dashboards/Sales/dashboard.html", "dashboards/Sales/queries.yaml"]
+    assert _run(gitsync.rename(local_ws, "Sales", "Sales EU"))["committed"]
+    assert _run(gitsync.delete(local_ws, "Sales EU"))["committed"]
+    assert _run(gitsync.rename_hook(local_ws, "stock", "stock2"))["committed"]
+    assert _run(gitsync.delete_hook(local_ws, "stock2"))["committed"]
+
+
+# req: gitsync, commit, own paths
+def test_subfolder_is_where_the_items_are_committed(local_repo):
+    _run(workspaces.create_workspace("gs-sub", local_path=str(local_repo), subfolder="qv/boards"))
+    try:
+        ws = _run(workspaces.resolve("gs-sub"))
+        before = _status(local_repo)
+        assert _run(gitsync.save_script(ws, _SCRIPT))["committed"]
+        assert _committed_files(local_repo) == ["qv/boards/scripts/top/script.sql"]
+        assert _status(local_repo) == before
+        assert _run(gitsync.status(ws))["changed"] == []
+        _run(gitsync.delete_script(ws, "top"))
+    finally:
+        _run(workspaces.delete_workspace("gs-sub"))
+
+
+# req: gitsync, commit, changed on disk
+def test_save_refused_when_changed_on_disk(local_ws, local_repo):
+    _run(gitsync.save_script(local_ws, _SCRIPT))
+    rev = (_run(saved_scripts.get_script("top", local_ws.id)) or {})["rev"]
+    f = local_repo / "scripts" / "top" / "script.sql"
+    f.write_text("SELECT 2")
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.save_script(local_ws, {"name": "top", "script": "SELECT 3"}, rev))
+    assert e.value.status == 409 and "changed on disk, reload" in str(e.value)
+    assert f.read_text() == "SELECT 2"
+    # A new item's rev is None: one that appeared meanwhile is refused too.
+    with pytest.raises(GitSyncError):
+        _run(gitsync.save_script(local_ws, {"name": "top", "script": "SELECT 3"}, None))
+    now = (_run(saved_scripts.get_script("top", local_ws.id)) or {})["rev"]
+    assert _run(gitsync.save_script(local_ws, {"name": "top", "script": "SELECT 3"}, now))["committed"]
+
+
+def _open_merge(repo: Path) -> None:
+    """Leave a conflicting merge open in `repo`, on a file of the user's."""
+    _out(repo, "stash", "--include-untracked")
+    _out(repo, "checkout", "-q", "-b", "other")
+    (repo / "README.md").write_text("theirs\n")
+    _out(repo, "commit", "-qam", "theirs")
+    _out(repo, "checkout", "-q", "main")
+    (repo / "README.md").write_text("ours\n")
+    _out(repo, "commit", "-qam", "ours")
+    subprocess.run(["git", "merge", "other"], cwd=repo, capture_output=True, check=False)
+
+
+# req: gitsync, commit, busy
+def test_save_refused_while_merge_open(local_ws, local_repo):
+    _run(gitsync.save_script(local_ws, _SCRIPT))
+    _open_merge(local_repo)
+    assert "merge" in (_run(gitsync.busy_error(local_ws)) or "")
+    for op in (
+        gitsync.save_script(local_ws, {"name": "other", "script": "SELECT 9"}),
+        gitsync.rename_script(local_ws, "top", "top2"),
+        gitsync.delete_script(local_ws, "top"),
+    ):
+        with pytest.raises(GitSyncError) as e:
+            _run(op)
+        assert e.value.status == 409
+    assert _run(saved_scripts.list_scripts(local_ws.id))[0]["name"] == "top"
+    _out(local_repo, "merge", "--abort")
+    assert _run(gitsync.busy_error(local_ws)) is None
+
+
+# req: gitsync, commit, identity
+def test_no_config_written_and_identity_falls_back(local_ws, local_repo, monkeypatch, tmp_path):
+    _out(local_repo, "config", "--unset", "user.email")
+    _out(local_repo, "config", "--unset", "user.name")
+    monkeypatch.setenv("HOME", str(tmp_path / "nohome"))  # no global identity either
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    cfg = (local_repo / ".git" / "config").read_text()
+    assert _run(gitsync.save_script(local_ws, _SCRIPT))["committed"]
+    assert (local_repo / ".git" / "config").read_text() == cfg
+    assert _out(local_repo, "log", "-1", "--format=%an <%ae>").strip() == "queryview <queryview@localhost>"
+
+
+# req: gitsync, commit, identity
+def test_the_repos_own_identity_signs_the_commit(local_ws, local_repo):
+    _run(gitsync.save_script(local_ws, _SCRIPT))
+    assert _out(local_repo, "log", "-1", "--format=%an <%ae>").strip() == "dev <dev@example.internal>"
+
+
+# req: gitsync, commit, refused by git
+def test_a_commit_the_repos_hook_refuses_is_a_refused_save(local_ws, local_repo):
+    hook = local_repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\necho 'no commits on fridays' >&2\nexit 1\n")
+    hook.chmod(0o755)
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.save_script(local_ws, _SCRIPT))
+    assert e.value.status == 409 and "no commits on fridays" in str(e.value)
+    assert (local_repo / "scripts" / "top" / "script.sql").read_text() == "SELECT 1"  # left as written
+
+
+# req: gitsync, status, api
+def test_status_reports_changed_items(local_ws, local_repo, default_ws):
+    _run(gitsync.save_script(local_ws, _SCRIPT))
+    _run(gitsync.save(local_ws, _BOARD))
+    assert _run(gitsync.status(local_ws)) == {
+        "repo": True,
+        "remote": False,
+        "path": str(local_repo),
+        "ahead": 0,
+        "merging": False,
+        "conflicts": [],
+        "changed": [],
+    }
+    (local_repo / "scripts" / "top" / "script.sql").write_text("SELECT 2")
+    (local_repo / "dashboards" / "Sales" / "dashboard.html").write_text("<p>v2</p>")
+    assert _run(gitsync.status(local_ws))["changed"] == [
+        {"kind": "dashboard", "name": "Sales"},
+        {"kind": "script", "name": "top"},
+    ]
+    plain = _run(gitsync.status(default_ws))
+    assert plain["repo"] is False and plain["changed"] == [] and plain["path"] == str(workspaces.root(default_ws))
+
+
+# req: gitsync, commit, rename, taken
+def test_rename_to_taken_name_is_409_and_missing_is_404(local_ws):
+    _run(gitsync.save(local_ws, _BOARD))
+    _run(gitsync.save(local_ws, {**_BOARD, "name": "Other"}))
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.rename(local_ws, "Sales", "Other"))
+    assert e.value.status == 409
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.rename(local_ws, "nope", "x"))
+    assert e.value.status == 404
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.delete(local_ws, "nope"))
+    assert e.value.status == 404
+
+
+# req: gitsync, layout, too long, checked
+# req: gitsync, layout, case twin, checked
+def test_save_refuses_a_case_twin_and_an_overlong_name(default_ws):
+    _run(gitsync.save(default_ws, _BOARD))
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.save(default_ws, {**_BOARD, "name": "sales"}))
+    assert e.value.status == 409 and "letter case" in str(e.value)
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.save(default_ws, {**_BOARD, "name": "x" * 300}))
+    assert e.value.status == 400
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.rename(default_ws, "Sales", "y" * 300))
+    assert e.value.status == 400
+    assert _run(get_dashboard("Sales", default_ws.id))
+
+
+# req: gitsync, layout, folder name, encoded
+def test_relpaths():
+    assert dashboard_reldir("sales/eu") == "dashboards/sales%2Feu"
+
+
+# req: gitsync, layout, files
+def test_dashboard_files_round_trip():
+    d = {
+        "name": "sales",
+        "html": "<html>\n<body>hi — ünicode</body>\n</html>",
+        "queries": {"revenue": "SELECT 1", "multi": "SELECT a\nFROM b"},
+        "params": [],
+    }
+    files = dashboard_to_files(d)
+    assert set(files) == {"dashboard.html", "queries.yaml"}  # the folder holds the name
+    assert files["dashboard.html"] == d["html"]  # verbatim
+    assert dashboard_from_files(files) == {**d, "name": None}
+
+
+# req: gitsync, remote, no git
+def test_git_missing_binary_is_gitsync_error(tmp_path, monkeypatch):
+    # An empty PATH means no `git` executable: report it as a GitSyncError
+    # (502, like any other git failure) rather than leaking FileNotFoundError.
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync._git("--version"))
+    assert e.value.status == 502
+    assert "git is not installed" in str(e.value)
+
+
+# req: gitsync, remote, credential
+def test_split_credential_separates_http_userinfo():
+    url = "https://x-access-token:ghp_tok@github.com/acme/repo.git"
+    assert workspaces.split_credential(url) == (
+        "https://github.com/acme/repo.git",
+        ("x-access-token", "ghp_tok"),
+    )
+
+
+# req: gitsync, remote, credential
+def test_split_credential_handles_a_bare_token_and_a_port():
+    sanitized, cred = workspaces.split_credential("https://ghp_tok@git.example.internal:8443/a/b.git")
+    assert sanitized == "https://git.example.internal:8443/a/b.git"
+    assert cred == ("ghp_tok", "")
+
+
+# req: gitsync, remote, credential
+def test_split_credential_percent_decodes():
+    _, cred = workspaces.split_credential("https://user:p%40ss%2Fword@example.internal/r.git")
+    assert cred == ("user", "p@ss/word")
+
+
+# req: gitsync, remote, credential
+def test_split_credential_leaves_ssh_and_plain_urls_alone():
+    """`git@host` is an SSH login, not a secret — stripping it breaks the URL."""
+    for url in (
+        "git@github.com:acme/repo.git",
+        "ssh://git@github.com/acme/repo.git",
+        "https://github.com/acme/repo.git",
+        "/srv/mirrors/repo.git",
+    ):
+        assert workspaces.split_credential(url) == (url, None)
+
+
+# req: gitsync, remote, credential, clone
+def test_credential_helper_answers_git_from_the_environment():
+    """Wiring check against real git: the helper must return what we put in the
+    child's environment, for a host it has never seen."""
+    out = subprocess.run(
+        ["git", "credential", "fill"],
+        input="protocol=https\nhost=example.internal\n\n",
+        env={
+            **os.environ,
+            "QV_GIT_USERNAME": "x-access-token",
+            "QV_GIT_PASSWORD": "s3cr3t",
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "credential.helper",
+            "GIT_CONFIG_VALUE_0": "",
+            "GIT_CONFIG_KEY_1": "credential.helper",
+            "GIT_CONFIG_VALUE_1": gitsync._CREDENTIAL_HELPER,
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "username=x-access-token" in out
+    assert "password=s3cr3t" in out
+
+
+# req: gitsync, remote, never asks
+def test_git_runs_with_a_closed_stdin():
+    """Nothing git asks for can be answered, so stdin must be /dev/null rather
+    than the server's — otherwise a prompt blocks the request."""
+    empty_blob = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    assert _run(gitsync._git("hash-object", "--stdin")).strip() == empty_blob
+
+
+# req: gitsync, remote, timeout
+def test_git_times_out_instead_of_hanging(monkeypatch):
+    monkeypatch.setattr(gitsync, "_GIT_TIMEOUT_S", 0.2)
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync._git("-c", "alias.zzz=!sleep 5", "zzz"))
+    assert "timed out" in str(e.value)
+    assert e.value.status == 502

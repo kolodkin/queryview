@@ -753,7 +753,9 @@ async def dashboards_upsert(request: Request):
         return ws
     session_id = _clean_str(b.get("session_id"))
     try:
-        pushed, committed, message = await gitsync.save_and_push(ws, name, html, queries, session_id or None, params)
+        pushed, committed, message = await gitsync.save_and_push(
+            ws, name, html, queries, session_id or None, params, b.get("rev", gitsync.ANY_REV)
+        )
     except gitsync.GitSyncError as e:
         return _status_error(e)
     return {"ok": True, "persisted": True, "pushed": pushed, "committed": committed, "message": message}
@@ -854,7 +856,11 @@ async def hooks_upsert(request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.save_hook(ws, {"name": name, "script": script, "every": every, "env": env}))
+    return await _gitsync_json(
+        gitsync.save_hook(
+            ws, {"name": name, "script": script, "every": every, "env": env}, b.get("rev", gitsync.ANY_REV)
+        )
+    )
 
 
 @router.post("/api/hooks/{name}/rename")
@@ -910,7 +916,7 @@ async def scripts_upsert(request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "script": sql}))
+    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "script": sql}, b.get("rev", gitsync.ANY_REV)))
 
 
 @router.post("/api/scripts/{name}/rename")
@@ -962,7 +968,7 @@ async def git_status(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return {"configured": gitsync.configured(ws), "conflicts": gitsync.conflicts(ws)}
+    return await _gitsync_json(gitsync.status(ws))
 
 
 # The workspace panel's Sync: merge in what was committed elsewhere.

@@ -53,6 +53,15 @@ version, anything else the patch version.
 
 ### Changed
 
+- **Breaking:** dashboards, hooks and saved scripts are files in the
+  workspace's folder, `{data dir}/gitsync/{workspace id}/` or a folder of
+  yours set as the workspace's **Local path**, and no longer rows in the
+  database. Export each workspace before upgrading and import it after: the
+  upgrade drops the rows.
+- **Breaking:** **Save**, **Rename** and **Delete** commit in a workspace
+  whose folder is a git repo and no longer push. A save of an item whose files
+  changed on disk since the page loaded it is refused with
+  `changed on disk, reload`.
 - Postgres, MySQL and Neo4j queries reuse a connection held per session
   instead of opening one each, and GraphQL requests share one HTTP client: a
   query no longer pays the connect and TLS round trips. Reads and scripts hold

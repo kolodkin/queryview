@@ -100,8 +100,8 @@ hook, and [kept in git](../user_guide/gitsync.md#repository-layout) like one.
 
 | Method | Path                          | Body / params                 | Description |
 | ------ | ----------------------------- | ----------------------------- | ----------- |
-| GET    | `/api/scripts`                | `?workspace=`                 | `{scripts:[{name, updated_at}]}`, ordered by name. |
-| GET    | `/api/scripts/{name}`         | `?workspace=`                 | `{name, script, updated_at}`, or `404 {error:"not found"}`. |
-| POST   | `/api/scripts`                | `{name, script, workspace?}`     | Save a script. `{ok, committed, sha, imported, conflicts}`; a field breaking its [rule](../user_guide/scripts.md#save-a-script) → `400` with the reason. |
+| GET    | `/api/scripts`                | `?workspace=`                 | `{scripts:[{name, updated_at, error}]}`, ordered by name. |
+| GET    | `/api/scripts/{name}`         | `?workspace=`                 | `{name, script, updated_at, rev}`, `404 {error:"not found"}`, or `422` for a broken one. |
+| POST   | `/api/scripts`                | `{name, script, rev?, workspace?}` | Save a script. `{ok, committed, sha}`; a stale `rev` → `409`; a field breaking its [rule](../user_guide/scripts.md#save-a-script) → `400` with the reason. |
 | POST   | `/api/scripts/{name}/rename`  | `{new_name, workspace?}`      | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
 | DELETE | `/api/scripts/{name}`         | `?workspace=`                 | `{ok, committed, …}`; unknown → `404`. |

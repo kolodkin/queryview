@@ -140,8 +140,8 @@ An agent drafts a hook over MCP ([mcp.md](./mcp.md)):
 
 A hook belongs to a workspace and is scoped like a
 dashboard: `workspace` in the query string for GET and DELETE, in the body
-otherwise. In a workspace with a git remote, each save, rename and delete is
-one commit, as for a dashboard; a failed push → `502`, nothing changed.
+otherwise. In a repo, each save, rename and delete is one
+[commit](./gitsync.md#commits), as for a dashboard.
 
 - `/api/hooks` saves, lists, renames and deletes a workspace's hooks by name.
   <!-- req: hooks, api, save -->
@@ -158,9 +158,9 @@ one commit, as for a dashboard; a failed push → `502`, nothing changed.
 
 | Method | Path                        | Body / params                        | Description |
 | ------ | --------------------------- | ------------------------------------ | ----------- |
-| GET    | `/api/hooks`                | `?workspace=`                        | `{hooks:[{name, every, updated_at, last_run?}]}`, ordered by name. |
-| GET    | `/api/hooks/{name}`         | `?workspace=`                        | `{name, script, every, env, updated_at, last_run?}`, or `404 {error:"not found"}`. |
-| POST   | `/api/hooks`                | `{name, script, every, env?, workspace?}` | Save a hook. `{ok, committed, sha, imported, conflicts}`; a field breaking its rule → `400` with the reason. |
+| GET    | `/api/hooks`                | `?workspace=`                        | `{hooks:[{name, every, updated_at, error, last_run?}]}`, ordered by name. |
+| GET    | `/api/hooks/{name}`         | `?workspace=`                        | `{name, script, every, env, updated_at, rev, last_run?}`, `404 {error:"not found"}`, or `422` for a broken one. |
+| POST   | `/api/hooks`                | `{name, script, every, env?, rev?, workspace?}` | Save a hook. `{ok, committed, sha}`; a stale `rev` → `409`; a field breaking its rule → `400` with the reason. |
 | POST   | `/api/hooks/{name}/rename`  | `{new_name, workspace?}`             | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
 | DELETE | `/api/hooks/{name}`         | `?workspace=`                        | `{ok, committed, …}`; unknown → `404`. |
 | POST   | `/api/hooks/run`            | `{script, env?}`                     | Run a script once and store nothing: `{ok, value}`, or `{ok:false, message}` when the run fails. A `script` that is not a non-empty string, or an `env` that is not a list of strings → `400`. |
