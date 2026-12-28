@@ -41,7 +41,7 @@ Each save, rename and delete is one commit touching one item, so an item's histo
 - A save carrying a `rev` that is not the item's files' now is a `409`,
   `changed on disk, reload`, and writes nothing; `rev` is what the item's read
   returned, `null` for a new item, and a save answers the new one.
-  <!-- req: gitsync, commit, changed on disk -->
+  <!-- req: gitsync, commit, changed on disk, rev -->
 - A save, rename or delete while a merge or rebase is open in the folder is a `409`.
   <!-- req: gitsync, commit, busy -->
 - A commit is signed with the repo's own identity, or as
@@ -81,6 +81,8 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
   pushes it. <!-- req: gitsync, sync, conflict, resolved -->
 - `POST /api/git/cancel` runs `git merge --abort`; with no merge open it is a `409`.
   <!-- req: gitsync, sync, cancel -->
+- The app's conflict notice shows only while a merge is open, with the items in
+  conflict and the folder's path. <!-- req: gitsync, sync, conflict, notice -->
 - A push that fails leaves the commits in the folder: `ahead` counts them, and the
   next sync pushes them. <!-- req: gitsync, sync, push failed -->
 - `POST /api/git/sync` answers `{merged, pushed, conflicts}`.

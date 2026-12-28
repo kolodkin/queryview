@@ -11,6 +11,14 @@ version, anything else the patch version.
 
 ### Added
 
+- Workspaces: **Local path** and **Subfolder** in the manage panel keep a
+  workspace's dashboards, hooks and scripts in a folder of yours, such as your
+  project's git repo; the panel shows the folder in use under **Files**.
+- Next to the workspace switcher, `↑3` counts the commits a **Sync** has yet
+  to push, and a **⚠** opens the notice of a sync left in conflict, with
+  **Cancel sync**.
+- A dashboard, hook or script whose files cannot be read stays in its list
+  with the reason.
 - Explorer: a **Where** box beside **Order by** filters the table's rows by a
   condition you type (`total > 100`, or `n.source = 'inferred'` on Neo4j). The
   URL carries it; opened from a link, it waits for Enter. See
@@ -70,6 +78,8 @@ version, anything else the patch version.
 - **Restore** writes the chosen revision into the dashboard's files and makes
   no commit; the next **Save** commits it. It also works in a workspace on a
   local path, and no longer fetches.
+- The dashboard picker's `not in git` mark is now `not committed`, and
+  **Restore** is hidden in a workspace whose folder is no git repo.
 - Postgres, MySQL and Neo4j queries reuse a connection held per session
   instead of opening one each, and GraphQL requests share one HTTP client: a
   query no longer pays the connect and TLS round trips. Reads and scripts hold

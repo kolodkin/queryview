@@ -1,9 +1,10 @@
 // The Hooks page (docs/user_guide/hooks.md): scripts that set a workspace
 // parameter on a schedule. The schedule ticks every 5 s, inside expect's 15 s.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 
-import { DUCK, api, armRemote, connect, expect, gitConfigured, mcpCall, openDashboard, remoteText, test, uid } from "./fixtures";
+import { DUCK, api, armRemote, connect, expect, gitConfigured, mcpCall, openDashboard, committedText, test, uid } from "./fixtures";
 
 const OK = 'async def hook():\n    return "alpha,beta"\n';
 const BAD = 'async def hook():\n    raise ValueError("bad feed")\n';
@@ -220,18 +221,46 @@ test("an agent's push lands on the page as a draft", async ({ duckPage: page, ba
 });
 
 // req: gitsync, hooks, commit
-test("a synced workspace commits its hooks", async ({ page, baseURL }) => {
-  test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
+test("a workspace in a repo commits its hooks", async ({ page, baseURL }) => {
+  test.skip(!(await gitConfigured(baseURL!)), "the default workspace is not a git repo on this stack");
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
   try {
-    expect(await remoteText(baseURL!, `hooks/${name}/hook.py`)).toBe(OK);
-    expect(await remoteText(baseURL!, `hooks/${name}/meta.yaml`)).toContain("every: 60");
+    expect(await committedText(baseURL!, `hooks/${name}/hook.py`)).toBe(OK);
+    expect(await committedText(baseURL!, `hooks/${name}/meta.yaml`)).toContain("every: 60");
     page.once("dialog", (d) => d.accept());
     await page.getByTestId("hook-delete").click();
     await expect(page.getByTestId("hook-select")).toHaveValue("");
-    expect(await remoteText(baseURL!, `hooks/${name}/hook.py`)).toBeNull();
+    expect(await committedText(baseURL!, `hooks/${name}/hook.py`)).toBeNull();
   } finally {
+    await dropHook(baseURL, name);
+  }
+});
+
+// req: gitsync, commit, changed on disk
+// req: workspace, broken item
+test("a hook changed on disk is not saved over, and a broken one says why", async ({ page, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    const { path } = (await api(`${baseURL}/api/git/status`)).body;
+    // Another writer, an agent or an editor, changes the file under the open page.
+    writeFileSync(join(path, "hooks", name, "hook.py"), BAD);
+    await page.getByTestId("hook-every").fill("120");
+    await page.getByTestId("hook-save").click();
+    await expect(page.getByTestId("hook-error")).toHaveText("changed on disk, reload");
+    await page.reload();
+    await expect(page.getByTestId("hook-script")).toHaveValue(BAD);
+    await expect(page.getByTestId("hook-every")).toHaveValue("60");
+
+    // A file QueryView cannot read: the hook stays listed, with the reason, and does not open.
+    writeFileSync(join(path, "hooks", name, "meta.yaml"), "every: [");
+    await page.reload();
+    await expect(page.getByTestId("hook-select").locator("option", { hasText: name })).toContainText("meta.yaml");
+    await expect(page.getByTestId("hook-error")).toContainText("meta.yaml");
+    await expect(page.getByTestId("hook-script")).not.toHaveValue(BAD);
+  } finally {
+    writeFileSync(join((await api(`${baseURL}/api/git/status`)).body.path, "hooks", name, "meta.yaml"), "every: 60\n");
     await dropHook(baseURL, name);
   }
 });

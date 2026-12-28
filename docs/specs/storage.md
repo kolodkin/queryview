@@ -140,8 +140,8 @@ refuses the file by name, `unknown key 'theme'`:
 
 - An unknown key is refused in an import document, each entry of a workspace document,
   and a dashboard's params. <!-- req: storage, files, strict, import -->
-- An unknown key is refused in a git-sync folder's `queries.yaml` and `meta.yaml`, also
-  in a folder an agent passes as `dir`; a sync skips the folder.
+- An unknown key is refused in an item's `queries.yaml` and `meta.yaml`, also in a
+  folder an agent passes as `dir`: the item is [listed with the error](#workspace-folder).
   <!-- req: storage, files, strict, folder -->
 - An unknown key is refused in the viewer server's config: its top level, `git`, and
   each connection; the server does not start.
@@ -163,27 +163,19 @@ A dashboard's old keys are a query entry's `sql` (now `query`) and a param's
 
 - A dashboard's files and what a browser saves or runs still load with the old keys,
   which read as the new ones. <!-- req: storage, upgrade, old keys, read -->
-- A workspace's git-sync repo, the viewer server's too, reads them the same way, at any
-  commit. <!-- req: storage, upgrade, old keys, repo -->
+- A restore and the viewer server read them the same way from the repo, at any commit. <!-- req: storage, upgrade, old keys, repo -->
 - A YAML import and an agent's tool arguments, a folder passed as `dir` included, take
   the new names only (`sql is now query`).
   <!-- req: storage, upgrade, old keys, refused -->
 
 `python -m queryview.migrations.upgrade_query_keys`, run once with QueryView
 stopped, rewrites each dashboard that has an old key and prints each one's outcome
-per workspace: `rewritten`, `skipped` or the git error.
+per workspace: `rewritten` or why its files cannot be read.
 
-- Without a remote, the upgrade rewrites the row.
-  <!-- req: storage, upgrade, script, row -->
-- With a remote, after a merge-in, the upgrade rewrites the row and the repo files, all
-  in one commit `dashboards: rename sql keys to query` and one push.
-  <!-- req: storage, upgrade, script, repo -->
-- A dashboard edited locally, or behind the remote, is `skipped`: it gets the new keys
-  on its next Save. <!-- req: storage, upgrade, script, skipped -->
-- A dashboard without old keys stays as written by the upgrade.
+- The upgrade rewrites the dashboard's files under the new keys and makes no commit:
+  the next Save commits them. <!-- req: storage, upgrade, script, files -->
+- A dashboard without old keys is left as it is.
   <!-- req: storage, upgrade, script, untouched -->
 
-**Why a one-off script:** the rewrite commits to the user's remote, and an
-older QueryView reading that repo refuses the new keys, so the operator
-chooses when it runs. The latest-commit check keeps it from overwriting
-another instance's newer work.
+**Why a one-off script:** an older QueryView reading the same repo refuses the new
+keys, so the operator chooses when it runs.

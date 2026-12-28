@@ -58,9 +58,12 @@ A commit holds the item's own files and nothing else: in a
 [folder of yours](./workspace.md#keep-a-workspace-in-a-folder-of-yours), what you
 staged and what you are editing stay as they are.
 
-When the item's files changed on disk after you opened it, by an agent, an editor or a
-`git pull`, **Save** is refused with `changed on disk, reload`. Reload the page to
-see the files' version; your draft is lost unless you copy it first.
+- When the item's files changed on disk after you opened it, by an agent, an editor or
+  a `git pull`, **Save** is refused with `changed on disk, reload`.
+  <!-- req: gitsync, commit, changed on disk -->
+
+Reload the page to see the files' version; your draft is lost unless you copy it
+first.
 
 ## Restore
 
@@ -73,10 +76,13 @@ repo. Hooks and scripts have none.
 - Picking a revision asks, then overwrites the dashboard's files with it. No commit is
   made: the next **Save** commits it.
   <!-- req: gitsync, restore, pick -->
-- An arrow marks the revision the local copy holds; none is marked while it is `not in
-  git`. <!-- req: gitsync, restore, current -->
-- With a remote, the dashboard picker marks a dashboard no commit holds as `<name> · not
-  in git`, until a **Save** or a **Restore**. <!-- req: gitsync, status, not in git -->
+- An arrow marks the newest revision while the dashboard's files are as committed; none
+  is marked while it is `not committed`. <!-- req: gitsync, restore, current -->
+- In a repo, the dashboard picker marks a dashboard whose files no commit holds as
+  `<name> · not committed`, after an Import, an agent's write or a **Restore**, until
+  a **Save**. <!-- req: gitsync, status, not committed -->
+
+In a folder that is no repo, **Restore** is not shown.
 
 ## Sync
 
@@ -91,10 +97,13 @@ It also runs when a remote is saved. Nothing else fetches or pushes: opening the
   the folder, and the workspace takes no save until it is closed.
   <!-- req: gitsync, sync, conflict -->
 
-While a conflict is open the app names the folder: ask your agent to resolve the git
-conflict there, or resolve it yourself with git. **Cancel sync** aborts the merge and
-puts the files back as they were before the sync. An item in conflict is listed as
-`in conflict` and is not opened or run.
+While a conflict is open, a **⚠** next to the workspace switcher opens a notice with the
+items in conflict, the folder's path and `Ask your agent to resolve the git conflict in
+this folder.`; you can also resolve it yourself with git. **Cancel sync** in the notice
+aborts the merge and puts the files back as they were before the sync. An item in
+conflict is listed as `in conflict` and is not opened or run.
+
+Next to the switcher, `↑3` counts the commits a **Sync** has yet to push.
 
 **Sync** is refused while an item has changes no commit holds, after an Import, an
 agent's push or a Restore: **Save** the item first. When the push fails, your commits

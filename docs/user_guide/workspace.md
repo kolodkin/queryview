@@ -62,6 +62,12 @@ keeps its own unless you set one in the manage panel.
 A workspace has a remote or a local path, not both: in a folder of yours,
 pulling and pushing are yours, with git.
 
+The manage panel shows the folder in use under **Files**. You, your editor or your
+agent can change the files there: QueryView reads them each time.
+
+- A dashboard, hook or script whose files QueryView cannot read stays in its list with
+  the reason, and does not open. <!-- req: workspace, broken item -->
+
 ## Workspaces and your agent
 
 Your agent never picks a workspace: it has no workspace parameter and no

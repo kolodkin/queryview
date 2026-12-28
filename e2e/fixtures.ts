@@ -335,24 +335,33 @@ export const AGENT_DIR = join(tmpdir(), "qv-e2e-agent");
 export const uid = (n = 8) => crypto.randomUUID().replace(/-/g, "").slice(0, n);
 export const connCard = (page: Page, name: string) => page.locator(`[data-testid="conn-card"][data-conn="${name}"]`);
 
-/** Whether git sync is configured: the backend fixture points the default
- * workspace at E2E_GIT_REMOTE when it is set. */
-export const gitConfigured = async (baseURL: string) =>
-  Boolean((await api(`${baseURL}/api/git/status`)).body.configured);
+/** Whether the default workspace's folder is a git repo: the backend fixture
+ * points it at E2E_GIT_REMOTE when that is set, which makes it one. */
+export const gitConfigured = async (baseURL: string) => Boolean((await api(`${baseURL}/api/git/status`)).body.repo);
 
-/** The text of `path` on the default workspace's git branch, or null without it. */
-export async function remoteText(baseURL: string, path: string): Promise<string | null> {
-  const { workspaces } = (await api(`${baseURL}/api/workspaces`)).body as { workspaces: { name: string; branch: string }[] };
-  const branch = workspaces.find((w) => w.name === "default")!.branch;
-  const dir = mkdtempSync(join(tmpdir(), "qv-remote-"));
+const git = (cwd: string, ...args: string[]) => promisify(execFile)("git", args, { cwd });
+
+/** The text of `path` at the last commit of the default workspace's folder, or null without it. */
+export async function committedText(baseURL: string, path: string): Promise<string | null> {
+  const { path: folder } = (await api(`${baseURL}/api/git/status`)).body as { path: string };
   try {
-    await promisify(execFile)("git", ["clone", "-q", "--depth", "1", "--branch", branch, process.env.E2E_GIT_REMOTE!, dir]);
-    return readFileSync(join(dir, path), "utf8");
+    return (await git(folder, "show", `HEAD:${path}`)).stdout;
   } catch {
     return null;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** A new folder under the system temp folder: a git repo with one commit, or
+ * with `bare` a bare one to use as a remote. The caller removes it. */
+export async function tempRepo(bare = false): Promise<string> {
+  const dir = mkdtempSync(join(tmpdir(), "qv-repo-"));
+  await git(dir, "init", "-q", "-b", "main", ...(bare ? ["--bare"] : []));
+  if (!bare) {
+    writeFileSync(join(dir, "README.md"), "notes\n");
+    await git(dir, "add", "README.md");
+    await git(dir, "-c", "user.name=dev", "-c", "user.email=dev@example.internal", "commit", "-qm", "start");
+  }
+  return dir;
 }
 
 export async function switchWorkspace(page: Page, ws: string): Promise<void> {
@@ -498,8 +507,6 @@ async function startServer(
 }
 
 // --- The viewer server (docs/user_guide/viewer_server.md) ------------------------------------
-
-const git = (cwd: string, ...args: string[]) => promisify(execFile)("git", args, { cwd });
 
 export type Viewer = {
   url: string;

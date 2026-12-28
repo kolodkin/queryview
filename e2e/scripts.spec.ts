@@ -20,7 +20,7 @@ import {
   expect,
   gitConfigured,
   mcpCall,
-  remoteText,
+  committedText,
   saveScriptAs,
   sessionId,
   switchWorkspace,
@@ -514,7 +514,7 @@ test("an agent push lands on the scratchpad", async ({ duckPage: page, baseURL, 
 });
 
 // req: gitsync, scripts, commit
-test("a synced workspace commits its scripts", async ({ page, seeds, baseURL }) => {
+test("a workspace in a repo commits its scripts", async ({ page, seeds, baseURL }) => {
   test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
   const name = scriptName();
   const sql = "DELETE FROM staging_orders";
@@ -524,11 +524,11 @@ test("a synced workspace commits its scripts", async ({ page, seeds, baseURL }) 
     await page.getByTestId("scripts-input").fill(sql);
     await saveScriptAs(page, name);
     await expect(page.getByTestId("script-save")).toHaveText("Saved");
-    expect(await remoteText(baseURL!, `scripts/${name}/script.sql`)).toBe(sql);
+    expect(await committedText(baseURL!, `scripts/${name}/script.sql`)).toBe(sql);
     page.once("dialog", (d) => d.accept());
     await page.getByTestId("script-delete").click();
     await expect(page.getByTestId("script-select")).toHaveValue("");
-    expect(await remoteText(baseURL!, `scripts/${name}/script.sql`)).toBeNull();
+    expect(await committedText(baseURL!, `scripts/${name}/script.sql`)).toBeNull();
   } finally {
     await dropScript(baseURL, name);
   }

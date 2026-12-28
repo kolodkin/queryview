@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from queryview.conftest import app
 
 
-# req: gitsync, commit, changed on disk
+# req: gitsync, commit, changed on disk, rev
 def test_a_stale_rev_is_a_409_on_every_save_route(clone_base, default_ws_id):
     c = TestClient(app)
     bodies = {

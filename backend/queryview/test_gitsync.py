@@ -10,8 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from queryview import gitsync, hooks, saved_scripts, workspaces
-from queryview.dashboards import dashboard_from_files, dashboard_reldir, dashboard_to_files, get_dashboard
+from queryview import gitsync, hooks, itemfiles, saved_scripts, workspaces
+from queryview.dashboards import (
+    dashboard_from_files,
+    dashboard_reldir,
+    dashboard_to_files,
+    get_dashboard,
+    list_dashboards,
+)
 from queryview.gitsync import GitSyncError
 from queryview.workspaces import DEFAULT_WORKSPACE, WorkspaceRec
 
@@ -128,7 +134,7 @@ def test_subfolder_is_where_the_items_are_committed(local_repo):
         _run(workspaces.delete_workspace("gs-sub"))
 
 
-# req: gitsync, commit, changed on disk
+# req: gitsync, commit, changed on disk, rev
 def test_save_refused_when_changed_on_disk(local_ws, local_repo):
     _run(gitsync.save_script(local_ws, _SCRIPT))
     rev = (_run(saved_scripts.get_script("top", local_ws.id)) or {})["rev"]
@@ -548,6 +554,55 @@ def test_unknown_kind_is_400(local_ws):
         with pytest.raises(GitSyncError) as e:
             _run(op)
         assert e.value.status == 400
+
+
+# --- Renamed keys and strict files (docs/specs/storage.md) --------------------
+
+_LEGACY_QUERIES = "q:\n  connection: warehouse\n  sql: SELECT 1\n"
+
+
+# req: storage, upgrade, script, files
+# req: storage, upgrade, script, untouched
+def test_upgrade_rewrites_the_files_and_commits_nothing(local_ws, local_repo):
+    _run(gitsync.save(local_ws, _board("<p>1</p>", "current")))
+    _run(gitsync.save(local_ws, _board("<p>1</p>", "legacy")))
+    queries = local_repo / "dashboards" / "legacy" / "queries.yaml"
+    queries.write_text(_LEGACY_QUERIES)
+    _out(local_repo, "commit", "-qm", "older queryview", "--", "dashboards/legacy/queries.yaml")
+    n = len(_log(local_repo))
+    assert _run(gitsync.upgrade_legacy(local_ws)) == {"legacy": "rewritten"}
+    assert "query: SELECT 1" in queries.read_text() and "sql:" not in queries.read_text()
+    assert len(_log(local_repo)) == n
+    assert _run(gitsync.status(local_ws))["changed"] == [{"kind": "dashboard", "name": "legacy"}]
+    assert _run(gitsync.upgrade_legacy(local_ws)) == {}
+
+
+# req: storage, upgrade, old keys, repo
+# req: storage, upgrade, old keys, refused
+def test_a_restore_reads_the_old_keys_and_an_agents_folder_refuses_them(local_ws, local_repo):
+    files = {"dashboard.html": "", "queries.yaml": _LEGACY_QUERIES}
+    with pytest.raises(itemfiles.ItemError) as e:
+        dashboard_from_files(files)
+    assert str(e.value) == "malformed dashboard file: query 'q': sql is now query"
+    _run(gitsync.save(local_ws, _board("<p>1</p>", "legacy")))
+    (local_repo / "dashboards" / "legacy" / "queries.yaml").write_text(_LEGACY_QUERIES)
+    _out(local_repo, "commit", "-qm", "older queryview", "--", "dashboards/legacy/queries.yaml")
+    _run(gitsync.restore(local_ws, "dashboard", "legacy"))
+    got = _run(get_dashboard("legacy", local_ws.id)) or {}
+    assert got["queries"] == {"q": {"connection": "warehouse", "query": "SELECT 1"}}
+
+
+# req: storage, files, strict, folder
+def test_an_unknown_key_in_an_items_yaml_lists_it_with_the_error(default_ws):
+    _run(gitsync.save(default_ws, _board("<p>1</p>")))
+    _run(gitsync.save_hook(default_ws, _HOOK))
+    base = workspaces.items_dir(default_ws)
+    (base / "dashboards" / "sales" / "meta.yaml").write_text("theme: dark\n")
+    (base / "hooks" / "stock" / "meta.yaml").write_text("every: 60\nenv: []\nowner: me\n")
+    assert "unknown key 'theme'" in _run(list_dashboards(default_ws.id))[0]["error"]
+    assert "unknown key 'owner'" in _run(hooks.list_hooks(default_ws.id))[0]["error"]
+    with pytest.raises(itemfiles.ItemError):
+        dashboard_from_files({"dashboard.html": "", "queries.yaml": "q: SELECT 1\n", "meta.yaml": "theme: dark\n"})
 
 
 # req: gitsync, layout, folder name, encoded
