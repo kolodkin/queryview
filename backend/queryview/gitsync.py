@@ -534,7 +534,11 @@ async def _ahead(ws: WorkspaceRec, root: Path) -> int:
     return int((await _git("rev-list", "--count", span, cwd=root)).strip())
 
 
-async def _sync(ws: WorkspaceRec, attach: bool) -> dict[str, Any]:
+class UnrelatedRemote(GitSyncError):
+    """Entering this remote would join two histories that share no commit: ask first."""
+
+
+async def _sync(ws: WorkspaceRec, attach: bool, join: bool = False) -> dict[str, Any]:
     if ws.local_path:
         raise GitSyncError(f"{ws.local_path} is a folder of yours: pull and push it with git there", status=409)
     remote, cred = split_credential(_require_remote(ws))
@@ -557,11 +561,17 @@ async def _sync(ws: WorkspaceRec, attach: bool) -> dict[str, Any]:
             raise GitSyncError(f"uncommitted changes in {_named(changed)}: save or discard them first", status=409)
         theirs, before, merged = await _origin_head(root, ws), await _commit_of(root, "HEAD"), False
         if theirs:
-            # Only entering a remote joins two histories that share no commit:
-            # a sync refuses one, so a wrong repo is not merged in and pushed to.
-            join = ("--allow-unrelated-histories",) if attach else ()
+            # Only entering a remote, confirmed, joins two histories that share no
+            # commit: a wrong repo is not merged in and pushed to.
+            if attach and not join and before and not await _related(root, before, theirs):
+                raise UnrelatedRemote(
+                    f"the remote's {ws.branch} shares no history with this workspace: "
+                    "joining merges its files into this folder and pushes this workspace's to it",
+                    status=409,
+                )
+            allow = ("--allow-unrelated-histories",) if attach else ()
             try:
-                await _git("merge", "-q", "--no-edit", *join, theirs, cwd=root, extra_env=await _identity(root))
+                await _git("merge", "-q", "--no-edit", *allow, theirs, cwd=root, extra_env=await _identity(root))
             except GitSyncError as e:
                 if "unrelated histories" in str(e):
                     raise GitSyncError(
@@ -586,10 +596,11 @@ async def sync(ws: WorkspaceRec) -> dict[str, Any]:
     return await _sync(ws, attach=False)
 
 
-async def attach_remote(ws: WorkspaceRec) -> dict[str, Any]:
+async def attach_remote(ws: WorkspaceRec, join: bool = False) -> dict[str, Any]:
     """A remote was set or changed: make the folder a repo if it is none,
-    commit what it holds, then sync."""
-    return await _sync(ws, attach=True)
+    commit what it holds, then sync. UnrelatedRemote, with nothing merged,
+    when the two share no commit and `join` does not allow joining them."""
+    return await _sync(ws, attach=True, join=join)
 
 
 async def cancel_sync(ws: WorkspaceRec) -> None:
@@ -616,6 +627,14 @@ async def _require_repo(ws: WorkspaceRec) -> Path:
     if not await is_repo(ws):
         raise GitSyncError(f"{workspaces.root(ws)} is not a git repo: it has no history", status=409)
     return workspaces.root(ws)
+
+
+async def _related(root: Path, ours: str, theirs: str) -> bool:
+    try:
+        await _git("merge-base", ours, theirs, cwd=root)
+    except GitSyncError:
+        return False
+    return True
 
 
 async def _commit_of(root: Path, ref: str) -> str | None:

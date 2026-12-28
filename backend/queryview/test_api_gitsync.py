@@ -54,6 +54,27 @@ def test_sync_and_cancel_routes(git_env, default_ws_id):
     assert none.status_code == 409 and none.json()["ok"] is False
 
 
+# req: gitsync, remote, set, unrelated
+def test_entering_an_unrelated_remote_is_a_409_until_joined(git_env, default_ws_id):
+    c = TestClient(app)
+    assert c.post("/api/scripts", json={"name": "theirs", "script": "SELECT 1"}).json()["ok"]
+    assert c.post("/api/git/sync", json={}).json()["ok"]
+    assert c.post("/api/workspaces", json={"name": "aj-b"}).json()["ok"]
+    try:
+        assert c.post("/api/scripts", json={"name": "mine", "script": "SELECT 2", "workspace": "aj-b"}).json()["ok"]
+        asked = c.patch("/api/workspaces/aj-b", json={"remote": str(git_env)})
+        assert asked.status_code == 409 and asked.json()["join"] is True
+        listed = {w["name"]: w for w in c.get("/api/workspaces").json()["workspaces"]}
+        assert listed["aj-b"]["remote"] is None  # not saved
+        joined = c.patch("/api/workspaces/aj-b", json={"remote": str(git_env), "join": True}).json()
+        assert joined["ok"] and joined["sync"] == {"merged": True, "pushed": True, "conflicts": []}
+    finally:
+        for name in ("mine", "theirs"):
+            c.delete(f"/api/scripts/{name}?workspace=aj-b")
+        c.delete("/api/workspaces/aj-b")
+        c.delete("/api/scripts/theirs")
+
+
 # req: gitsync, sync, api
 def test_sync_without_a_remote_is_a_409(clone_base, default_ws_id):
     assert TestClient(app).post("/api/git/sync", json={}).status_code == 409

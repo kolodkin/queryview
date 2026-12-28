@@ -328,7 +328,7 @@ def test_a_remote_that_shares_no_history_is_refused(ws_a, ws_b):
         _run(gitsync.sync(ws_b))
     assert e.value.status == 409 and not _run(gitsync.status(ws_b))["merging"]
     assert [s["name"] for s in _run(saved_scripts.list_scripts(ws_b.id))] == ["two"]
-    out = _run(gitsync.attach_remote(ws_b))  # entering the remote joins them
+    out = _run(gitsync.attach_remote(ws_b, join=True))  # entering the remote, confirmed, joins them
     assert out["merged"] and out["pushed"]
     assert [s["name"] for s in _run(saved_scripts.list_scripts(ws_b.id))] == ["one", "two"]
 
@@ -423,9 +423,28 @@ def test_a_remote_with_content_is_merged_into_existing_items(ws_a, ws_b):
     _run(gitsync.save_script(ws_a, _script("theirs", "SELECT 1")))
     _run(gitsync.sync(ws_a))
     _run(gitsync.save_script(ws_b, _script("mine", "SELECT 2")))  # b: a plain folder so far
-    out = _run(gitsync.attach_remote(ws_b))
+    out = _run(gitsync.attach_remote(ws_b, join=True))
     assert out["merged"] and out["pushed"]
     assert [s["name"] for s in _run(saved_scripts.list_scripts(ws_b.id))] == ["mine", "theirs"]
+
+
+# req: gitsync, remote, set, unrelated
+def test_entering_an_unrelated_remote_asks_before_joining(ws_a, ws_b, git_env):
+    _run(gitsync.save_script(ws_a, _script("theirs", "SELECT 1")))
+    _run(gitsync.sync(ws_a))
+    _run(gitsync.save_script(ws_b, _script("mine", "SELECT 2")))  # b: a plain folder so far
+    with pytest.raises(gitsync.UnrelatedRemote) as e:
+        _run(gitsync.attach_remote(ws_b))
+    assert e.value.status == 409 and not _run(gitsync.status(ws_b))["merging"]
+    assert [s["name"] for s in _run(saved_scripts.list_scripts(ws_b.id))] == ["mine"]
+    assert "scripts/mine/script.sql" not in _out(git_env, "ls-tree", "-r", "--name-only", "main")
+
+
+# req: gitsync, remote, set, unrelated
+def test_entering_a_remote_an_empty_workspace_can_follow_does_not_ask(ws_a, ws_b):
+    _run(gitsync.save_script(ws_a, _script("theirs", "SELECT 1")))
+    _run(gitsync.sync(ws_a))
+    assert _run(gitsync.attach_remote(ws_b)) == {"merged": True, "pushed": False, "conflicts": []}
 
 
 # req: gitsync, remote, changed, folder kept

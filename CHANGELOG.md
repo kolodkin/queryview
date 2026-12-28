@@ -17,6 +17,9 @@ version, anything else the patch version.
 - Next to the workspace switcher, `↑3` counts the commits a **Sync** has yet
   to push, and a **⚠** opens the notice of a sync left in conflict, with
   **Cancel sync**.
+- Workspaces: setting a remote that shares no history with a workspace that
+  already has items asks before joining the two; declined, the remote is not
+  set.
 - A dashboard or hook whose files cannot be read stays in its list with the
   reason; a script stays in its list and gives the reason when opened.
 - Connections from environment variables: `QV_CONNECTION_<n>_<FIELD>`

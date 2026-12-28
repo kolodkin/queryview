@@ -44,6 +44,10 @@ the app's database, not in environment variables.
   credential stripped (`https://host/org/repo.git`).
   <!-- req: workspace, manage, token -->
 
+- Setting a remote that holds an unrelated history on a workspace that already has
+  items asks before joining the two. Declined, the remote is not set and nothing
+  changes. <!-- req: workspace, manage, remote, unrelated -->
+
 A workspace without a remote has no **Sync**. Setting one on a workspace that already
 has items keeps them: they are committed, merged with what the remote holds and
 pushed ([gitsync.md](./gitsync.md#sync)). Changing or clearing the remote keeps the

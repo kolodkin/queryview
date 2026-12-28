@@ -76,6 +76,10 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
 - A sync refuses a remote branch that shares no commit with the folder's, with a `409`
   and nothing merged: only entering the remote joins two histories.
   <!-- req: gitsync, sync, unrelated -->
+- Entering a remote whose branch shares no commit with a folder that has commits is a
+  `409` carrying `join: true`: nothing is merged or pushed and the remote is not
+  saved. Sent again with `join: true`, the two histories are joined and pushed.
+  <!-- req: gitsync, remote, set, unrelated -->
 - A sync of a workspace without a remote, or on a local path, is a `409`, and git is
   not run there. <!-- req: gitsync, sync, own folder -->
 - A sync while an item has uncommitted changes is a `409` naming the items.

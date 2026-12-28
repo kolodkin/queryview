@@ -1009,11 +1009,14 @@ async def git_cancel(request: Request):
     return {"ok": True}
 
 
-async def _sync_attached(name: str) -> dict[str, Any]:
+async def _sync_attached(name: str, join: bool = False) -> dict[str, Any]:
     """Merge a just-attached remote in. The workspace is saved either way, so a
-    sync failure (unreachable remote) is reported, not raised."""
+    sync failure (unreachable remote) is reported, not raised; UnrelatedRemote
+    is the caller's to handle."""
     try:
-        return {"sync": await gitsync.attach_remote(await workspaces.resolve(name))}
+        return {"sync": await gitsync.attach_remote(await workspaces.resolve(name), join=join)}
+    except gitsync.UnrelatedRemote:
+        raise
     except (gitsync.GitSyncError, workspaces.WorkspaceError) as e:
         return {"sync_error": str(e)}
 
@@ -1112,7 +1115,10 @@ async def workspaces_create(request: Request):
         await workspaces.create_workspace(name, remote_url, branch, b.get("local_path"), b.get("subfolder"))
     except workspaces.WorkspaceError as e:
         return _status_error(e)
-    return {"ok": True, **(await _sync_attached(name) if remote_url else {})}
+    try:
+        return {"ok": True, **(await _sync_attached(name) if remote_url else {})}
+    except gitsync.UnrelatedRemote as e:  # a local path is never synced, so a new workspace has no commits
+        return {"ok": True, "sync_error": str(e)}
 
 
 @router.patch("/api/workspaces/{name}")
@@ -1139,7 +1145,12 @@ async def workspaces_update(name: str, request: Request):
     changed = (after.remote, after.branch) != (before.remote, before.branch)
     # Entering a remote (even the same one again) merges whatever it holds.
     if after.remote and (changed or kwargs.get("remote")):
-        return {"ok": True, **(await _sync_attached(current))}
+        try:
+            return {"ok": True, **(await _sync_attached(current, join=b.get("join") is True))}
+        except gitsync.UnrelatedRemote as e:
+            # Not joined without a yes: the remote is as it was before this request.
+            await workspaces.update_workspace(current, remote=before.remote, branch=before.branch)
+            return JSONResponse({"ok": False, "join": True, "message": str(e)}, status_code=409)
     return {"ok": True}
 
 
