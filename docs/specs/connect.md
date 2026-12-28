@@ -88,9 +88,11 @@ and not a route).
   remain and how the file is used. <!-- req: connect, env, export, report -->
 - A locked connection is left out of the file entirely and named on the terminal.
   <!-- req: connect, env, export, locked -->
-- So is one whose config no longer decrypts. <!-- req: connect, env, export, unreadable -->
-- So is one holding a value a `.env` file would change: `${` is expanded, a carriage
-  return read as a newline. <!-- req: connect, env, export, changed -->
+- A connection whose saved config no longer decrypts is skipped and named the same way.
+  <!-- req: connect, env, export, unreadable -->
+- A connection is also skipped and named when one of its values would not survive a
+  `.env` file: a value containing `${`, which the loader expands, or a carriage return,
+  which it reads as a newline. <!-- req: connect, env, export, changed -->
 - The database picked on a connection that lists them all is not exported; the command
   names such a connection. <!-- req: connect, env, export, picked database -->
 
