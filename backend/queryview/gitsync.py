@@ -9,6 +9,7 @@ import asyncio
 import logging
 import os
 import shutil
+import time
 from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
@@ -352,6 +353,9 @@ async def _identity(root: Path) -> dict[str, str]:
     return {f"GIT_{role}_{k}": v for role in ("AUTHOR", "COMMITTER") for k, v in who.items()}
 
 
+_LOCK_WAIT = 2.0  # seconds a commit waits for git's index lock
+
+
 async def _commit(ws: WorkspaceRec, message: str, *reldirs: str) -> dict[str, Any]:
     """Commit the item folders `reldirs`, and nothing else: what the user
     staged stays staged, their other edits stay edits. Nothing changed, or a
@@ -363,11 +367,17 @@ async def _commit(ws: WorkspaceRec, message: str, *reldirs: str) -> dict[str, An
     if not await _changed_paths(ws, *paths):
         return dict(_NOT_COMMITTED)
     known = [p for p in paths if (root / p).exists() or await _git("ls-files", "--", p, cwd=root)]
-    try:
-        await _git("add", "-A", "--", *known, cwd=root)
-        await _git("commit", "-q", "--only", "-m", message, "--", *known, cwd=root, extra_env=await _identity(root))
-    except GitSyncError as e:
-        raise GitSyncError(str(e), status=409) from e
+    identity, give_up = await _identity(root), time.monotonic() + _LOCK_WAIT
+    while True:
+        try:
+            await _git("add", "-A", "--", *known, cwd=root)
+            await _git("commit", "-q", "--only", "-m", message, "--", *known, cwd=root, extra_env=identity)
+            break
+        except GitSyncError as e:
+            # The user's own git holds the index for an instant: wait it out.
+            if "index.lock" not in str(e) or time.monotonic() >= give_up:
+                raise GitSyncError(str(e), status=409) from e
+            await asyncio.sleep(0.1)
     return {"committed": True, "sha": (await _git("rev-parse", "HEAD", cwd=root)).strip()}
 
 

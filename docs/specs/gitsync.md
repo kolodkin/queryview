@@ -51,6 +51,8 @@ Each save, rename and delete is one commit touching one item, so an item's histo
   written. <!-- req: gitsync, commit, identity -->
 - A commit the repo refuses, by a hook or signing, is a `409` with git's message, and
   the item's files stay as written. <!-- req: gitsync, commit, refused by git -->
+- A commit that finds git's index lock held, by a git command of the user's, tries
+  again for up to 2 seconds before it is that `409`. <!-- req: gitsync, commit, lock held -->
 - A hook's save, rename and delete commit `hooks/{name}/` alone, by the same rules.
   <!-- req: gitsync, hooks, commit, folder -->
 - A script's save, rename and delete commit `scripts/{name}/` alone, by the same rules.

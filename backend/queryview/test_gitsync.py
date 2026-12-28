@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -754,3 +755,21 @@ def test_an_import_is_refused_while_a_merge_is_open(ws_a, ws_b):
     assert e.value.status == 409 and file.read_text() == before
     _run(gitsync.cancel_sync(ws_b))
     assert _run(gitsync.import_text(ws_b, doc))["scripts"] == 1
+
+
+# req: gitsync, commit, lock held
+def test_a_commit_waits_out_a_lock_the_users_git_holds(local_ws, local_repo, monkeypatch):
+    lock = local_repo / ".git" / "index.lock"
+    lock.touch()
+    release = threading.Timer(0.4, lock.unlink)
+    release.start()
+    try:
+        assert _run(gitsync.save_script(local_ws, _script("waited", "SELECT 1")))["committed"]
+    finally:
+        release.join()
+    lock.touch()  # held for good: the save gives up and says so
+    monkeypatch.setattr(gitsync, "_LOCK_WAIT", 0.3)
+    with pytest.raises(GitSyncError, match="index.lock") as e:
+        _run(gitsync.save_script(local_ws, _script("stuck", "SELECT 2")))
+    lock.unlink()
+    assert e.value.status == 409
