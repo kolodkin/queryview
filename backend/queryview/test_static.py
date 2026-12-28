@@ -50,19 +50,6 @@ def test_only_content_addressed_files_are_cached_for_good(static_root):
     assert cache("dashboard") is None  # index.html must never be cached for good
 
 
-# req: app, serving, viewer page
-def test_a_page_without_client_routes_serves_files_only(static_root):
-    (static_root / "viewer.html").write_text("<!doctype html>")
-
-    def serve(path: str):
-        return asyncio.run(serving.serve_static(path, index=None))
-
-    page = serve("viewer.html")
-    assert isinstance(page, FileResponse) and str(page.path) == str(static_root / "viewer.html")
-    assert serve("dashboard").status_code == 404  # no route falls back to a page
-    assert serve("").status_code == 404
-
-
 # req: app, serving, no build
 def test_a_route_with_no_build_on_disk_is_a_404(tmp_path, monkeypatch):
     monkeypatch.setenv("STATIC_ROOT", str(tmp_path))  # empty: nothing was built

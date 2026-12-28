@@ -121,9 +121,6 @@ refuses the file by name, `unknown key 'theme'`:
 - An unknown key is refused in a git-sync folder's `queries.yaml` and `meta.yaml`, also
   in a folder an agent passes as `dir`; a sync skips the folder.
   <!-- req: storage, files, strict, folder -->
-- An unknown key is refused in the viewer server's config: its top level, `git`, and
-  each connection; the server does not start.
-  <!-- req: storage, files, strict, server config -->
 
 A dashboard's `meta.yaml` holds `params` only, a hook's `every` and `env`.
 
@@ -142,7 +139,7 @@ A dashboard's old keys are a query entry's `sql` (now `query`) and a param's
 
 - A stored row and what a browser saves or runs still load with the old keys, which read
   as the new ones. <!-- req: storage, upgrade, old keys, read -->
-- A workspace's git-sync repo, the viewer server's too, reads them the same way, at any
+- A workspace's git-sync repo reads them the same way, at any
   commit. <!-- req: storage, upgrade, old keys, repo -->
 - A YAML import and an agent's tool arguments, a folder passed as `dir` included, take
   the new names only (`sql is now query`).

@@ -1,7 +1,7 @@
 // The host's side of the dashboard frame channel: dispatch the frame's
 // messages and answer its widgets. Core never fetches, so the page that hosts
 // the frame passes the transport in: the app posts the dashboard's own SQL
-// template to its session, the viewer server's page posts names only.
+// template to its session.
 
 import { downloadText } from '../download'
 import { parseParamsRequest } from './params'
