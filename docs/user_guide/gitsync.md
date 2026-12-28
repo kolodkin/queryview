@@ -62,14 +62,16 @@ When the item's files changed on disk after you opened it, by an agent, an edito
 `git pull`, **Save** is refused with `changed on disk, reload`. Reload the page to
 see the files' version; your draft is lost unless you copy it first.
 
-## Back up and restore from the app
+## Restore
 
 **Restore**, next to the dashboard page's **Save**, opens the dashboard's
-revision list (10 at a time, scroll for more). Hooks and scripts have none.
+revision list (10 at a time, scroll for more), in any workspace whose folder is a
+repo. Hooks and scripts have none.
 
 - The revision list holds the dashboard's commits, newest first.
   <!-- req: gitsync, restore, list -->
-- Picking a revision asks, then overwrites the local copy with it.
+- Picking a revision asks, then overwrites the dashboard's files with it. No commit is
+  made: the next **Save** commits it.
   <!-- req: gitsync, restore, pick -->
 - An arrow marks the revision the local copy holds; none is marked while it is `not in
   git`. <!-- req: gitsync, restore, current -->

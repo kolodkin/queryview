@@ -1041,7 +1041,9 @@ async def git_history(
     limit: int = 10,
     session_id: str | None = None,
 ) -> dict[str, Any]:
-    """List an entity's backup revisions (commits touching it), newest first.
+    """List a dashboard's revisions (the commits touching it), newest first.
+
+    Works when the workspace's folder is a git repo.
 
     Args:
         kind: "dashboard" (the only kind).
@@ -1065,17 +1067,17 @@ async def git_restore(
     ref: str | None = None,
     session_id: str | None = None,
 ) -> dict[str, Any]:
-    """Overwrite the local DB copy of one dashboard with a git revision.
+    """Overwrite one dashboard's files with a git revision of them.
 
-    Reads the entity's files at `ref` (default: the remote branch head) and
-    upserts them into the store. Git history is untouched — HEAD never moves;
-    the user's next Save simply commits on top.
+    Reads the dashboard's files at `ref` (default: HEAD, which drops
+    uncommitted changes to it) and writes them to the workspace's folder. No
+    commit is made and HEAD never moves; the user's next Save commits.
 
     Args:
         kind: "dashboard" (the only kind).
         name: The entity's name.
-        ref: A sha from git_history or a branch name, read as origin/<name>
-            (default: latest backup).
+        ref: A sha from git_history, or any ref of the folder's repo
+            (default: HEAD).
         session_id: Optional armed-session id; the operation runs in that
             session's workspace (default workspace otherwise).
 

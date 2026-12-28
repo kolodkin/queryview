@@ -193,13 +193,13 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - `list_hooks` lists the session's workspace, without the scripts.
     <!-- req: hooks, agent, listed -->
 - `git_history` / `git_restore` — list and restore a saved dashboard's
-  versions in [workspace git](../user_guide/gitsync.md); only the user's Save commits.
+  revisions in the [workspace's repo](../user_guide/gitsync.md); only the user's Save commits.
   - `git_history` and `git_restore` are the only git tools: none commits.
     <!-- req: gitsync, agent, tools -->
   - The git tools work in the session's workspace, or the fallback one without a
     session. <!-- req: gitsync, agent, workspace -->
-  - The git tools serve dashboards only, and fail with the reason in a workspace without
-    a remote. <!-- req: gitsync, agent, refused -->
+  - The git tools serve dashboards only, and fail with the reason in a workspace whose
+    folder is no repo. <!-- req: gitsync, agent, refused -->
 
 A pushed dashboard's queries run through the browser's own `/api/runqueries`
 and `/api/db/query` calls; the push layer never talks to a database.

@@ -53,3 +53,14 @@ def test_sync_and_cancel_routes(git_env, default_ws_id):
 # req: gitsync, sync, api
 def test_sync_without_a_remote_is_a_409(clone_base, default_ws_id):
     assert TestClient(app).post("/api/git/sync", json={}).status_code == 409
+
+
+# req: gitsync, restore, api
+def test_history_and_restore_routes(clone_base, default_ws_id):
+    c = TestClient(app)
+    assert c.get("/api/git/history?kind=dashboard").status_code == 400
+    assert c.get("/api/git/history?kind=hook&name=x").status_code == 400
+    assert c.post("/api/git/restore", json={"kind": "dashboard"}).status_code == 400
+    plain = c.get("/api/git/history?kind=dashboard&name=sales")
+    assert plain.status_code == 409 and plain.json()["ok"] is False
+    assert c.post("/api/git/restore", json={"kind": "dashboard", "name": "sales"}).status_code == 409

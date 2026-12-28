@@ -67,6 +67,9 @@ version, anything else the patch version.
   folder, to resolve there or to end with **Cancel sync**; the per-dashboard
   conflict list is gone. Changing or clearing a workspace's remote keeps its
   files and history.
+- **Restore** writes the chosen revision into the dashboard's files and makes
+  no commit; the next **Save** commits it. It also works in a workspace on a
+  local path, and no longer fetches.
 - Postgres, MySQL and Neo4j queries reuse a connection held per session
   instead of opening one each, and GraphQL requests share one HTTP client: a
   query no longer pays the connect and TLS round trips. Reads and scripts hold

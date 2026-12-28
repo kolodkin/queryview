@@ -428,6 +428,115 @@ def test_deleting_a_workspace_removes_own_folder_not_local_path(local_ws, local_
     assert (local_repo / ".git").is_dir() and (local_repo / "README.md").exists()
 
 
+# --- History and restore -----------------------------------------------------
+
+
+def _board(html: str, name: str = "sales") -> dict:
+    return {"name": name, "html": html, "queries": {"q": "SELECT 1"}, "params": []}
+
+
+def _html(ws: WorkspaceRec, name: str = "sales") -> str:
+    return (_run(get_dashboard(name, ws.id)) or {})["html"]
+
+
+# req: gitsync, restore, pick, files
+def test_restore_writes_files_and_makes_no_commit(local_ws, local_repo):
+    first = _run(gitsync.save(local_ws, _board("<p>v1</p>")))["sha"]
+    _run(gitsync.save(local_ws, _board("<p>v2</p>")))
+    n, before = len(_log(local_repo)), _status(local_repo)
+    out = _run(gitsync.restore(local_ws, "dashboard", "sales", first))
+    assert out == {"restored": True, "sha": first} and len(_log(local_repo)) == n
+    assert _html(local_ws) == "<p>v1</p>"
+    assert _run(gitsync.status(local_ws))["changed"] == [{"kind": "dashboard", "name": "sales"}]
+    assert sorted(_status(local_repo).splitlines()) == sorted([*before.splitlines(), " M dashboards/sales/dashboard.html"])
+    assert _run(gitsync.save(local_ws, _board("<p>v1</p>")))["committed"]  # a later Save commits it
+
+
+# req: gitsync, restore, pick, head
+def test_restore_without_a_ref_reads_head(local_ws, local_repo):
+    _run(gitsync.save(local_ws, _board("<p>v1</p>")))
+    (local_repo / "dashboards" / "sales" / "dashboard.html").write_text("<p>edited</p>")
+    out = _run(gitsync.restore(local_ws, "dashboard", "sales"))
+    assert out["sha"] == _out(local_repo, "rev-parse", "HEAD").strip() and _html(local_ws) == "<p>v1</p>"
+    assert not (local_repo / ".git" / "FETCH_HEAD").exists()
+
+
+# req: gitsync, restore, list, own
+# req: gitsync, restore, list, unknown
+def test_history_lists_the_dashboards_commits(local_ws):
+    assert _run(gitsync.history(local_ws, "dashboard", "sales")) == {"revisions": [], "has_more": False}
+    _run(gitsync.save(local_ws, _board("<p>v1</p>")))
+    _run(gitsync.save(local_ws, _board("<p>other</p>", "other")))
+    _run(gitsync.save(local_ws, _board("<p>v2</p>")))
+    page = _run(gitsync.history(local_ws, "dashboard", "sales", limit=1))
+    assert [r["message"] for r in page["revisions"]] == ["store dashboard sales"] and page["has_more"]
+    assert isinstance(page["revisions"][0]["date"], int)
+    older = _run(gitsync.history(local_ws, "dashboard", "sales", before=page["revisions"][0]["sha"]))
+    assert len(older["revisions"]) == 1 and not older["has_more"]
+    assert older["revisions"][0]["sha"] != page["revisions"][0]["sha"]
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.history(local_ws, "dashboard", "sales", before="nope"))
+    assert e.value.status == 404
+
+
+# req: gitsync, restore, plain
+def test_history_and_restore_refused_in_plain_folder(default_ws, local_ws, local_repo):
+    for op in (gitsync.history(default_ws, "dashboard", "sales"), gitsync.restore(default_ws, "dashboard", "sales")):
+        with pytest.raises(GitSyncError) as e:
+            _run(op)
+        assert e.value.status == 409
+    _run(gitsync.save(local_ws, _board("<p>v1</p>")))
+    _open_merge(local_repo)
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.restore(local_ws, "dashboard", "sales"))
+    assert e.value.status == 409
+    assert _run(gitsync.history(local_ws, "dashboard", "sales"))["revisions"]  # reading goes on
+    _out(local_repo, "merge", "--abort")
+
+
+# req: gitsync, restore, pick, deleted
+# req: gitsync, restore, pick, missing
+def test_restore_brings_back_a_deleted_dashboard(local_ws):
+    first = _run(gitsync.save(local_ws, _board("<p>v1</p>")))["sha"]
+    _run(gitsync.delete(local_ws, "sales"))
+    for name, ref in (("sales", None), ("sales", "nope"), ("never", first)):
+        with pytest.raises(GitSyncError) as e:
+            _run(gitsync.restore(local_ws, "dashboard", name, ref))
+        assert e.value.status == 404 and name in str(e.value)
+    assert _run(gitsync.restore(local_ws, "dashboard", "sales", first))["restored"]
+    assert _html(local_ws) == "<p>v1</p>"
+
+
+# req: gitsync, restore, pick, missing
+def test_restore_of_a_dashboard_missing_a_file_is_404(local_ws, local_repo):
+    _run(gitsync.save(local_ws, _board("<p>v1</p>")))
+    _out(local_repo, "rm", "-q", "dashboards/sales/queries.yaml")
+    _out(local_repo, "commit", "-qm", "hand edit")
+    (local_repo / "dashboards" / "sales" / "queries.yaml").write_text("q: SELECT 1\n")
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.restore(local_ws, "dashboard", "sales"))
+    assert e.value.status == 404 and "queries.yaml" in str(e.value)
+    assert _html(local_ws) == "<p>v1</p>"  # nothing written
+
+
+# req: gitsync, restore, pick, twin
+def test_restore_refuses_a_twin_of_a_saved_dashboard(local_ws):
+    first = _run(gitsync.save(local_ws, _board("<p>v1</p>")))["sha"]
+    _run(gitsync.delete(local_ws, "sales"))
+    _run(gitsync.save(local_ws, _board("<p>new</p>", "Sales")))
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.restore(local_ws, "dashboard", "sales", first))
+    assert e.value.status == 409
+
+
+# req: gitsync, restore, api
+def test_unknown_kind_is_400(local_ws):
+    for op in (gitsync.history(local_ws, "hook", "x"), gitsync.restore(local_ws, "hook", "x")):
+        with pytest.raises(GitSyncError) as e:
+            _run(op)
+        assert e.value.status == 400
+
+
 # req: gitsync, layout, folder name, encoded
 def test_relpaths():
     assert dashboard_reldir("sales/eu") == "dashboards/sales%2Feu"

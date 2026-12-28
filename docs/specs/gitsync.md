@@ -92,6 +92,29 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
 - Deleting a workspace removes QueryView's own folder, and never a local path.
   <!-- req: gitsync, remote, deleted, own folder -->
 
+## Restore
+
+History and restore read the folder's own repo at what is checked out, in a local path
+too. Nothing is fetched.
+
+- History pages newest first over the dashboard's own commits.
+  <!-- req: gitsync, restore, list, own -->
+- An unknown `before` in a history request is a `404`.
+  <!-- req: gitsync, restore, list, unknown -->
+- A restore overwrites the dashboard's files with the commit's and makes no commit:
+  the dashboard is then `changed` until a save. <!-- req: gitsync, restore, pick, files -->
+- Without a `ref`, a restore reads `HEAD`. <!-- req: gitsync, restore, pick, head -->
+- A restore brings back a dashboard deleted since `ref`.
+  <!-- req: gitsync, restore, pick, deleted -->
+- A dashboard or `ref` that isn't there, or a folder missing a required file, is a
+  `404` naming it, and nothing is written. <!-- req: gitsync, restore, pick, missing -->
+- Bringing back a case twin of a saved dashboard is refused.
+  <!-- req: gitsync, restore, pick, twin -->
+- History and restore in a folder that is no repo are a `409`, as is a restore while a
+  merge is open. <!-- req: gitsync, restore, plain -->
+- `/api/git/history` and `/api/git/restore` serve dashboards only: another `kind` or a
+  missing argument is a `400`. <!-- req: gitsync, restore, api -->
+
 ## Status
 
 - `GET /api/git/status` answers `repo`, `remote`, the folder's `path`, `ahead` (commits
@@ -116,5 +139,10 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
 | GET    | `/api/git/status` | `?workspace=` | `{ok, repo, remote, path, ahead, merging, conflicts: [{kind, name}], changed: [{kind, name}]}`. |
 | POST   | `/api/git/sync`   | `{workspace?}` | Fetch, merge, push. `{ok, merged, pushed, conflicts}`; refused → `409`, git or the remote failing → `502`. |
 | POST   | `/api/git/cancel` | `{workspace?}` | Abort the open merge. `{ok}`; none open → `409`. |
+| GET    | `/api/git/history` | `?kind=&name=&before=&limit=10&workspace=` | The dashboard's revisions, newest first. `{ok, revisions: [{sha, date, message}], has_more}`. |
+| POST   | `/api/git/restore` | `{kind, name, ref?, workspace?}` | Overwrite the dashboard's files with those at `ref`, a sha from history or any ref of the repo, by default `HEAD`. `{ok, restored, sha}`. |
 
-`kind` is `"dashboard"`, `"hook"` or `"script"`.
+In `conflicts` and `changed`, `kind` is `"dashboard"`, `"hook"` or `"script"`; history
+and restore take `"dashboard"` only. MCP tools `git_history` and `git_restore` mirror
+those two, resolving the workspace from an optional `session_id` (see
+[workspace.md](../user_guide/workspace.md)).

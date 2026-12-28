@@ -376,7 +376,6 @@ async def _commit(ws: WorkspaceRec, message: str, *reldirs: str) -> dict[str, An
 # commits them. Nothing here fetches or pushes.
 
 _NOT_COMMITTED: dict[str, Any] = {"committed": False, "sha": None}
-_NOT_AVAILABLE = "not available"
 ANY_REV = "*"  # a save that does not say which version it edited
 
 
@@ -635,9 +634,74 @@ async def cancel_sync(ws: WorkspaceRec) -> None:
         await _git("merge", "--abort", cwd=root)
 
 
+# --- History and restore (dashboards) ----------------------------------------
+# Both read the folder's own repo at what is checked out: nothing is fetched.
+
+
+def _check_kind(kind: str) -> None:
+    if kind != "dashboard":
+        raise GitSyncError(f"unknown kind {kind!r}: history and restore are for dashboards", status=400)
+
+
+async def _require_repo(ws: WorkspaceRec) -> Path:
+    if not await is_repo(ws):
+        raise GitSyncError(f"{workspaces.root(ws)} is not a git repo: it has no history", status=409)
+    return workspaces.root(ws)
+
+
+async def _commit_of(root: Path, ref: str) -> str | None:
+    try:
+        return (await _git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=root)).strip()
+    except GitSyncError:
+        return None
+
+
 async def history(ws: WorkspaceRec, kind: str, name: str, before: str | None = None, limit: int = 10) -> dict[str, Any]:
-    raise GitSyncError(_NOT_AVAILABLE, status=409)
+    """The commits touching the dashboard's folder, newest first. `before=<sha>`
+    pages strictly older ones."""
+    _check_kind(kind)
+    root = await _require_repo(ws)
+    start = "HEAD"
+    if before:
+        if not await _commit_of(root, before):
+            raise GitSyncError(f"unknown revision {before!r}", status=404)
+        start = f"{before}^"
+    if not await _commit_of(root, start):  # no commit yet, or `before` is the oldest
+        return {"revisions": [], "has_more": False}
+    out = await _git(
+        "log",
+        f"--max-count={limit + 1}",
+        "--format=%H%x1f%ct%x1f%s",
+        start,
+        "--",
+        _rel(ws, dashboard_reldir(name)),
+        cwd=root,
+    )
+    revisions = []
+    for line in out.splitlines():
+        sha, ct, subject = line.split("\x1f", 2)
+        revisions.append({"sha": sha, "date": int(ct) * 1000, "message": subject})
+    return {"revisions": revisions[:limit], "has_more": len(revisions) > limit}
 
 
 async def restore(ws: WorkspaceRec, kind: str, name: str, ref: str | None = None) -> dict[str, Any]:
-    raise GitSyncError(_NOT_AVAILABLE, status=409)
+    """Overwrite the dashboard's files with those at `ref` (default: HEAD). No
+    commit is made and HEAD never moves: a later Save commits the result.
+    Parsed fully before anything is written."""
+    _check_kind(kind)
+    root = await _require_repo(ws)
+    relpath = _rel(ws, dashboard_reldir(name))
+    async with _lock(ws):
+        await _ready(ws)
+        sha = await _commit_of(root, ref or "HEAD")
+        tree = await _tree_files(root, sha, relpath) if sha else {}
+        present = [f for f in DASHBOARD_FILES if f"{relpath}/{f}" in tree]
+        # Both required files or nothing: a folder missing one is a hand edit,
+        # and restoring the rest would leave a truncated dashboard.
+        if not sha or (missing := [f for f in _REQUIRED_FILES if f not in present]):
+            what = f"is missing {missing[0]}" if tree else "not found"
+            raise GitSyncError(f"dashboard {name!r} {what} at {ref or 'HEAD'}", status=404)
+        data = await _read_repo_entity(root, sha, relpath, present)
+        await _check_new_name(ws, name)  # a restore can bring a name back
+        await _store(upsert_dashboard(name, data["html"], data["queries"], data["params"], workspace_id=ws.id))
+    return {"restored": True, "sha": sha}
