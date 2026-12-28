@@ -55,7 +55,7 @@ def _exported(path) -> dict[str, Any]:
     return {c.name: c for c in read({k: v or "" for k, v in dotenv_values(path).items()})}
 
 
-# req: connect, env, export, file
+# req: connect, env, export, lines
 def test_round_trip(tmp_path):
     _save("warehouse", NASTY)
     path = tmp_path / "c.env"
@@ -65,7 +65,7 @@ def test_round_trip(tmp_path):
     assert (c.config.password, c.config.read_only) == (NASTY, True)
 
 
-# req: connect, env, export, file
+# req: connect, env, export, mode
 def test_file_is_owner_only(tmp_path):
     _save("warehouse")
     path = tmp_path / "c.env"
@@ -73,7 +73,7 @@ def test_file_is_owner_only(tmp_path):
     assert path.stat().st_mode & 0o777 == 0o600
 
 
-# req: connect, env, export, file
+# req: connect, env, export, existing
 def test_existing_file_refused(tmp_path, capsys):
     _save("warehouse")
     path = tmp_path / "c.env"
@@ -83,7 +83,7 @@ def test_existing_file_refused(tmp_path, capsys):
     assert f"{path} already exists" in capsys.readouterr().err
 
 
-# req: connect, env, export, file
+# req: connect, env, export, existing
 def test_a_path_that_cannot_be_created_is_a_message(tmp_path, capsys):
     _save("warehouse")
     path = tmp_path / "missing" / "c.env"
@@ -113,7 +113,7 @@ def test_unreadable_skipped(tmp_path, capsys):
     assert "Skipped unreadable: broken" in capsys.readouterr().out
 
 
-# req: connect, env, export, unreadable
+# req: connect, env, export, changed
 @pytest.mark.parametrize("password", ["pre${HOME}post", "line\rreturn"])
 def test_a_value_dotenv_would_change_is_skipped(tmp_path, capsys, password):
     _save("warehouse")
@@ -124,7 +124,7 @@ def test_a_value_dotenv_would_change_is_skipped(tmp_path, capsys, password):
     assert "Skipped (a .env file would change a value): expands" in capsys.readouterr().out
 
 
-# req: connect, env, export, file
+# req: connect, env, export, report
 def test_says_what_it_wrote(tmp_path, capsys):
     _save("warehouse")
     path = tmp_path / "c.env"
@@ -147,7 +147,7 @@ def test_names_a_connection_whose_picked_database_is_not_kept(tmp_path, capsys):
     )
 
 
-# req: connect, env, export, file
+# req: connect, env, export, nothing
 def test_nothing_to_export(tmp_path, capsys, monkeypatch):
     async def none():
         return [], [], []

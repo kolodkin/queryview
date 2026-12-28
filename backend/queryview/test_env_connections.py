@@ -61,7 +61,7 @@ def test_read_only_true_false(text, value):
 FORM = "expected QV_CONNECTION_<number>_<FIELD>"
 
 
-# req: connect, env, startup, invalid
+# req: connect, env, invalid, named
 @pytest.mark.parametrize(
     ("environ", "message"),
     [
@@ -114,52 +114,52 @@ def _cards(sid: str) -> list[dict[str, Any]]:
     return [c for c in _run(connect.list_connections_for(sid)) if c["name"] == "warehouse"]
 
 
-# req: connect, env, startup, no test
-# req: connect, env, memory
+# req: connect, env, unconnected
+# req: connect, env, shared, memory
 def test_registered_without_connecting(sid):
     [c] = _cards(sid)  # db.example.internal answers nobody
     assert (c["scope"], c["created_by"], c["locked"]) == ("session", "env", False)
     assert "warehouse" not in _run(connect.list_connection_names())
 
 
-# req: connect, env, memory
+# req: connect, env, shared, memory
 def test_the_agent_lists_it(sid):
     listed = _run(list_connections(sid))["connections"]
     assert [c["created_by"] for c in listed if c["name"] == "warehouse"] == ["env"]
 
 
-# req: connect, env, fixed
+# req: connect, env, card, refused
 def test_cannot_be_deleted(sid):
     assert _run(connect.delete_connection(sid, "warehouse", "")) == {"ok": False, "message": REFUSED}
     assert len(_cards(sid)) == 1
 
 
-# req: connect, env, fixed
+# req: connect, env, card, refused
 def test_agent_cannot_remove(sid):
     assert _run(remove_connection("warehouse")) == {"ok": False, "message": REFUSED}
     assert len(_cards(sid)) == 1
 
 
-# req: connect, env, fixed
+# req: connect, env, card, refused
 def test_cannot_be_saved(sid):
     assert _run(connect.save_session_connection(sid, "warehouse")) == {"ok": False, "message": REFUSED}
     assert "warehouse" not in _run(connect.list_connection_names())
 
 
-# req: connect, env, fixed
+# req: connect, env, card, refused
 def test_cannot_be_locked(sid):
     assert not _run(connect.lock_connection(sid, "warehouse", "passphrase"))["ok"]
     assert _cards(sid)[0]["locked"] is False
 
 
-# req: connect, env, fixed
+# req: connect, env, card, refused
 def test_form_connect_under_its_name_refused(sid, tmp_path):
     r = _run(connect.connect_new(sid, "warehouse", DuckConfig(str(tmp_path / "w.duckdb")), "duckdb", new=True))
     assert not r["ok"]
     assert "warehouse" not in _run(connect.list_connection_names())
 
 
-# req: connect, env, hooks
+# req: connect, env, shared, hooks
 def test_a_hook_resolves_it_like_a_saved_one():
     _forget()
     environ = {**CH, "QV_CONNECTION_0_DATABASE": "sales_reporting"}

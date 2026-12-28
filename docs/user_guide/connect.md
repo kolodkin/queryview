@@ -233,14 +233,14 @@ QV_CONNECTION_0_PASSWORD=...
 - The number groups one connection's variables; a second connection uses `1`, and so on.
   `NAME` and `TYPE` are required, and the other fields are the ones the form for that
   type has (`HOST`, `PORT`, `USERNAME`, `PASSWORD`, `DATABASE`, `READ_ONLY`, `PATH`, `URL`, …).
-  A variable the server cannot use stops it from starting, with a message naming the
-  variable. <!-- req: connect, env, variables -->
+  <!-- req: connect, env, variables -->
+- A variable the server cannot use stops it from starting, with a message naming the
+  variable. <!-- req: connect, env, invalid -->
 - Its card has an `env` badge and no **💾**, **✎**, lock or **✕**: to change or remove it,
-  change its variables and restart. Every tab and the agent can open it.
-  <!-- req: connect, env, card -->
-- It cannot be [locked](#locked-connections), so the agent and
-  [hooks](./hooks.md) can always use it. Keep a connection the agent must not reach as a
-  locked saved one.
+  change its variables and restart. <!-- req: connect, env, card -->
+- Every tab, the agent and [hooks](./hooks.md) can use it, and it cannot be
+  [locked](#locked-connections). Keep a connection the agent must not reach as a locked
+  saved one. <!-- req: connect, env, shared -->
 - A saved connection that already has the name keeps it. Its card then shows **⚠**,
   naming the variable that was skipped: rename or delete one of the two and restart.
   <!-- req: connect, env, clash -->

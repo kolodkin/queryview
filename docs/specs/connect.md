@@ -54,38 +54,43 @@ Connections also come from [environment variables](../user_guide/connect.md#envi
 read once at startup.
 
 - A variable is `QV_CONNECTION_<n>_<FIELD>`, `<n>` written without a leading zero. The
-  variables sharing a number make one connection, gaps in the numbers allowed: `NAME` and `TYPE` are its name and driver, and
-  every other field, lower-cased, goes to that driver's check as the form's does.
-  <!-- req: connect, env, variables, grouped -->
+  variables sharing a number make one connection, gaps in the numbers allowed: `NAME` and
+  `TYPE` are its name and driver, and every other field, lower-cased, goes to that
+  driver's check as the form's does. <!-- req: connect, env, variables, grouped -->
 - `READ_ONLY` takes `true` or `false`, the one value converted from text.
   <!-- req: connect, env, variables, read only -->
 - A missing name or type, an unknown type or field, a field the driver refuses, a name used
-  twice or a variable not of that form stops the server before it listens. The message
-  names the variable, never a value. <!-- req: connect, env, startup, invalid -->
+  twice or a variable not of that form stops the server before it listens, with a message
+  that names the variable and never a value. <!-- req: connect, env, invalid, named -->
 - An environment connection is registered without being connected to: a database that is
-  down does not stop the server. <!-- req: connect, env, startup, no test -->
+  down does not stop the server. <!-- req: connect, env, unconnected -->
 - It lives in memory beside the agent's connections, `created_by: "env"`: every session and
-  the agent resolve it, and no row is written. <!-- req: connect, env, memory -->
+  the agent resolve it, and no row is written. <!-- req: connect, env, shared, memory -->
+- A [hook's](./hooks.md) `query` resolves it as it does a saved connection, on its
+  `DATABASE`. <!-- req: connect, env, shared, hooks -->
 - Deleting it, the agent's `remove_connection`, saving it, locking it and connecting the
-  form under its name are refused. <!-- req: connect, env, fixed -->
+  form under its name are refused. <!-- req: connect, env, card, refused -->
 - A saved connection of the same name keeps the name: the environment one is not
   registered, the skip is logged, and the saved card carries `env_skipped`, the skipped
   `NAME` variable. <!-- req: connect, env, clash, skipped -->
-- A [hook's](./hooks.md) `query` resolves an environment connection as it does a saved
-  one, on its `DATABASE`. <!-- req: connect, env, hooks -->
 
 `queryview export-env <file>` writes the saved connections out as those variables
 ([creds.md](../user_guide/creds.md#exporting-connections), which says why it is a command
 and not a route).
 
 - The file holds one `QV_CONNECTION_<n>_<FIELD>='value'` line per field and loads as the
-  `.env` the server reads. It is created with mode 600, and an existing file is left alone.
-  <!-- req: connect, env, export, file -->
+  `.env` the server reads, every value unchanged. <!-- req: connect, env, export, lines -->
+- The file is created with mode 600. <!-- req: connect, env, export, mode -->
+- An existing file is left alone, and a path that cannot be created is a one-line
+  message; both exit with 1. <!-- req: connect, env, export, existing -->
+- With nothing to export, no file is created. <!-- req: connect, env, export, nothing -->
+- The command ends by saying that passwords are in plain text, that the saved copies
+  remain and how the file is used. <!-- req: connect, env, export, report -->
 - A locked connection is left out of the file entirely and named on the terminal.
   <!-- req: connect, env, export, locked -->
-- So is one whose config no longer decrypts, and one holding a value a `.env` file would
-  change: `${` is expanded, a carriage return read as a newline.
-  <!-- req: connect, env, export, unreadable -->
+- So is one whose config no longer decrypts. <!-- req: connect, env, export, unreadable -->
+- So is one holding a value a `.env` file would change: `${` is expanded, a carriage
+  return read as a newline. <!-- req: connect, env, export, changed -->
 - The database picked on a connection that lists them all is not exported; the command
   names such a connection. <!-- req: connect, env, export, picked database -->
 
