@@ -46,6 +46,7 @@ def _save(name: str, password: str = "s3cret") -> None:
 def only_mine():
     """The suite shares one store: these tests' rows go when each ends."""
     yield
+    _run(connect._ensure_schema())  # a worker's first test may have saved nothing
     for name in MINE:
         _sql("DELETE FROM connections WHERE name = ?", name)
 
