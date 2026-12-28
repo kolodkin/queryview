@@ -71,6 +71,8 @@ Said by the user:
   refused (`409`, "changed on disk, reload") and writes nothing. The tab's
   load carries a hash of the item's files for the check.
 - QueryView's own folder is where the clone is today.
+- It is a breaking change: the release that carries it is `0.2.0`, and its
+  `CHANGELOG.md` entry says so.
 - An upgraded synced workspace whose clone is behind its remote is not
   handled: there is one installation today, and its agent sorts it out.
 - The subfolder must be empty or already hold QueryView data, and the viewer
