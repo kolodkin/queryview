@@ -10,25 +10,15 @@ folder (their config holds credentials). The rules behind this page are in
 
 ## What each action does
 
-The table lists every action that touches a workspace's folder. Only **Save**,
-**Rename** and **Delete** commit, and only **Sync** reaches the remote.
+| Action | Result |
+| --- | --- |
+| A file edited on disk, **Import**, **Restore**, an agent's push | A local change: the item is `not committed` |
+| **Save**, **Rename**, **Delete** | [A commit](#committing) |
+| **Sync**, also run when a remote is saved | [Fetch, merge and push](#sync) |
+| **Cancel sync** | The open merge is undone |
 
-| Action | Files in the folder | Commit | Remote |
-| --- | --- | --- | --- |
-| A file changed on disk, by you, an editor or an agent | changed | none: the item is `not committed` | untouched |
-| **Import**, **Restore**, an agent's push | written | none: the item is `not committed` | untouched |
-| `upgrade_query_keys`, the [legacy upgrade](#repository-layout) | rewritten | none: the item is `not committed` | untouched |
-| **Save**, **Rename**, **Delete** of a dashboard, hook or script | written | [one commit](#committing) | untouched |
-| **Sync** | merged with the remote's | a merge commit when both sides changed | [fetched and pushed](#sync) |
-| Saving a remote in the manage panel | as **Sync** | as **Sync** | as **Sync** |
-| **Cancel sync** | put back as before the sync | the open merge is dropped | untouched |
-| Deleting a workspace | QueryView's own folder is removed; a folder of yours is kept | none | untouched |
-| Opening the app, **Export**, running a hook or a dashboard | read only | none | untouched |
-
-A `not committed` item becomes a commit at its next **Save**; **Sync** waits for that.
-In a [folder of yours](./workspace.md#keep-a-workspace-in-a-folder-of-yours) **Sync**
-and **Cancel sync** are not offered: you fetch, push and close merges with git. In a
-folder that is no repo nothing commits.
+Nothing else changes the folder or reaches the remote. **Save** commits a local change,
+and **Sync** waits for that.
 
 ## Configuration
 
