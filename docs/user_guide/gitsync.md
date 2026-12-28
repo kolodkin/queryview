@@ -124,10 +124,8 @@ produces no diff. A folder mixing the two is refused.
 
 Both refusals hold with or without a remote.
 
-Every QueryView on one repo, [viewer servers](./viewer_server.md)
-included, must read this layout: one that expects the name in `meta.yaml`
-skips dashboard folders. An older QueryView, or a viewer server, ignores
-`scripts/`.
+Every QueryView on one repo must read this layout: one that expects the name
+in `meta.yaml` skips dashboard folders. An older QueryView ignores `scripts/`.
 
 Dashboards saved before query text was renamed from `sql` to `query` still
 load; to rewrite them in the repo too, run

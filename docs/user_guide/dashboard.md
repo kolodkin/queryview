@@ -4,8 +4,7 @@ Open, edit and save dashboards on the dashboard page (`/dashboard`). A
 **dashboard** is an HTML layout plus a set of named SQL queries: your agent
 authors one and pushes it into your armed tab over [MCP](./mcp.md), and you save
 it by name to reopen later. Ad-hoc SQL is a dashboard's **New query** draft
-([query.md](./query.md) covers its results grid); a display-only deployment for
-viewers is the [viewer server](./viewer_server.md).
+([query.md](./query.md) covers its results grid).
 
 The agent never receives query results back: your **browser** runs the queries
 on your session's connection and feeds the results into the agent's HTML,

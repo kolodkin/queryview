@@ -168,7 +168,7 @@ def dashboard_params_dropped(raw: object) -> list[str]:
     return messages
 
 
-# A widget page's bounds: /api/db/query's, and the viewer server's /api/query.
+# A widget page's bounds, for /api/db/query.
 PAGE_DEFAULT, PAGE_MAX = 100, 1000
 
 

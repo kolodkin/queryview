@@ -36,7 +36,6 @@ Issues = "https://github.com/kolodkin/queryview/issues"
 
 [project.scripts]
 queryview = "queryview.__main__:run"
-queryview-server = "queryview.server.main:run"
 
 [dependency-groups]
 test = [

@@ -31,7 +31,6 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [specs/explorer.md](docs/specs/explorer.md) — what each driver lists, DuckDB folders, and rows as a graph.
 - [specs/workspace.md](docs/specs/workspace.md) — the workspace endpoints.
 - [specs/export_import.md](docs/specs/export_import.md) — the YAML endpoints.
-- [specs/viewer_server.md](docs/specs/viewer_server.md) — the viewer server's endpoints.
 - [specs/storage.md](docs/specs/storage.md) — the data directory, migrations, connection table, encryption.
 - [specs/mcp.md](docs/specs/mcp.md) — the MCP tools, what a locked connection refuses, and the channel a push travels to the tab.
 - [specs/session.md](docs/specs/session.md) — how a session is stored and how a tab claims one.

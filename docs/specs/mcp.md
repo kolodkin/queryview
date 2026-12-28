@@ -342,8 +342,7 @@ id.
 
 ## Why a param value is matched as the page's text
 
-A request's param value (`run_dashboard` above, [api.md](./api.md),
-[viewer_server.md](./viewer_server.md)) is compared with the options
+A request's param value (`run_dashboard` above, [api.md](./api.md)) is compared with the options
 as the text the page shows for them. A number or boolean becomes that text
 (`2`, `true`), and a value no option offers takes the param's default without
 an error:
