@@ -67,6 +67,9 @@ Said by the user:
 - Restore stays per item. It overwrites that item's files with the older
   version and makes no commit; a later Save commits it. The repo never moves
   back.
+- A save of an item whose files changed on disk since the tab loaded it is
+  refused (`409`, "changed on disk, reload") and writes nothing. The tab's
+  load carries a hash of the item's files for the check.
 - QueryView's own folder is where the clone is today.
 - The subfolder must be empty or already hold QueryView data, and the viewer
   server gets the setting.
@@ -124,12 +127,6 @@ Our calls, for the user to check:
 
 ## Open
 
-- **A save over a file changed on disk since the tab loaded it.** Files on
-  disk are the truth, so an editor or agent can change an item while a tab
-  holds a draft of it. Proposed: the tab's load carries a hash of the item's
-  files, and a save whose hash no longer matches is refused (`409`) with
-  "changed on disk, reload". The alternative is last write wins, as between
-  two tabs today.
 - **Upgrading a synced workspace whose clone is behind.** Rows written over
   an old clone would show as changed when they are not. Proposed: the upgrade
   fetches where it can and moves the clone to the remote's head before
