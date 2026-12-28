@@ -408,7 +408,7 @@ def test_restore_brings_back_a_deleted_dashboard(local_ws): ...
 
 **Files:**
 - Modify: `backend/queryview/server/config.py`, `backend/queryview/server/repo.py`, `backend/queryview/gitsync.py` (`_repo_entities` takes the prefix)
-- Test: `backend/queryview/server/test_config.py`, `backend/queryview/server/test_main.py`
+- Test: `backend/queryview/server/test_config.py`, `backend/queryview/server/test_repo.py`, `backend/queryview/server/test_main.py`
 - Docs: `docs/user_guide/viewer_server.md`, `docs/specs/viewer_server.md`
 
 **Interfaces:**
