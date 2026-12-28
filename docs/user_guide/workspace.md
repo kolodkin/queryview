@@ -44,9 +44,11 @@ the app's database, not in environment variables.
   credential stripped (`https://host/org/repo.git`).
   <!-- req: workspace, manage, token -->
 
-A workspace without a remote is a plain namespace, and its git controls are
-[disabled](./gitsync.md#back-up-and-restore-from-the-app). Deleting a workspace leaves
-its git remote's history as it is.
+A workspace without a remote has no **Sync**. Setting one on a workspace that already
+has items keeps them: they are committed, merged with what the remote holds and
+pushed ([gitsync.md](./gitsync.md#sync)). Changing or clearing the remote keeps the
+workspace's files and history. Deleting a workspace removes the folder QueryView
+keeps for it, never a folder of yours, and leaves the remote's history as it is.
 
 ## Keep a workspace in a folder of yours
 

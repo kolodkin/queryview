@@ -56,6 +56,42 @@ Each save, rename and delete is one commit touching one item, so an item's histo
 **Why `--only`:** a local path is the user's working repo. `git commit --only -- <paths>`
 commits those paths and leaves the rest of their index and work tree alone.
 
+## Sync
+
+Sync is `git fetch`, `git merge origin/<branch>` and `git push origin HEAD:<branch>`
+in QueryView's own folder. It never resets, cleans or switches a branch.
+
+- A sync merges the remote's branch into the folder and pushes the folder's commits:
+  two workspaces on one remote end up with each other's items.
+  <!-- req: gitsync, sync, whole folder -->
+- A sync of a workspace without a remote, or on a local path, is a `409`, and git is
+  not run there. <!-- req: gitsync, sync, own folder -->
+- A sync while an item has uncommitted changes is a `409` naming the items.
+  <!-- req: gitsync, sync, uncommitted -->
+- A merge that conflicts is left open: the sync answers the items in `conflicts`,
+  pushes nothing, and a save or another sync is a `409` until the merge is closed.
+  <!-- req: gitsync, sync, conflict, open merge -->
+- An item whose file holds git's conflict markers is listed with the error
+  `in conflict`. <!-- req: gitsync, sync, conflict, item -->
+- A merge committed in the folder, by anyone, ends the conflict, and the next sync
+  pushes it. <!-- req: gitsync, sync, conflict, resolved -->
+- `POST /api/git/cancel` runs `git merge --abort`; with no merge open it is a `409`.
+  <!-- req: gitsync, sync, cancel -->
+- A push that fails leaves the commits in the folder: `ahead` counts them, and the
+  next sync pushes them. <!-- req: gitsync, sync, push failed -->
+- `POST /api/git/sync` answers `{merged, pushed, conflicts}`.
+  <!-- req: gitsync, sync, api -->
+
+## The remote
+
+- Setting a remote on a folder that holds items makes it a repo, commits them as
+  `import workspace`, merges the remote's branch, also when the two share no history,
+  and pushes. <!-- req: gitsync, remote, set, items kept -->
+- Changing or clearing the remote keeps the folder and its history: only `origin`
+  changes. <!-- req: gitsync, remote, changed, folder kept -->
+- Deleting a workspace removes QueryView's own folder, and never a local path.
+  <!-- req: gitsync, remote, deleted, own folder -->
+
 ## Status
 
 - `GET /api/git/status` answers `repo`, `remote`, the folder's `path`, `ahead` (commits
@@ -78,5 +114,7 @@ commits those paths and leaves the rest of their index and work tree alone.
 | Method | Path              | Body          | Description |
 | ------ | ----------------- | ------------- | ----------- |
 | GET    | `/api/git/status` | `?workspace=` | `{ok, repo, remote, path, ahead, merging, conflicts: [{kind, name}], changed: [{kind, name}]}`. |
+| POST   | `/api/git/sync`   | `{workspace?}` | Fetch, merge, push. `{ok, merged, pushed, conflicts}`; refused → `409`, git or the remote failing → `502`. |
+| POST   | `/api/git/cancel` | `{workspace?}` | Abort the open merge. `{ok}`; none open → `409`. |
 
 `kind` is `"dashboard"`, `"hook"` or `"script"`.

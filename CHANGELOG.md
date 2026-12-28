@@ -62,6 +62,11 @@ version, anything else the patch version.
   whose folder is a git repo and no longer push. A save of an item whose files
   changed on disk since the page loaded it is refused with
   `changed on disk, reload`.
+- **Breaking:** **Sync** fetches, merges and pushes the whole workspace. An
+  item changed on both sides leaves the git merge open in the workspace's
+  folder, to resolve there or to end with **Cancel sync**; the per-dashboard
+  conflict list is gone. Changing or clearing a workspace's remote keeps its
+  files and history.
 - Postgres, MySQL and Neo4j queries reuse a connection held per session
   instead of opening one each, and GraphQL requests share one HTTP client: a
   query no longer pays the connect and TLS round trips. Reads and scripts hold

@@ -10,13 +10,16 @@ folder (their config holds credentials). The rules behind this page are in
 
 ## Configuration
 
-Set a workspace's remote URL and branch in its
-[manage panel](./workspace.md#set-a-git-remote). There is no environment-variable
-fallback, and new workspaces start on branch `main`.
+A workspace's folder is a repo in one of two ways:
 
-- Without a remote git sync is off: **Restore** is disabled, and nothing is committed.
-  <!-- req: gitsync, remote, none -->
-- A workspace commits to its own remote only. <!-- req: gitsync, remote, own -->
+- **A remote.** Set a remote URL and branch in the workspace's
+  [manage panel](./workspace.md#set-a-git-remote): QueryView makes its own folder a
+  repo and [syncs](#sync) it with that remote. New workspaces start on branch `main`.
+- **A folder of yours.** Point the workspace at a
+  [local path](./workspace.md#keep-a-workspace-in-a-folder-of-yours) that is a git
+  repo. QueryView commits there and never fetches or pushes: you do, with git.
+
+- Without a remote **Sync** is not offered. <!-- req: gitsync, remote, none -->
 
 A remote URL may embed a credential (`https://x-access-token:<token>@host/...`). Git
 never asks for one: a missing credential, a key passphrase or an unknown host fails
@@ -73,31 +76,27 @@ revision list (10 at a time, scroll for more). Hooks and scripts have none.
 - With a remote, the dashboard picker marks a dashboard no commit holds as `<name> · not
   in git`, until a **Save** or a **Restore**. <!-- req: gitsync, status, not in git -->
 
-## Merge-in
+## Sync
 
-A sync fetches the repo and merges its head into the workspace. It runs:
+**Sync**, in the workspace panel (header dropdown → *Manage workspaces…*), fetches
+the remote's branch, merges it into the workspace's folder and pushes your commits.
+It also runs when a remote is saved. Nothing else fetches or pushes: opening the app,
+**Save** and **Restore** do not.
 
-- when a remote is saved (re-entering the same URL counts);
-- on **Save**, **Rename**, **Delete**, **Restore**, and opening a revision list;
-- on **Sync from repo** in the workspace panel (header dropdown → *Manage
-  workspaces…*), to pick up what was committed elsewhere.
+- A sync brings in what was committed elsewhere and pushes what was committed here,
+  for the whole workspace at once. <!-- req: gitsync, sync -->
+- An item changed both here and on the remote is a conflict: the merge stays open in
+  the folder, and the workspace takes no save until it is closed.
+  <!-- req: gitsync, sync, conflict -->
 
-Opening or refreshing the app never syncs. The merge only adds, never overwrites:
+While a conflict is open the app names the folder: ask your agent to resolve the git
+conflict there, or resolve it yourself with git. **Cancel sync** aborts the merge and
+puts the files back as they were before the sync. An item in conflict is listed as
+`in conflict` and is not opened or run.
 
-- A sync imports what the repo has and the workspace lacks.
-  <!-- req: gitsync, sync, imported -->
-- A sync keeps what was removed here removed while the repo's copy is unchanged.
-  <!-- req: gitsync, sync, removed here -->
-- A dashboard you edited locally is an uncommitted change, not a conflict, while the
-  repo's copy is unchanged. <!-- req: gitsync, sync, local edit -->
-- A dashboard changed both here and in the repo keeps the local copy, and is listed
-  under a **⚠** next to the workspace switcher. <!-- req: gitsync, conflict, kept -->
-- **Save** (push yours) or **Restore** (take the repo's) takes a dashboard off the
-  conflict list. <!-- req: gitsync, conflict, settled -->
-- A sync imports a hook the workspace lacks; one you have is never overwritten or listed
-  as a conflict. <!-- req: gitsync, hooks, sync -->
-- A sync imports a script the workspace lacks; one you have is never overwritten or
-  listed as a conflict. <!-- req: gitsync, scripts, sync -->
+**Sync** is refused while an item has changes no commit holds, after an Import, an
+agent's push or a Restore: **Save** the item first. When the push fails, your commits
+stay in the folder and the next **Sync** pushes them.
 
 ## Repository layout
 

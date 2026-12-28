@@ -5,12 +5,16 @@ folder"). Plain file operations: no git, no database."""
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
 import yaml
+
+# The markers git leaves in a file both sides changed.
+_CONFLICT = re.compile(r"^<{7} .*^={7}$.*^>{7} ", re.M | re.S)
 
 
 class ItemError(ValueError):
@@ -29,6 +33,8 @@ def read(folder: Path, names: tuple[str, ...]) -> dict[str, str] | None:
             continue
         except (OSError, UnicodeDecodeError) as e:
             raise ItemError(f"{n} cannot be read: {e}") from e
+        if _CONFLICT.search(out[n]):
+            raise ItemError("in conflict")
     return out
 
 

@@ -982,11 +982,26 @@ async def git_sync(request: Request):
     return await _gitsync_json(gitsync.sync(ws))
 
 
+# The conflict notice's Cancel sync: abort the open merge.
+@router.post("/api/git/cancel")
+async def git_cancel(request: Request):
+    b = await _read_json(request)
+    b = b if isinstance(b, dict) else {}
+    ws = await _resolve_workspace(_clean_str(b.get("workspace")) or None)
+    if isinstance(ws, JSONResponse):
+        return ws
+    try:
+        await gitsync.cancel_sync(ws)
+    except gitsync.GitSyncError as e:
+        return _status_error(e)
+    return {"ok": True}
+
+
 async def _sync_attached(name: str) -> dict[str, Any]:
     """Merge a just-attached remote in. The workspace is saved either way, so a
     sync failure (unreachable remote) is reported, not raised."""
     try:
-        return {"sync": await gitsync.sync(await workspaces.resolve(name))}
+        return {"sync": await gitsync.attach_remote(await workspaces.resolve(name))}
     except (gitsync.GitSyncError, workspaces.WorkspaceError) as e:
         return {"sync_error": str(e)}
 

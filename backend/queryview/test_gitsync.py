@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from queryview import gitsync, saved_scripts, workspaces
+from queryview import gitsync, hooks, saved_scripts, workspaces
 from queryview.dashboards import dashboard_from_files, dashboard_reldir, dashboard_to_files, get_dashboard
 from queryview.gitsync import GitSyncError
 from queryview.workspaces import DEFAULT_WORKSPACE, WorkspaceRec
@@ -256,6 +256,176 @@ def test_save_refuses_a_case_twin_and_an_overlong_name(default_ws):
         _run(gitsync.rename(default_ws, "Sales", "y" * 300))
     assert e.value.status == 400
     assert _run(get_dashboard("Sales", default_ws.id))
+
+
+# --- Sync: two workspaces on one bare remote stand for two machines ----------
+
+
+@pytest.fixture
+def ws_a(git_env) -> WorkspaceRec:
+    return _run(workspaces.resolve(DEFAULT_WORKSPACE))
+
+
+@pytest.fixture
+def ws_b(git_env):
+    _run(workspaces.create_workspace("gs-b", remote=str(git_env)))
+    ws = _run(workspaces.resolve("gs-b"))
+    yield ws
+    gitsync.forget(ws.id)
+    _run(workspaces.delete_workspace("gs-b"))
+
+
+def _script(name: str, sql: str) -> dict[str, str]:
+    return {"name": name, "script": sql}
+
+
+def _text(ws: WorkspaceRec, name: str) -> str:
+    return (_run(saved_scripts.get_script(name, ws.id)) or {})["script"]
+
+
+def _conflict(ws_a: WorkspaceRec, ws_b: WorkspaceRec) -> dict:
+    """Both save script `one` with different text; a syncs, then b."""
+    _run(gitsync.save_script(ws_a, _script("one", "SELECT a")))
+    _run(gitsync.sync(ws_a))
+    _run(gitsync.sync(ws_b))
+    _run(gitsync.save_script(ws_a, _script("one", "SELECT a2")))
+    _run(gitsync.sync(ws_a))
+    _run(gitsync.save_script(ws_b, _script("one", "SELECT b")))
+    return _run(gitsync.sync(ws_b))
+
+
+# req: gitsync, sync, whole folder
+def test_sync_merges_edits_to_different_items(ws_a, ws_b):
+    _run(gitsync.save_script(ws_a, _script("one", "SELECT 1")))
+    first = _run(gitsync.sync(ws_a))
+    assert first == {"merged": False, "pushed": True, "conflicts": []}
+    assert _run(gitsync.sync(ws_b))["merged"]
+    _run(gitsync.save_script(ws_b, _script("two", "SELECT 2")))
+    _run(gitsync.save_hook(ws_b, _HOOK))
+    out = _run(gitsync.sync(ws_b))
+    assert out["pushed"] and not out["conflicts"]
+    assert _run(gitsync.sync(ws_a)) == {"merged": True, "pushed": False, "conflicts": []}
+    assert [s["name"] for s in _run(saved_scripts.list_scripts(ws_a.id))] == ["one", "two"]
+    assert [h["name"] for h in _run(hooks.list_hooks(ws_a.id))] == ["stock"]
+    assert _run(gitsync.sync(ws_a)) == {"merged": False, "pushed": False, "conflicts": []}
+
+
+# req: gitsync, sync, conflict, open merge
+# req: gitsync, sync, conflict, item
+def test_both_changed_leaves_merge_open(ws_a, ws_b):
+    out = _conflict(ws_a, ws_b)
+    assert out == {"merged": False, "pushed": False, "conflicts": [{"kind": "script", "name": "one"}]}
+    st = _run(gitsync.status(ws_b))
+    assert st["merging"] and st["conflicts"] == [{"kind": "script", "name": "one"}] and st["changed"] == []
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.save_script(ws_b, _script("other", "SELECT 9")))
+    assert e.value.status == 409
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.sync(ws_b))
+    assert e.value.status == 409
+    assert _run(saved_scripts.list_scripts(ws_b.id))[0]["error"] == "in conflict"  # not opened
+
+
+# req: gitsync, sync, cancel
+def test_cancel_sync_puts_files_back(ws_a, ws_b):
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.cancel_sync(ws_b))
+    assert e.value.status == 409
+    _conflict(ws_a, ws_b)
+    _run(gitsync.cancel_sync(ws_b))
+    assert not _run(gitsync.status(ws_b))["merging"]
+    assert _text(ws_b, "one") == "SELECT b"
+
+
+# req: gitsync, sync, conflict, resolved
+def test_resolving_in_the_folder_clears_the_conflict(ws_a, ws_b):
+    _conflict(ws_a, ws_b)
+    root = workspaces.root(ws_b)
+    (root / "scripts" / "one" / "script.sql").write_text("SELECT both")
+    _out(root, "add", "scripts/one/script.sql")
+    _out(root, "-c", "user.name=agent", "-c", "user.email=agent@example.internal", "commit", "-qm", "resolve")
+    st = _run(gitsync.status(ws_b))
+    assert not st["merging"] and st["conflicts"] == [] and st["ahead"] == 2  # b's save and the merge
+    assert _run(gitsync.sync(ws_b))["pushed"]
+    _run(gitsync.sync(ws_a))
+    assert _text(ws_a, "one") == "SELECT both"
+
+
+# req: gitsync, sync, uncommitted
+def test_sync_refused_with_uncommitted_changes(ws_a):
+    _run(gitsync.save_script(ws_a, _script("one", "SELECT 1")))
+    _run(gitsync.sync(ws_a))
+    (workspaces.root(ws_a) / "scripts" / "one" / "script.sql").write_text("SELECT 2")
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.sync(ws_a))
+    assert e.value.status == 409 and "script one" in str(e.value)
+    assert _text(ws_a, "one") == "SELECT 2"
+
+
+# req: gitsync, sync, push failed
+def test_failed_push_keeps_commits(ws_a, git_env):
+    _run(gitsync.sync(ws_a))
+    _run(gitsync.save_script(ws_a, _script("one", "SELECT 1")))
+    away = git_env.with_name("away.git")
+    git_env.rename(away)
+    with pytest.raises(GitSyncError):
+        _run(gitsync.sync(ws_a))
+    assert _run(gitsync.status(ws_a))["ahead"] == 1
+    away.rename(git_env)
+    assert _run(gitsync.sync(ws_a))["pushed"] and _run(gitsync.status(ws_a))["ahead"] == 0
+
+
+# req: gitsync, sync, own folder
+def test_sync_refused_for_plain_folder_and_local_path(default_ws, local_ws, local_repo):
+    for ws in (default_ws, local_ws):
+        with pytest.raises(GitSyncError) as e:
+            _run(gitsync.sync(ws))
+        assert e.value.status == 409
+    assert not (local_repo / ".git" / "FETCH_HEAD").exists()
+
+
+# req: gitsync, remote, set, items kept
+def test_setting_a_remote_keeps_existing_items(default_ws, git_env):
+    ws = _run(workspaces.resolve(DEFAULT_WORKSPACE))
+    _run(workspaces.update_workspace(DEFAULT_WORKSPACE, remote=None))
+    _run(gitsync.save_script(default_ws, _script("mine", "SELECT 1")))  # a plain folder: no commit
+    _run(workspaces.update_workspace(DEFAULT_WORKSPACE, remote=str(git_env)))
+    out = _run(gitsync.attach_remote(ws))
+    assert out["pushed"] and _log(workspaces.root(ws))[0] == "import workspace"
+    assert "scripts/mine/script.sql" in _out(git_env, "ls-tree", "-r", "--name-only", "main")
+
+
+# req: gitsync, remote, set, items kept
+def test_a_remote_with_content_is_merged_into_existing_items(ws_a, ws_b):
+    _run(gitsync.save_script(ws_a, _script("theirs", "SELECT 1")))
+    _run(gitsync.sync(ws_a))
+    _run(gitsync.save_script(ws_b, _script("mine", "SELECT 2")))  # b: a plain folder so far
+    out = _run(gitsync.attach_remote(ws_b))
+    assert out["merged"] and out["pushed"]
+    assert [s["name"] for s in _run(saved_scripts.list_scripts(ws_b.id))] == ["mine", "theirs"]
+
+
+# req: gitsync, remote, changed, folder kept
+def test_clearing_the_remote_keeps_folder_and_history(ws_a):
+    _run(gitsync.save_script(ws_a, _script("one", "SELECT 1")))
+    _run(gitsync.sync(ws_a))
+    _run(workspaces.update_workspace(DEFAULT_WORKSPACE, remote=None))
+    ws = _run(workspaces.resolve(DEFAULT_WORKSPACE))
+    assert _text(ws, "one") == "SELECT 1" and _log(workspaces.root(ws)) == ["import workspace"]
+    assert _run(gitsync.save_script(ws, _script("one", "SELECT 2")))["committed"]  # still a repo
+    st = _run(gitsync.status(ws))
+    assert st["repo"] and not st["remote"] and st["ahead"] == 0
+
+
+# req: gitsync, remote, deleted, own folder
+def test_deleting_a_workspace_removes_own_folder_not_local_path(local_ws, local_repo, ws_b):
+    own = workspaces.root(ws_b)
+    _run(gitsync.sync(ws_b))
+    assert own.is_dir()
+    gitsync.forget(ws_b.id)
+    assert not own.exists()
+    gitsync.forget(local_ws.id)
+    assert (local_repo / ".git").is_dir() and (local_repo / "README.md").exists()
 
 
 # req: gitsync, layout, folder name, encoded

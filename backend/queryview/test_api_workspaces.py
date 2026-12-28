@@ -106,10 +106,11 @@ def test_a_remote_saved_under_another_key_is_entered_again(tmp_path, monkeypatch
         assert c.get(f"/api/{path}?workspace={name}").status_code == 200, path
     script = {"name": "kept", "script": "SELECT 1", "workspace": name}
     saved = c.post("/api/scripts", json=script)
-    assert saved.status_code == 200 and saved.json()["committed"] is False
+    assert saved.status_code == 200 and saved.json()["committed"] is True  # the folder is still a repo
 
     again = c.patch(f"/api/workspaces/{name}", json={"remote": str(bare)})
-    assert again.status_code == 200 and again.json()["ok"] is True
+    assert again.status_code == 200 and again.json()["ok"] is True and "sync_error" not in again.json()
+    assert again.json()["sync"]["pushed"] is True  # the save made meanwhile reaches the remote
     listed = {w["name"]: w for w in c.get("/api/workspaces").json()["workspaces"]}
     assert listed[name]["configured"] is True
 

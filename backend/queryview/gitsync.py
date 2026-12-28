@@ -333,6 +333,7 @@ async def status(ws: WorkspaceRec) -> dict[str, Any]:
     if not out["repo"]:
         return out
     out["merging"] = (await _git_dir(root) / "MERGE_HEAD").exists()
+    out["ahead"] = await _ahead(ws, root)
     unmerged = (await _git("diff", "--name-only", "--diff-filter=U", "-z", cwd=root)).split("\0")
     out["conflicts"] = _items(ws, [p for p in unmerged if p])
     out["changed"] = [i for i in _items(ws, await _changed_paths(ws, *_item_dirs(ws))) if i not in out["conflicts"]]
@@ -546,8 +547,92 @@ async def delete_script(ws: WorkspaceRec, name: str) -> dict[str, Any]:
         return await _commit(ws, f"delete script {name}", saved_scripts.script_reldir(name))
 
 
+# --- Sync --------------------------------------------------------------------
+# Fetch, merge the remote's branch, push: the whole folder, in QueryView's own
+# folder only. A merge that conflicts is left open for the user or their
+# agent; nothing here resets, cleans or switches a branch.
+
+
+def _named(items: list[dict[str, str]]) -> str:
+    return ", ".join(f"{i['kind']} {i['name']}" for i in items)
+
+
+async def _head(root: Path) -> str | None:
+    try:
+        return (await _git("rev-parse", "--verify", "--quiet", "HEAD", cwd=root)).strip()
+    except GitSyncError:
+        return None
+
+
+async def _ahead(ws: WorkspaceRec, root: Path) -> int:
+    """How many commits a Sync would push."""
+    if not ws.remote or ws.local_path or not await _head(root):
+        return 0
+    try:
+        await _git("rev-parse", "--verify", "--quiet", f"origin/{ws.branch}", cwd=root)
+        span = f"origin/{ws.branch}..HEAD"
+    except GitSyncError:
+        span = "HEAD"  # nothing fetched yet: every commit waits
+    return int((await _git("rev-list", "--count", span, cwd=root)).strip())
+
+
+async def _sync(ws: WorkspaceRec, attach: bool) -> dict[str, Any]:
+    if ws.local_path:
+        raise GitSyncError(f"{ws.local_path} is a folder of yours: pull and push it with git there", status=409)
+    remote, cred = split_credential(_require_remote(ws))
+    root = workspaces.root(ws)
+    async with _lock(ws):
+        if not await is_repo(ws):
+            attach = True
+            root.mkdir(parents=True, exist_ok=True)
+            await _git("init", "-q", "-b", ws.branch, str(root))
+        try:
+            origin = (await _git("remote", "get-url", "origin", cwd=root)).strip()
+        except GitSyncError:
+            origin = None
+        if origin != remote:
+            await _git("remote", "set-url" if origin else "add", "origin", remote, cwd=root)
+        await _ready(ws)
+        if attach:
+            await _commit(ws, "import workspace", *_KINDS)
+        elif changed := _items(ws, await _changed_paths(ws, *_item_dirs(ws))):
+            raise GitSyncError(f"uncommitted changes in {_named(changed)}: save or discard them first", status=409)
+        theirs, before, merged = await _origin_head(root, ws), await _head(root), False
+        if theirs:
+            unrelated = ["--allow-unrelated-histories"] if attach else []
+            try:
+                await _git("merge", "-q", "--no-edit", *unrelated, theirs, cwd=root, extra_env=await _identity(root))
+            except GitSyncError as e:
+                if not (await _git_dir(root) / "MERGE_HEAD").exists():
+                    raise GitSyncError(str(e), status=409) from e  # git refused to start the merge
+                return {"merged": False, "pushed": False, "conflicts": (await status(ws))["conflicts"]}
+            merged = await _head(root) != before
+        pushed = False
+        if await _ahead(ws, root):
+            await _git("push", "-q", "origin", f"HEAD:refs/heads/{ws.branch}", cwd=root, credential=cred)
+            await _git("fetch", "-q", "origin", cwd=root, credential=cred)  # origin/<branch> now names what was pushed
+            pushed = True
+        return {"merged": merged, "pushed": pushed, "conflicts": []}
+
+
 async def sync(ws: WorkspaceRec) -> dict[str, Any]:
-    raise GitSyncError(_NOT_AVAILABLE, status=409)
+    """The workspace panel's Sync (docs/specs/gitsync.md, "Sync")."""
+    return await _sync(ws, attach=False)
+
+
+async def attach_remote(ws: WorkspaceRec) -> dict[str, Any]:
+    """A remote was set or changed: make the folder a repo if it is none,
+    commit what it holds, then sync with a history that may share nothing."""
+    return await _sync(ws, attach=True)
+
+
+async def cancel_sync(ws: WorkspaceRec) -> None:
+    """Abort the open merge: the files are as before the Sync."""
+    root = workspaces.root(ws)
+    async with _lock(ws):
+        if not await is_repo(ws) or not (await _git_dir(root) / "MERGE_HEAD").exists():
+            raise GitSyncError("no sync is open", status=409)
+        await _git("merge", "--abort", cwd=root)
 
 
 async def history(ws: WorkspaceRec, kind: str, name: str, before: str | None = None, limit: int = 10) -> dict[str, Any]:

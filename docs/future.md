@@ -40,14 +40,6 @@ no picker and lists only what `SHOW TABLES` returns.
 
 ## Git sync
 
-- **Local vs git status.** Show, per dashboard on the dashboard page, how the
-  local copy stands against the repo: in sync, local changes, behind (the
-  repo's copy changed since they last agreed) or conflict. The
-  [merge-in](./user_guide/gitsync.md#merge-in) already tracks this per entity.
-- **No Save while behind.** Today a Save pushes the local copy over a newer
-  one in the repo. Refuse Save when the dashboard is behind, until the user
-  takes the repo's copy with **Restore**.
-
 - **Format version in committed files.** Stamp each committed item (a
   dashboard folder, a hook, an export document) with the format version that
   wrote it, so a reader can tell a file from an older QueryView from a broken

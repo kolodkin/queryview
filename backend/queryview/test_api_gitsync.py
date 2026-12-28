@@ -38,3 +38,18 @@ def test_status_of_a_plain_folder(clone_base, default_ws_id):
         "conflicts": [],
         "changed": [],
     }
+
+
+# req: gitsync, sync, api
+def test_sync_and_cancel_routes(git_env, default_ws_id):
+    c = TestClient(app)
+    assert c.post("/api/scripts", json={"name": "one", "script": "SELECT 1"}).json()["committed"] is False
+    assert c.post("/api/git/sync", json={}).json() == {"ok": True, "merged": False, "pushed": True, "conflicts": []}
+    assert c.get("/api/git/status").json()["repo"] is True
+    none = c.post("/api/git/cancel", json={})
+    assert none.status_code == 409 and none.json()["ok"] is False
+
+
+# req: gitsync, sync, api
+def test_sync_without_a_remote_is_a_409(clone_base, default_ws_id):
+    assert TestClient(app).post("/api/git/sync", json={}).status_code == 409
