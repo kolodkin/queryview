@@ -106,6 +106,8 @@ def test_a_release_from_the_page_before_a_reload_frees_nothing():
     new = {"tab": "tab-http-8", "page": "2", "session_id": sid}
     client.post("/api/sessions/attach", json=new)
 
+    # Nor does the old page's heartbeat, landing late too, make it the claim's page.
+    client.post("/api/sessions/attach", json={**old, "session_id": sid, "keep": True})
     client.post("/api/sessions/release", json=old)
 
     # Still held: a copy of the tab does not get its session.

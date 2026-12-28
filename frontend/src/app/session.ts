@@ -62,7 +62,8 @@ const rowListeners = new Set<(row: SessionState) => void>()
 
 // This page load, sent with attach and release: the server ignores a release
 // from a load the tab has since replaced (docs/specs/session.md, "Claims and the heartbeat").
-const PAGE = crypto.randomUUID()
+// Not randomUUID: plain HTTP has none, and this runs at import.
+const PAGE = String(performance.timeOrigin)
 
 function mintTabToken(): string {
   const minted = crypto.randomUUID()
