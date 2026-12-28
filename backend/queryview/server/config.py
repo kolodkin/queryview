@@ -41,9 +41,9 @@ class Connection:
 class ServerConfig:
     remote: str
     branch: str
-    subfolder: str | None  # where in the repo `dashboards/` is; None: the top
     sync_interval: float
     connections: dict[str, Connection]  # by name, in file order
+    subfolder: str | None = None  # where in the repo `dashboards/` is; None: the top
 
 
 def config_path() -> Path:
