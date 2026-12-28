@@ -60,7 +60,7 @@ _BOARD = {"name": "Sales", "html": "<p>v1</p>", "queries": {"q": "SELECT 1"}, "p
 def test_save_in_plain_folder_only_writes(default_ws):
     assert _run(gitsync.is_repo(default_ws)) is False
     out = _run(gitsync.save_script(default_ws, _SCRIPT))
-    assert out == {"committed": False, "sha": None}
+    assert (out["committed"], out["sha"]) == (False, None) and out["rev"]
     assert _run(saved_scripts.get_script("top", default_ws.id))
     assert _run(gitsync.rename_script(default_ws, "top", "top2")) == {"committed": False, "sha": None}
     assert _run(gitsync.delete_script(default_ws, "top2")) == {"committed": False, "sha": None}
@@ -97,7 +97,7 @@ def test_rename_and_delete_leave_user_work(local_ws, local_repo):
 def test_save_that_changes_nothing_makes_no_commit(local_ws, local_repo):
     _run(gitsync.save(local_ws, _BOARD))
     n = len(_log(local_repo))
-    assert _run(gitsync.save(local_ws, _BOARD)) == {"committed": False, "sha": None}
+    assert _run(gitsync.save(local_ws, _BOARD))["committed"] is False
     assert len(_log(local_repo)) == n
 
 
@@ -448,7 +448,9 @@ def test_restore_writes_files_and_makes_no_commit(local_ws, local_repo):
     assert out == {"restored": True, "sha": first} and len(_log(local_repo)) == n
     assert _html(local_ws) == "<p>v1</p>"
     assert _run(gitsync.status(local_ws))["changed"] == [{"kind": "dashboard", "name": "sales"}]
-    assert sorted(_status(local_repo).splitlines()) == sorted([*before.splitlines(), " M dashboards/sales/dashboard.html"])
+    assert sorted(_status(local_repo).splitlines()) == sorted(
+        [*before.splitlines(), " M dashboards/sales/dashboard.html"]
+    )
     assert _run(gitsync.save(local_ws, _board("<p>v1</p>")))["committed"]  # a later Save commits it
 
 

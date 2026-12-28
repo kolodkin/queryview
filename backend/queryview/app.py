@@ -753,12 +753,12 @@ async def dashboards_upsert(request: Request):
         return ws
     session_id = _clean_str(b.get("session_id"))
     try:
-        pushed, committed, message = await gitsync.save_and_push(
+        pushed, saved, message = await gitsync.save_and_push(
             ws, name, html, queries, session_id or None, params, b.get("rev", gitsync.ANY_REV)
         )
     except gitsync.GitSyncError as e:
         return _status_error(e)
-    return {"ok": True, "persisted": True, "pushed": pushed, "committed": committed, "message": message}
+    return {"ok": True, "persisted": True, "pushed": pushed, **saved, "message": message}
 
 
 @router.get("/api/dashboards")

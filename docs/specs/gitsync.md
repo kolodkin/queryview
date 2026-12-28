@@ -40,7 +40,8 @@ Each save, rename and delete is one commit touching one item, so an item's histo
 - A delete removes the folder in one commit. <!-- req: gitsync, commit, removed -->
 - A save carrying a `rev` that is not the item's files' now is a `409`,
   `changed on disk, reload`, and writes nothing; `rev` is what the item's read
-  returned, `null` for a new item. <!-- req: gitsync, commit, changed on disk -->
+  returned, `null` for a new item, and a save answers the new one.
+  <!-- req: gitsync, commit, changed on disk -->
 - A save, rename or delete while a merge or rebase is open in the folder is a `409`.
   <!-- req: gitsync, commit, busy -->
 - A commit is signed with the repo's own identity, or as

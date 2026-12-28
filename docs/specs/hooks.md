@@ -160,7 +160,7 @@ otherwise. In a repo, each save, rename and delete is one
 | ------ | --------------------------- | ------------------------------------ | ----------- |
 | GET    | `/api/hooks`                | `?workspace=`                        | `{hooks:[{name, every, updated_at, error, last_run?}]}`, ordered by name. |
 | GET    | `/api/hooks/{name}`         | `?workspace=`                        | `{name, script, every, env, updated_at, rev, last_run?}`, `404 {error:"not found"}`, or `422` for a broken one. |
-| POST   | `/api/hooks`                | `{name, script, every, env?, rev?, workspace?}` | Save a hook. `{ok, committed, sha}`; a stale `rev` → `409`; a field breaking its rule → `400` with the reason. |
+| POST   | `/api/hooks`                | `{name, script, every, env?, rev?, workspace?}` | Save a hook. `{ok, committed, sha, rev}`; a stale `rev` → `409`; a field breaking its rule → `400` with the reason. |
 | POST   | `/api/hooks/{name}/rename`  | `{new_name, workspace?}`             | `{ok, committed, …}`; a bad `new_name` → `400`, unknown → `404`, taken → `409`. |
 | DELETE | `/api/hooks/{name}`         | `?workspace=`                        | `{ok, committed, …}`; unknown → `404`. |
 | POST   | `/api/hooks/run`            | `{script, env?}`                     | Run a script once and store nothing: `{ok, value}`, or `{ok:false, message}` when the run fails. A `script` that is not a non-empty string, or an `env` that is not a list of strings → `400`. |

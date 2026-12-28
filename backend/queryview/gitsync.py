@@ -395,10 +395,14 @@ async def _ready(ws: WorkspaceRec) -> None:
         raise GitSyncError(why, status=409)
 
 
+def _rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...]) -> str | None:
+    return itemfiles.rev(workspaces.items_dir(ws) / reldir, files)
+
+
 def _check_rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...], rev: str | None) -> None:
     """Refuse a save of an item whose files changed since the tab loaded them
     (`rev`: what it loaded, None for a new item)."""
-    if rev != ANY_REV and rev != itemfiles.rev(workspaces.items_dir(ws) / reldir, files):
+    if rev != ANY_REV and rev != _rev(ws, reldir, files):
         raise GitSyncError("changed on disk, reload", status=409)
 
 
@@ -419,7 +423,7 @@ async def save(ws: WorkspaceRec, d: dict[str, Any], rev: str | None = ANY_REV) -
         _check_rev(ws, reldir, DASHBOARD_FILES, rev)
         await _check_new_name(ws, d["name"])
         await _store(upsert_dashboard(d["name"], d["html"], d["queries"], d.get("params"), workspace_id=ws.id))
-        return await _commit(ws, f"store dashboard {d['name']}", reldir)
+        return {**await _commit(ws, f"store dashboard {d['name']}", reldir), "rev": _rev(ws, reldir, DASHBOARD_FILES)}
 
 
 def _has_old_keys(ddir: Path) -> bool:
@@ -468,15 +472,15 @@ async def save_and_push(
     session_id: str | None,
     params: list[dict[str, Any]] | None = None,
     rev: str | None = ANY_REV,
-) -> tuple[bool, bool, str]:
+) -> tuple[bool, dict[str, Any], str]:
     """The user's Save, then (with `session_id`) a push to that live browser
-    session. Returns (pushed, committed, message). The push is best-effort: an
+    session. Returns (pushed, save's result, message). The push is best-effort: an
     unknown/inactive session leaves it saved with pushed=False."""
     saved = await save(ws, {"name": name, "html": html, "queries": queries, "params": params or []}, rev)
     if session_id:
         ok, message = await connect.push(session_id, _dashboard_event(name, html, queries, params))
-        return ok, saved["committed"], message
-    return False, saved["committed"], "persisted"
+        return ok, saved, message
+    return False, saved, "persisted"
 
 
 async def rename(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
@@ -504,7 +508,7 @@ async def save_hook(ws: WorkspaceRec, h: dict[str, Any], rev: str | None = ANY_R
         await _ready(ws)
         _check_rev(ws, reldir, hooks.HOOK_FILES, rev)
         await _store(hooks.upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=ws.id), "hook")
-        return await _commit(ws, f"store hook {h['name']}", reldir)
+        return {**await _commit(ws, f"store hook {h['name']}", reldir), "rev": _rev(ws, reldir, hooks.HOOK_FILES)}
 
 
 async def rename_hook(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
@@ -528,7 +532,8 @@ async def save_script(ws: WorkspaceRec, s: dict[str, Any], rev: str | None = ANY
         await _ready(ws)
         _check_rev(ws, reldir, saved_scripts.SCRIPT_FILES, rev)
         await _store(saved_scripts.upsert_script(s["name"], s["script"], workspace_id=ws.id), "script")
-        return await _commit(ws, f"store script {s['name']}", reldir)
+        commit = await _commit(ws, f"store script {s['name']}", reldir)
+        return {**commit, "rev": _rev(ws, reldir, saved_scripts.SCRIPT_FILES)}
 
 
 async def rename_script(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
