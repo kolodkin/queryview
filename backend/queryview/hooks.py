@@ -5,7 +5,6 @@ runs is in hook_run.py; the layout is in docs/specs/storage.md."""
 from __future__ import annotations
 
 import re
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -95,7 +94,11 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
     h = {"name": name, "script": h["script"], "every": h["every"], "env": [] if h["env"] is None else h["env"]}
     if why := hook_fields_error(name, h["script"], h["every"], h["env"]):
         raise ItemError(why)
-    return {**h, "updated_at": itemfiles.updated_at(folder, HOOK_FILES), "rev": itemfiles.rev(folder, HOOK_FILES)}
+    return {
+        **h,
+        "updated_at": itemfiles.updated_at(folder, HOOK_FILES),
+        "rev": itemfiles.rev_of({n: t.encode("utf-8") for n, t in texts.items()}, HOOK_FILES),
+    }
 
 
 def _listed(parent: Path) -> list[dict[str, Any]]:
@@ -112,19 +115,11 @@ def _listed(parent: Path) -> list[dict[str, Any]]:
     return out
 
 
-def _check_twin(parent: Path, name: str, label: str) -> None:
-    if not itemfiles.is_folder_name(name):
-        raise ValueError(f"{label} name {name!r} is not a folder name")
-    # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
-    if name not in itemfiles.folders(parent) and (other := itemfiles.twin(parent, name)) is not None:
-        raise ValueError(f"{label} {other!r} already exists: names must differ by more than letter case")
-
-
 async def upsert_hook(name: str, script: str, every: int, env: list[str], *, workspace_id: int) -> None:
     """Write a hook's files. ValueError for a name that differs from another
     hook's only by letter case."""
     parent = await _parent(workspace_id, write=True)
-    _check_twin(parent, name, "hook")
+    itemfiles.check_twin(parent, name, "hook")
     itemfiles.write(parent / name, hook_to_files({"script": script, "every": every, "env": env}), HOOK_FILES)
 
 
@@ -142,6 +137,11 @@ async def list_hooks(workspace_id: int) -> list[dict[str, Any]]:
     ]
 
 
+async def hooks_full(workspace_id: int) -> list[dict[str, Any]]:
+    """One workspace's hooks in full: _load's shape, or {name, updated_at, error}."""
+    return _listed(await _parent(workspace_id))
+
+
 async def all_hooks() -> list[dict[str, Any]]:
     """Every workspace's hooks, each with its `workspace_id` and `workspace`
     name; a broken one is {name, updated_at, error} with those two."""
@@ -154,19 +154,9 @@ async def all_hooks() -> list[dict[str, Any]]:
 
 async def rename_hook(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a hook; KeyError when `old` is missing, ValueError when `new` is taken."""
-    parent = await _parent(workspace_id)
-    if not itemfiles.is_folder_name(old) or not itemfiles.is_item(parent / old, HOOK_FILES):
-        raise KeyError(old)
-    if not itemfiles.is_folder_name(new):
-        raise ValueError(f"hook name {new!r} is not a folder name")
-    if old.lower() != new.lower() and ((parent / new).is_dir() or itemfiles.twin(parent, new) is not None):
-        raise ValueError(f"hook {new!r} already exists")
-    itemfiles.move(parent / old, parent / new)
+    itemfiles.rename(await _parent(workspace_id), old, new, HOOK_FILES, "hook")
 
 
 async def delete_hook(name: str, *, workspace_id: int) -> None:
     """Delete a hook; KeyError when it doesn't exist."""
-    folder = await _parent(workspace_id) / name
-    if not itemfiles.is_folder_name(name) or not itemfiles.is_item(folder, HOOK_FILES):
-        raise KeyError(name)
-    shutil.rmtree(folder)
+    itemfiles.delete(await _parent(workspace_id), name, HOOK_FILES)

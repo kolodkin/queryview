@@ -983,7 +983,7 @@ async def git_status(request: Request):
     return await _gitsync_json(gitsync.status(ws))
 
 
-# The workspace panel's Sync: merge in what was committed elsewhere.
+# The workspace panel's Sync: merge in what was committed elsewhere, then push.
 @router.post("/api/git/sync")
 async def git_sync(request: Request):
     b = await _read_json(request)

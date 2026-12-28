@@ -575,7 +575,7 @@ async def push_dashboard(
             return _push_failed("pass either `html` and `queries`, or `dir`")
         try:
             d = await asyncio.to_thread(_read_dashboard_dir, dir)
-        except (ValueError, gitsync.GitSyncError) as e:
+        except ValueError as e:
             return _push_failed(str(e))
         html, queries = d["html"], d["queries"]
         params = d["params"] if params is None else params
@@ -666,7 +666,7 @@ async def run_dashboard(
             return {"ok": False, "message": "pass either `queries`, or `dir`"}
         try:
             d = await asyncio.to_thread(_read_dashboard_dir, dir, False)
-        except (ValueError, gitsync.GitSyncError) as e:
+        except ValueError as e:
             return {"ok": False, "message": str(e)}
         queries = d["queries"]
         params = d["params"] if params is None else params

@@ -88,7 +88,7 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
     if files is None:
         return None
     d = dashboard_from_files(files, name, legacy=True)
-    return {**d, "rev": itemfiles.rev(folder, DASHBOARD_FILES)}
+    return {**d, "rev": itemfiles.rev_of({n: t.encode("utf-8") for n, t in files.items()}, DASHBOARD_FILES)}
 
 
 async def upsert_dashboards(items: list[dict[str, Any]], *, workspace_id: int) -> None:
@@ -162,6 +162,11 @@ def _names(parent: Path) -> list[tuple[str, Path]]:
     QueryView does not write is listed by that name."""
     found = [(unslug(f) or f, parent / f) for f in itemfiles.items(parent, DASHBOARD_FILES)]
     return sorted(found)
+
+
+async def dashboard_names(workspace_id: int) -> list[str]:
+    """One workspace's dashboard names, broken ones included: nothing is parsed."""
+    return [name for name, _ in _names(await _base(workspace_id) / "dashboards")]
 
 
 async def list_dashboards(workspace_id: int) -> list[dict[str, Any]]:

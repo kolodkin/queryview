@@ -243,7 +243,7 @@ function DashboardView({
   }
 
   // One Save / Rename / Delete request: errors go to the banner; on success
-  // the dropdown refreshes (and the git badge, when it committed), then `done`.
+  // the dropdown and the git marks refresh, then `done`.
   async function runAction(
     request: () => Promise<Response>,
     failure: string,

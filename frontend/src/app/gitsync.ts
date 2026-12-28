@@ -28,14 +28,23 @@ export type GitState = {
   error?: string | null // why the folder takes no save: a local path that is gone
 }
 
+// The status reads in flight, by workspace: the switcher and the page ask at
+// the same moment, and share one request. Emptied by announceGitSync, so a
+// read after a change never joins one sent before it.
+const reading = new Map<string, Promise<GitState | null>>()
+
 // Null when the status can't be read.
-export async function gitState(workspace: string): Promise<GitState | null> {
-  try {
-    const res = await apiFetch(`/api/git/status?workspace=${encodeURIComponent(workspace)}`)
-    return res.ok ? ((await res.json()) as GitState) : null
-  } catch {
-    return null
-  }
+export function gitState(workspace: string): Promise<GitState | null> {
+  const shared = reading.get(workspace)
+  if (shared) return shared
+  const read = apiFetch(`/api/git/status?workspace=${encodeURIComponent(workspace)}`)
+    .then(async (res) => (res.ok ? ((await res.json()) as GitState) : null))
+    .catch(() => null)
+    .finally(() => {
+      if (reading.get(workspace) === read) reading.delete(workspace)
+    })
+  reading.set(workspace, read)
+  return read
 }
 
 // What the conflict notice shows: null without an open merge.
@@ -74,6 +83,7 @@ export async function gitCancelSync(workspace: string): Promise<{ ok: boolean; m
 export const GIT_SYNCED = 'qv:git-synced'
 
 export function announceGitSync(): void {
+  reading.clear()
   window.dispatchEvent(new Event(GIT_SYNCED))
 }
 

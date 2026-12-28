@@ -13,10 +13,10 @@ from typing import Any
 import yaml
 
 from . import workspaces
-from .dashboards import fields_error, get_dashboard, list_dashboards, list_dashboards_full, upsert_dashboards
-from .hooks import _check_twin, all_hooks, get_hook, hook_fields_error, upsert_hook
-from .itemfiles import ItemError, dump_yaml, name_error, slug
-from .saved_scripts import all_scripts, get_script, script_fields_error, upsert_script
+from .dashboards import dashboard_names, fields_error, get_dashboard, list_dashboards_full, upsert_dashboards
+from .hooks import get_hook, hook_fields_error, hooks_full, upsert_hook
+from .itemfiles import ItemError, check_twin, dump_yaml, name_error, slug
+from .saved_scripts import get_script, script_fields_error, scripts_full, upsert_script
 from .strict import Strict, Text, refusal
 from .workspaces import WorkspaceRec
 
@@ -222,11 +222,11 @@ async def export_workspace(workspace_id: int) -> str:
     """The whole workspace (every dashboard and, when it has any, its hooks and scripts)
     as one bundle. Empty workspaces export a valid, importable empty bundle."""
     dashboards = await list_dashboards_full(workspace_id)
-    mine = [h for h in await all_hooks() + await all_scripts() if h["workspace_id"] == workspace_id]
-    if broken := next((x for x in mine if x.get("error")), None):
+    held_hooks, held_scripts = await hooks_full(workspace_id), await scripts_full(workspace_id)
+    if broken := next((x for x in held_hooks + held_scripts if x.get("error")), None):
         raise ItemError(f"{broken['name']}: {broken['error']}")
-    hooks = [hook_to_data(h) for h in mine if "every" in h]
-    scripts = [script_to_data(sc) for sc in mine if "every" not in sc]
+    hooks = [hook_to_data(h) for h in held_hooks]
+    scripts = [script_to_data(sc) for sc in held_scripts]
     return dump_yaml(
         {
             "kind": "workspace",
@@ -248,7 +248,7 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
     dashboards = payload["dashboards"] if kind == "workspace" else [payload] if kind == "dashboard" else []
     hooks = payload["hooks"] if kind == "workspace" else [payload] if kind == "hook" else []
     scripts = payload["scripts"] if kind == "workspace" else [payload] if kind == "script" else []
-    names = [d["name"] for d in await list_dashboards(workspace_id)]
+    names = await dashboard_names(workspace_id)
     for d in dashboards:
         err = name_error(d["name"], names)
         if err is not None:
@@ -259,7 +259,7 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
         ws = await workspaces.by_id(workspace_id)
         for label, folder, entries in (("hook", "hooks", hooks), ("script", "scripts", scripts)):
             for e in entries:
-                _check_twin(workspaces.items_dir(ws) / folder, e["name"], label)
+                check_twin(workspaces.items_dir(ws) / folder, e["name"], label)
         if dashboards:
             await upsert_dashboards(dashboards, workspace_id=workspace_id)
         for h in hooks:

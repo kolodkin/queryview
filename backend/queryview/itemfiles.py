@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -115,6 +116,35 @@ def updated_at(folder: Path, names: tuple[str, ...]) -> int:
 def twin(parent: Path, folder: str) -> str | None:
     """Another folder under `parent` that differs from `folder` only by letter case."""
     return next((f for f in folders(parent) if f != folder and f.lower() == folder.lower()), None)
+
+
+def check_twin(parent: Path, name: str, label: str) -> None:
+    """ValueError when `name` cannot be a new or saved item folder under
+    `parent`: no folder name, or another's name in a different letter case."""
+    if not is_folder_name(name):
+        raise ValueError(f"{label} name {name!r} is not a folder name")
+    # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
+    if name not in folders(parent) and (other := twin(parent, name)) is not None:
+        raise ValueError(f"{label} {other!r} already exists: names must differ by more than letter case")
+
+
+def rename(parent: Path, old: str, new: str, names: tuple[str, ...], label: str) -> None:
+    """Rename the item `old`; KeyError when it is no item, ValueError when
+    `new` is no folder name or is taken."""
+    if not is_folder_name(old) or not is_item(parent / old, names):
+        raise KeyError(old)
+    if not is_folder_name(new):
+        raise ValueError(f"{label} name {new!r} is not a folder name")
+    if old.lower() != new.lower() and ((parent / new).is_dir() or twin(parent, new) is not None):
+        raise ValueError(f"{label} {new!r} already exists")
+    move(parent / old, parent / new)
+
+
+def delete(parent: Path, name: str, names: tuple[str, ...]) -> None:
+    """Delete the item `name`; KeyError when it is no item."""
+    if not is_folder_name(name) or not is_item(parent / name, names):
+        raise KeyError(name)
+    shutil.rmtree(parent / name)
 
 
 def move(src: Path, dst: Path) -> None:
