@@ -188,6 +188,25 @@ describe('activeWorkspace', () => {
 })
 
 describe('patchSession', () => {
+  // req: session, store, early
+  it('keeps a workspace picked before the session attached, and writes it then', async () => {
+    stubTabStorage()
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true, session: SESSION }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { attachSession, patchSession } = await import('./session')
+
+    void patchSession({ workspace: 'sales_reporting' })
+    const attached = await attachSession()
+
+    expect(attached.workspace).toBe('sales_reporting')
+    const [url, init] = fetchMock.mock.calls[1]
+    expect(url).toBe('/api/sessions/s1')
+    expect(JSON.parse(init.body)).toEqual({ workspace: 'sales_reporting' })
+  })
+
   // req: session, store, late reply
   it('ignores a late reply to an earlier patch that would undo a workspace switch', async () => {
     stubTabStorage()

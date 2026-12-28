@@ -155,10 +155,14 @@ export async function attachSession(keep = false): Promise<SessionState> {
   const data = await res.json()
   if (!data?.session) throw new Error('attach returned no session')
   const next = data.session as SessionState
+  const first = !state
   // A different session always lands: the server replaced a deleted one.
   // withoutHeartbeat keeps switches from racing this.
-  if (next.id !== state?.id) return adopt(next)
-  return adoptIfCurrent(gen, next, 'attach')
+  const row = next.id !== state?.id ? adopt(next) : adoptIfCurrent(gen, next, 'attach')
+  if (!first || Object.keys(pending).length === 0) return row
+  // What patchSession queued while there was no session goes out now.
+  void patchSession(pending)
+  return state ?? row
 }
 
 export function isTaken(): boolean {
@@ -297,7 +301,11 @@ export function patchView(view: string, changes: Record<string, unknown>): void 
 // Row fields are discrete acts — a navigation, a workspace switch —
 // so they flush at once rather than queueing.
 export function patchSession(changes: SessionPatch): Promise<void> {
-  if (!state) return Promise.resolve()
+  if (!state) {
+    // Before attach answers (a workspace picked while the page loads): kept for it.
+    pending = { ...pending, ...changes }
+    return Promise.resolve()
+  }
   state = { ...state, ...changes } as SessionState
   pending = { ...pending, ...changes }
   localGen++
