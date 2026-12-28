@@ -75,8 +75,9 @@ def hook_to_files(h: dict[str, Any]) -> dict[str, str]:
     return {"hook.py": h["script"], "meta.yaml": dump_yaml({"every": h["every"], "env": h["env"]})}
 
 
-async def _parent(workspace_id: int) -> Path:
-    return workspaces.items_dir(await workspaces.by_id(workspace_id)) / "hooks"
+async def _parent(workspace_id: int, write: bool = False) -> Path:
+    ws = await workspaces.by_id(workspace_id)
+    return (workspaces.writable_items_dir(ws) if write else workspaces.items_dir(ws)) / "hooks"
 
 
 def _load(folder: Path, name: str) -> dict[str, Any] | None:
@@ -112,21 +113,24 @@ def _listed(parent: Path) -> list[dict[str, Any]]:
 
 
 def _check_twin(parent: Path, name: str, label: str) -> None:
-    if not (parent / name).is_dir() and (other := itemfiles.twin(parent, name)) is not None:
+    if not itemfiles.is_folder_name(name):
+        raise ValueError(f"{label} name {name!r} is not a folder name")
+    # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
+    if name not in itemfiles.folders(parent) and (other := itemfiles.twin(parent, name)) is not None:
         raise ValueError(f"{label} {other!r} already exists: names must differ by more than letter case")
 
 
 async def upsert_hook(name: str, script: str, every: int, env: list[str], *, workspace_id: int) -> None:
     """Write a hook's files. ValueError for a name that differs from another
     hook's only by letter case."""
-    parent = await _parent(workspace_id)
+    parent = await _parent(workspace_id, write=True)
     _check_twin(parent, name, "hook")
-    itemfiles.write(parent / name, hook_to_files({"script": script, "every": every, "env": env}))
+    itemfiles.write(parent / name, hook_to_files({"script": script, "every": every, "env": env}), HOOK_FILES)
 
 
 async def get_hook(name: str, workspace_id: int) -> dict[str, Any] | None:
     """{name, script, every, env, updated_at, rev}, or None. ItemError when broken."""
-    return _load(await _parent(workspace_id) / name, name)
+    return _load(await _parent(workspace_id) / name, name) if itemfiles.is_folder_name(name) else None
 
 
 async def list_hooks(workspace_id: int) -> list[dict[str, Any]]:
@@ -151,8 +155,10 @@ async def all_hooks() -> list[dict[str, Any]]:
 async def rename_hook(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a hook; KeyError when `old` is missing, ValueError when `new` is taken."""
     parent = await _parent(workspace_id)
-    if not (parent / old).is_dir():
+    if not itemfiles.is_folder_name(old) or not (parent / old).is_dir():
         raise KeyError(old)
+    if not itemfiles.is_folder_name(new):
+        raise ValueError(f"hook name {new!r} is not a folder name")
     if old.lower() != new.lower() and ((parent / new).is_dir() or itemfiles.twin(parent, new) is not None):
         raise ValueError(f"hook {new!r} already exists")
     itemfiles.move(parent / old, parent / new)
@@ -161,6 +167,6 @@ async def rename_hook(old: str, new: str, *, workspace_id: int) -> None:
 async def delete_hook(name: str, *, workspace_id: int) -> None:
     """Delete a hook; KeyError when it doesn't exist."""
     folder = await _parent(workspace_id) / name
-    if not folder.is_dir():
+    if not itemfiles.is_folder_name(name) or not folder.is_dir():
         raise KeyError(name)
     shutil.rmtree(folder)

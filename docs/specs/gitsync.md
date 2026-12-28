@@ -81,6 +81,8 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
   pushes it. <!-- req: gitsync, sync, conflict, resolved -->
 - `POST /api/git/cancel` runs `git merge --abort`; with no merge open it is a `409`.
   <!-- req: gitsync, sync, cancel -->
+- In a local path it is a `409`: a merge open there is the user's own.
+  <!-- req: gitsync, sync, cancel, own folder -->
 - The app's conflict notice shows only while a merge is open, with the items in
   conflict and the folder's path. <!-- req: gitsync, sync, conflict, notice -->
 - A push that fails leaves the commits in the folder: `ahead` counts them, and the
@@ -95,6 +97,8 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
   <!-- req: gitsync, remote, set, items kept -->
 - Changing or clearing the remote keeps the folder and its history: only `origin`
   changes. <!-- req: gitsync, remote, changed, folder kept -->
+- The sync that follows a changed remote pushes the folder's commits to the new one.
+  <!-- req: gitsync, remote, changed, pushed -->
 - Deleting a workspace removes QueryView's own folder, and never a local path.
   <!-- req: gitsync, remote, deleted, own folder -->
 

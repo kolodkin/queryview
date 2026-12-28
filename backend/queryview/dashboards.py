@@ -78,8 +78,9 @@ def dashboard_from_files(files: dict[str, str], name: str | None = None, legacy:
     return {"name": name, "html": files["dashboard.html"], "queries": queries, "params": params}
 
 
-async def _base(workspace_id: int) -> Path:
-    return workspaces.items_dir(await workspaces.by_id(workspace_id))
+async def _base(workspace_id: int, write: bool = False) -> Path:
+    ws = await workspaces.by_id(workspace_id)
+    return workspaces.writable_items_dir(ws) if write else workspaces.items_dir(ws)
 
 
 def _load(folder: Path, name: str) -> dict[str, Any] | None:
@@ -94,15 +95,18 @@ async def upsert_dashboards(items: list[dict[str, Any]], *, workspace_id: int) -
     """Write many dashboards, each a dict with `name`, `html`, a `queries`
     dict and an optional `params` list. ValueError for a name that differs
     from another dashboard's only by letter case."""
-    parent = await _base(workspace_id) / "dashboards"
+    parent = await _base(workspace_id, write=True) / "dashboards"
     for d in items:
         folder = slug(d["name"])
-        if (other := itemfiles.twin(parent, folder)) is not None and not (parent / folder).is_dir():
+        if not itemfiles.is_folder_name(folder):
+            raise ValueError("a dashboard needs a name")
+        # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
+        if (other := itemfiles.twin(parent, folder)) is not None and folder not in itemfiles.folders(parent):
             taken = unslug(other) or other
             raise ValueError(f"dashboard {taken!r} already exists: names must differ by more than letter case")
     for d in items:
         files = dashboard_to_files({"html": d["html"], "queries": d["queries"], "params": d.get("params") or []})
-        itemfiles.write(parent / slug(d["name"]), files)
+        itemfiles.write(parent / slug(d["name"]), files, DASHBOARD_FILES)
 
 
 async def upsert_dashboard(
@@ -122,8 +126,10 @@ async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a dashboard; KeyError when `old` is missing, ValueError when `new` is taken."""
     parent = await _base(workspace_id) / "dashboards"
     src, dst = parent / slug(old), parent / slug(new)
-    if not src.is_dir():
+    if not itemfiles.is_folder_name(slug(old)) or not src.is_dir():
         raise KeyError(old)
+    if not itemfiles.is_folder_name(slug(new)):
+        raise ValueError("a dashboard needs a name")
     case_only = slug(old).lower() == slug(new).lower()
     if (dst.is_dir() and not case_only) or (not case_only and itemfiles.twin(parent, slug(new)) is not None):
         raise ValueError(f"dashboard {new!r} already exists")
@@ -133,7 +139,7 @@ async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
 async def delete_dashboard(name: str, *, workspace_id: int) -> None:
     """Delete a dashboard; KeyError when it doesn't exist."""
     folder = await _base(workspace_id) / dashboard_reldir(name)
-    if not folder.is_dir():
+    if not itemfiles.is_folder_name(slug(name)) or not folder.is_dir():
         raise KeyError(name)
     shutil.rmtree(folder)
 
@@ -141,12 +147,14 @@ async def delete_dashboard(name: str, *, workspace_id: int) -> None:
 async def get_dashboard(name: str, workspace_id: int) -> dict[str, Any] | None:
     """A single dashboard, {name, html, queries, params, rev}, or None.
     ItemError when its files are broken."""
+    if not itemfiles.is_folder_name(slug(name)):
+        return None
     return _load(await _base(workspace_id) / dashboard_reldir(name), name)
 
 
 async def dashboard_exists(name: str, workspace_id: int) -> bool:
     """Whether the dashboard has a folder, broken or not."""
-    return (await _base(workspace_id) / dashboard_reldir(name)).is_dir()
+    return itemfiles.is_folder_name(slug(name)) and (await _base(workspace_id) / dashboard_reldir(name)).is_dir()
 
 
 def _names(parent: Path) -> list[tuple[str, Path]]:

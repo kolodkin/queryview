@@ -25,6 +25,7 @@ export type GitState = {
   merging: boolean
   conflicts: GitItem[]
   changed: GitItem[]
+  error?: string | null // why the folder takes no save: a local path that is gone
 }
 
 // Null when the status can't be read.

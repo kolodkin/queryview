@@ -44,8 +44,9 @@ def script_reldir(name: str) -> str:
     return f"scripts/{name}"
 
 
-async def _parent(workspace_id: int) -> Path:
-    return workspaces.items_dir(await workspaces.by_id(workspace_id)) / "scripts"
+async def _parent(workspace_id: int, write: bool = False) -> Path:
+    ws = await workspaces.by_id(workspace_id)
+    return (workspaces.writable_items_dir(ws) if write else workspaces.items_dir(ws)) / "scripts"
 
 
 def _load(folder: Path, name: str) -> dict[str, Any] | None:
@@ -81,14 +82,14 @@ def _listed(parent: Path) -> list[dict[str, Any]]:
 async def upsert_script(name: str, sql: str, *, workspace_id: int) -> None:
     """Write a script's file. ValueError for a name that differs from another
     script's only by letter case."""
-    parent = await _parent(workspace_id)
+    parent = await _parent(workspace_id, write=True)
     _check_twin(parent, name, "script")
-    itemfiles.write(parent / name, {"script.sql": sql})
+    itemfiles.write(parent / name, {"script.sql": sql}, SCRIPT_FILES)
 
 
 async def get_script(name: str, workspace_id: int) -> dict[str, Any] | None:
     """{name, script, updated_at, rev}, or None. ItemError when broken."""
-    return _load(await _parent(workspace_id) / name, name)
+    return _load(await _parent(workspace_id) / name, name) if itemfiles.is_folder_name(name) else None
 
 
 async def list_scripts(workspace_id: int) -> list[dict[str, Any]]:
@@ -113,8 +114,10 @@ async def all_scripts() -> list[dict[str, Any]]:
 async def rename_script(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a script; KeyError when `old` is missing, ValueError when `new` is taken."""
     parent = await _parent(workspace_id)
-    if not (parent / old).is_dir():
+    if not itemfiles.is_folder_name(old) or not (parent / old).is_dir():
         raise KeyError(old)
+    if not itemfiles.is_folder_name(new):
+        raise ValueError(f"script name {new!r} is not a folder name")
     if old.lower() != new.lower() and ((parent / new).is_dir() or itemfiles.twin(parent, new) is not None):
         raise ValueError(f"script {new!r} already exists")
     itemfiles.move(parent / old, parent / new)
@@ -123,6 +126,6 @@ async def rename_script(old: str, new: str, *, workspace_id: int) -> None:
 async def delete_script(name: str, *, workspace_id: int) -> None:
     """Delete a script; KeyError when it doesn't exist."""
     folder = await _parent(workspace_id) / name
-    if not folder.is_dir():
+    if not itemfiles.is_folder_name(name) or not folder.is_dir():
         raise KeyError(name)
     shutil.rmtree(folder)

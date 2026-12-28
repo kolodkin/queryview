@@ -185,7 +185,8 @@ async def _ensure_repo(ws: WorkspaceRec) -> Path:
 async def _origin_head(wd: Path, ws: WorkspaceRec) -> str | None:
     """Fetch, then the remote branch ref if it exists (None on an empty remote).
     Network/auth failures raise."""
-    await _git("fetch", "origin", cwd=wd, credential=_credential(ws))
+    # --prune: after the remote changed, the old one's branches no longer stand for it.
+    await _git("fetch", "--prune", "origin", cwd=wd, credential=_credential(ws))
     ref = f"origin/{ws.branch}"
     try:
         await _git("rev-parse", "--verify", ref, cwd=wd)
@@ -325,6 +326,7 @@ async def status(ws: WorkspaceRec) -> dict[str, Any]:
         "merging": False,
         "conflicts": [],
         "changed": [],
+        "error": workspaces.gone_error(ws),
     }
     if not out["repo"]:
         return out
@@ -630,6 +632,8 @@ async def attach_remote(ws: WorkspaceRec) -> dict[str, Any]:
 async def cancel_sync(ws: WorkspaceRec) -> None:
     """Abort the open merge: the files are as before the Sync."""
     root = workspaces.root(ws)
+    if ws.local_path:  # QueryView never syncs it, so a merge open there is the user's own
+        raise GitSyncError(f"the merge in {ws.local_path} is yours: finish or abort it with git there", status=409)
     async with _lock(ws):
         if not await is_repo(ws) or not (await _git_dir(root) / "MERGE_HEAD").exists():
             raise GitSyncError("no sync is open", status=409)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from queryview import connect, saved_scripts, sessions, workspaces
+from queryview import connect, gitsync, saved_scripts, sessions, workspaces
 from queryview.connect import _db_path
 from queryview.dashboards import delete_dashboard, upsert_dashboard
 from queryview.workspaces import (
@@ -245,7 +245,7 @@ def test_root_is_own_folder_or_local_path(clone_base, tmp_path):
 
 
 # req: workspace, folder, subfolder, shape
-@pytest.mark.parametrize("bad", ["/abs", "a/../b", "..", "a/.git/b", ".git", 3, "a\\..\\b"])
+@pytest.mark.parametrize("bad", ["/abs", "a/../b", "..", "a/.git/b", ".git", 3, "a\\..\\b", ".", "./qv"])
 def test_subfolder_error_refuses(bad):
     assert workspaces.subfolder_error(bad)
 
@@ -305,3 +305,36 @@ def test_subfolder_holding_other_files_refused(local_repo):
     _run(create_workspace("lp-sub", local_path=str(local_repo), subfolder="qv"))
     assert workspaces.items_dir(_run(resolve("lp-sub"))) == Path(local_repo) / "qv"
     _run(delete_workspace("lp-sub"))
+
+
+# req: workspace, folder, moved, items
+def test_folder_settings_do_not_change_while_the_folder_holds_items(local_repo, tmp_path):
+    _run(workspaces.create_workspace("ws-held"))
+    ws = _run(workspaces.resolve("ws-held"))
+    _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=ws.id))
+    try:
+        for change in ({"subfolder": "qv"}, {"local_path": str(local_repo)}):
+            with pytest.raises(WorkspaceError) as e:
+                _run(workspaces.update_workspace("ws-held", **change))
+            assert e.value.status == 409 and "holds" in str(e.value)
+        _run(workspaces.update_workspace("ws-held", new_name="ws-held"))  # other settings still change
+    finally:
+        _run(saved_scripts.delete_script("top", workspace_id=ws.id))
+    _run(workspaces.update_workspace("ws-held", subfolder="qv"))  # empty: free to move
+    _run(workspaces.delete_workspace("ws-held"))
+
+
+# req: workspace, folder, gone
+def test_a_local_path_that_is_gone_is_not_written_to(tmp_path):
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    _run(workspaces.create_workspace("ws-gone", local_path=str(gone)))
+    ws = _run(workspaces.resolve("ws-gone"))
+    gone.rmdir()
+    try:
+        with pytest.raises(ValueError, match="gone"):
+            _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=ws.id))
+        assert not gone.exists()
+        assert "gone" in _run(gitsync.status(ws))["error"]
+    finally:
+        _run(workspaces.delete_workspace("ws-gone"))

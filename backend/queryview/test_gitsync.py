@@ -222,6 +222,7 @@ def test_status_reports_changed_items(local_ws, local_repo, default_ws):
         "merging": False,
         "conflicts": [],
         "changed": [],
+        "error": None,
     }
     (local_repo / "scripts" / "top" / "script.sql").write_text("SELECT 2")
     (local_repo / "dashboards" / "Sales" / "dashboard.html").write_text("<p>v2</p>")
@@ -432,6 +433,28 @@ def test_clearing_the_remote_keeps_folder_and_history(ws_a):
     assert _run(gitsync.save_script(ws, _script("one", "SELECT 2")))["committed"]  # still a repo
     st = _run(gitsync.status(ws))
     assert st["repo"] and not st["remote"] and st["ahead"] == 0
+
+
+# req: gitsync, remote, changed, pushed
+def test_a_new_empty_remote_gets_the_folders_commits(ws_a, git_env, tmp_path):
+    _run(gitsync.save_script(ws_a, _script("one", "SELECT 1")))
+    _run(gitsync.sync(ws_a))
+    other = tmp_path / "other.git"
+    _out(tmp_path, "init", "-q", "--bare", "-b", "main", str(other))
+    _run(workspaces.update_workspace(DEFAULT_WORKSPACE, remote=str(other)))
+    ws = _run(workspaces.resolve(DEFAULT_WORKSPACE))
+    assert _run(gitsync.status(ws))["ahead"] == 0  # not yet fetched: the old remote's head still stands
+    assert _run(gitsync.attach_remote(ws))["pushed"]
+    assert "scripts/one/script.sql" in _out(other, "ls-tree", "-r", "--name-only", "main")
+
+
+# req: gitsync, sync, cancel, own folder
+def test_cancel_sync_leaves_a_merge_in_a_local_path(local_ws, local_repo):
+    _open_merge(local_repo)
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.cancel_sync(local_ws))
+    assert e.value.status == 409 and (local_repo / ".git" / "MERGE_HEAD").exists()
+    _out(local_repo, "merge", "--abort")
 
 
 # req: gitsync, remote, deleted, own folder

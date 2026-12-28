@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import shutil
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -38,12 +37,19 @@ def read(folder: Path, names: tuple[str, ...]) -> dict[str, str] | None:
     return out
 
 
-def write(folder: Path, files: dict[str, str]) -> None:
-    """Make the folder hold exactly `files`."""
+def is_folder_name(name: object) -> bool:
+    """Whether `name` names one folder directly under its parent: `..`, an
+    empty name or a path would reach outside the item."""
+    return isinstance(name, str) and name not in ("", ".", "..") and not any(c in name for c in "/\\\0")
+
+
+def write(folder: Path, files: dict[str, str], names: tuple[str, ...]) -> None:
+    """Make the folder hold `files`, dropping the others of `names`: a file
+    that is not the item's is left alone."""
     folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.iterdir():
-        if old.name not in files:
-            shutil.rmtree(old) if old.is_dir() else old.unlink()
+    for n in names:
+        if n not in files:
+            (folder / n).unlink(missing_ok=True)
     for n, text in files.items():
         (folder / n).write_bytes(text.encode("utf-8"))  # bytes: line endings stay as given
 

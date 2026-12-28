@@ -159,3 +159,26 @@ def test_case_only_twin_refused(default_ws_id):
         _run(hooks.upsert_hook("Stock", _SCRIPT, 60, [], workspace_id=default_ws_id))
     _run(hooks.rename_hook("stock", "Stock", workspace_id=default_ws_id))  # its own name, recased
     assert [h["name"] for h in _run(hooks.list_hooks(default_ws_id))] == ["Stock"]
+
+
+# req: storage, folder, name
+def test_a_name_that_is_no_folder_name_reaches_nothing(default_ws_id, clone_base):
+    _run(hooks.upsert_hook("stock", _SCRIPT, 60, [], workspace_id=default_ws_id))
+    for bad in ("..", ".", "", "../hooks/stock", "stock/.."):
+        assert _run(hooks.get_hook(bad, default_ws_id)) is None, bad
+        with pytest.raises(KeyError):
+            _run(hooks.delete_hook(bad, workspace_id=default_ws_id))
+        with pytest.raises(KeyError):
+            _run(hooks.rename_hook(bad, "other", workspace_id=default_ws_id))
+    with pytest.raises(ValueError):
+        _run(hooks.rename_hook("stock", "../out", workspace_id=default_ws_id))
+    assert (clone_base / str(default_ws_id) / "hooks" / "stock" / "hook.py").exists()
+
+
+# req: storage, folder, own files
+def test_a_save_keeps_other_files_in_the_folder(default_ws_id, clone_base):
+    _run(hooks.upsert_hook("stock", _SCRIPT, 60, [], workspace_id=default_ws_id))
+    notes = clone_base / str(default_ws_id) / "hooks" / "stock" / "NOTES.md"
+    notes.write_text("mine")
+    _run(hooks.upsert_hook("stock", _SCRIPT, 120, [], workspace_id=default_ws_id))
+    assert notes.read_text() == "mine"

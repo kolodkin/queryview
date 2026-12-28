@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import subprocess
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import unquote, urlsplit, urlunsplit
 
@@ -111,14 +111,29 @@ def items_dir(ws: WorkspaceRec) -> Path:
     return root(ws) / ws.subfolder if ws.subfolder else root(ws)
 
 
+def gone_error(ws: WorkspaceRec) -> str | None:
+    """Why nothing can be written to the workspace's folder, or None: a local
+    path that was moved or deleted is never created again."""
+    if ws.local_path and not Path(ws.local_path).is_dir():
+        return f"local path {ws.local_path!r} is gone: set the workspace's local path again"
+    return None
+
+
+def writable_items_dir(ws: WorkspaceRec) -> Path:
+    """items_dir for a write; ValueError when the folder is gone."""
+    if why := gone_error(ws):
+        raise ValueError(why)
+    return items_dir(ws)
+
+
 def subfolder_error(value: object) -> str | None:
     """Why `value` cannot be a subfolder, or None. None itself is no subfolder."""
     if value is None:
         return None
     if not isinstance(value, str) or not value.strip():
         return "subfolder must be a relative path"
-    parts = PurePosixPath(value.replace("\\", "/")).parts
-    if value.startswith(("/", "\\")) or ":" in value or any(p in ("..", ".git") for p in parts):
+    parts = value.replace("\\", "/").strip("/").split("/")  # by hand: a path class drops `.`
+    if value.startswith(("/", "\\")) or ":" in value or any(p in ("", ".", "..", ".git") for p in parts):
         return "subfolder must be a relative path with no '..' and no '.git'"
     return None
 
@@ -311,10 +326,16 @@ async def update_workspace(
             row.remote = _encrypt_str(remote) if remote else None
         if branch is not None and branch.strip():
             row.branch = branch.strip()
+        before = _to_rec(row)
         if local_path is not _UNSET:
             row.local_path = local_path or None
         if subfolder is not _UNSET:
             row.subfolder = subfolder or None
+        if (row.local_path, row.subfolder) != (before.local_path, before.subfolder) and (n := item_count(before)):
+            # The items stay where they are: moving the folder would hide them.
+            raise WorkspaceError(
+                f"workspace {name!r} holds {n} item(s) in its folder: move or delete them first", status=409
+            )
         if any(v is not _UNSET for v in (remote, local_path, subfolder)):
             await _check_folder(s, row)
         s.add(row)

@@ -205,9 +205,13 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
           data-testid="git-conflict-notice"
           className="glass-popover absolute right-0 top-full z-10 mt-2 w-80 space-y-2 p-3 text-sm"
         >
-          <p className="font-medium text-amber-200">A sync is in conflict</p>
+          <p className="font-medium text-amber-200">
+            {current?.local_path ? 'A merge is open in this folder' : 'A sync is in conflict'}
+          </p>
           <p className="text-xs text-slate-400">
-            Changed both here and on the remote. The workspace takes no save until this is closed.
+            {current?.local_path
+              ? 'The workspace takes no save until the merge is finished or aborted with git.'
+              : 'Changed both here and on the remote. The workspace takes no save until this is closed.'}
           </p>
           <ul className="space-y-1 text-slate-200">
             {notice.items.map((item) => (
@@ -222,15 +226,18 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
           <code data-testid="git-conflict-path" className="block break-all text-xs text-slate-400">
             {notice.path}
           </code>
-          <button
-            type="button"
-            data-testid="git-cancel-sync"
-            onClick={() => void cancelSync()}
-            title="Abort the merge: the files are as before the sync"
-            className="glass-btn px-2 py-1 text-xs font-medium"
-          >
-            Cancel sync
-          </button>
+          {/* In a local path the merge is the user's own: only git ends it. */}
+          {!current?.local_path && (
+            <button
+              type="button"
+              data-testid="git-cancel-sync"
+              onClick={() => void cancelSync()}
+              title="Abort the merge: the files are as before the sync"
+              className="glass-btn px-2 py-1 text-xs font-medium"
+            >
+              Cancel sync
+            </button>
+          )}
           {error && <p className="text-xs text-red-300">{error}</p>}
         </div>
       )}
@@ -327,6 +334,7 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
           {git && (
             <div data-testid="ws-folder" className="break-all text-xs text-slate-400">
               Files: <code>{git.path}</code>
+              {git.error && <p className="text-amber-200">{git.error}</p>}
             </div>
           )}
           {current?.configured && !current.local_path && (

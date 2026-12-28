@@ -476,3 +476,14 @@ def test_dashboard_case_only_twin_refused(default_ws_id):
     _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
     with pytest.raises(ValueError, match="letter case"):
         _run(upsert_dashboard("Sales", "<p/>", {}, workspace_id=default_ws_id))
+
+
+# req: storage, folder, name
+def test_an_empty_dashboard_name_reaches_nothing(default_ws_id, clone_base):
+    _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
+    assert _run(get_dashboard("", default_ws_id)) is None
+    with pytest.raises(KeyError):
+        _run(delete_dashboard("", workspace_id=default_ws_id))
+    with pytest.raises(KeyError):
+        _run(rename_dashboard("", "other", workspace_id=default_ws_id))
+    assert (clone_base / str(default_ws_id) / "dashboards" / "sales").is_dir()

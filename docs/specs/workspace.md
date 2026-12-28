@@ -36,10 +36,15 @@ Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
   <!-- req: workspace, folder, path, checked -->
 - A `local_path` another workspace uses is a `409`.
   <!-- req: workspace, folder, path, once -->
-- A `subfolder` is a relative path with no `..` and no `.git` segment, else a `400`.
+- A `subfolder` is a relative path with no `.`, `..` or `.git` segment, else a `400`.
   <!-- req: workspace, folder, subfolder, shape -->
 - A `subfolder` that holds anything but `dashboards/`, `hooks/` and `scripts/` is a
   `400`. <!-- req: workspace, folder, subfolder, contents -->
+- A `local_path` or `subfolder` change is a `409` while the workspace's folder holds
+  items: they would stay behind, unseen. <!-- req: workspace, folder, moved, items -->
+- A `local_path` that no longer exists is never created again: a save is a `409` that
+  says so, and the [status](./gitsync.md#status) carries it as `error`.
+  <!-- req: workspace, folder, gone -->
 - `PUT /api/workspaces/{name}/values/{param}` stores the value runs then read, a
   read-only one's included. <!-- req: dashboard, workspace value, push, api -->
 - A `param` not of letters, digits and `_`, or a `value` that is no string, cannot be

@@ -38,6 +38,7 @@ def test_status_of_a_plain_folder(clone_base, default_ws_id):
         "merging": False,
         "conflicts": [],
         "changed": [],
+        "error": None,
     }
 
 

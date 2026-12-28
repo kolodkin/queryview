@@ -116,3 +116,15 @@ def test_script_case_only_twin_refused(default_ws_id):
     _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=default_ws_id))
     with pytest.raises(ValueError, match="letter case"):
         _run(saved_scripts.upsert_script("Top", "SELECT 1", workspace_id=default_ws_id))
+
+
+# req: storage, folder, name
+def test_script_name_that_is_no_folder_name_reaches_nothing(default_ws_id, clone_base):
+    _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=default_ws_id))
+    for bad in ("..", ".", "", "top/.."):
+        assert _run(saved_scripts.get_script(bad, default_ws_id)) is None, bad
+        with pytest.raises(KeyError):
+            _run(saved_scripts.delete_script(bad, workspace_id=default_ws_id))
+        with pytest.raises(KeyError):
+            _run(saved_scripts.rename_script(bad, "other", workspace_id=default_ws_id))
+    assert (clone_base / str(default_ws_id) / "scripts" / "top" / "script.sql").exists()
