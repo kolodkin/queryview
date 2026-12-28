@@ -19,8 +19,13 @@ version, anything else the patch version.
   **Cancel sync**.
 - A dashboard or hook whose files cannot be read stays in its list with the
   reason; a script stays in its list and gives the reason when opened.
-- Viewer server: `git.subfolder` in `server.yaml` names the folder of the repo
-  that holds `dashboards/`.
+- Connections from environment variables: `QV_CONNECTION_<n>_<FIELD>`
+  (`QV_CONNECTION_0_NAME`, `QV_CONNECTION_0_TYPE`, `QV_CONNECTION_0_HOST`, …) define
+  connections read at startup and kept in memory only. See
+  [connect.md](./docs/user_guide/connect.md#environment-connections).
+- `queryview export-env <file>` writes the saved, unlocked connections to a new
+  owner-only file as `QV_CONNECTION_` variables, passwords in plain text. See
+  [creds.md](./docs/user_guide/creds.md#exporting-connections).
 - Explorer: a **Where** box beside **Order by** filters the table's rows by a
   condition you type (`total > 100`, or `n.source = 'inferred'` on Neo4j). The
   URL carries it; opened from a link, it waits for Enter. See

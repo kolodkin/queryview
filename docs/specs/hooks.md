@@ -79,7 +79,8 @@ connection config or an HTTP client.
 - `query` runs one read-only statement. <!-- req: hooks, query, read only -->
 - `query` refuses a locked connection (`connection "warehouse" is locked`).
   <!-- req: hooks, query, locked -->
-- `query` refuses a name that is no saved connection (`unknown connection "nowhere"`).
+- `query` refuses a name that is no saved or
+  [environment](./connect.md#environment-connections) connection (`unknown connection "nowhere"`).
   <!-- req: hooks, query, unknown connection -->
 - **Run now** and the schedule read any saved DuckDB or SQLite file; only the agent's
   `run_hook` is held to the [agent file paths](./mcp.md#agent-file-paths).

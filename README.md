@@ -117,9 +117,7 @@ The user guide:
 - [gitsync.md](docs/user_guide/gitsync.md) — git backup, history and restore.
 - [export_import.md](docs/user_guide/export_import.md) — YAML export and import.
 - [mcp.md](docs/user_guide/mcp.md) — connecting an agent, arming a session, and who names and saves.
-- [viewer_server.md](docs/user_guide/viewer_server.md) — the display-only viewer server.
 - [docker.md](docs/user_guide/docker.md) — running the container image and persisting its state.
-- [viewer_server_docker.md](docs/user_guide/viewer_server_docker.md) — running the viewer server from the image.
 
 ## Contributing
 

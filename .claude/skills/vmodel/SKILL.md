@@ -64,8 +64,7 @@ theirs; one with none below it needs a browser test.
 
 Every layer page states at least one thing a test proves, and every test file
 names a statement. The
-exceptions: the two deployment pages (`user_guide/docker.md`,
-`user_guide/viewer_server_docker.md`), which no test here can prove, and a unit
+exceptions: the deployment page (`user_guide/docker.md`), which no test here can prove, and a unit
 test file, which pairs with its module by name (`test_main.py` also with
 `__main__.py`). `docs/user_guide/creds.md` "Why" is the example of a decision
 beside its statement; `docs/specs/mcp.md` "Why a param value is matched

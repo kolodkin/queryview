@@ -456,11 +456,13 @@ async function startGraphqlMock(): Promise<{ url: string; stop: () => void }> {
   return { url: `http://127.0.0.1:${port}`, stop: () => void proc.kill() };
 }
 
-/** Start a server (`queryview`, `queryview-server`) on a free port and
- * a throwaway DATA_DIR, with `env(dataDir)` added to its environment. */
+/** Start a server (`queryview`) on a free port and
+ * a throwaway DATA_DIR, with `env(dataDir)` added to its environment. A
+ * `keptDataDir` is used instead and outlives the server: a restart on it. */
 async function startServer(
   name: string,
   env: (dataDir: string) => Promise<Record<string, string>> | Record<string, string> = () => ({}),
+  keptDataDir?: string,
 ): Promise<{ url: string; dataDir: string; stop: () => Promise<void> }> {
   const bin = join(VENV_BIN, name);
   if (!existsSync(bin)) throw new Error(`${bin} not found: run \`uv sync\` first`);
@@ -470,7 +472,7 @@ async function startServer(
       srv.close(() => ok(p));
     });
   });
-  const dataDir = mkdtempSync(join(tmpdir(), "qv-e2e-data-"));
+  const dataDir = keptDataDir ?? mkdtempSync(join(tmpdir(), "qv-e2e-data-"));
   const logPath = join(dataDir, "backend.log");
   const log = createWriteStream(logPath);
   const proc = spawn(bin, [], {
@@ -487,7 +489,7 @@ async function startServer(
       if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
     }
     log.end();
-    rmSync(dataDir, { recursive: true, force: true });
+    if (!keptDataDir) rmSync(dataDir, { recursive: true, force: true });
   };
   const url = `http://localhost:${port}`;
   const deadline = Date.now() + 60_000;
@@ -506,60 +508,9 @@ async function startServer(
   }
 }
 
-// --- The viewer server (docs/user_guide/viewer_server.md) ------------------------------------
-
-export type Viewer = {
-  url: string;
-  /** Commit and push dashboards to the repo the server shows (`remove`: names to delete). */
-  push(dashboards: Dash[], remove?: string[]): Promise<void>;
-  stop(): Promise<void>;
-};
-
-/** Start `queryview-server` showing a fresh local repo holding `dashboards`,
- * on two SQLite connections: `local` (the `items` table) and `other` (the
- * same table, one row). It fetches every second. */
-export async function startViewer(dashboards: Dash[]): Promise<Viewer> {
-  let author = "";
-  const push = async (changed: Dash[], remove: string[] = []) => {
-    for (const d of changed) {
-      const dir = join(author, "dashboards", d.name);
-      mkdirSync(dir, { recursive: true });
-      // JSON is YAML: no dumper needed.
-      writeFileSync(join(dir, "meta.yaml"), JSON.stringify({ params: d.params ?? [] }));
-      writeFileSync(join(dir, "dashboard.html"), d.html);
-      writeFileSync(join(dir, "queries.yaml"), JSON.stringify(d.queries));
-    }
-    for (const name of remove) rmSync(join(author, "dashboards", name), { recursive: true });
-    await git(author, "add", "-A");
-    await git(author, "-c", "user.name=author", "-c", "user.email=author@example.internal", "commit", "-m", "dashboards");
-    await git(author, "push", "origin", "HEAD:main");
-  };
-  const server = await startServer("queryview-server", async (dataDir) => {
-    const remote = join(dataDir, "remote.git");
-    author = join(dataDir, "author");
-    await git(dataDir, "init", "--bare", "-b", "main", remote);
-    await git(dataDir, "init", "-b", "main", author);
-    await git(author, "remote", "add", "origin", remote);
-    await push(dashboards);
-    const local = join(dataDir, "local.sqlite");
-    const other = join(dataDir, "other.sqlite");
-    await dbExec("sqlite", local, ITEMS_DDL("items"), ITEMS_ROWS("items"));
-    await dbExec("sqlite", other, ITEMS_DDL("items"), "INSERT INTO items VALUES (9,'omega')");
-    const config = join(dataDir, "server.yaml");
-    writeFileSync(
-      config,
-      JSON.stringify({
-        git: { remote, sync_interval: 1 },
-        connections: [
-          { name: "local", type: "sqlite", path: local },
-          { name: "other", type: "sqlite", path: other },
-        ],
-      }),
-    );
-    return { QV_CONFIG: config };
-  });
-  return { url: server.url, push, stop: server.stop };
-}
+/** An app of the test's own, started with `env`: for what only a start reads. */
+export const startApp = (env: Record<string, string>, keptDataDir?: string) =>
+  startServer("queryview", () => ({ AGENT_FILE_PATHS: AGENT_DIR, ...env }), keptDataDir);
 
 // --- Fixtures --------------------------------------------------------------
 

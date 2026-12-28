@@ -48,6 +48,54 @@ within the session's [query timeout](../user_guide/queryview.md#query-timeout).
 - **Test** and connecting both refuse a root with a comma, which DuckDB reads as a list.
   <!-- req: connect, folder, comma -->
 
+## Environment connections
+
+Connections also come from [environment variables](../user_guide/connect.md#environment-connections),
+read once at startup.
+
+- A variable is `QV_CONNECTION_<n>_<FIELD>`, `<n>` written without a leading zero. The
+  variables sharing a number make one connection, gaps in the numbers allowed: `NAME` and
+  `TYPE` are its name and driver, and every other field, lower-cased, goes to that
+  driver's check as the form's does. <!-- req: connect, env, variables, grouped -->
+- `READ_ONLY` takes `true` or `false`, the one value converted from text.
+  <!-- req: connect, env, variables, read only -->
+- A missing name or type, an unknown type or field, a field the driver refuses, a name used
+  twice or a variable not of that form stops the server before it listens, with a message
+  that names the variable and never a value. <!-- req: connect, env, invalid, named -->
+- An environment connection is registered without being connected to: a database that is
+  down does not stop the server. <!-- req: connect, env, unconnected -->
+- It lives in memory beside the agent's connections, `created_by: "env"`: every session and
+  the agent resolve it, and no row is written. <!-- req: connect, env, shared, memory -->
+- A [hook's](./hooks.md) `query` resolves it as it does a saved connection, on its
+  `DATABASE`. <!-- req: connect, env, shared, hooks -->
+- Deleting it, the agent's `remove_connection`, saving it, locking it and connecting the
+  form under its name are refused. <!-- req: connect, env, card, refused -->
+- A saved connection of the same name keeps the name: the environment one is not
+  registered, the skip is logged, and the saved card carries `env_skipped`, the skipped
+  `NAME` variable. <!-- req: connect, env, clash, skipped -->
+
+`queryview export-env <file>` writes the saved connections out as those variables
+([creds.md](../user_guide/creds.md#exporting-connections), which says why it is a command
+and not a route).
+
+- The file holds one `QV_CONNECTION_<n>_<FIELD>='value'` line per field and loads as the
+  `.env` the server reads, every value unchanged. <!-- req: connect, env, export, lines -->
+- The file is created with mode 600. <!-- req: connect, env, export, mode -->
+- An existing file is left alone, and a path that cannot be created is a one-line
+  message; both exit with 1. <!-- req: connect, env, export, existing -->
+- With nothing to export, no file is created. <!-- req: connect, env, export, nothing -->
+- The command ends by saying that passwords are in plain text, that the saved copies
+  remain and how the file is used. <!-- req: connect, env, export, report -->
+- A locked connection is left out of the file entirely and named on the terminal.
+  <!-- req: connect, env, export, locked -->
+- A connection whose saved config no longer decrypts is skipped and named the same way.
+  <!-- req: connect, env, export, unreadable -->
+- A connection is also skipped and named when one of its values would not survive a
+  `.env` file: a value containing `${`, which the loader expands, or a carriage return,
+  which it reads as a newline. <!-- req: connect, env, export, changed -->
+- The database picked on a connection that lists them all is not exported; the command
+  names such a connection. <!-- req: connect, env, export, picked database -->
+
 ## Locked connections
 
 A request on a session whose active connection is
@@ -114,7 +162,7 @@ A session's requests reuse a connection instead of opening one each
   <!-- req: connect, held, reused -->
 - No session uses another's held connection, and a script never runs on the one reads
   use. <!-- req: connect, held, separate -->
-- A call outside a session (the agent's, the viewer server's) opens and closes its own.
+- A call outside a session (the agent's) opens and closes its own.
   <!-- req: connect, held, no session -->
 - A held connection is reset before its next call: an open transaction is rolled back,
   and temporary tables, session settings, prepared statements and locks are gone, as

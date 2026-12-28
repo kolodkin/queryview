@@ -109,7 +109,8 @@ async def hook():  # env: [WATCH_API_TOKEN]
 ```
 
 - `await query(connection, query, database=None)` returns rows as lists from one
-  read-only statement on a saved connection. <!-- req: hooks, query -->
+  read-only statement on a saved or
+  [environment](./connect.md#environment-connections) connection. <!-- req: hooks, query -->
 - `await fetch(url, params=None, headers=None)` sends an HTTP GET to a host the operator
   lists in [`HOOK_FETCH_HOSTS`](./docker.md#hooks), and returns parsed JSON or text.
   <!-- req: hooks, fetch -->

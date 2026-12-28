@@ -1,7 +1,6 @@
 """Git for a workspace's folder (docs/specs/gitsync.md). A workspace's
 dashboards, hooks and scripts are files in its folder; the stores read and
-write them. This module is what git adds when the folder is a repo. The
-viewer server reads a remote's branch head through the tree readers here."""
+write them. This module is what git adds when the folder is a repo."""
 
 from __future__ import annotations
 
@@ -152,39 +151,6 @@ async def _git(
     return out.decode("utf-8", "replace")
 
 
-async def _ensure_repo(ws: WorkspaceRec) -> Path:
-    """The workspace's sync clone, cloning (or, for an empty remote, init +
-    remote add) on first use. Idempotent."""
-    branch, wd = ws.branch, _workdir(ws)
-    if (wd / ".git").exists():
-        return wd
-    wd.parent.mkdir(parents=True, exist_ok=True)
-    # The clone records its remote in .git/config, so only the credential-free
-    # URL goes to git as an argument; the credential travels out of band.
-    remote, cred = split_credential(_require_remote(ws))
-    try:
-        await _git("clone", "--branch", branch, remote, str(wd), credential=cred)
-    except GitSyncError as clone_err:
-        # Clone can fail either because the branch genuinely doesn't exist yet
-        # on an empty remote (the only case we should paper over with a local
-        # init) or because the remote itself is unreachable/misconfigured. Ask
-        # the remote directly to tell the two apart.
-        try:
-            heads = await _git("ls-remote", "--heads", remote, branch, credential=cred)
-        except GitSyncError as probe_err:
-            raise GitSyncError(f"git remote unreachable: {probe_err}") from probe_err
-        if heads.strip():
-            raise clone_err
-        # Empty remote (branch doesn't exist yet): start locally, attach remote.
-        if wd.exists():
-            shutil.rmtree(wd)  # clean up any partial clone before init
-        await _git("init", "-b", branch, str(wd))
-        await _git("remote", "add", "origin", remote, cwd=wd)
-    await _git("config", "user.name", "queryview", cwd=wd)
-    await _git("config", "user.email", "queryview@localhost", cwd=wd)
-    return wd
-
-
 async def _origin_head(wd: Path, ws: WorkspaceRec) -> str | None:
     """Fetch, then the remote branch ref if it exists (None on an empty remote).
     Network/auth failures raise."""
@@ -198,18 +164,7 @@ async def _origin_head(wd: Path, ws: WorkspaceRec) -> str | None:
     return ref
 
 
-async def _resolve_ref(wd: Path, ref: str) -> str:
-    """A user-supplied ref for `git show`. A branch name is read as the
-    fetched `origin/<name>`: the local branch only moves on store, so it can
-    be behind. Shas and anything else pass through unchanged."""
-    try:
-        await _git("rev-parse", "--verify", "--quiet", f"origin/{ref}^{{commit}}", cwd=wd)
-    except GitSyncError:
-        return ref
-    return f"origin/{ref}"
-
-
-# --- Reading a tree (the viewer server) --------------------------------------
+# --- Reading a tree (history and restore) -------------------------------------
 
 
 async def _tree_files(wd: Path, ref: str, *paths: str) -> dict[str, str]:
@@ -222,30 +177,9 @@ async def _tree_files(wd: Path, ref: str, *paths: str) -> dict[str, str]:
     return files
 
 
-async def _repo_entities(wd: Path, ref: str, prefix: str = "") -> list[dict[str, Any]]:
-    """The dashboards in the tree at `ref`, under the folder `prefix` (ending
-    in `/`) when given, each with the files it has and an id that changes
-    whenever any of them does. Anything else in the repo is ignored."""
-    files = await _tree_files(wd, ref)
-    found = []
-    for fpath in files:
-        parts = fpath.removeprefix(prefix).split("/")
-        if fpath.startswith(prefix) and len(parts) == 3 and parts[0] == "dashboards" and parts[2] == "queries.yaml":
-            ddir = f"{prefix}dashboards/{parts[1]}"
-            present = [f for f in DASHBOARD_FILES if f"{ddir}/{f}" in files]
-            if not set(_REQUIRED_FILES) <= set(present):
-                continue  # incomplete: a hand edit
-            if unslug(parts[1]) is None:
-                log.warning("skipping %s: not a folder name QueryView writes", ddir)
-                continue
-            oid = "+".join(files.get(f"{ddir}/{f}", "") for f in DASHBOARD_FILES)
-            found.append({"relpath": ddir, "oid": oid, "files": present})
-    return found
-
-
 async def _read_repo_entity(wd: Path, ref: str, relpath: str, files: list[str]) -> dict[str, Any]:
     """A dashboard's content at `ref`, in get_dashboard's shape, named by its
-    folder. `files` are those the folder holds (_repo_entities)."""
+    folder. `files` are those the folder holds."""
     texts = {f: await _git("show", f"{ref}:{relpath}/{f}", cwd=wd) for f in files}
     try:
         return dashboard_from_files(texts, name=unslug(relpath.rpartition("/")[2]), legacy=True)

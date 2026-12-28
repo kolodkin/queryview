@@ -217,7 +217,8 @@ async def session_info(session_id: str) -> dict[str, Any]:
 async def list_connections(session_id: str) -> dict[str, Any]:
     """List the connections a session can use: its session connections (memory
     only; the user's are this session's only, yours every session's) and the saved ones, each tagged with "scope"
-    ("session" | "saved"), "created_by" ("agent" | "user") and "active".
+    ("session" | "saved"), "created_by" ("agent" | "user" | "env", the last
+    one set by the operator's environment and not removable) and "active".
     Locked saved connections are left out, even while a tab has one unlocked.
 
     You may open tabs on and query each one with "reachable": true. A DuckDB or
