@@ -19,8 +19,7 @@ from typing import Any, NamedTuple
 
 import yaml
 
-from . import connect, hooks, saved_scripts
-from .connect import _data_dir
+from . import connect, hooks, saved_scripts, workspaces
 from .dashboard_entries import Entry, upgrade
 from .dashboards import (
     _dashboard_event,
@@ -117,7 +116,7 @@ def _require_remote(ws: WorkspaceRec) -> str:
 
 def _clone_base() -> Path:
     """Where every workspace's sync clone lives, inside the data dir."""
-    return _data_dir() / "gitsync"
+    return workspaces.folder_base()
 
 
 def _workdir(ws: WorkspaceRec) -> Path:

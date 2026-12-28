@@ -25,6 +25,22 @@ Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 - A workspace that still owns an entity is a `409`, also when the entity is saved during
   the delete. <!-- req: workspace, delete, not empty, refused -->
 - Deleting the only workspace is a `409`. <!-- req: workspace, delete, last, refused -->
+- A workspace's files are in `{data dir}/gitsync/{workspace id}/`, or in its
+  `local_path` when one is set; with a `subfolder`, in that folder below it.
+  <!-- req: workspace, folder, where -->
+- `POST` and `PATCH` take `local_path` and `subfolder`, the list returns them, and
+  a null one clears it. <!-- req: workspace, folder, routes -->
+- A `remote` together with a `local_path` is a `400`.
+  <!-- req: workspace, folder, remote or path -->
+- A `local_path` that is no existing directory, or that is inside a git work tree
+  below its top, is a `400`; one git refuses is a `400` with git's message.
+  <!-- req: workspace, folder, path, checked -->
+- A `local_path` another workspace uses is a `409`.
+  <!-- req: workspace, folder, path, once -->
+- A `subfolder` is a relative path with no `..` and no `.git` segment, else a `400`.
+  <!-- req: workspace, folder, subfolder, shape -->
+- A `subfolder` that holds anything but `dashboards/`, `hooks/` and `scripts/` is a
+  `400`. <!-- req: workspace, folder, subfolder, contents -->
 - `PUT /api/workspaces/{name}/values/{param}` stores the value runs then read, a
   read-only one's included. <!-- req: dashboard, workspace value, push, api -->
 - A `param` not of letters, digits and `_`, or a `value` that is no string, cannot be

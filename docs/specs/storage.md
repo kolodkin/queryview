@@ -62,6 +62,9 @@ path for DuckDB) are not columns — each driver serializes its own config to a
 dict that is JSON-encoded and stored encrypted in `config`. Adding a future
 driver needs no schema change.
 
+The `workspaces` table holds each workspace's `local_path` and `subfolder`,
+both nullable text, stored plain. <!-- req: storage, workspaces, folder columns -->
+
 ## Config encryption
 
 Storing the entire config (not just a password field) keeps the storage layer

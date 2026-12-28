@@ -1070,7 +1070,7 @@ async def workspaces_create(request: Request):
     remote_url = _clean_str(b.get("remote")) or None
     branch = _clean_str(b.get("branch")) or "main"
     try:
-        await workspaces.create_workspace(name, remote_url, branch)
+        await workspaces.create_workspace(name, remote_url, branch, b.get("local_path"), b.get("subfolder"))
     except workspaces.WorkspaceError as e:
         return _status_error(e)
     return {"ok": True, **(await _sync_attached(name) if remote_url else {})}
@@ -1087,6 +1087,9 @@ async def workspaces_update(name: str, request: Request):
         kwargs["remote"] = _clean_str(b.get("remote")) or None
     if "branch" in b:
         kwargs["branch"] = _clean_str(b.get("branch")) or None
+    for key in ("local_path", "subfolder"):  # present-but-null clears; absent leaves as-is
+        if key in b:
+            kwargs[key] = b[key]
     try:
         before = await workspaces.resolve(name)
         await workspaces.update_workspace(name, **kwargs)

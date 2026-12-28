@@ -4,7 +4,10 @@ docs/user_guide/workspace.md."""
 
 from __future__ import annotations
 
+import asyncio
+import subprocess
 from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar
 from urllib.parse import unquote, urlsplit, urlunsplit
 
@@ -14,7 +17,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Field, SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from .connect import _decrypt_str, _encrypt_str, _engine_for_db, _ensure_schema
+from .connect import _data_dir, _decrypt_str, _encrypt_str, _engine_for_db, _ensure_schema
 
 # The name the first workspace is seeded with. It can be renamed, so nothing
 # looks a workspace up by this name: "no workspace given" means fallback().
@@ -38,6 +41,8 @@ class Workspace(SQLModel, table=True):
     name: str = Field(unique=True, index=True)
     remote: str | None = Field(default=None)  # base64(AES-GCM(url)) — never plaintext
     branch: str = Field(default="main")
+    local_path: str | None = Field(default=None)  # a folder of the user's; None: QueryView's own
+    subfolder: str | None = Field(default=None)  # where in the folder the three item folders live
 
 
 class WorkspaceValue(SQLModel, table=True):
@@ -58,6 +63,8 @@ class WorkspaceRec:
     name: str
     remote: str | None
     branch: str
+    local_path: str | None = None
+    subfolder: str | None = None
 
 
 def _remote_of(row: Workspace) -> str | None:
@@ -77,7 +84,96 @@ def _to_rec(row: Workspace) -> WorkspaceRec:
         name=row.name,
         remote=_remote_of(row),
         branch=row.branch,
+        local_path=row.local_path,
+        subfolder=row.subfolder,
     )
+
+
+# --- The folder (docs/specs/workspace.md) -----------------------------------
+# A workspace's dashboards, hooks and scripts are files under items_dir(ws).
+
+ITEM_FOLDERS = ("dashboards", "hooks", "scripts")
+
+
+def folder_base() -> Path:
+    """Where QueryView's own workspace folders live, inside the data dir."""
+    return _data_dir() / "gitsync"
+
+
+def root(ws: WorkspaceRec) -> Path:
+    """The workspace's folder: its local path, or QueryView's own, keyed by id
+    so a rename never orphans it."""
+    return Path(ws.local_path) if ws.local_path else folder_base() / str(ws.id)
+
+
+def items_dir(ws: WorkspaceRec) -> Path:
+    return root(ws) / ws.subfolder if ws.subfolder else root(ws)
+
+
+def subfolder_error(value: object) -> str | None:
+    """Why `value` cannot be a subfolder, or None. None itself is no subfolder."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        return "subfolder must be a relative path"
+    parts = PurePosixPath(value.replace("\\", "/")).parts
+    if value.startswith(("/", "\\")) or ":" in value or any(p in ("..", ".git") for p in parts):
+        return "subfolder must be a relative path with no '..' and no '.git'"
+    return None
+
+
+def _git_top(path: Path) -> tuple[str | None, str | None]:
+    """(the top of the git work tree `path` is in, None), (None, None) for a
+    folder git knows nothing about, or (None, git's refusal)."""
+    done = subprocess.run(  # noqa: S603 - fixed argv
+        ["git", "-C", str(path), "rev-parse", "--show-toplevel"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode == 0:
+        return done.stdout.strip(), None
+    if "not a git repository" in done.stderr:
+        return None, None
+    return None, done.stderr.strip() or "git refused the folder"
+
+
+async def _check_folder(s: AsyncSession, row: Workspace) -> None:
+    """Refuse `row`'s remote, local path and subfolder when they break the
+    folder rules."""
+    if row.remote and row.local_path:
+        raise WorkspaceError("a workspace has a git remote or a local path, not both", status=400)
+    if why := subfolder_error(row.subfolder):
+        raise WorkspaceError(why, status=400)
+    if row.local_path:
+        path = Path(row.local_path)
+        if not path.is_absolute() or not path.is_dir():
+            raise WorkspaceError(f"local path {row.local_path!r} is not an existing folder", status=400)
+        top, refusal = await asyncio.to_thread(_git_top, path)
+        if refusal:
+            raise WorkspaceError(refusal, status=400)
+        if top is not None and Path(top).resolve() != path.resolve():
+            raise WorkspaceError(
+                f"local path {row.local_path!r} is inside the git repo {top!r}: use that and a subfolder", status=400
+            )
+        others = (await s.exec(select(Workspace).where(Workspace.local_path == row.local_path))).all()
+        if any(o.id != row.id for o in others):
+            raise WorkspaceError(f"local path {row.local_path!r} is used by another workspace", status=409)
+    if row.subfolder and (row.local_path or row.id is not None):
+        sub = (Path(row.local_path) if row.local_path else folder_base() / str(row.id)) / row.subfolder
+        strays = sorted(p.name for p in sub.iterdir() if p.name not in ITEM_FOLDERS) if sub.is_dir() else []
+        if strays:
+            raise WorkspaceError(f"subfolder {row.subfolder!r} holds other files: {', '.join(strays[:3])}", status=400)
+
+
+async def by_id(workspace_id: int) -> WorkspaceRec:
+    """The workspace with this id; KeyError when it is gone."""
+    await _ensure_schema()
+    async with AsyncSession(_engine_for_db()) as s:
+        row = (await s.exec(select(Workspace).where(Workspace.id == workspace_id))).first()
+    if row is None:
+        raise KeyError(workspace_id)
+    return _to_rec(row)
 
 
 def _valid_name(name: str) -> str:
@@ -140,26 +236,36 @@ async def list_workspaces() -> list[dict[str, Any]]:
         {
             "name": r.name,
             "branch": r.branch,
+            "local_path": r.local_path,
+            "subfolder": r.subfolder,
             **_listed_remote(r),
         }
         for r in rows
     ]
 
 
-async def create_workspace(name: str, remote: str | None = None, branch: str = "main") -> None:
+async def create_workspace(
+    name: str,
+    remote: str | None = None,
+    branch: str = "main",
+    local_path: str | None = None,
+    subfolder: str | None = None,
+) -> None:
     name = _valid_name(name)
     await _ensure_schema()
     async with AsyncSession(_engine_for_db()) as s:
         dup = (await s.exec(select(Workspace).where(Workspace.name == name))).first()
         if dup is not None:
             raise WorkspaceError(f"workspace {name!r} already exists", status=409)
-        s.add(
-            Workspace(
-                name=name,
-                remote=_encrypt_str(remote) if remote else None,
-                branch=branch.strip() or "main",
-            )
+        row = Workspace(
+            name=name,
+            remote=_encrypt_str(remote) if remote else None,
+            branch=branch.strip() or "main",
+            local_path=local_path or None,
+            subfolder=subfolder or None,
         )
+        await _check_folder(s, row)
+        s.add(row)
         await s.commit()
 
 
@@ -173,6 +279,8 @@ async def update_workspace(
     new_name: str | None = None,
     remote: Any = _UNSET,
     branch: str | None = None,
+    local_path: Any = _UNSET,
+    subfolder: Any = _UNSET,
 ) -> None:
     """Rename and/or reconfigure a workspace. Renaming is a one-row update:
     entities and clone dirs are keyed by workspace id, so nothing else moves."""
@@ -192,6 +300,12 @@ async def update_workspace(
             row.remote = _encrypt_str(remote) if remote else None
         if branch is not None and branch.strip():
             row.branch = branch.strip()
+        if local_path is not _UNSET:
+            row.local_path = local_path or None
+        if subfolder is not _UNSET:
+            row.subfolder = subfolder or None
+        if any(v is not _UNSET for v in (remote, local_path, subfolder)):
+            await _check_folder(s, row)
         s.add(row)
         await s.commit()
 

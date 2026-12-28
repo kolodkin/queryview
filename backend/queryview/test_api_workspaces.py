@@ -41,6 +41,8 @@ def test_create_list_update_delete_round_trip():
         "name": "t6-rt",
         "branch": "dev",
         "configured": True,
+        "local_path": None,
+        "subfolder": None,
         # Shown without the credential, which never leaves the server.
         "remote": "https://example.test/r.git",
     }
@@ -114,3 +116,22 @@ def test_a_remote_saved_under_another_key_is_entered_again(tmp_path, monkeypatch
 
     assert c.delete(f"/api/scripts/kept?workspace={name}").json()["ok"] is True
     assert c.delete(f"/api/workspaces/{name}").json()["ok"] is True
+
+
+# req: workspace, folder, routes
+# req: workspace, folder, remote or path
+def test_local_path_and_subfolder_round_trip(local_repo):
+    c = TestClient(app)
+    path = str(local_repo)
+    r = c.post("/api/workspaces", json={"name": "api-lp", "local_path": path, "subfolder": "qv"})
+    assert r.json() == {"ok": True}
+    listed = {w["name"]: w for w in c.get("/api/workspaces").json()["workspaces"]}
+    assert (listed["api-lp"]["local_path"], listed["api-lp"]["subfolder"]) == (path, "qv")
+    assert (listed["default"]["local_path"], listed["default"]["subfolder"]) == (None, None)
+    r = c.patch("/api/workspaces/api-lp", json={"remote": "https://example.internal/r.git"})
+    assert r.status_code == 400 and "local path" in r.json()["message"]
+    assert c.patch("/api/workspaces/api-lp", json={"subfolder": "../x"}).status_code == 400
+    assert c.patch("/api/workspaces/api-lp", json={"subfolder": None, "local_path": None}).json()["ok"]
+    listed = {w["name"]: w for w in c.get("/api/workspaces").json()["workspaces"]}
+    assert (listed["api-lp"]["local_path"], listed["api-lp"]["subfolder"]) == (None, None)
+    assert c.delete("/api/workspaces/api-lp").json()["ok"]

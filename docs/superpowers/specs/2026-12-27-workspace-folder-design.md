@@ -69,6 +69,9 @@ Said by the user:
 - A save of an item whose files changed on disk since the tab loaded it is
   refused (`409`, "changed on disk, reload") and writes nothing. The tab's
   load carries a hash of the item's files for the check.
+- A workspace has a remote or a local path, never both. With a local path
+  QueryView never fetches or pushes: that is the user's, with git. Sync is
+  offered only for QueryView's own folder with a remote.
 - QueryView's own folder is where the clone is today.
 - It is a breaking change: the release that carries it is `0.2.0`, and its
   `CHANGELOG.md` entry says so.
@@ -85,9 +88,6 @@ Our calls, for the user to check:
   any other existing directory is a plain folder. In a plain folder Save only
   writes the files, and history, restore and Sync are off (`409`, hidden in
   the UI). QueryView's own folder is plain until a remote is set.
-- **Remote or local path, never both.** With a local path, QueryView never
-  fetches or pushes: pulling and pushing there are the user's, with git. Sync
-  is offered only for QueryView's own folder with a remote.
 - **A local path inside a repo but not at its top is refused**: point at the
   top and use the subfolder.
 - **Cancel sync.** While a conflict is open the UI offers one "Cancel sync",

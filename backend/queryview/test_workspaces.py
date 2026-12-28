@@ -6,14 +6,16 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+from pathlib import Path
 
 import pytest
 
-from queryview import connect, sessions
+from queryview import connect, sessions, workspaces
 from queryview.connect import _db_path
 from queryview.workspaces import (
     DEFAULT_WORKSPACE,
     WorkspaceError,
+    WorkspaceRec,
     create_workspace,
     delete_workspace,
     list_workspaces,
@@ -74,6 +76,8 @@ def test_create_list_and_encrypted_remote_round_trip():
         "name": "t2-crt",
         "branch": "dev",
         "configured": True,
+        "local_path": None,
+        "subfolder": None,
         # Shown without the credential, which never leaves the server.
         "remote": "https://example.test/r.git",
     }
@@ -263,3 +267,73 @@ def test_two_first_stores_of_one_value_at_once_both_succeed():
     _run(both())
     assert _values_in("wv-c")["watchlist"] in {"1", "2", "3", "4"}
     _run(delete_workspace("wv-c"))
+
+
+# req: workspace, folder, where
+def test_root_is_own_folder_or_local_path(clone_base, tmp_path):
+    assert workspaces.root(WorkspaceRec(7, "a", None, "main")) == clone_base / "7"
+    ws = WorkspaceRec(7, "a", None, "main", local_path=str(tmp_path), subfolder="qv/boards")
+    assert workspaces.items_dir(ws) == tmp_path / "qv" / "boards"
+
+
+# req: workspace, folder, subfolder, shape
+@pytest.mark.parametrize("bad", ["/abs", "a/../b", "..", "a/.git/b", ".git", 3, "a\\..\\b"])
+def test_subfolder_error_refuses(bad):
+    assert workspaces.subfolder_error(bad)
+
+
+# req: workspace, folder, subfolder, shape
+def test_subfolder_error_accepts():
+    assert workspaces.subfolder_error("qv/boards") is None
+    assert workspaces.subfolder_error(None) is None
+
+
+def _refused(status: int, name: str, **kwargs) -> str:
+    with pytest.raises(WorkspaceError) as e:
+        _run(create_workspace(name, **kwargs))
+    assert e.value.status == status
+    assert name not in [w["name"] for w in _run(list_workspaces())]
+    return str(e.value)
+
+
+# req: workspace, folder, remote or path
+def test_remote_and_local_path_refused(local_repo):
+    _refused(400, "lp-both", remote="https://example.internal/r.git", local_path=str(local_repo))
+
+
+# req: workspace, folder, path, checked
+def test_local_path_must_exist_and_be_repo_top(local_repo, tmp_path):
+    _refused(400, "lp-missing", local_path=str(tmp_path / "missing"))
+    _refused(400, "lp-inner", local_path=str(local_repo / "notes"))
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    _run(create_workspace("lp-plain", local_path=str(plain)))  # no git: a plain folder
+    assert _run(resolve("lp-plain")).local_path == str(plain)
+    _run(delete_workspace("lp-plain"))
+
+
+# req: workspace, folder, path, once
+def test_local_path_used_once(local_repo):
+    _run(create_workspace("lp-a", local_path=str(local_repo)))
+    try:
+        _refused(409, "lp-b", local_path=str(local_repo))
+        _run(create_workspace("lp-c"))
+        with pytest.raises(WorkspaceError) as e:
+            _run(update_workspace("lp-c", local_path=str(local_repo)))
+        assert e.value.status == 409
+        _run(update_workspace("lp-a", local_path=str(local_repo)))  # its own path again is fine
+    finally:
+        _run(delete_workspace("lp-a"))
+        _run(delete_workspace("lp-c"))
+
+
+# req: workspace, folder, subfolder, contents
+def test_subfolder_holding_other_files_refused(local_repo):
+    (local_repo / "qv").mkdir()
+    (local_repo / "qv" / "README.md").write_text("x")
+    assert "README.md" in _refused(400, "lp-sub", local_path=str(local_repo), subfolder="qv")
+    (local_repo / "qv" / "README.md").unlink()
+    (local_repo / "qv" / "dashboards").mkdir()
+    _run(create_workspace("lp-sub", local_path=str(local_repo), subfolder="qv"))
+    assert workspaces.items_dir(_run(resolve("lp-sub"))) == Path(local_repo) / "qv"
+    _run(delete_workspace("lp-sub"))

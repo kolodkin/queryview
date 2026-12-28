@@ -48,6 +48,18 @@ A workspace without a remote is a plain namespace, and its git controls are
 [disabled](./gitsync.md#back-up-and-restore-from-the-app). Deleting a workspace leaves
 its git remote's history as it is.
 
+## Keep a workspace in a folder of yours
+
+A workspace's dashboards, hooks and scripts are files in a folder. QueryView
+keeps its own unless you set one in the manage panel.
+
+- **Local path** is an existing folder on the machine QueryView runs on, such as
+  your project's git repo, and **Subfolder** is where in it `dashboards/`,
+  `hooks/` and `scripts/` live. <!-- req: workspace, folder -->
+
+A workspace has a remote or a local path, not both: in a folder of yours,
+pulling and pushing are yours, with git.
+
 ## Workspaces and your agent
 
 Your agent never picks a workspace: it has no workspace parameter and no
