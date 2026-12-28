@@ -2,9 +2,10 @@
 // knows the passphrase keeps working, the agent is refused on every path, and a
 // lock survives a reload but asks again in a fresh tab
 // (docs/user_guide/connect.md#locked-connections).
-import { copyFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import {
   AGENT_DIR,
   CH,
@@ -26,6 +27,7 @@ import {
   openNewQuery,
   startNewConnection,
   sessionId,
+  startApp,
   executeSql,
   test,
   uid,
@@ -436,3 +438,60 @@ for (const c of [DUCK, caseById("sqlite")]) {
     expect(read).toMatchObject({ ok: false, message: expect.stringContaining("Permission") });
   });
 }
+
+// --- Environment connections (docs/user_guide/connect.md#environment-connections) ---
+
+/** `QV_CONNECTION_<n>_*` for a DuckDB file connection named `name`. */
+const envConnection = (n: number, name: string, path: string) => ({
+  [`QV_CONNECTION_${n}_NAME`]: name,
+  [`QV_CONNECTION_${n}_TYPE`]: "duckdb",
+  [`QV_CONNECTION_${n}_PATH`]: path,
+});
+
+/** A page of its own on an app the test started: the `context` fixture's
+ * pages carry a session of the worker's app. */
+const pageOn = async (browser: Browser, url: string): Promise<Page> =>
+  (await browser.newContext({ baseURL: url })).newPage();
+
+// One start to save a connection, one on the variables: `dup` clashes with it, `from_env` does not.
+// req: connect, env, variables
+// req: connect, env, card
+// req: connect, env, clash
+test("Environment connections: an env badge and no controls, a warning on a clash", async ({ browser, seeds }) => {
+  const seed = await seeds.duckdb();
+  const dataDir = mkdtempSync(join(tmpdir(), "qv-e2e-env-"));
+  try {
+    const first = await startApp({}, dataDir);
+    try {
+      const page = await pageOn(browser, first.url);
+      await openConnect(page);
+      const headers = { "X-QV-Session": await sessionId(page) };
+      await api(`${first.url}/api/db/connect`, { json: { type: "duckdb", name: "dup", path: seed }, headers });
+      await page.context().close();
+    } finally {
+      await first.stop();
+    }
+    const second = await startApp({ ...envConnection(0, "dup", seed), ...envConnection(1, "from_env", seed) }, dataDir);
+    try {
+      const page = await pageOn(browser, second.url);
+      await openConnect(page);
+      await expect(card(page, "dup")).toHaveCount(1);
+      await expect(card(page, "dup").getByTestId("conn-env-badge")).toHaveCount(0);
+      await expect(card(page, "dup").getByTestId("conn-env-skipped")).toHaveAttribute(
+        "title",
+        "QV_CONNECTION_0_NAME has this name and was skipped; rename or delete one of them and restart",
+      );
+      const env = card(page, "from_env");
+      await expect(env.getByTestId("conn-env-badge")).toHaveText("env");
+      for (const control of ["conn-save", "conn-edit", "conn-lock", "conn-delete"])
+        await expect(env.getByTestId(control)).toHaveCount(0);
+      await env.click();
+      await expect(page.getByTestId("connection-status")).toContainText("from_env");
+      await page.context().close();
+    } finally {
+      await second.stop();
+    }
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

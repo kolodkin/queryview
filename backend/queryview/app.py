@@ -19,7 +19,18 @@ from fastapi.responses import (
     StreamingResponse,
 )
 
-from . import gitsync, hook_run, hook_schedule, hooks, remote, saved_scripts, sessions, workspaces, yamlio
+from . import (
+    env_connections,
+    gitsync,
+    hook_run,
+    hook_schedule,
+    hooks,
+    remote,
+    saved_scripts,
+    sessions,
+    workspaces,
+    yamlio,
+)
 from .connect import (
     _ensure_schema,
     around,
@@ -96,6 +107,7 @@ def _status_error(
 async def lifespan(app: FastAPI):
     # Schema to head before serving any request (single-process, no lock needed).
     await _ensure_schema()
+    await env_connections.register(os.environ)
     # A mounted sub-app's lifespan isn't run by the parent, so run the MCP session
     # manager here. streamable_http_app() (at mount, in create_app) initializes
     # mcp.session_manager before this runs.

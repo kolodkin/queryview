@@ -11,7 +11,9 @@ export type SavedConnection = {
   last_active_at: number
   // "session": this session's memory only, never saved (docs/user_guide/connect.md).
   scope?: 'saved' | 'session'
-  created_by?: 'user' | 'agent'
+  created_by?: 'user' | 'agent' | 'env'
+  // The `QV_CONNECTION_<n>_NAME` this saved connection's name kept from registering.
+  env_skipped?: string
   // Passphrase-locked: opening it asks for the passphrase; the agent is kept off.
   locked?: boolean
 }

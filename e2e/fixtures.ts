@@ -448,10 +448,12 @@ async function startGraphqlMock(): Promise<{ url: string; stop: () => void }> {
 }
 
 /** Start a server (`queryview`) on a free port and
- * a throwaway DATA_DIR, with `env(dataDir)` added to its environment. */
+ * a throwaway DATA_DIR, with `env(dataDir)` added to its environment. A
+ * `keptDataDir` is used instead and outlives the server: a restart on it. */
 async function startServer(
   name: string,
   env: (dataDir: string) => Promise<Record<string, string>> | Record<string, string> = () => ({}),
+  keptDataDir?: string,
 ): Promise<{ url: string; dataDir: string; stop: () => Promise<void> }> {
   const bin = join(VENV_BIN, name);
   if (!existsSync(bin)) throw new Error(`${bin} not found: run \`uv sync\` first`);
@@ -461,7 +463,7 @@ async function startServer(
       srv.close(() => ok(p));
     });
   });
-  const dataDir = mkdtempSync(join(tmpdir(), "qv-e2e-data-"));
+  const dataDir = keptDataDir ?? mkdtempSync(join(tmpdir(), "qv-e2e-data-"));
   const logPath = join(dataDir, "backend.log");
   const log = createWriteStream(logPath);
   const proc = spawn(bin, [], {
@@ -478,7 +480,7 @@ async function startServer(
       if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
     }
     log.end();
-    rmSync(dataDir, { recursive: true, force: true });
+    if (!keptDataDir) rmSync(dataDir, { recursive: true, force: true });
   };
   const url = `http://localhost:${port}`;
   const deadline = Date.now() + 60_000;
@@ -496,6 +498,10 @@ async function startServer(
     await new Promise((r) => setTimeout(r, 100));
   }
 }
+
+/** An app of the test's own, started with `env`: for what only a start reads. */
+export const startApp = (env: Record<string, string>, keptDataDir?: string) =>
+  startServer("queryview", () => ({ AGENT_FILE_PATHS: AGENT_DIR, ...env }), keptDataDir);
 
 // --- Fixtures --------------------------------------------------------------
 

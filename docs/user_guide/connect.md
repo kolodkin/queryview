@@ -216,6 +216,38 @@ This is not a security boundary. For one, lock the connection, and give a
 connection the agent may use a login without file privileges
 ([scripts.md](./scripts.md#file-writes)).
 
+## Environment connections
+
+An operator can hand QueryView its connections through environment variables instead of
+the form. They are read once, when the server starts, and never written to disk.
+
+```
+QV_CONNECTION_0_NAME=warehouse
+QV_CONNECTION_0_TYPE=clickhouse
+QV_CONNECTION_0_HOST=db.example.internal
+QV_CONNECTION_0_PORT=8443
+QV_CONNECTION_0_USERNAME=reader
+QV_CONNECTION_0_PASSWORD=...
+```
+
+- The number groups one connection's variables; a second connection uses `1`, and so on.
+  `NAME` and `TYPE` are required, and the other fields are the ones the form for that
+  type has (`HOST`, `PORT`, `USERNAME`, `PASSWORD`, `DATABASE`, `READ_ONLY`, `PATH`, `URL`, …).
+  <!-- req: connect, env, variables -->
+- A variable the server cannot use stops it from starting, with a message naming the
+  variable. <!-- req: connect, env, invalid -->
+- Its card has an `env` badge and no **💾**, **✎**, lock or **✕**: to change or remove it,
+  change its variables and restart. <!-- req: connect, env, card -->
+- Every tab, the agent and [hooks](./hooks.md) can use it, and it cannot be
+  [locked](#locked-connections). Keep a connection the agent must not reach as a locked
+  saved one. <!-- req: connect, env, shared -->
+- A saved connection that already has the name keeps it. Its card then shows **⚠**,
+  naming the variable that was skipped: rename or delete one of the two and restart.
+  <!-- req: connect, env, clash -->
+
+`queryview export-env` writes your saved connections out in this form:
+[creds.md](./creds.md#exporting-connections).
+
 ## Agent file paths
 
 DuckDB and SQLite read local files. The agent uses one only inside the
