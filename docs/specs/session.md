@@ -104,6 +104,9 @@ sequenceDiagram
     Srv-->>New: session state with your last edits
 ```
 
+A beacon that lands after the `attach` still saves its edits, but the page has
+already read the row without them.
+
 The `/api/sessions/*` shapes are in [api.md](./api.md). Connection and database
 are not among them — `/api/db/connect`, `/open` and `/database` write those
 through, so connection changes keep one path.
@@ -139,14 +142,13 @@ at once cannot race:
   <!-- req: session, claim, stale -->
 - Releasing, or switching to another session, frees the claim at once.
   <!-- req: session, claim, released -->
+- A release from a page the tab has since reloaded frees nothing: a reload's beacon can
+  land after the new page's attach. Both name their page load in `page`.
+  <!-- req: session, claim, late release -->
 - An unnamed session is never resumed, and is deleted, its in-memory connections too,
   once released and idle for 90 seconds. <!-- req: session, claim, swept -->
 - A lapsed claim that was never released keeps its session.
   <!-- req: session, claim, not swept -->
-
-The 90 seconds before an unnamed session is swept are the reload grace: a
-reload's release beacon can land after its re-attach, and the next heartbeat
-re-claims the session well within it.
 
 - A tab whose claim lapsed learns it on its next heartbeat (sent with `keep`, see
   [api.md](./api.md)), which gets a `409` and stops the tab's writes.

@@ -264,10 +264,10 @@ describe('releaseSession', () => {
     // (a dragged sidebar width) must still reach the server.
     vi.useFakeTimers()
     stubTabStorage({ [TAB_KEY]: 'tab-1', [SESSION_KEY]: 's1' })
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, session: SESSION }) }),
-    )
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => ({ ok: true, session: SESSION }) })
+    vi.stubGlobal('fetch', fetchMock)
     const sent: string[] = []
     vi.stubGlobal('navigator', {
       sendBeacon: (_url: string, body: Blob) => {
@@ -297,6 +297,9 @@ describe('releaseSession', () => {
     expect(body.tab).toBe('tab-1')
     expect(body.session_id).toBe('s1')
     expect(body.ui.explorer.sidebarWidth).toBe(376)
+    // req: session, claim, late release
+    expect(body.page).toBeTruthy()
+    expect(body.page).toBe(JSON.parse(fetchMock.mock.calls[0][1].body).page)
     vi.useRealTimers()
   })
 })

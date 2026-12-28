@@ -211,7 +211,9 @@ async def sessions_attach(request: Request):
         return JSONResponse({"ok": False, "message": "tab is required"}, status_code=400)
     raw_id = _clean_str(b.get("session_id"))
     try:
-        rec, created = await sessions.attach(tab, raw_id or None, keep=b.get("keep") is True)
+        rec, created = await sessions.attach(
+            tab, raw_id or None, keep=b.get("keep") is True, page=_clean_str(b.get("page")) or None
+        )
     except sessions.SessionTaken:
         return _session_error("taken")
     return {"ok": True, "created": created, "session": _session_payload(rec)}
@@ -283,7 +285,7 @@ async def sessions_release(request: Request):
             ui=ui if isinstance(ui, dict) else None,
             workspace=_str_or_none(b, "workspace"),
         )
-    await sessions.release(tab)
+    await sessions.release(tab, _clean_str(b.get("page")) or None)
     return {"ok": True}
 
 
