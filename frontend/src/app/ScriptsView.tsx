@@ -63,6 +63,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   const [results, setResults] = useState<StatementResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false) // the Save in flight, for its label
   const [rows, setRows] = useState(8)
   // The failing statement of the last run, marked red in the textbox until it
   // is clicked into. Kept with the script it was found in: an edit moves the
@@ -164,6 +165,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     const saveAs = name || window.prompt('Save script as (name):')?.trim()
     if (!saveAs) return
     const script = { name: saveAs, script: sql, rev: name ? stored?.rev : undefined }
+    setSaving(true)
     await act(
       async () =>
         !name && (await listScripts(workspace)).includes(saveAs)
@@ -174,6 +176,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
         await refreshList()
       },
     )
+    setSaving(false)
   }
 
   async function rename() {
@@ -326,7 +329,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
           disabled={acting || saved || !sql.trim()}
           className="glass-btn min-w-[5rem] px-3 py-2 text-center text-sm font-medium"
         >
-          {saved ? 'Saved' : 'Save'}
+          {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
         </button>
         <button
           type="button"

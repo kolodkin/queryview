@@ -46,6 +46,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
   const [lastRun, setLastRun] = useState<LastRun | null>(null)
   const [ran, setRan] = useState<HookResult | null>(null)
   const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false) // the Save in flight, for its label
   const [error, setError] = useState<string | null>(null)
   const [rows, setRows] = useState(12)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -152,6 +153,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
       return
     }
     const hook = { name: saveAs, script, every, env, rev: name ? stored?.rev : undefined }
+    setSaving(true)
     await act(
       () => saveHook(workspace, hook),
       async (r) => {
@@ -160,6 +162,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
         pick(saveAs, true)
       },
     )
+    setSaving(false)
   }
 
   async function rename() {
@@ -226,7 +229,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
           disabled={busy || saved || every === null || !script.trim()}
           className="glass-btn min-w-[5rem] px-3 py-2 text-center text-sm font-medium"
         >
-          {saved ? 'Saved' : 'Save'}
+          {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
         </button>
         <button
           type="button"
