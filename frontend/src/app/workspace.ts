@@ -10,9 +10,11 @@ export type Workspace = {
   branch: string
   configured: boolean
   remote: string | null
+  local_path: string | null
+  subfolder: string | null
 }
 
-// `sync_error`: saved, but merging the newly attached repo in failed.
+// `sync_error`: saved, but syncing with the newly attached remote failed.
 // `workspace`: after a delete, where the sessions on it moved.
 export type WorkspaceResult = {
   ok: boolean
@@ -28,13 +30,14 @@ export async function listWorkspaces(): Promise<Workspace[]> {
 
 export async function createWorkspace(
   name: string,
-  remote?: string,
-  branch?: string,
+  settings: { remote?: string; branch?: string; local_path?: string; subfolder?: string } = {},
 ): Promise<WorkspaceResult> {
   const res = await postJson('/api/workspaces', {
     name,
-    remote: remote || null,
-    branch: branch || null,
+    remote: settings.remote || null,
+    branch: settings.branch || null,
+    local_path: settings.local_path || null,
+    subfolder: settings.subfolder || null,
   })
   return res.json()
 }
@@ -43,6 +46,8 @@ export type WorkspaceChanges = {
   name?: string
   remote?: string | null
   branch?: string
+  local_path?: string | null
+  subfolder?: string | null
 }
 
 export async function updateWorkspace(

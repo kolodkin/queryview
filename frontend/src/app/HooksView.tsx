@@ -73,7 +73,11 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
   // The schedule's last run of the shown hook.
   useEffect(() => {
     if (!name) return
-    const poll = () => void getHook(workspace, name).then((h) => setLastRun(h?.last_run ?? null))
+    const poll = () =>
+      void getHook(workspace, name).then(
+        (h) => setLastRun(h?.last_run ?? null),
+        () => {},
+      )
     const timer = setInterval(poll, POLL_MS)
     return () => clearInterval(timer)
   }, [workspace, name])
@@ -89,12 +93,12 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
     setError(null)
   }
 
-  async function act(request: () => Promise<HookResult>, then: () => Promise<void>) {
+  async function act(request: () => Promise<HookResult>, then: (r: HookResult) => Promise<void>) {
     setBusy(true)
     setError(null)
     try {
       const r = await request()
-      if (r.ok) await then()
+      if (r.ok) await then(r)
       else setError(r.message ?? 'request failed')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'request failed')
@@ -103,8 +107,14 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
     }
   }
 
+  // A broken hook shows as a new one, with why it cannot be read.
   async function open(next: string) {
-    show(next ? await getHook(workspace, next) : null)
+    try {
+      show(next ? await getHook(workspace, next) : null)
+    } catch (e) {
+      show(null)
+      setError(e instanceof Error ? e.message : 'request failed')
+    }
   }
 
   // The URL names the hook shown: a select, rename, delete or Back changes it.
@@ -123,7 +133,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
     if (!pushed || appliedPush.current === pushed) return
     appliedPush.current = pushed
     void (async () => {
-      show(pushed.name ? await getHook(workspace, pushed.name) : null)
+      show(pushed.name ? await getHook(workspace, pushed.name).catch(() => null) : null)
       setScript(pushed.script)
       setEveryText(String(pushed.every))
       setEnvText(pushed.env.join(', '))
@@ -141,12 +151,12 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
       setError(`A hook named “${saveAs}” already exists.`)
       return
     }
-    const hook = { name: saveAs, script, every, env }
+    const hook = { name: saveAs, script, every, env, rev: name ? stored?.rev : undefined }
     await act(
       () => saveHook(workspace, hook),
-      async () => {
+      async (r) => {
         await refreshList()
-        setStored({ ...hook, last_run: lastRun ?? undefined })
+        setStored({ ...hook, rev: r.rev, last_run: lastRun ?? undefined })
         pick(saveAs, true)
       },
     )
@@ -204,6 +214,7 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
           {hooks.map((h) => (
             <option key={h.name} value={h.name}>
               {h.name}
+              {h.error ? ` · ${h.error}` : ''}
             </option>
           ))}
         </select>

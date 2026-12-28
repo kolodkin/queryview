@@ -3,11 +3,12 @@ import ExportImportControls from './ExportImportControls'
 import { useDismiss } from '../../core'
 import {
   announceGitSync,
-  gitConflicts,
-  invalidateGitStatus,
+  conflictNotice,
+  gitCancelSync,
+  gitState,
   gitSync,
   onGitSync,
-  type GitConflict,
+  type GitState,
 } from '../gitsync'
 import {
   createWorkspace,
@@ -24,15 +25,16 @@ type Props = {
 }
 
 // Header dropdown for the active workspace plus a small manage panel
-// (create / rename / set-clear remote / delete), and a warning when the last
-// git sync kept local copies the repo disagrees with. Workspace settings are
-// admin config; a remote's token is write-only — the server never returns it.
+// (create / rename / remote or local path / delete), a mark for commits not
+// yet pushed, and the notice of a sync left in conflict. Workspace settings
+// are admin config; a remote's token is write-only: the server never returns it.
 export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
   const [open, setOpen] = useState(false)
   const [manage, setManage] = useState(false)
   const [list, setList] = useState<Workspace[]>([])
   const [error, setError] = useState('')
-  const [conflicts, setConflicts] = useState<GitConflict[]>([])
+  const [git, setGit] = useState<GitState | null>(null)
+  const notice = conflictNotice(git)
   const [warnOpen, setWarnOpen] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [syncNote, setSyncNote] = useState('')
@@ -40,22 +42,28 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
   const [name, setName] = useState('')
   const [remote, setRemote] = useState('')
   const [branch, setBranch] = useState('')
+  const [localPath, setLocalPath] = useState('')
+  const [subfolder, setSubfolder] = useState('')
   const current = list.find((w) => w.name === workspace)
   // The manage panel light-dismisses only while untouched: once it holds
   // unsaved input (a new remote URL above all), it closes through its buttons.
   const dirty =
     manage &&
-    (name.trim() !== workspace || remote.trim() !== '' || branch.trim() !== (current?.branch ?? ''))
+    (name.trim() !== workspace ||
+      remote.trim() !== '' ||
+      branch.trim() !== (current?.branch ?? '') ||
+      localPath.trim() !== (current?.local_path ?? '') ||
+      subfolder.trim() !== (current?.subfolder ?? ''))
   const rootRef = useDismiss<HTMLDivElement>(open || warnOpen || (manage && !dirty), () => {
     setOpen(false)
     setWarnOpen(false)
     setManage(false)
   })
 
-  // Conflicts are recorded server-side by each sync, so re-read them after any.
+  // The folder's git state changes with each sync, save and restore.
   useEffect(() => {
     let live = true
-    const load = () => void gitConflicts(workspace).then((c) => live && setConflicts(c))
+    const load = () => void gitState(workspace).then((g) => live && setGit(g))
     load()
     const off = onGitSync(load)
     return () => {
@@ -83,6 +91,8 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
     setName(workspace)
     setRemote('')
     setBranch(current?.branch ?? '')
+    setLocalPath(current?.local_path ?? '')
+    setSubfolder(current?.subfolder ?? '')
     setError('')
     setSyncNote('')
   }
@@ -96,11 +106,20 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
       setSyncNote(`Sync failed: ${r.message ?? 'unknown error'}`)
       return
     }
-    const n = r.imported?.length ?? 0
-    const c = r.conflicts?.length ?? 0
-    setSyncNote(
-      `Synced: ${n ? `imported ${n}` : 'nothing new'}${c ? ` · ${c} differ (see ⚠)` : ''}.`,
-    )
+    if (r.conflicts?.length) {
+      setSyncNote('Sync stopped on a conflict (see ⚠).')
+      setManage(false)
+      setWarnOpen(true)
+      return
+    }
+    const did = [r.merged && 'merged the remote', r.pushed && 'pushed'].filter(Boolean)
+    setSyncNote(`Synced: ${did.join(', ') || 'nothing new'}.`)
+  }
+
+  async function cancelSync() {
+    const r = await gitCancelSync(workspace).catch(() => ({ ok: false, message: 'cancel failed' }))
+    if (r.ok) setWarnOpen(false)
+    else setError(r.message ?? 'cancel failed')
   }
 
   async function saveSettings() {
@@ -108,12 +127,16 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
     if (name.trim() && name.trim() !== workspace) changes.name = name.trim()
     if (remote.trim()) changes.remote = remote.trim()
     if (branch.trim()) changes.branch = branch.trim()
+    // Shown as they are, so an emptied box clears the setting.
+    if (localPath.trim() !== (current?.local_path ?? ''))
+      changes.local_path = localPath.trim() || null
+    if (subfolder.trim() !== (current?.subfolder ?? ''))
+      changes.subfolder = subfolder.trim() || null
     const r = await updateWorkspace(workspace, changes)
     if (!r.ok) {
       setError(r.message ?? 'update failed')
       return
     }
-    invalidateGitStatus()
     announceGitSync()
     if (r.sync_error) {
       setError(`Saved, but syncing with the repo failed: ${r.sync_error}`)
@@ -126,16 +149,16 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
 
   async function create() {
     if (!name.trim()) return
-    const r = await createWorkspace(
-      name.trim(),
-      remote.trim() || undefined,
-      branch.trim() || undefined,
-    )
+    const r = await createWorkspace(name.trim(), {
+      remote: remote.trim(),
+      branch: branch.trim(),
+      local_path: localPath.trim(),
+      subfolder: subfolder.trim(),
+    })
     if (!r.ok) {
       setError(r.message ?? 'create failed')
       return
     }
-    invalidateGitStatus()
     announceGitSync()
     setManage(false)
     await reload()
@@ -156,42 +179,59 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
 
   return (
     <div ref={rootRef} className="relative flex min-w-0 items-center gap-1">
-      {conflicts.length > 0 && (
+      {git?.remote && git.ahead > 0 && !notice && (
+        <span
+          data-testid="git-unsynced"
+          title={`${git.ahead} ${git.ahead === 1 ? 'commit waits' : 'commits wait'} for a Sync`}
+          className="shrink-0 rounded-full px-1.5 py-1 text-xs text-amber-300"
+        >
+          ↑{git.ahead}
+        </span>
+      )}
+      {notice && (
         <button
           type="button"
           data-testid="workspace-conflicts"
-          aria-label={`${conflicts.length} differ from the git repo`}
-          title="Differs from the git repo"
+          aria-label="A sync is in conflict"
+          title="A sync is in conflict"
           onClick={() => setWarnOpen((o) => !o)}
           className="shrink-0 rounded-full px-1.5 py-1 text-sm text-amber-300 hover:bg-white/10"
         >
           ⚠
         </button>
       )}
-      {warnOpen && conflicts.length > 0 && (
+      {warnOpen && notice && (
         <div
-          data-testid="workspace-conflicts-panel"
+          data-testid="git-conflict-notice"
           className="glass-popover absolute right-0 top-full z-10 mt-2 w-80 space-y-2 p-3 text-sm"
         >
-          <p className="font-medium text-amber-200">
-            {conflicts.length === 1 ? '1 item differs' : `${conflicts.length} items differ`} from
-            the git repo
-          </p>
+          <p className="font-medium text-amber-200">A sync is in conflict</p>
           <p className="text-xs text-slate-400">
-            Both here and in the repo, with different content. Sync never overwrites local work, so
-            your version was kept.
+            Changed both here and on the remote. The workspace takes no save until this is closed.
           </p>
           <ul className="space-y-1 text-slate-200">
-            {conflicts.map((c) => (
-              <li key={`${c.kind}/${c.name}`} className="truncate">
-                <span className="text-xs text-slate-400">{c.kind}</span> {c.name}
+            {notice.items.map((item) => (
+              <li key={item} className="truncate">
+                {item}
               </li>
             ))}
           </ul>
-          <p className="text-xs text-slate-400">
-            To settle one, open it and <b className="text-slate-200">Commit</b> to push your
-            version, or <b className="text-slate-200">Restore</b> to take the repo&apos;s.
+          <p className="text-xs text-slate-200">
+            Ask your agent to resolve the git conflict in this folder.
           </p>
+          <code data-testid="git-conflict-path" className="block break-all text-xs text-slate-400">
+            {notice.path}
+          </code>
+          <button
+            type="button"
+            data-testid="git-cancel-sync"
+            onClick={() => void cancelSync()}
+            title="Abort the merge: the files are as before the sync"
+            className="glass-btn px-2 py-1 text-xs font-medium"
+          >
+            Cancel sync
+          </button>
+          {error && <p className="text-xs text-red-300">{error}</p>}
         </div>
       )}
       <button
@@ -266,17 +306,40 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
             placeholder="main"
             className="glass-input w-full px-2 py-1 text-slate-100"
           />
-          {current?.configured && (
+          <div className="text-xs text-slate-400">
+            Local path (a folder of yours instead of a remote; you pull and push it)
+          </div>
+          <input
+            data-testid="ws-local-path"
+            value={localPath}
+            onChange={(e) => setLocalPath(e.target.value)}
+            placeholder="/home/me/reports"
+            className="glass-input w-full px-2 py-1 font-mono text-xs text-slate-100"
+          />
+          <div className="text-xs text-slate-400">Subfolder (inside the folder; optional)</div>
+          <input
+            data-testid="ws-subfolder"
+            value={subfolder}
+            onChange={(e) => setSubfolder(e.target.value)}
+            placeholder="queryview"
+            className="glass-input w-full px-2 py-1 font-mono text-xs text-slate-100"
+          />
+          {git && (
+            <div data-testid="ws-folder" className="break-all text-xs text-slate-400">
+              Files: <code>{git.path}</code>
+            </div>
+          )}
+          {current?.configured && !current.local_path && (
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 data-testid="workspace-sync"
                 disabled={syncing}
                 onClick={() => void syncNow()}
-                title="Import what the repo has that this workspace doesn't; never overwrites"
+                title="Fetch the remote's branch, merge it in and push your commits"
                 className="glass-btn px-2 py-1 text-xs"
               >
-                {syncing ? 'Syncing…' : 'Sync from repo'}
+                {syncing ? 'Syncing…' : 'Sync'}
               </button>
               {syncNote && (
                 <span data-testid="workspace-sync-note" className="text-xs text-slate-400">

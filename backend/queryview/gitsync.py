@@ -603,9 +603,10 @@ async def _sync(ws: WorkspaceRec, attach: bool) -> dict[str, Any]:
             raise GitSyncError(f"uncommitted changes in {_named(changed)}: save or discard them first", status=409)
         theirs, before, merged = await _origin_head(root, ws), await _head(root), False
         if theirs:
-            unrelated = ["--allow-unrelated-histories"] if attach else []
+            # Two folders that each started alone share no history.
+            merge = ("merge", "-q", "--no-edit", "--allow-unrelated-histories", theirs)
             try:
-                await _git("merge", "-q", "--no-edit", *unrelated, theirs, cwd=root, extra_env=await _identity(root))
+                await _git(*merge, cwd=root, extra_env=await _identity(root))
             except GitSyncError as e:
                 if not (await _git_dir(root) / "MERGE_HEAD").exists():
                     raise GitSyncError(str(e), status=409) from e  # git refused to start the merge
@@ -626,7 +627,7 @@ async def sync(ws: WorkspaceRec) -> dict[str, Any]:
 
 async def attach_remote(ws: WorkspaceRec) -> dict[str, Any]:
     """A remote was set or changed: make the folder a repo if it is none,
-    commit what it holds, then sync with a history that may share nothing."""
+    commit what it holds, then sync."""
     return await _sync(ws, attach=True)
 
 

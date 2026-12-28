@@ -310,6 +310,17 @@ def test_sync_merges_edits_to_different_items(ws_a, ws_b):
     assert _run(gitsync.sync(ws_a)) == {"merged": False, "pushed": False, "conflicts": []}
 
 
+# req: gitsync, sync, unrelated
+def test_two_folders_that_each_started_alone_merge(ws_a, ws_b):
+    _run(gitsync.attach_remote(ws_b))  # an empty remote: b is a repo with no commit
+    _run(gitsync.save_script(ws_b, _script("two", "SELECT 2")))  # b's first commit
+    _run(gitsync.save_script(ws_a, _script("one", "SELECT 1")))
+    _run(gitsync.sync(ws_a))  # a's first commit reaches the remote
+    out = _run(gitsync.sync(ws_b))
+    assert out["merged"] and out["pushed"]
+    assert [s["name"] for s in _run(saved_scripts.list_scripts(ws_b.id))] == ["one", "two"]
+
+
 # req: gitsync, sync, conflict, open merge
 # req: gitsync, sync, conflict, item
 def test_both_changed_leaves_merge_open(ws_a, ws_b):

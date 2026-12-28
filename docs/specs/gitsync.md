@@ -65,6 +65,9 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
 - A sync merges the remote's branch into the folder and pushes the folder's commits:
   two workspaces on one remote end up with each other's items.
   <!-- req: gitsync, sync, whole folder -->
+- A sync merges a remote branch that shares no history with the folder: two
+  workspaces that each committed before their first sync still merge.
+  <!-- req: gitsync, sync, unrelated -->
 - A sync of a workspace without a remote, or on a local path, is a `409`, and git is
   not run there. <!-- req: gitsync, sync, own folder -->
 - A sync while an item has uncommitted changes is a `409` naming the items.
@@ -86,8 +89,8 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
 ## The remote
 
 - Setting a remote on a folder that holds items makes it a repo, commits them as
-  `import workspace`, merges the remote's branch, also when the two share no history,
-  and pushes. <!-- req: gitsync, remote, set, items kept -->
+  `import workspace`, merges the remote's branch and pushes.
+  <!-- req: gitsync, remote, set, items kept -->
 - Changing or clearing the remote keeps the folder and its history: only `origin`
   changes. <!-- req: gitsync, remote, changed, folder kept -->
 - Deleting a workspace removes QueryView's own folder, and never a local path.

@@ -37,7 +37,7 @@ import GitSyncControls from './controls/GitSyncControls'
 import { apiFetch, postJson } from './api'
 import { CopyName } from './controls/CopyName'
 import DashboardSqlPanel from './DashboardSqlPanel'
-import { announceGitSync, gitStatus, onGitSync } from './gitsync'
+import { announceGitSync, gitState, onGitSync, type GitState } from './gitsync'
 import { activeWorkspace, patchView, viewState } from './session'
 import { queryViewHtml, sharedPost } from './widgetHost'
 import { fetchConnections } from './savedConnections'
@@ -53,7 +53,7 @@ export type DashboardPush = {
   params?: unknown[]
 }
 
-type DashboardSummary = { name: string; updated_at: number; commit_sha: string | null }
+type DashboardSummary = { name: string; updated_at: number; error: string | null }
 
 // Not connected / no database: say what to do, not what went wrong.
 function runError(data: { reason?: string; message?: string }): string {
@@ -174,11 +174,19 @@ function DashboardView({
   const name = searchParams.get('name') ?? ''
 
   const [dashboards, setDashboards] = useState<DashboardSummary[]>([])
-  // With a remote, a dashboard no commit holds is marked in the picker (docs/user_guide/gitsync.md#back-up-and-restore-from-the-app).
-  const [gitOn, setGitOn] = useState(false)
+  // In a repo, a dashboard whose files no commit holds is marked in the picker
+  // (docs/user_guide/gitsync.md#restore).
+  const [git, setGit] = useState<GitState | null>(null)
+  const uncommitted = (n: string) =>
+    Boolean(git?.changed.some((c) => c.kind === 'dashboard' && c.name === n))
   useEffect(() => {
-    void gitStatus(activeWorkspace()).then(setGitOn)
+    const load = () => void gitState(activeWorkspace()).then(setGit)
+    load()
+    return onGitSync(load)
   }, [])
+  // The files' content as each dashboard was last loaded or saved here: sent
+  // with a Save, which is refused when they changed on disk since.
+  const revs = useRef<Record<string, string | undefined>>({})
   // Captured locally so consuming the shell push doesn't re-trigger resolve.
   const [localPush, setLocalPush] = useState<DashboardPush | null>(() =>
     restoredDraft(searchParams),
@@ -241,7 +249,11 @@ function DashboardView({
 
   // One Save / Rename / Delete request: errors go to the banner; on success
   // the dropdown refreshes (and the git badge, when it committed), then `done`.
-  async function runAction(request: () => Promise<Response>, failure: string, done: () => void) {
+  async function runAction(
+    request: () => Promise<Response>,
+    failure: string,
+    done: (data: { rev?: string }) => void,
+  ) {
     setSaving(true)
     setError(null)
     try {
@@ -251,9 +263,9 @@ function DashboardView({
         setError(data.message ?? failure)
         return
       }
-      if (data.committed) announceGitSync()
+      announceGitSync()
       await loadDashboards()
-      done()
+      done(data)
     } catch {
       setError(failure)
     } finally {
@@ -278,9 +290,11 @@ function DashboardView({
         html: active.html,
         queries: active.queries,
         params: active.params ?? [],
+        rev: active.name ? revs.current[active.name] : undefined,
         workspace: activeWorkspace(),
       })
-    await runAction(request, 'Failed to save dashboard.', () => {
+    await runAction(request, 'Failed to save dashboard.', (data) => {
+      revs.current[saveAs] = data.rev
       if (active.name) {
         savedRef.current = active
         return
@@ -308,6 +322,7 @@ function DashboardView({
         workspace: activeWorkspace(),
       })
     await runAction(request, 'Failed to rename dashboard.', () => {
+      revs.current[newName] = revs.current[active.name]
       const renamed = { ...active, name: newName }
       if (editedRef.current) editedRef.current = renamed
       else savedRef.current = renamed
@@ -336,7 +351,7 @@ function DashboardView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
-  // A git sync may have imported dashboards from the repo.
+  // A sync may have brought dashboards in.
   useEffect(() => onGitSync(() => void loadDashboards()), [])
 
   // Load the dropdown list; refresh on each push so a new dashboard appears.
@@ -379,10 +394,13 @@ function DashboardView({
           `/api/dashboards/${encodeURIComponent(name)}?workspace=${encodeURIComponent(activeWorkspace())}`,
         )
         if (!res.ok) {
-          if (!cancelled) setError(`Dashboard “${name}” not found.`)
+          const why = res.status === 422 ? (await res.json()).message : 'not found'
+          if (!cancelled) setError(`Dashboard “${name}”: ${why}.`)
           return null
         }
-        savedRef.current = (await res.json()) as DashboardPush
+        const loaded = (await res.json()) as DashboardPush & { rev?: string }
+        revs.current[name] = loaded.rev
+        savedRef.current = loaded
         return savedRef.current
       } catch {
         if (!cancelled) setError('Failed to load dashboard.')
@@ -705,7 +723,7 @@ function DashboardView({
           {dashboards.map((d) => (
             <option key={d.name} value={d.name}>
               {d.name}
-              {gitOn && d.commit_sha === null ? ' · not in git' : ''}
+              {d.error ? ` · ${d.error}` : uncommitted(d.name) ? ' · not committed' : ''}
             </option>
           ))}
         </select>
@@ -750,7 +768,7 @@ function DashboardView({
           kind="dashboard"
           name={name}
           disabled={!name}
-          currentSha={dashboards.find((d) => d.name === name)?.commit_sha}
+          changed={uncommitted(name)}
           onRestored={() => {
             void loadDashboards()
             reopen(null)

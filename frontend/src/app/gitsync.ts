@@ -1,4 +1,4 @@
-// Client for the /api/git backup/restore endpoints (see docs/user_guide/gitsync.md).
+// Client for the /api/git endpoints (see docs/user_guide/gitsync.md).
 // Every operation is scoped to a workspace (see docs/user_guide/workspace.md).
 
 import { apiFetch, postJson } from './api'
@@ -14,54 +14,44 @@ export type GitHistoryResult = {
   message?: string
 }
 
-// Whether git sync is configured is per-workspace server state — cache one
-// probe per workspace, cleared when workspace settings change.
-const statusCache = new Map<string, Promise<boolean>>()
+// What git says of a workspace's folder (docs/specs/gitsync.md, "Status").
+export type GitItem = { kind: 'dashboard' | 'hook' | 'script'; name: string }
 
-export function gitStatus(workspace: string): Promise<boolean> {
-  let cached = statusCache.get(workspace)
-  if (!cached) {
-    cached = (async () => {
-      try {
-        const r = await (
-          await apiFetch(`/api/git/status?workspace=${encodeURIComponent(workspace)}`)
-        ).json()
-        return Boolean(r.configured)
-      } catch {
-        return false
-      }
-    })()
-    statusCache.set(workspace, cached)
-  }
-  return cached
+export type GitState = {
+  repo: boolean
+  remote: boolean
+  path: string
+  ahead: number
+  merging: boolean
+  conflicts: GitItem[]
+  changed: GitItem[]
 }
 
-export function invalidateGitStatus(): void {
-  statusCache.clear()
-}
-
-// An entity the last sync kept local although the repo has another version.
-export type GitConflict = { kind: GitKind; name: string }
-
-export async function gitConflicts(workspace: string): Promise<GitConflict[]> {
+// Null when the status can't be read.
+export async function gitState(workspace: string): Promise<GitState | null> {
   try {
-    const r = await (
-      await apiFetch(`/api/git/status?workspace=${encodeURIComponent(workspace)}`)
-    ).json()
-    return (r.conflicts ?? []) as GitConflict[]
+    const res = await apiFetch(`/api/git/status?workspace=${encodeURIComponent(workspace)}`)
+    return res.ok ? ((await res.json()) as GitState) : null
   } catch {
-    return []
+    return null
   }
+}
+
+// What the conflict notice shows: null without an open merge.
+export function conflictNotice(state: GitState | null): { items: string[]; path: string } | null {
+  if (!state?.merging) return null
+  return { items: state.conflicts.map((c) => `${c.kind} ${c.name}`), path: state.path }
 }
 
 export type GitSyncResult = {
   ok: boolean
-  imported?: GitConflict[]
-  conflicts?: GitConflict[]
+  merged?: boolean
+  pushed?: boolean
+  conflicts?: GitItem[]
   message?: string
 }
 
-// Merge the repo into `workspace` (see docs/user_guide/gitsync.md, "Merge-in").
+// Fetch, merge and push `workspace` (see docs/user_guide/gitsync.md, "Sync").
 export async function gitSync(workspace: string): Promise<GitSyncResult> {
   const res = await postJson('/api/git/sync', { workspace })
   const data = await res.json()
@@ -69,8 +59,17 @@ export async function gitSync(workspace: string): Promise<GitSyncResult> {
   return data
 }
 
-// Every sync may import entities or change conflicts. Views listen for this to
-// reload their lists; the workspace switcher, to refresh its warning.
+// Abort the open merge: the files are as before the sync.
+export async function gitCancelSync(workspace: string): Promise<{ ok: boolean; message?: string }> {
+  const res = await postJson('/api/git/cancel', { workspace })
+  const data = await res.json()
+  announceGitSync()
+  return data
+}
+
+// A sync, a save, a restore or a settings change may alter the items or the
+// folder's git state. Views listen for this to reload their lists; the
+// workspace switcher, to refresh its marks.
 export const GIT_SYNCED = 'qv:git-synced'
 
 export function announceGitSync(): void {
@@ -93,9 +92,7 @@ export async function gitHistory(
   if (opts.limit) params.set('limit', String(opts.limit))
   if (opts.workspace) params.set('workspace', opts.workspace)
   const res = await apiFetch(`/api/git/history?${params.toString()}`)
-  const data = await res.json()
-  announceGitSync()
-  return data
+  return res.json()
 }
 
 export async function gitRestore(

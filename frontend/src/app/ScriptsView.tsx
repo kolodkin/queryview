@@ -143,12 +143,15 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     setFailed(null)
   }
 
-  async function act(request: () => Promise<ScriptResult>, then: () => Promise<void>) {
+  async function act(
+    request: () => Promise<ScriptResult>,
+    then: (r: ScriptResult) => Promise<void>,
+  ) {
     setActing(true)
     setScriptError(null)
     try {
       const r = await request()
-      if (r.ok) await then()
+      if (r.ok) await then(r)
       else setScriptError(r.message ?? 'request failed')
     } catch (e) {
       loadError(e)
@@ -160,14 +163,14 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   async function save() {
     const saveAs = name || window.prompt('Save script as (name):')?.trim()
     if (!saveAs) return
-    const script = { name: saveAs, script: sql }
+    const script = { name: saveAs, script: sql, rev: name ? stored?.rev : undefined }
     await act(
       async () =>
         !name && (await listScripts(workspace)).includes(saveAs)
           ? { ok: false, message: `A script named “${saveAs}” already exists.` }
           : saveScript(workspace, script),
-      async () => {
-        showName(script)
+      async (r) => {
+        showName({ ...script, rev: r.rev })
         await refreshList()
       },
     )
@@ -199,7 +202,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   // An import may overwrite the script shown: re-read it, leaving the textbox.
   async function imported() {
     await refreshList()
-    if (name) setStored(await getScript(workspace, name))
+    if (name) setStored(await getScript(workspace, name).catch(() => null))
   }
 
   // The selection when there is one, else the statement under the cursor.
