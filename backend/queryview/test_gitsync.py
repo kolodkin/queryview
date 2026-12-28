@@ -736,3 +736,8 @@ def test_git_times_out_instead_of_hanging(monkeypatch):
         _run(gitsync._git("-c", "alias.zzz=!sleep 5", "zzz"))
     assert "timed out" in str(e.value)
     assert e.value.status == 502
+
+
+# req: gitsync, status, no lock
+def test_git_runs_without_optional_locks(tmp_path):
+    assert _run(gitsync._git("-c", "alias.lockenv=!echo $GIT_OPTIONAL_LOCKS", "lockenv", cwd=tmp_path)).strip() == "0"

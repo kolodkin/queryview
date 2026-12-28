@@ -111,6 +111,8 @@ async def _git(
     blocked request. A credential, when passed, arrives via the environment."""
     env = {**os.environ, **(extra_env or {})}
     env["GIT_TERMINAL_PROMPT"] = "0"
+    # A status must not hold index.lock: a save, or the user's own git, would fail on it.
+    env["GIT_OPTIONAL_LOCKS"] = "0"
     env["GIT_SSH_COMMAND"] = f"{os.environ.get('GIT_SSH_COMMAND', 'ssh')} -o BatchMode=yes"
     if credential is not None:
         env["QV_GIT_USERNAME"], env["QV_GIT_PASSWORD"] = credential

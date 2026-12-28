@@ -19,6 +19,8 @@ one.
   environment. <!-- req: gitsync, remote, credential, clone -->
 - Git runs with stdin closed and prompts disabled, SSH in batch mode.
   <!-- req: gitsync, remote, never asks -->
+- Reading a folder's state never takes git's index lock (`GIT_OPTIONAL_LOCKS=0`), so it
+  blocks neither a save nor a git command of the user's. <!-- req: gitsync, status, no lock -->
 - A git call that hangs is stopped, after two minutes.
   <!-- req: gitsync, remote, timeout -->
 - A server without a `git` executable answers with that reason, as any git failure.
