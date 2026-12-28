@@ -141,3 +141,15 @@ def test_hooks_beside_the_dashboards_are_ignored(dash_repo):
     repo = _repo(dash_repo)
     _run(repo.refresh())
     assert repo.names() == ["sales"]
+
+
+# req: viewer, config, subfolder
+def test_a_subfolder_is_where_the_dashboards_are_read(dash_repo):
+    files = {f"qv/dashboards/sales/{name}": text for name, text in dashboard_to_files(SALES).items()}
+    dash_repo.commit([OPS], raw=files)
+    under = Repo(str(dash_repo.remote), "main", "qv")
+    _run(under.refresh())
+    assert under.names() == ["sales"] and under.get("sales") == SALES
+    top = _repo(dash_repo)
+    _run(top.refresh())
+    assert top.names() == ["ops/eu"]

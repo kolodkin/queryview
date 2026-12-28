@@ -87,6 +87,21 @@ def test_rejects_a_bad_interval(tmp_path, interval):
         load_config(_write(tmp_path, doc))
 
 
+# req: viewer, config, subfolder
+def test_reads_the_subfolder(tmp_path):
+    doc = {"git": {**GIT, "subfolder": "qv/boards"}, "connections": [_sqlite(tmp_path)]}
+    assert load_config(_write(tmp_path, doc)).subfolder == "qv/boards"
+    assert load_config(_write(tmp_path, {"git": GIT, "connections": [_sqlite(tmp_path)]})).subfolder is None
+
+
+# req: viewer, config, subfolder, refused
+@pytest.mark.parametrize("subfolder", ["../x", "/etc", 3, "", ".git/hooks"])
+def test_rejects_a_bad_subfolder(tmp_path, subfolder):
+    doc = {"git": {**GIT, "subfolder": subfolder}, "connections": [_sqlite(tmp_path)]}
+    with pytest.raises(ConfigError, match="subfolder"):
+        load_config(_write(tmp_path, doc))
+
+
 # req: storage, files, strict, server config
 def test_rejects_an_unknown_key_by_name(tmp_path):
     conn = _sqlite(tmp_path)

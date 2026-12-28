@@ -102,6 +102,10 @@ The server fetches the branch on a timer and reads the dashboards at its head.
   <!-- req: viewer, config, read -->
 - `branch` is `main` and `sync_interval` 60 seconds unless set.
   <!-- req: viewer, config, defaults -->
+- With `git.subfolder`, the server shows the dashboards under that folder of the repo
+  and nothing outside it. <!-- req: viewer, config, subfolder -->
+- A `git.subfolder` that is not a relative path inside the repo stops the start.
+  <!-- req: viewer, config, subfolder, refused -->
 - A malformed file, a duplicate name, an unknown type or a driver's own check stops the
   start, naming the connection. <!-- req: viewer, config, refused -->
 - A driver with a database picker needs a `database`.

@@ -18,6 +18,7 @@ from ..drivers import DRIVERS
 from ..drivers.base import DriverConfig
 from ..drivers.duckdb import _is_folder
 from ..strict import Strict, refusal
+from ..workspaces import subfolder_error
 
 DEFAULT_CONFIG_PATH = Path("/etc/queryview/server.yaml")
 DEFAULT_SYNC_INTERVAL = 60  # seconds between fetches
@@ -40,6 +41,7 @@ class Connection:
 class ServerConfig:
     remote: str
     branch: str
+    subfolder: str | None  # where in the repo `dashboards/` is; None: the top
     sync_interval: float
     connections: dict[str, Connection]  # by name, in file order
 
@@ -57,6 +59,7 @@ class ConfigDoc(Strict):
 class GitDoc(Strict):
     remote: Any = None
     branch: Any = None
+    subfolder: Any = None
     sync_interval: Any = None
 
 
@@ -85,7 +88,7 @@ def _connection(entry: object, position: int) -> Connection:
     return Connection(name=name, type=conn_type, config=config, database=database)
 
 
-def _git(doc: dict[str, Any]) -> tuple[str, str, float]:
+def _git(doc: dict[str, Any]) -> tuple[str, str, str | None, float]:
     git = doc.get("git")
     if not isinstance(git, dict):
         raise ConfigError("git: a mapping with `remote` is required")
@@ -102,7 +105,10 @@ def _git(doc: dict[str, Any]) -> tuple[str, str, float]:
         raise ConfigError("git.branch must be a branch name")
     if isinstance(interval, bool) or not isinstance(interval, (int, float)) or interval <= 0:
         raise ConfigError("git.sync_interval must be a number of seconds above 0")
-    return remote.strip(), branch.strip(), interval
+    subfolder = git.get("subfolder")
+    if why := subfolder_error(subfolder):
+        raise ConfigError(f"git.{why}")
+    return remote.strip(), branch.strip(), subfolder.strip("/") if subfolder else None, interval
 
 
 def load_config(path: Path) -> ServerConfig:
@@ -121,7 +127,7 @@ def load_config(path: Path) -> ServerConfig:
         raise ConfigError(f"config {path} must be a mapping with `git` and `connections`")
     if why := refusal(ConfigDoc, doc):
         raise ConfigError(f"config {path}: {why}")
-    remote, branch, interval = _git(doc)
+    remote, branch, subfolder, interval = _git(doc)
     entries = doc.get("connections")
     if not isinstance(entries, list) or not entries:
         raise ConfigError("connections: at least one is required")
@@ -131,4 +137,6 @@ def load_config(path: Path) -> ServerConfig:
         if conn.name in connections:
             raise ConfigError(f"connection {conn.name!r}: duplicate name")
         connections[conn.name] = conn
-    return ServerConfig(remote=remote, branch=branch, sync_interval=interval, connections=connections)
+    return ServerConfig(
+        remote=remote, branch=branch, subfolder=subfolder, sync_interval=interval, connections=connections
+    )

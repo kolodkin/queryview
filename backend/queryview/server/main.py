@@ -67,7 +67,7 @@ async def _poll(repo: Repo, interval: float) -> None:
 
 
 def create_app(config: ServerConfig) -> FastAPI:
-    repo = Repo(config.remote, config.branch)
+    repo = Repo(config.remote, config.branch, config.subfolder)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

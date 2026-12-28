@@ -26,8 +26,9 @@ _CLONE_ID = 0
 
 
 class Repo:
-    def __init__(self, remote: str, branch: str) -> None:
+    def __init__(self, remote: str, branch: str, subfolder: str | None = None) -> None:
         self._ws = WorkspaceRec(id=_CLONE_ID, name="server", remote=remote, branch=branch)
+        self._prefix = f"{subfolder}/" if subfolder else ""  # where in the repo `dashboards/` is
         self._dashboards: dict[str, dict[str, Any]] = {}
         self._head: str | None = None
         self._started = False
@@ -45,7 +46,7 @@ class Repo:
         if self._started and head == self._head:
             return False
         dashboards: dict[str, dict[str, Any]] = {}
-        for entity in await _repo_entities(wd, head) if head else []:
+        for entity in await _repo_entities(wd, head, prefix=self._prefix) if head else []:
             try:
                 d = await _read_repo_entity(wd, head, entity["relpath"], entity["files"])  # type: ignore[arg-type]
             except GitSyncError as e:

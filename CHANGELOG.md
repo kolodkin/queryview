@@ -19,6 +19,8 @@ version, anything else the patch version.
   **Cancel sync**.
 - A dashboard, hook or script whose files cannot be read stays in its list
   with the reason.
+- Viewer server: `git.subfolder` in `server.yaml` names the folder of the repo
+  that holds `dashboards/`.
 - Explorer: a **Where** box beside **Order by** filters the table's rows by a
   condition you type (`total > 100`, or `n.source = 'inferred'` on Neo4j). The
   URL carries it; opened from a link, it waits for Enter. See

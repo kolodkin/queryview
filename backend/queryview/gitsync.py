@@ -222,16 +222,16 @@ async def _tree_files(wd: Path, ref: str, *paths: str) -> dict[str, str]:
     return files
 
 
-async def _repo_entities(wd: Path, ref: str, *paths: str) -> list[dict[str, Any]]:
-    """The dashboards in the tree at `ref` (under `paths` if given), each with
-    the files it has and an id that changes whenever any of them does.
-    Anything else in the repo is ignored."""
-    files = await _tree_files(wd, ref, *paths)
+async def _repo_entities(wd: Path, ref: str, prefix: str = "") -> list[dict[str, Any]]:
+    """The dashboards in the tree at `ref`, under the folder `prefix` (ending
+    in `/`) when given, each with the files it has and an id that changes
+    whenever any of them does. Anything else in the repo is ignored."""
+    files = await _tree_files(wd, ref)
     found = []
     for fpath in files:
-        parts = fpath.split("/")
-        if len(parts) == 3 and parts[0] == "dashboards" and parts[2] == "queries.yaml":
-            ddir = f"dashboards/{parts[1]}"
+        parts = fpath.removeprefix(prefix).split("/")
+        if fpath.startswith(prefix) and len(parts) == 3 and parts[0] == "dashboards" and parts[2] == "queries.yaml":
+            ddir = f"{prefix}dashboards/{parts[1]}"
             present = [f for f in DASHBOARD_FILES if f"{ddir}/{f}" in files]
             if not set(_REQUIRED_FILES) <= set(present):
                 continue  # incomplete: a hand edit

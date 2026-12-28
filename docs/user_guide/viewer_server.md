@@ -60,6 +60,7 @@ Which database a dashboard runs on:
 git:
   remote: https://x-access-token:<token>@github.com/example/dashboards.git
   branch: main          # default
+  subfolder: queryview  # where in the repo dashboards/ is; the top when unset
   sync_interval: 60     # seconds between fetches, default
 connections:
   - name: sales
@@ -76,6 +77,9 @@ connections:
 
 - `git.remote` takes the [workspace remote](gitsync.md) URL form, token
   included.
+- `git.subfolder` is the workspace's
+  [Subfolder](./workspace.md#keep-a-workspace-in-a-folder-of-yours), for a repo that
+  keeps its dashboards beside other files.
 - A connection is a `name` and `type` plus that driver's
   [connection fields](connect.md#drivers). `database` is the one database it runs
   on, required for ClickHouse, Postgres, MySQL and Neo4j: there is no picker.
