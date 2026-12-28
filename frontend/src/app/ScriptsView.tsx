@@ -23,6 +23,7 @@ import {
   type StatementResult,
 } from './scriptRun'
 import TextareaSizes from './controls/TextareaSizes'
+import { SaveButton } from './controls/SaveButton'
 import { textareaSizeClass } from './textareaSizes'
 
 // A script the agent pushed (MCP push_script).
@@ -322,15 +323,13 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          data-testid="script-save"
+        <SaveButton
+          testid="script-save"
+          saving={saving}
+          saved={saved}
+          disabled={acting || !sql.trim()}
           onClick={() => void save()}
-          disabled={acting || saved || !sql.trim()}
-          className="glass-btn min-w-[5rem] px-3 py-2 text-center text-sm font-medium"
-        >
-          {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
-        </button>
+        />
         <button
           type="button"
           data-testid="script-rename"

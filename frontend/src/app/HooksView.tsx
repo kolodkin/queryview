@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { CopyName } from './controls/CopyName'
+import { SaveButton } from './controls/SaveButton'
 import ExportImportControls from './controls/ExportImportControls'
 import TextareaSizes from './controls/TextareaSizes'
 import {
@@ -222,15 +223,13 @@ function HooksView({ remoteId, pushed, onPushConsumed }: HooksViewProps) {
           ))}
         </select>
         {name && <CopyName name={name} testid="hook-copy" />}
-        <button
-          type="button"
-          data-testid="hook-save"
+        <SaveButton
+          testid="hook-save"
+          saving={saving}
+          saved={saved}
+          disabled={busy || every === null || !script.trim()}
           onClick={() => void save()}
-          disabled={busy || saved || every === null || !script.trim()}
-          className="glass-btn min-w-[5rem] px-3 py-2 text-center text-sm font-medium"
-        >
-          {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
-        </button>
+        />
         <button
           type="button"
           data-testid="hook-rename"

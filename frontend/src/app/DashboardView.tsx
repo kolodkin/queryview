@@ -36,6 +36,7 @@ import ExportImportControls from './controls/ExportImportControls'
 import GitSyncControls from './controls/GitSyncControls'
 import { apiFetch, postJson } from './api'
 import { CopyName } from './controls/CopyName'
+import { SaveButton } from './controls/SaveButton'
 import DashboardSqlPanel from './DashboardSqlPanel'
 import { announceGitSync, gitState, onGitSync, type GitState } from './gitsync'
 import { activeWorkspace, patchView, viewState } from './session'
@@ -728,15 +729,13 @@ function DashboardView({
           ))}
         </select>
         {active?.name && <CopyName name={active.name} testid="dashboard-copy" />}
-        <button
-          type="button"
-          data-testid="dashboard-save"
+        <SaveButton
+          testid="dashboard-save"
+          saving={saving}
+          saved={!!active && active === savedRef.current}
+          disabled={!active}
           onClick={() => void save()}
-          disabled={!active || saving || active === savedRef.current}
-          className="glass-btn min-w-[5rem] px-3 py-2 text-center text-sm font-medium"
-        >
-          {saving ? 'Saving…' : active && active === savedRef.current ? 'Saved' : 'Save'}
-        </button>
+        />
         <button
           type="button"
           data-testid="dashboard-rename"
