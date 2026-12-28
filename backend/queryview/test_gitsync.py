@@ -318,12 +318,16 @@ def test_sync_merges_edits_to_different_items(ws_a, ws_b):
 
 
 # req: gitsync, sync, unrelated
-def test_two_folders_that_each_started_alone_merge(ws_a, ws_b):
+def test_a_remote_that_shares_no_history_is_refused(ws_a, ws_b):
     _run(gitsync.attach_remote(ws_b))  # an empty remote: b is a repo with no commit
     _run(gitsync.save_script(ws_b, _script("two", "SELECT 2")))  # b's first commit
     _run(gitsync.save_script(ws_a, _script("one", "SELECT 1")))
     _run(gitsync.sync(ws_a))  # a's first commit reaches the remote
-    out = _run(gitsync.sync(ws_b))
+    with pytest.raises(GitSyncError, match="shares no history") as e:
+        _run(gitsync.sync(ws_b))
+    assert e.value.status == 409 and not _run(gitsync.status(ws_b))["merging"]
+    assert [s["name"] for s in _run(saved_scripts.list_scripts(ws_b.id))] == ["two"]
+    out = _run(gitsync.attach_remote(ws_b))  # entering the remote joins them
     assert out["merged"] and out["pushed"]
     assert [s["name"] for s in _run(saved_scripts.list_scripts(ws_b.id))] == ["one", "two"]
 

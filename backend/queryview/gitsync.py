@@ -601,11 +601,18 @@ async def _sync(ws: WorkspaceRec, attach: bool) -> dict[str, Any]:
             raise GitSyncError(f"uncommitted changes in {_named(changed)}: save or discard them first", status=409)
         theirs, before, merged = await _origin_head(root, ws), await _head(root), False
         if theirs:
-            # Two folders that each started alone share no history.
-            merge = ("merge", "-q", "--no-edit", "--allow-unrelated-histories", theirs)
+            # Only entering a remote joins two histories that share no commit:
+            # a sync refuses one, so a wrong repo is not merged in and pushed to.
+            join = ("--allow-unrelated-histories",) if attach else ()
             try:
-                await _git(*merge, cwd=root, extra_env=await _identity(root))
+                await _git("merge", "-q", "--no-edit", *join, theirs, cwd=root, extra_env=await _identity(root))
             except GitSyncError as e:
+                if "unrelated histories" in str(e):
+                    raise GitSyncError(
+                        f"the remote's {ws.branch} shares no history with this workspace: "
+                        "enter the remote again to join them",
+                        status=409,
+                    ) from e
                 if not (await _git_dir(root) / "MERGE_HEAD").exists():
                     raise GitSyncError(str(e), status=409) from e  # git refused to start the merge
                 return {"merged": False, "pushed": False, "conflicts": (await status(ws))["conflicts"]}

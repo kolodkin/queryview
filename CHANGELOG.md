@@ -17,8 +17,8 @@ version, anything else the patch version.
 - Next to the workspace switcher, `↑3` counts the commits a **Sync** has yet
   to push, and a **⚠** opens the notice of a sync left in conflict, with
   **Cancel sync**.
-- A dashboard, hook or script whose files cannot be read stays in its list
-  with the reason.
+- A dashboard or hook whose files cannot be read stays in its list with the
+  reason; a script stays in its list and gives the reason when opened.
 - Viewer server: `git.subfolder` in `server.yaml` names the folder of the repo
   that holds `dashboards/`.
 - Explorer: a **Where** box beside **Order by** filters the table's rows by a
