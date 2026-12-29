@@ -162,7 +162,10 @@ at once cannot race:
 - A lapsed claim that was never released keeps its session.
   <!-- req: session, claim, not swept -->
 
-**A late release, over time.** Left to right; `R` is a release, `A` an attach, `H` a
+**A late release, over time.** A tab's release from before its reload, arriving after its
+claim from after the reload, does not free that claim.
+
+Left to right; `R` is a release, `A` an attach, `H` a
 heartbeat, and the digit is the row that sent it. A request sits on its sender's row when
 sent and on the server row when it arrives; the dots are `R0` in transit.
 
