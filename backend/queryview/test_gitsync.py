@@ -74,7 +74,6 @@ def test_save_in_plain_folder_only_writes(default_ws):
 
 
 # req: gitsync, commit, own paths
-# req: gitsync, scripts, commit, folder
 def test_save_commits_only_the_item(local_ws, local_repo):
     assert _run(gitsync.is_repo(local_ws)) is True
     before = _status(local_repo)
@@ -108,7 +107,7 @@ def test_save_that_changes_nothing_makes_no_commit(local_ws, local_repo):
     assert len(_log(local_repo)) == n
 
 
-# req: gitsync, hooks, commit, folder
+# req: gitsync, commit, own paths
 def test_hook_and_dashboard_commit_their_folders(local_ws, local_repo):
     _run(gitsync.save_hook(local_ws, _HOOK))
     assert sorted(_committed_files(local_repo)) == ["hooks/stock/hook.py", "hooks/stock/meta.yaml"]
@@ -661,7 +660,7 @@ def test_relpaths():
     assert dashboard_reldir("sales/eu") == "dashboards/sales%2Feu"
 
 
-# req: gitsync, layout, files
+# req: storage, folder, files
 def test_dashboard_files_round_trip():
     d = {
         "name": "sales",

@@ -118,8 +118,6 @@ A workspace's dashboards, hooks and saved scripts are files in its
   an open returns next. <!-- req: storage, folder, disk -->
 - An item whose files cannot be read as one is listed with why in `error`, and opening
   it is a `422` with that text. <!-- req: storage, folder, broken -->
-- A name that differs from another item's of its kind only by letter case is refused.
-  <!-- req: storage, folder, case -->
 - A name that is not one folder name (empty, `..` or a path) names no item: a read
   finds nothing, and a rename or delete is a `404`. <!-- req: storage, folder, name -->
 - A dashboard folder whose name is not the one QueryView writes for it is listed with
@@ -133,18 +131,9 @@ A workspace's dashboards, hooks and saved scripts are files in its
   not counted, and a rename or delete of it is a `404`. <!-- req: storage, folder, not an item -->
 - A save of text holding git's conflict marker lines is a `409` that writes nothing: it
   would read back as in conflict. <!-- req: storage, folder, marker text -->
-- An item's `updated_at` is when the newest of its files last changed.
-- A hook is the folder `hooks/{name}/`: `hook.py` is its script, and `meta.yaml` holds
-  `every` (seconds) and `env` (a list of variable names). <!-- req: hooks, store, row -->
 - The schedule reads the hooks of every workspace, each with its workspace's name.
   <!-- req: hooks, store, all -->
-- Hooks follow a renamed workspace and, like dashboards, keep it from being deleted.
-  <!-- req: hooks, store, workspace -->
-- A saved script is the folder `scripts/{name}/` holding `script.sql`.
-  <!-- req: scripts, save, row -->
-- Scripts follow a renamed workspace. <!-- req: scripts, save, row, renamed -->
-- A script, like a dashboard or a hook, keeps its workspace from being deleted.
-  <!-- req: scripts, save, row, kept -->
+
 
 ## Strict YAML
 

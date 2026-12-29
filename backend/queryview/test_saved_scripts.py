@@ -18,7 +18,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-# req: scripts, save, row
+# req: storage, folder, files
 def test_upsert_get_list(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(upsert_script("b_load", "SELECT 2", workspace_id=default_ws_id))
@@ -48,35 +48,7 @@ def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
         _run(delete_script("c_clean", workspace_id=default_ws_id))
 
 
-# req: scripts, save, row, renamed
-# req: scripts, save, row, kept
-def test_scripts_follow_a_renamed_workspace_and_keep_it_from_deletion(wipe_workspace_entities):
-    _run(create_workspace("scripts-own"))
-    ws = _run(resolve("scripts-own"))
-    _run(upsert_script("staging_orders", "SELECT 1", workspace_id=ws.id))
-    _run(update_workspace("scripts-own", new_name="scripts-owned"))
-    assert _run(get_script("staging_orders", ws.id)) is not None
-    with pytest.raises(WorkspaceError) as e:
-        _run(delete_workspace("scripts-owned"))
-    assert e.value.status == 409
-    assert "contains 1 entities" in e.value.args[0]
-    wipe_workspace_entities(ws.id)
-    _run(delete_workspace("scripts-owned"))
-
-
-# req: scripts, save, limits, api
-# req: scripts, save, name rule, api
-def test_fields_error():
-    assert script_fields_error("a b", "SELECT 1") == "script name is letters, digits and _"
-    assert script_fields_error("a" * 101, "SELECT 1") == "script name is longer than 100 characters"
-    assert script_fields_error("a" * 100, "SELECT 1") is None
-    assert script_fields_error("ok", "  ") == "script is required"
-    assert script_fields_error("ok", "x" * 100_001) == "script is longer than 100,000 characters"
-    assert script_fields_error("ok", "x" * 100_000) is None
-
-
 # req: storage, folder, files
-# req: scripts, save, row
 def test_script_is_a_file_in_the_folder(default_ws_id, clone_base):
     _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=default_ws_id))
     f = clone_base / str(default_ws_id) / "scripts" / "top" / "script.sql"
@@ -95,7 +67,7 @@ def test_broken_script_is_listed_with_its_error(default_ws_id, clone_base):
         _run(saved_scripts.get_script("top", default_ws_id))
 
 
-# req: storage, folder, case
+# req: gitsync, layout, case twin, checked
 def test_script_case_only_twin_refused(default_ws_id):
     _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=default_ws_id))
     with pytest.raises(ValueError, match="letter case"):

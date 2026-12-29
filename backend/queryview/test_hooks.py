@@ -13,7 +13,7 @@ def _run(coro):
 OK = 'async def hook():\n    return "alpha,beta"\n'
 
 
-# req: hooks, store, row
+# req: storage, folder, files
 def test_a_hook_round_trips(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(hooks.upsert_hook("watchlist", OK, 600, ["WATCH_REGION"], workspace_id=default_ws_id))
@@ -44,7 +44,7 @@ def test_all_hooks_names_each_workspace(default_ws_id, wipe_workspace_entities):
         _run(delete_workspace("hooks-all"))
 
 
-# req: hooks, store, row
+# req: storage, folder, files
 def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(hooks.upsert_hook("watchlist", OK, 600, [], workspace_id=default_ws_id))
@@ -61,7 +61,7 @@ def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
     assert [h["name"] for h in _run(hooks.list_hooks(default_ws_id))] == ["regions"]
 
 
-# req: hooks, store, workspace
+# req: workspace, delete, not empty, refused
 def test_hooks_follow_a_renamed_workspace_and_keep_it_from_deletion(wipe_workspace_entities):
     _run(create_workspace("hooks-own"))
     ws = _run(resolve("hooks-own"))
@@ -122,7 +122,6 @@ _SCRIPT = "async def hook():\n    return '1'\n"
 
 
 # req: storage, folder, files
-# req: hooks, store, row
 def test_hook_is_files_in_the_folder(default_ws_id, clone_base):
     _run(hooks.upsert_hook("stock", _SCRIPT, 60, ["TOKEN"], workspace_id=default_ws_id))
     d = clone_base / str(default_ws_id) / "hooks" / "stock"
@@ -152,7 +151,7 @@ def test_broken_hook_is_listed_with_its_error(default_ws_id, clone_base):
         _run(hooks.get_hook("stock", default_ws_id))
 
 
-# req: storage, folder, case
+# req: gitsync, layout, case twin, checked
 def test_case_only_twin_refused(default_ws_id):
     _run(hooks.upsert_hook("stock", _SCRIPT, 60, [], workspace_id=default_ws_id))
     with pytest.raises(ValueError, match="letter case"):

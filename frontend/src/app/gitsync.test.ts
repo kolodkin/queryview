@@ -29,7 +29,6 @@ const state = {
   changed: [],
 }
 
-// req: gitsync, sync, conflict, notice
 describe('conflictNotice', () => {
   it('is null without an open merge', () => {
     expect(conflictNotice(null)).toBeNull()

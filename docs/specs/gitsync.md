@@ -30,7 +30,7 @@ one.
 
 ## Commits
 
-Each save, rename and delete is one commit touching one item, so an item's history is
+Each save, rename and delete of a dashboard, hook or script is one commit touching one item, so an item's history is
 `git log -- <its folder>`. Nothing here fetches or pushes.
 
 - A commit holds the item's folder alone: files outside it, what the user staged and
@@ -57,10 +57,6 @@ Each save, rename and delete is one commit touching one item, so an item's histo
   commit git refused can be sent again. <!-- req: gitsync, commit, refused by git, again -->
 - A commit that finds git's index lock held, by a git command of the user's, tries
   again for up to 2 seconds before it is that `409`. <!-- req: gitsync, commit, lock held -->
-- A hook's save, rename and delete commit `hooks/{name}/` alone, by the same rules.
-  <!-- req: gitsync, hooks, commit, folder -->
-- A script's save, rename and delete commit `scripts/{name}/` alone, by the same rules.
-  <!-- req: gitsync, scripts, commit, folder -->
 
 **Why `--only`:** a local path is the user's working repo. `git commit --only -- <paths>`
 commits those paths and leaves the rest of their index and work tree alone.
@@ -95,8 +91,6 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
   <!-- req: gitsync, sync, cancel -->
 - In a local path it is a `409`: a merge open there is the user's own.
   <!-- req: gitsync, sync, cancel, own folder -->
-- The app's conflict notice shows only while a merge is open, with the items in
-  conflict and the folder's path. <!-- req: gitsync, sync, conflict, notice -->
 - A push that fails leaves the commits in the folder: `ahead` counts them, and the
   next sync pushes them. <!-- req: gitsync, sync, push failed -->
 - `POST /api/git/sync` answers `{merged, pushed, conflicts}`.
@@ -147,11 +141,10 @@ too. Nothing is fetched.
 
 - A dashboard's name is percent-encoded into one path segment.
   <!-- req: gitsync, layout, folder name, encoded -->
-- A dashboard is `dashboard.html`, verbatim, and `queries.yaml`, plus `meta.yaml` only
-  when it declares params. <!-- req: gitsync, layout, files -->
 - A name's length is checked on a save and a rename, before anything is written.
   <!-- req: gitsync, layout, too long, checked -->
-- A case twin is a `409` on a save and a rename.
+- A name that differs from another item's of its kind only by letter case, a case
+  twin, is a `409` on a save and a rename.
   <!-- req: gitsync, layout, case twin, checked -->
 
 ## Endpoints

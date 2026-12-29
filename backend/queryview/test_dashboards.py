@@ -471,7 +471,7 @@ def test_broken_dashboard_is_listed_with_its_error(default_ws_id, clone_base):
     assert "queries.yaml is missing" in _run(list_dashboards(default_ws_id))[0]["error"]
 
 
-# req: storage, folder, case
+# req: gitsync, layout, case twin, checked
 def test_dashboard_case_only_twin_refused(default_ws_id):
     _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
     with pytest.raises(ValueError, match="letter case"):
