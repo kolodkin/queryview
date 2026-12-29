@@ -25,6 +25,8 @@ one.
   <!-- req: gitsync, remote, timeout -->
 - A server without a `git` executable answers with that reason, as any git failure.
   <!-- req: gitsync, remote, no git -->
+- Git runs in the `C` locale, and paths are read NUL-separated: its messages and a path
+  with any character read the same on every machine. <!-- req: gitsync, remote, locale -->
 
 ## Commits
 
@@ -51,6 +53,8 @@ Each save, rename and delete is one commit touching one item, so an item's histo
   written. <!-- req: gitsync, commit, identity -->
 - A commit the repo refuses, by a hook or signing, is a `409` with git's message, and
   the item's files stay as written. <!-- req: gitsync, commit, refused by git -->
+- A save of exactly what the files already hold passes the `rev` check, so a save whose
+  commit git refused can be sent again. <!-- req: gitsync, commit, refused by git, again -->
 - A commit that finds git's index lock held, by a git command of the user's, tries
   again for up to 2 seconds before it is that `409`. <!-- req: gitsync, commit, lock held -->
 - A hook's save, rename and delete commit `hooks/{name}/` alone, by the same rules.
@@ -72,6 +76,10 @@ in QueryView's own folder. It never resets, cleans or switches a branch.
 - A sync refuses a remote branch that shares no commit with the folder's, with a `409`
   and nothing merged: only entering the remote joins two histories.
   <!-- req: gitsync, sync, unrelated -->
+- Entering a remote whose branch shares no commit with a folder that has commits is a
+  `409` carrying `join: true`: nothing is merged or pushed and the remote is not
+  saved. Sent again with `join: true`, the two histories are joined and pushed.
+  <!-- req: gitsync, remote, set, unrelated -->
 - A sync of a workspace without a remote, or on a local path, is a `409`, and git is
   not run there. <!-- req: gitsync, sync, own folder -->
 - A sync while an item has uncommitted changes is a `409` naming the items.

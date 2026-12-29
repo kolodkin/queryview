@@ -8,6 +8,18 @@ see [export_import.md](./export_import.md). Connections are never written to the
 folder (their config holds credentials). The rules behind this page are in
 [specs/gitsync.md](../specs/gitsync.md).
 
+## What each action does
+
+| Action | Result |
+| --- | --- |
+| A file edited on disk, **Import**, **Restore**, an agent's push | A local change: the item is `not committed` |
+| **Save**, **Rename**, **Delete** | [A commit](#committing) |
+| **Sync**; entering or changing the workspace's [remote URL](./workspace.md#set-a-git-remote) runs one too | [Fetch, merge and push](#sync) |
+| **Cancel sync** | The open merge is undone |
+
+Nothing else changes the folder or reaches the remote. **Save** commits a local change,
+and **Sync** waits for that.
+
 ## Configuration
 
 A workspace's folder is a repo in one of two ways:

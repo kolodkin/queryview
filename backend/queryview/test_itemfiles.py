@@ -91,3 +91,13 @@ def test_a_case_only_move_that_fails_puts_the_folder_back(tmp_path, monkeypatch)
     with pytest.raises(OSError, match="disk says no"):
         itemfiles.move(tmp_path / "sales", tmp_path / "Sales")
     assert [p.name for p in tmp_path.iterdir()] == ["sales"]
+
+
+def test_delete_removes_the_items_files_and_keeps_others(tmp_path):
+    itemfiles.write(tmp_path / "deploy", {"x": "1"}, ("x", "y"))
+    (tmp_path / "deploy" / "run.sh").write_text("mine")
+    itemfiles.delete(tmp_path, "deploy", ("x", "y"))
+    assert [p.name for p in (tmp_path / "deploy").iterdir()] == ["run.sh"]
+    itemfiles.write(tmp_path / "plain", {"x": "1"}, ("x", "y"))
+    itemfiles.delete(tmp_path, "plain", ("x", "y"))
+    assert not (tmp_path / "plain").exists()  # nothing else in it: the folder goes too

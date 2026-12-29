@@ -16,9 +16,11 @@ export type Workspace = {
 
 // `sync_error`: saved, but syncing with the newly attached remote failed.
 // `workspace`: after a delete, where the sessions on it moved.
+// `join`: not saved, the remote holds an unrelated history: send again with `join`.
 export type WorkspaceResult = {
   ok: boolean
   message?: string
+  join?: boolean
   sync_error?: string
   workspace?: string
 }
@@ -43,6 +45,7 @@ export async function createWorkspace(
 }
 
 export type WorkspaceChanges = {
+  join?: boolean
   name?: string
   remote?: string | null
   branch?: string

@@ -16,6 +16,14 @@ import yaml
 _CONFLICT = re.compile(r"^<{7} .*^={7}$.*^>{7} ", re.M | re.S)
 
 
+# Each kind's folder under the workspace's, and the file names an item of it has.
+ITEM_FILES = {
+    "dashboards": ("meta.yaml", "dashboard.html", "queries.yaml"),
+    "hooks": ("hook.py", "meta.yaml"),
+    "scripts": ("script.sql",),
+}
+
+
 class ItemError(ValueError):
     """An item whose files cannot be read as one; the text is shown to the user."""
 
@@ -46,6 +54,9 @@ def is_folder_name(name: object) -> bool:
 def write(folder: Path, files: dict[str, str], names: tuple[str, ...]) -> None:
     """Make the folder hold `files`, dropping the others of `names`: a file
     that is not the item's is left alone."""
+    for n, text in files.items():
+        if _CONFLICT.search(text):  # it would read back as in conflict, and never open again
+            raise ValueError(f"{n} holds git conflict marker lines")
     folder.mkdir(parents=True, exist_ok=True)
     for n in names:
         if n not in files:
@@ -61,19 +72,38 @@ def folders(parent: Path) -> list[str]:
     return sorted(p.name for p in parent.iterdir() if p.is_dir() and not p.name.startswith("."))
 
 
+def is_item(folder: Path, names: tuple[str, ...]) -> bool:
+    """Whether the folder holds one of an item's files: any other folder, such
+    as a project's own `scripts/deploy/`, is not QueryView's to list or delete."""
+    return any((folder / n).is_file() for n in names)
+
+
+def items(parent: Path, names: tuple[str, ...]) -> list[str]:
+    """The folders under `parent` that are items, sorted."""
+    return [f for f in folders(parent) if is_item(parent / f, names)]
+
+
+def rev_of(files: dict[str, bytes], names: tuple[str, ...]) -> str:
+    """The hash `rev` gives a folder holding exactly `files`."""
+    h = hashlib.sha256()
+    for n in names:
+        if n in files:
+            h.update(n.encode() + b"\0" + str(len(files[n])).encode() + b"\0" + files[n])
+    return h.hexdigest()
+
+
 def rev(folder: Path, names: tuple[str, ...]) -> str | None:
     """A hash of the folder's files, to tell whether they changed on disk;
     None when there is no folder."""
     if not folder.is_dir():
         return None
-    h = hashlib.sha256()
+    held: dict[str, bytes] = {}
     for n in names:
         try:
-            data = (folder / n).read_bytes()
+            held[n] = (folder / n).read_bytes()
         except OSError:
             continue
-        h.update(n.encode() + b"\0" + str(len(data)).encode() + b"\0" + data)
-    return h.hexdigest()
+    return rev_of(held, names)
 
 
 def updated_at(folder: Path, names: tuple[str, ...]) -> int:
@@ -85,6 +115,40 @@ def updated_at(folder: Path, names: tuple[str, ...]) -> int:
 def twin(parent: Path, folder: str) -> str | None:
     """Another folder under `parent` that differs from `folder` only by letter case."""
     return next((f for f in folders(parent) if f != folder and f.lower() == folder.lower()), None)
+
+
+def check_twin(parent: Path, name: str, label: str) -> None:
+    """ValueError when `name` cannot be a new or saved item folder under
+    `parent`: no folder name, or another's name in a different letter case."""
+    if not is_folder_name(name):
+        raise ValueError(f"{label} name {name!r} is not a folder name")
+    # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
+    if name not in folders(parent) and (other := twin(parent, name)) is not None:
+        raise ValueError(f"{label} {other!r} already exists: names must differ by more than letter case")
+
+
+def rename(parent: Path, old: str, new: str, names: tuple[str, ...], label: str) -> None:
+    """Rename the item `old`; KeyError when it is no item, ValueError when
+    `new` is no folder name or is taken."""
+    if not is_folder_name(old) or not is_item(parent / old, names):
+        raise KeyError(old)
+    if not is_folder_name(new):
+        raise ValueError(f"{label} name {new!r} is not a folder name")
+    if old.lower() != new.lower() and ((parent / new).is_dir() or twin(parent, new) is not None):
+        raise ValueError(f"{label} {new!r} already exists")
+    move(parent / old, parent / new)
+
+
+def delete(parent: Path, name: str, names: tuple[str, ...]) -> None:
+    """Delete the item `name`: its own files, and the folder unless something
+    else is in it. KeyError when it is no item."""
+    folder = parent / name
+    if not is_folder_name(name) or not is_item(folder, names):
+        raise KeyError(name)
+    for n in names:
+        (folder / n).unlink(missing_ok=True)
+    if not any(folder.iterdir()):
+        folder.rmdir()
 
 
 def move(src: Path, dst: Path) -> None:

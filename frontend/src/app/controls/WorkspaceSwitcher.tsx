@@ -132,7 +132,11 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
       changes.local_path = localPath.trim() || null
     if (subfolder.trim() !== (current?.subfolder ?? ''))
       changes.subfolder = subfolder.trim() || null
-    const r = await updateWorkspace(workspace, changes)
+    let r = await updateWorkspace(workspace, changes)
+    if (r.join) {
+      if (!window.confirm(`${r.message}. Join them?`)) return
+      r = await updateWorkspace(workspace, { ...changes, join: true })
+    }
     if (!r.ok) {
       setError(r.message ?? 'update failed')
       return

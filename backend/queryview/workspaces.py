@@ -1,10 +1,12 @@
-"""Workspace domain: named git-sync targets that own dashboards. The remote URL may embed a token, so it is encrypted at rest with
+"""Workspace domain: a named folder of dashboards, hooks and scripts, with an
+optional git remote. The remote URL may embed a token, so it is encrypted at rest with
 connect.py's AES-GCM helpers and never returned by list_workspaces. Docs:
 docs/user_guide/workspace.md."""
 
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -93,7 +95,7 @@ def _to_rec(row: Workspace) -> WorkspaceRec:
 # --- The folder (docs/specs/workspace.md) -----------------------------------
 # A workspace's dashboards, hooks and scripts are files under items_dir(ws).
 
-ITEM_FOLDERS = ("dashboards", "hooks", "scripts")
+ITEM_FOLDERS = tuple(itemfiles.ITEM_FILES)
 
 
 def folder_base() -> Path:
@@ -146,6 +148,7 @@ def _git_top(path: Path) -> tuple[str | None, str | None]:
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "LC_ALL": "C"},  # the message below is matched in English
     )
     if done.returncode == 0:
         return done.stdout.strip(), None
@@ -192,7 +195,7 @@ async def all_recs() -> list[WorkspaceRec]:
 
 def item_count(ws: WorkspaceRec) -> int:
     """How many dashboards, hooks and scripts the workspace's folder holds."""
-    return sum(len(itemfiles.folders(items_dir(ws) / kind)) for kind in ITEM_FOLDERS)
+    return sum(len(itemfiles.items(items_dir(ws) / kind, names)) for kind, names in itemfiles.ITEM_FILES.items())
 
 
 async def by_id(workspace_id: int) -> WorkspaceRec:
@@ -309,7 +312,7 @@ async def update_workspace(
     subfolder: Any = _UNSET,
 ) -> None:
     """Rename and/or reconfigure a workspace. Renaming is a one-row update:
-    entities and clone dirs are keyed by workspace id, so nothing else moves."""
+    QueryView's own folder is keyed by workspace id, so nothing else moves."""
     await _ensure_schema()
     async with AsyncSession(_engine_for_db()) as s:
         row = (await s.exec(select(Workspace).where(Workspace.name == name))).first()

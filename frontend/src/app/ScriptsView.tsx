@@ -24,6 +24,8 @@ import {
 } from './scriptRun'
 import TextareaSizes from './controls/TextareaSizes'
 import { SaveButton } from './controls/SaveButton'
+import { announceGitSync } from './gitsync'
+import { useUncommitted } from './useUncommitted'
 import { textareaSizeClass } from './textareaSizes'
 
 // A script the agent pushed (MCP push_script).
@@ -65,6 +67,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false) // the Save in flight, for its label
+  const uncommitted = useUncommitted('script')
   const [rows, setRows] = useState(8)
   // The failing statement of the last run, marked red in the textbox until it
   // is clicked into. Kept with the script it was found in: an edit moves the
@@ -153,8 +156,10 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     setScriptError(null)
     try {
       const r = await request()
-      if (r.ok) await then(r)
-      else setScriptError(r.message ?? 'request failed')
+      if (r.ok) {
+        await then(r)
+        announceGitSync() // the unsynced and not-committed marks
+      } else setScriptError(r.message ?? 'request failed')
     } catch (e) {
       loadError(e)
     } finally {
@@ -326,7 +331,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
         <SaveButton
           testid="script-save"
           saving={saving}
-          saved={saved}
+          saved={saved && !uncommitted(name)}
           disabled={acting || !sql.trim()}
           onClick={() => void save()}
         />

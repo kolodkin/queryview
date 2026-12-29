@@ -360,8 +360,8 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   expect(body.queries).toEqual({ q: "SELECT 1" });
   // A restore commits nothing: the mark stays until the next Save.
   await expect(option).toHaveText(`${name} · not committed`);
-  expect((await save(1)).body.committed).toBe(true);
-  await page.reload();
+  // Nothing was edited since the restore, yet Save is offered: it commits the files.
+  await page.getByTestId("dashboard-save").click();
   await expect(option).toHaveText(name);
   await shot("restored and saved dashboard no longer marked");
   // The list now marks the newest revision as the one you have.

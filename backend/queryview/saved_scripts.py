@@ -5,20 +5,18 @@ docs/specs/storage.md."""
 from __future__ import annotations
 
 import re
-import shutil
 from pathlib import Path
 from typing import Any
 
 from . import itemfiles, workspaces
 from .dashboard_params import _IDENT
-from .hooks import _check_twin
 from .itemfiles import ItemError
 
 MAX_SQL = 100_000
 # Keeps scripts/{name}/ within a filesystem name limit.
 MAX_NAME = 100
 # A script's folder, scripts/{name}/.
-SCRIPT_FILES = ("script.sql",)
+SCRIPT_FILES = itemfiles.ITEM_FILES["scripts"]
 
 
 def script_name_error(name: object) -> str | None:
@@ -63,13 +61,13 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
         "name": name,
         "script": texts["script.sql"],
         "updated_at": itemfiles.updated_at(folder, SCRIPT_FILES),
-        "rev": itemfiles.rev(folder, SCRIPT_FILES),
+        "rev": itemfiles.rev_of({n: t.encode("utf-8") for n, t in texts.items()}, SCRIPT_FILES),
     }
 
 
 def _listed(parent: Path) -> list[dict[str, Any]]:
     out = []
-    for name in itemfiles.folders(parent):
+    for name in itemfiles.items(parent, SCRIPT_FILES):
         try:
             sc = _load(parent / name, name)
         except ItemError as e:
@@ -83,7 +81,7 @@ async def upsert_script(name: str, sql: str, *, workspace_id: int) -> None:
     """Write a script's file. ValueError for a name that differs from another
     script's only by letter case."""
     parent = await _parent(workspace_id, write=True)
-    _check_twin(parent, name, "script")
+    itemfiles.check_twin(parent, name, "script")
     itemfiles.write(parent / name, {"script.sql": sql}, SCRIPT_FILES)
 
 
@@ -101,6 +99,11 @@ async def list_scripts(workspace_id: int) -> list[dict[str, Any]]:
     ]
 
 
+async def scripts_full(workspace_id: int) -> list[dict[str, Any]]:
+    """One workspace's scripts in full: _load's shape, or {name, updated_at, error}."""
+    return _listed(await _parent(workspace_id))
+
+
 async def all_scripts() -> list[dict[str, Any]]:
     """Every workspace's scripts, each with its `workspace_id` and `workspace`
     name; a broken one is {name, updated_at, error} with those two."""
@@ -113,19 +116,9 @@ async def all_scripts() -> list[dict[str, Any]]:
 
 async def rename_script(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a script; KeyError when `old` is missing, ValueError when `new` is taken."""
-    parent = await _parent(workspace_id)
-    if not itemfiles.is_folder_name(old) or not (parent / old).is_dir():
-        raise KeyError(old)
-    if not itemfiles.is_folder_name(new):
-        raise ValueError(f"script name {new!r} is not a folder name")
-    if old.lower() != new.lower() and ((parent / new).is_dir() or itemfiles.twin(parent, new) is not None):
-        raise ValueError(f"script {new!r} already exists")
-    itemfiles.move(parent / old, parent / new)
+    itemfiles.rename(await _parent(workspace_id), old, new, SCRIPT_FILES, "script")
 
 
 async def delete_script(name: str, *, workspace_id: int) -> None:
     """Delete a script; KeyError when it doesn't exist."""
-    folder = await _parent(workspace_id) / name
-    if not itemfiles.is_folder_name(name) or not folder.is_dir():
-        raise KeyError(name)
-    shutil.rmtree(folder)
+    itemfiles.delete(await _parent(workspace_id), name, SCRIPT_FILES)

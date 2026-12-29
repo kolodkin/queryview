@@ -23,7 +23,9 @@ from .dashboards import (
     _dashboard_event,
     dashboard_exists,
     dashboard_from_files,
+    dashboard_names,
     dashboard_reldir,
+    dashboard_to_files,
     delete_dashboard,
     get_dashboard,
     list_dashboards,
@@ -55,10 +57,6 @@ def _require_remote(ws: WorkspaceRec) -> str:
     if not ws.remote:
         raise GitSyncError(f"workspace {ws.name!r} has no git remote configured", status=409)
     return ws.remote
-
-
-def _workdir(ws: WorkspaceRec) -> Path:
-    return workspaces.root(ws)
 
 
 def forget(workspace_id: int) -> None:
@@ -111,6 +109,7 @@ async def _git(
     blocked request. A credential, when passed, arrives via the environment."""
     env = {**os.environ, **(extra_env or {})}
     env["GIT_TERMINAL_PROMPT"] = "0"
+    env["LC_ALL"] = "C"  # git's messages are matched in English
     # A status must not hold index.lock: a save, or the user's own git, would fail on it.
     env["GIT_OPTIONAL_LOCKS"] = "0"
     env["GIT_SSH_COMMAND"] = f"{os.environ.get('GIT_SSH_COMMAND', 'ssh')} -o BatchMode=yes"
@@ -169,9 +168,10 @@ async def _origin_head(wd: Path, ws: WorkspaceRec) -> str | None:
 
 async def _tree_files(wd: Path, ref: str, *paths: str) -> dict[str, str]:
     """{path: blob oid} for every file in the tree at `ref` (under `paths` if given)."""
-    out = await _git("ls-tree", "-r", ref, *(["--", *paths] if paths else []), cwd=wd)
+    # -z: without it git quotes a path holding any character outside ASCII.
+    out = await _git("ls-tree", "-r", "-z", ref, *(["--", *paths] if paths else []), cwd=wd)
     files: dict[str, str] = {}
-    for line in out.splitlines():
+    for line in filter(None, out.split("\0")):
         meta, _, fpath = line.partition("\t")
         files[fpath] = meta.split()[2]
     return files
@@ -204,6 +204,10 @@ async def is_repo(ws: WorkspaceRec) -> bool:
 
 async def _git_dir(root: Path) -> Path:
     return Path((await _git("rev-parse", "--absolute-git-dir", cwd=root)).strip())
+
+
+async def _merging(root: Path) -> bool:
+    return (await _git_dir(root) / "MERGE_HEAD").exists()
 
 
 async def busy_error(ws: WorkspaceRec) -> str | None:
@@ -267,7 +271,7 @@ async def status(ws: WorkspaceRec) -> dict[str, Any]:
     }
     if not out["repo"]:
         return out
-    out["merging"] = (await _git_dir(root) / "MERGE_HEAD").exists()
+    out["merging"] = await _merging(root)
     out["ahead"] = await _ahead(ws, root)
     unmerged = (await _git("diff", "--name-only", "--diff-filter=U", "-z", cwd=root)).split("\0")
     out["conflicts"] = _items(ws, [p for p in unmerged if p])
@@ -351,17 +355,20 @@ def _rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...]) -> str | None:
     return itemfiles.rev(workspaces.items_dir(ws) / reldir, files)
 
 
-def _check_rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...], rev: str | None) -> None:
+def _check_rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...], rev: str | None, new: dict[str, str]) -> None:
     """Refuse a save of an item whose files changed since the tab loaded them
-    (`rev`: what it loaded, None for a new item)."""
-    if rev != ANY_REV and rev != _rev(ws, reldir, files):
+    (`rev`: what it loaded, None for a new item). A save of what the files
+    already hold (`new`) passes: its commit was refused, and it is sent again."""
+    if rev == ANY_REV or rev == (held := _rev(ws, reldir, files)):
+        return
+    if held != itemfiles.rev_of({n: text.encode("utf-8") for n, text in new.items()}, files):
         raise GitSyncError("changed on disk, reload", status=409)
 
 
 async def _check_new_name(ws: WorkspaceRec, name: str, old: str | None = None) -> None:
     """Refuse a name new to the workspace that a folder can't hold
     (itemfiles.name_error). `old`, a name being renamed away, doesn't count."""
-    others = [d["name"] for d in await list_dashboards(ws.id) if d["name"] != old]
+    others = [n for n in await dashboard_names(ws.id) if n != old]
     err = name_error(name, others)
     if err is not None:
         raise GitSyncError(err[1], status=err[0])
@@ -372,7 +379,8 @@ async def save(ws: WorkspaceRec, d: dict[str, Any], rev: str | None = ANY_REV) -
     reldir = dashboard_reldir(d["name"])
     async with _lock(ws):
         await _ready(ws)
-        _check_rev(ws, reldir, DASHBOARD_FILES, rev)
+        new = dashboard_to_files({"html": d["html"], "queries": d["queries"], "params": d.get("params") or []})
+        _check_rev(ws, reldir, DASHBOARD_FILES, rev, new)
         await _check_new_name(ws, d["name"])
         await _store(upsert_dashboard(d["name"], d["html"], d["queries"], d.get("params"), workspace_id=ws.id))
         return {**await _commit(ws, f"store dashboard {d['name']}", reldir), "rev": _rev(ws, reldir, DASHBOARD_FILES)}
@@ -458,7 +466,8 @@ async def save_hook(ws: WorkspaceRec, h: dict[str, Any], rev: str | None = ANY_R
     reldir = hooks.hook_reldir(h["name"])
     async with _lock(ws):
         await _ready(ws)
-        _check_rev(ws, reldir, hooks.HOOK_FILES, rev)
+        new = hooks.hook_to_files({"script": h["script"], "every": h["every"], "env": h["env"]})
+        _check_rev(ws, reldir, hooks.HOOK_FILES, rev, new)
         await _store(hooks.upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=ws.id), "hook")
         return {**await _commit(ws, f"store hook {h['name']}", reldir), "rev": _rev(ws, reldir, hooks.HOOK_FILES)}
 
@@ -482,7 +491,7 @@ async def save_script(ws: WorkspaceRec, s: dict[str, Any], rev: str | None = ANY
     reldir = saved_scripts.script_reldir(s["name"])
     async with _lock(ws):
         await _ready(ws)
-        _check_rev(ws, reldir, saved_scripts.SCRIPT_FILES, rev)
+        _check_rev(ws, reldir, saved_scripts.SCRIPT_FILES, rev, {"script.sql": s["script"]})
         await _store(saved_scripts.upsert_script(s["name"], s["script"], workspace_id=ws.id), "script")
         commit = await _commit(ws, f"store script {s['name']}", reldir)
         return {**commit, "rev": _rev(ws, reldir, saved_scripts.SCRIPT_FILES)}
@@ -513,16 +522,9 @@ def _named(items: list[dict[str, str]]) -> str:
     return ", ".join(f"{i['kind']} {i['name']}" for i in items)
 
 
-async def _head(root: Path) -> str | None:
-    try:
-        return (await _git("rev-parse", "--verify", "--quiet", "HEAD", cwd=root)).strip()
-    except GitSyncError:
-        return None
-
-
 async def _ahead(ws: WorkspaceRec, root: Path) -> int:
     """How many commits a Sync would push."""
-    if not ws.remote or ws.local_path or not await _head(root):
+    if not ws.remote or ws.local_path or not await _commit_of(root, "HEAD"):
         return 0
     try:
         await _git("rev-parse", "--verify", "--quiet", f"origin/{ws.branch}", cwd=root)
@@ -532,7 +534,11 @@ async def _ahead(ws: WorkspaceRec, root: Path) -> int:
     return int((await _git("rev-list", "--count", span, cwd=root)).strip())
 
 
-async def _sync(ws: WorkspaceRec, attach: bool) -> dict[str, Any]:
+class UnrelatedRemote(GitSyncError):
+    """Entering this remote would join two histories that share no commit: ask first."""
+
+
+async def _sync(ws: WorkspaceRec, attach: bool, join: bool = False) -> dict[str, Any]:
     if ws.local_path:
         raise GitSyncError(f"{ws.local_path} is a folder of yours: pull and push it with git there", status=409)
     remote, cred = split_credential(_require_remote(ws))
@@ -553,13 +559,19 @@ async def _sync(ws: WorkspaceRec, attach: bool) -> dict[str, Any]:
             await _commit(ws, "import workspace", *_KINDS)
         elif changed := _items(ws, await _changed_paths(ws, *_item_dirs(ws))):
             raise GitSyncError(f"uncommitted changes in {_named(changed)}: save or discard them first", status=409)
-        theirs, before, merged = await _origin_head(root, ws), await _head(root), False
+        theirs, before, merged = await _origin_head(root, ws), await _commit_of(root, "HEAD"), False
         if theirs:
-            # Only entering a remote joins two histories that share no commit:
-            # a sync refuses one, so a wrong repo is not merged in and pushed to.
-            join = ("--allow-unrelated-histories",) if attach else ()
+            # Only entering a remote, confirmed, joins two histories that share no
+            # commit: a wrong repo is not merged in and pushed to.
+            if attach and not join and before and not await _related(root, before, theirs):
+                raise UnrelatedRemote(
+                    f"the remote's {ws.branch} shares no history with this workspace: "
+                    "joining merges its files into this folder and pushes this workspace's to it",
+                    status=409,
+                )
+            allow = ("--allow-unrelated-histories",) if attach else ()
             try:
-                await _git("merge", "-q", "--no-edit", *join, theirs, cwd=root, extra_env=await _identity(root))
+                await _git("merge", "-q", "--no-edit", *allow, theirs, cwd=root, extra_env=await _identity(root))
             except GitSyncError as e:
                 if "unrelated histories" in str(e):
                     raise GitSyncError(
@@ -567,10 +579,10 @@ async def _sync(ws: WorkspaceRec, attach: bool) -> dict[str, Any]:
                         "enter the remote again to join them",
                         status=409,
                     ) from e
-                if not (await _git_dir(root) / "MERGE_HEAD").exists():
+                if not await _merging(root):
                     raise GitSyncError(str(e), status=409) from e  # git refused to start the merge
                 return {"merged": False, "pushed": False, "conflicts": (await status(ws))["conflicts"]}
-            merged = await _head(root) != before
+            merged = await _commit_of(root, "HEAD") != before
         pushed = False
         if await _ahead(ws, root):
             await _git("push", "-q", "origin", f"HEAD:refs/heads/{ws.branch}", cwd=root, credential=cred)
@@ -584,10 +596,11 @@ async def sync(ws: WorkspaceRec) -> dict[str, Any]:
     return await _sync(ws, attach=False)
 
 
-async def attach_remote(ws: WorkspaceRec) -> dict[str, Any]:
+async def attach_remote(ws: WorkspaceRec, join: bool = False) -> dict[str, Any]:
     """A remote was set or changed: make the folder a repo if it is none,
-    commit what it holds, then sync."""
-    return await _sync(ws, attach=True)
+    commit what it holds, then sync. UnrelatedRemote, with nothing merged,
+    when the two share no commit and `join` does not allow joining them."""
+    return await _sync(ws, attach=True, join=join)
 
 
 async def cancel_sync(ws: WorkspaceRec) -> None:
@@ -596,7 +609,7 @@ async def cancel_sync(ws: WorkspaceRec) -> None:
     if ws.local_path:  # QueryView never syncs it, so a merge open there is the user's own
         raise GitSyncError(f"the merge in {ws.local_path} is yours: finish or abort it with git there", status=409)
     async with _lock(ws):
-        if not await is_repo(ws) or not (await _git_dir(root) / "MERGE_HEAD").exists():
+        if not await is_repo(ws) or not await _merging(root):
             raise GitSyncError("no sync is open", status=409)
         await _git("merge", "--abort", cwd=root)
 
@@ -614,6 +627,14 @@ async def _require_repo(ws: WorkspaceRec) -> Path:
     if not await is_repo(ws):
         raise GitSyncError(f"{workspaces.root(ws)} is not a git repo: it has no history", status=409)
     return workspaces.root(ws)
+
+
+async def _related(root: Path, ours: str, theirs: str) -> bool:
+    try:
+        await _git("merge-base", ours, theirs, cwd=root)
+    except GitSyncError:
+        return False
+    return True
 
 
 async def _commit_of(root: Path, ref: str) -> str | None:

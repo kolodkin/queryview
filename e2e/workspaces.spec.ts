@@ -230,6 +230,41 @@ test("Sync brings in the remote's items, and a conflict is left open until cance
   }
 });
 
+// req: workspace, manage, remote, unrelated
+test("setting a remote with an unrelated history asks before joining", async ({ page, baseURL }) => {
+  const [here, there, remote] = [`e2e-${uid(6)}`, `e2e-${uid(6)}`, await tempRepo(true)];
+  const [mine, theirs] = [`mine_${uid(6)}`, `theirs_${uid(6)}`];
+  const names = async () =>
+    (await api(`${baseURL}/api/scripts?workspace=${here}`)).body.scripts.map((s: { name: string }) => s.name);
+  try {
+    await api(`${baseURL}/api/workspaces`, { json: { name: there, remote } });
+    await api(`${baseURL}/api/scripts`, { json: { name: theirs, script: "SELECT 1", workspace: there } });
+    await api(`${baseURL}/api/git/sync`, { json: { workspace: there } });
+    await api(`${baseURL}/api/workspaces`, { json: { name: here } });
+    await api(`${baseURL}/api/scripts`, { json: { name: mine, script: "SELECT 2", workspace: here } });
+
+    await page.goto("/dashboard");
+    await switchWorkspace(page, here);
+    await openManage(page);
+    await page.getByTestId("workspace-remote-input").fill(remote);
+    let asked = page.waitForEvent("dialog");
+    await page.getByTestId("workspace-save").click();
+    await (await asked).dismiss(); // declined: nothing is set
+    expect(await names()).toEqual([mine]);
+    const listed = (await api(`${baseURL}/api/workspaces`)).body.workspaces;
+    expect(listed.find((w: { name: string }) => w.name === here).remote).toBeNull();
+
+    asked = page.waitForEvent("dialog");
+    await page.getByTestId("workspace-save").click();
+    await (await asked).accept();
+    await expect.poll(names).toEqual([mine, theirs]);
+  } finally {
+    await dropWorkspace(baseURL, here, [`scripts/${mine}`, `scripts/${theirs}`]);
+    await dropWorkspace(baseURL, there, [`scripts/${mine}`, `scripts/${theirs}`]);
+    rmSync(remote, { recursive: true, force: true });
+  }
+});
+
 // req: export, workspace
 // req: export, format, kind
 // req: export, format, all or nothing

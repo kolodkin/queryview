@@ -122,8 +122,13 @@ A workspace's dashboards, hooks and saved scripts are files in its
   <!-- req: storage, folder, case -->
 - A name that is not one folder name (empty, `..` or a path) names no item: a read
   finds nothing, and a rename or delete is a `404`. <!-- req: storage, folder, name -->
-- A save writes the item's own files and leaves any other file in its folder.
+- A save writes the item's own files and leaves any other file in its folder; a delete
+  removes them, and the folder only when nothing else is in it.
   <!-- req: storage, folder, own files -->
+- A folder that holds none of an item's file names is not an item: it is not listed,
+  not counted, and a rename or delete of it is a `404`. <!-- req: storage, folder, not an item -->
+- A save of text holding git's conflict marker lines is a `409` that writes nothing: it
+  would read back as in conflict. <!-- req: storage, folder, marker text -->
 - An item's `updated_at` is when the newest of its files last changed.
 - A hook is the folder `hooks/{name}/`: `hook.py` is its script, and `meta.yaml` holds
   `every` (seconds) and `env` (a list of variable names). <!-- req: hooks, store, row -->

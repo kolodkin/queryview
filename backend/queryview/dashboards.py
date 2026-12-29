@@ -5,7 +5,6 @@ name. See docs/specs/storage.md, "Workspace folder"."""
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +17,7 @@ from .strict import Strict, refusal
 from .validation import dashboard_params_error
 
 # meta.yaml is optional, the other two make a folder a dashboard.
-DASHBOARD_FILES = ("meta.yaml", "dashboard.html", "queries.yaml")
+DASHBOARD_FILES = itemfiles.ITEM_FILES["dashboards"]
 _REQUIRED_FILES = DASHBOARD_FILES[1:]
 
 
@@ -88,7 +87,7 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
     if files is None:
         return None
     d = dashboard_from_files(files, name, legacy=True)
-    return {**d, "rev": itemfiles.rev(folder, DASHBOARD_FILES)}
+    return {**d, "rev": itemfiles.rev_of({n: t.encode("utf-8") for n, t in files.items()}, DASHBOARD_FILES)}
 
 
 async def upsert_dashboards(items: list[dict[str, Any]], *, workspace_id: int) -> None:
@@ -126,7 +125,7 @@ async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a dashboard; KeyError when `old` is missing, ValueError when `new` is taken."""
     parent = await _base(workspace_id) / "dashboards"
     src, dst = parent / slug(old), parent / slug(new)
-    if not itemfiles.is_folder_name(slug(old)) or not src.is_dir():
+    if not itemfiles.is_folder_name(slug(old)) or not itemfiles.is_item(src, DASHBOARD_FILES):
         raise KeyError(old)
     if not itemfiles.is_folder_name(slug(new)):
         raise ValueError("a dashboard needs a name")
@@ -138,10 +137,10 @@ async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
 
 async def delete_dashboard(name: str, *, workspace_id: int) -> None:
     """Delete a dashboard; KeyError when it doesn't exist."""
-    folder = await _base(workspace_id) / dashboard_reldir(name)
-    if not itemfiles.is_folder_name(slug(name)) or not folder.is_dir():
-        raise KeyError(name)
-    shutil.rmtree(folder)
+    try:
+        itemfiles.delete(await _base(workspace_id) / "dashboards", slug(name), DASHBOARD_FILES)
+    except KeyError:
+        raise KeyError(name) from None  # by its name, not its folder's
 
 
 async def get_dashboard(name: str, workspace_id: int) -> dict[str, Any] | None:
@@ -160,8 +159,13 @@ async def dashboard_exists(name: str, workspace_id: int) -> bool:
 def _names(parent: Path) -> list[tuple[str, Path]]:
     """Every dashboard folder's (name, path), ordered by name. A folder name
     QueryView does not write is listed by that name."""
-    found = [(unslug(f) or f, parent / f) for f in itemfiles.folders(parent)]
+    found = [(unslug(f) or f, parent / f) for f in itemfiles.items(parent, DASHBOARD_FILES)]
     return sorted(found)
+
+
+async def dashboard_names(workspace_id: int) -> list[str]:
+    """One workspace's dashboard names, broken ones included: nothing is parsed."""
+    return [name for name, _ in _names(await _base(workspace_id) / "dashboards")]
 
 
 async def list_dashboards(workspace_id: int) -> list[dict[str, Any]]:

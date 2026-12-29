@@ -38,7 +38,8 @@ import { apiFetch, postJson } from './api'
 import { CopyName } from './controls/CopyName'
 import { SaveButton } from './controls/SaveButton'
 import DashboardSqlPanel from './DashboardSqlPanel'
-import { announceGitSync, gitState, onGitSync, type GitState } from './gitsync'
+import { announceGitSync, onGitSync } from './gitsync'
+import { useUncommitted } from './useUncommitted'
 import { activeWorkspace, patchView, viewState } from './session'
 import { queryViewHtml, sharedPost } from './widgetHost'
 import { fetchConnections } from './savedConnections'
@@ -177,14 +178,7 @@ function DashboardView({
   const [dashboards, setDashboards] = useState<DashboardSummary[]>([])
   // In a repo, a dashboard whose files no commit holds is marked in the picker
   // (docs/user_guide/gitsync.md#restore).
-  const [git, setGit] = useState<GitState | null>(null)
-  const uncommitted = (n: string) =>
-    Boolean(git?.changed.some((c) => c.kind === 'dashboard' && c.name === n))
-  useEffect(() => {
-    const load = () => void gitState(activeWorkspace()).then(setGit)
-    load()
-    return onGitSync(load)
-  }, [])
+  const uncommitted = useUncommitted('dashboard')
   // The files' content as each dashboard was last loaded or saved here: sent
   // with a Save, which is refused when they changed on disk since.
   const revs = useRef<Record<string, string | undefined>>({})
@@ -249,7 +243,7 @@ function DashboardView({
   }
 
   // One Save / Rename / Delete request: errors go to the banner; on success
-  // the dropdown refreshes (and the git badge, when it committed), then `done`.
+  // the dropdown and the git marks refresh, then `done`.
   async function runAction(
     request: () => Promise<Response>,
     failure: string,
@@ -732,7 +726,7 @@ function DashboardView({
         <SaveButton
           testid="dashboard-save"
           saving={saving}
-          saved={!!active && active === savedRef.current}
+          saved={!!active && active === savedRef.current && !uncommitted(active.name)}
           disabled={!active}
           onClick={() => void save()}
         />
