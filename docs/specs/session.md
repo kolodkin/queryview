@@ -116,6 +116,18 @@ through, so connection changes keep one path.
 What a user sees of this is in
 [session.md](../user_guide/session.md#refresh-new-tabs-and-the-claim).
 
+The terms this page uses:
+
+- **Claim**: a tab's hold on a session; one tab holds a session at a time.
+- **Tab token**: the id a tab mints for itself; a claim names it.
+- **Attach**: the request by which a tab asks for its session and claims it.
+- **Heartbeat**: the attach a tab repeats to keep its claim fresh.
+- **Release**: the request by which a tab gives its claim up.
+- **Beacon**: a request the browser still delivers after its page is gone; a closing or
+  reloading page sends its release as one, on `pagehide`.
+- **Page load**: one loading of the app in a tab; a reload is a new page load in the same
+  tab, with the same tab token.
+
 Each tab keeps `qv_tab` (a token it mints) and `qv_session` (what it is attached
 to) in `sessionStorage`. Both survive a refresh, neither crosses to a new tab —
 so **a tab that already has an id is refreshing, a tab without one is new.**
