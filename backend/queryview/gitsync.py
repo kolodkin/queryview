@@ -40,13 +40,13 @@ log = logging.getLogger("queryview.gitsync")
 
 class GitSyncError(Exception):
     """Git-sync failure carrying an HTTP-ish status for the API layer:
-    409 unconfigured or a name taken, 404 entity/ref not found, 400 a name too
-    long, 502 git or parse failure."""
+    409 refused as things stand (no remote, a name taken, an open merge,
+    changed on disk, a commit git refuses), 404 entity/ref not found, 400 a
+    name too long, 502 git or parse failure."""
 
-    def __init__(self, message: str, status: int = 502, rejected: bool = False):
+    def __init__(self, message: str, status: int = 502):
         super().__init__(message)
         self.status = status
-        self.rejected = rejected  # push refused because the remote moved under us
 
 
 # --- Configuration ---------------------------------------------------------
@@ -66,8 +66,8 @@ def forget(workspace_id: int) -> None:
 
 # --- Git plumbing ----------------------------------------------------------
 
-# One git operation at a time per workspace; each workdir is shared mutable
-# state, but different workspaces' clones are independent, so their syncs
+# One git operation at a time per workspace; each folder is shared mutable
+# state, but different workspaces' folders are independent, so their syncs
 # don't serialize each other. The lock is per (event loop, workspace):
 # asyncio.Lock binds to the loop that first acquires it, and tests run each
 # operation under a fresh asyncio.run loop; production has a single loop.
@@ -91,11 +91,6 @@ _GIT_TIMEOUT_S = 120
 _CREDENTIAL_HELPER = (
     '!f() { test "$1" = get && printf "username=%s\\npassword=%s\\n" "$QV_GIT_USERNAME" "$QV_GIT_PASSWORD"; }; f'
 )
-
-
-def _credential(ws: WorkspaceRec) -> tuple[str, str] | None:
-    """This workspace's git credential, if its remote embeds one."""
-    return split_credential(_require_remote(ws))[1]
 
 
 async def _git(
@@ -143,24 +138,17 @@ async def _git(
         raise GitSyncError(f"git {args[0]} timed out after {_GIT_TIMEOUT_S}s") from e
     if proc.returncode != 0:
         tail = err.decode("utf-8", "replace").strip()[-500:]
-        # The remote moved under us: a non-fast-forward, or (a push racing
-        # ours on the server) the remote failing to lock the branch.
-        rejected = args[0] == "push" and (b"! [rejected]" in err or b"cannot lock ref" in err)
-        raise GitSyncError(f"git {args[0]} failed: {tail}", rejected=rejected)
+        raise GitSyncError(f"git {args[0]} failed: {tail}")
     return out.decode("utf-8", "replace")
 
 
-async def _origin_head(wd: Path, ws: WorkspaceRec) -> str | None:
+async def _origin_head(root: Path, ws: WorkspaceRec, cred: tuple[str, str] | None) -> str | None:
     """Fetch, then the remote branch ref if it exists (None on an empty remote).
     Network/auth failures raise."""
     # --prune: after the remote changed, the old one's branches no longer stand for it.
-    await _git("fetch", "--prune", "origin", cwd=wd, credential=_credential(ws))
+    await _git("fetch", "--prune", "origin", cwd=root, credential=cred)
     ref = f"origin/{ws.branch}"
-    try:
-        await _git("rev-parse", "--verify", ref, cwd=wd)
-    except GitSyncError:
-        return None
-    return ref
+    return ref if await _commit_of(root, ref) else None
 
 
 # --- Reading a tree (history and restore) -------------------------------------
@@ -363,7 +351,7 @@ def _check_rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...], rev: str |
     already hold (`new`) passes: its commit was refused, and it is sent again."""
     if rev == ANY_REV or rev == (held := _rev(ws, reldir, files)):
         return
-    if held != itemfiles.rev_of({n: text.encode("utf-8") for n, text in new.items()}, files):
+    if held != itemfiles.rev_of_texts(new, files):
         raise GitSyncError("changed on disk, reload", status=409)
 
 
@@ -528,11 +516,8 @@ async def _ahead(ws: WorkspaceRec, root: Path) -> int:
     """How many commits a Sync would push."""
     if not ws.remote or ws.local_path or not await _commit_of(root, "HEAD"):
         return 0
-    try:
-        await _git("rev-parse", "--verify", "--quiet", f"origin/{ws.branch}", cwd=root)
-        span = f"origin/{ws.branch}..HEAD"
-    except GitSyncError:
-        span = "HEAD"  # nothing fetched yet: every commit waits
+    theirs = f"origin/{ws.branch}"
+    span = f"{theirs}..HEAD" if await _commit_of(root, theirs) else "HEAD"  # nothing fetched yet: every commit waits
     return int((await _git("rev-list", "--count", span, cwd=root)).strip())
 
 
@@ -561,7 +546,7 @@ async def _sync(ws: WorkspaceRec, attach: bool, join: bool = False) -> dict[str,
             await _commit(ws, "import workspace", *_KINDS)
         elif changed := _items(ws, await _changed_paths(ws, *_item_dirs(ws))):
             raise GitSyncError(f"uncommitted changes in {_named(changed)}: save or discard them first", status=409)
-        theirs, before, merged = await _origin_head(root, ws), await _commit_of(root, "HEAD"), False
+        theirs, before, merged = await _origin_head(root, ws, cred), await _commit_of(root, "HEAD"), False
         if theirs:
             # Only entering a remote, confirmed, joins two histories that share no
             # commit: a wrong repo is not merged in and pushed to.
@@ -588,7 +573,6 @@ async def _sync(ws: WorkspaceRec, attach: bool, join: bool = False) -> dict[str,
         pushed = False
         if await _ahead(ws, root):
             await _git("push", "-q", "origin", f"HEAD:refs/heads/{ws.branch}", cwd=root, credential=cred)
-            await _git("fetch", "-q", "origin", cwd=root, credential=cred)  # origin/<branch> now names what was pushed
             pushed = True
         return {"merged": merged, "pushed": pushed, "conflicts": []}
 

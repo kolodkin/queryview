@@ -87,7 +87,7 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
     if files is None:
         return None
     d = dashboard_from_files(files, name, legacy=True)
-    return {**d, "rev": itemfiles.rev_of({n: t.encode("utf-8") for n, t in files.items()}, DASHBOARD_FILES)}
+    return {**d, "rev": itemfiles.rev_of_texts(files, DASHBOARD_FILES)}
 
 
 async def upsert_dashboards(items: list[dict[str, Any]], *, workspace_id: int) -> None:

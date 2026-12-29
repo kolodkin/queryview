@@ -1,15 +1,8 @@
 import { useEffect, useState } from 'react'
 import ExportImportControls from './ExportImportControls'
 import { useDismiss } from '../../core'
-import {
-  announceGitSync,
-  conflictNotice,
-  gitCancelSync,
-  gitState,
-  gitSync,
-  onGitSync,
-  type GitState,
-} from '../gitsync'
+import { announceGitSync, conflictNotice, gitCancelSync, gitSync } from '../gitsync'
+import { useGitState } from '../useUncommitted'
 import {
   createWorkspace,
   deleteWorkspace,
@@ -33,7 +26,8 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
   const [manage, setManage] = useState(false)
   const [list, setList] = useState<Workspace[]>([])
   const [error, setError] = useState('')
-  const [git, setGit] = useState<GitState | null>(null)
+  // The folder's git state changes with each sync, save and restore.
+  const git = useGitState(workspace)
   const notice = conflictNotice(git)
   const [warnOpen, setWarnOpen] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -59,18 +53,6 @@ export default function WorkspaceSwitcher({ workspace, onSwitch }: Props) {
     setWarnOpen(false)
     setManage(false)
   })
-
-  // The folder's git state changes with each sync, save and restore.
-  useEffect(() => {
-    let live = true
-    const load = () => void gitState(workspace).then((g) => live && setGit(g))
-    load()
-    const off = onGitSync(load)
-    return () => {
-      live = false
-      off()
-    }
-  }, [workspace])
 
   async function reload() {
     try {

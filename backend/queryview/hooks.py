@@ -97,22 +97,12 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
     return {
         **h,
         "updated_at": itemfiles.updated_at(folder, HOOK_FILES),
-        "rev": itemfiles.rev_of({n: t.encode("utf-8") for n, t in texts.items()}, HOOK_FILES),
+        "rev": itemfiles.rev_of_texts(texts, HOOK_FILES),
     }
 
 
 def _listed(parent: Path) -> list[dict[str, Any]]:
-    """Every hook folder under `parent`, by name: _load's shape, or
-    {name, updated_at, error} for a broken one."""
-    out = []
-    for name in itemfiles.items(parent, HOOK_FILES):
-        try:
-            h = _load(parent / name, name)
-        except ItemError as e:
-            h = {"name": name, "updated_at": itemfiles.updated_at(parent / name, HOOK_FILES), "error": str(e)}
-        if h is not None:
-            out.append(h)
-    return out
+    return itemfiles.listed(parent, HOOK_FILES, _load)
 
 
 async def upsert_hook(name: str, script: str, every: int, env: list[str], *, workspace_id: int) -> None:

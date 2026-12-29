@@ -846,8 +846,8 @@ _DIR_FILE_MAX = 5_000_000  # bytes; far above any real dashboard
 
 
 def _read_dashboard_dir(path: str, html: bool = True) -> dict[str, Any]:
-    """A dashboard (name None when meta.yaml gives none) from a folder in the
-    git-sync layout; without `html`, dashboard.html is not read."""
+    """A dashboard, unnamed, from a folder laid out as a workspace's
+    dashboard folder; without `html`, dashboard.html is not read."""
     files = tuple(f for f in DASHBOARD_FILES if html or f != "dashboard.html")
     texts = _read_dir(path, files, {"meta.yaml"})
     return dashboard_from_files({"dashboard.html": "", **texts})

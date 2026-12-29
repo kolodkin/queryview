@@ -61,20 +61,12 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
         "name": name,
         "script": texts["script.sql"],
         "updated_at": itemfiles.updated_at(folder, SCRIPT_FILES),
-        "rev": itemfiles.rev_of({n: t.encode("utf-8") for n, t in texts.items()}, SCRIPT_FILES),
+        "rev": itemfiles.rev_of_texts(texts, SCRIPT_FILES),
     }
 
 
 def _listed(parent: Path) -> list[dict[str, Any]]:
-    out = []
-    for name in itemfiles.items(parent, SCRIPT_FILES):
-        try:
-            sc = _load(parent / name, name)
-        except ItemError as e:
-            sc = {"name": name, "updated_at": itemfiles.updated_at(parent / name, SCRIPT_FILES), "error": str(e)}
-        if sc is not None:
-            out.append(sc)
-    return out
+    return itemfiles.listed(parent, SCRIPT_FILES, _load)
 
 
 async def upsert_script(name: str, sql: str, *, workspace_id: int) -> None:
@@ -102,16 +94,6 @@ async def list_scripts(workspace_id: int) -> list[dict[str, Any]]:
 async def scripts_full(workspace_id: int) -> list[dict[str, Any]]:
     """One workspace's scripts in full: _load's shape, or {name, updated_at, error}."""
     return _listed(await _parent(workspace_id))
-
-
-async def all_scripts() -> list[dict[str, Any]]:
-    """Every workspace's scripts, each with its `workspace_id` and `workspace`
-    name; a broken one is {name, updated_at, error} with those two."""
-    out = []
-    for ws in await workspaces.all_recs():
-        for sc in _listed(workspaces.items_dir(ws) / "scripts"):
-            out.append({**sc, "workspace_id": ws.id, "workspace": ws.name})
-    return out
 
 
 async def rename_script(old: str, new: str, *, workspace_id: int) -> None:

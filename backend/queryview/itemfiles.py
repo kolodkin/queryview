@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -83,6 +84,20 @@ def items(parent: Path, names: tuple[str, ...]) -> list[str]:
     return [f for f in folders(parent) if is_item(parent / f, names)]
 
 
+def listed(parent: Path, names: tuple[str, ...], load: Callable[[Path, str], dict[str, Any] | None]) -> list:
+    """Every item under `parent`, by name: what `load` gives, or
+    {name, updated_at, error} for one it refuses with ItemError."""
+    out = []
+    for name in items(parent, names):
+        try:
+            item = load(parent / name, name)
+        except ItemError as e:
+            item = {"name": name, "updated_at": updated_at(parent / name, names), "error": str(e)}
+        if item is not None:
+            out.append(item)
+    return out
+
+
 def rev_of(files: dict[str, bytes], names: tuple[str, ...]) -> str:
     """The hash `rev` gives a folder holding exactly `files`."""
     h = hashlib.sha256()
@@ -90,6 +105,11 @@ def rev_of(files: dict[str, bytes], names: tuple[str, ...]) -> str:
         if n in files:
             h.update(n.encode() + b"\0" + str(len(files[n])).encode() + b"\0" + files[n])
     return h.hexdigest()
+
+
+def rev_of_texts(texts: dict[str, str], names: tuple[str, ...]) -> str:
+    """rev_of for files held as text."""
+    return rev_of({n: t.encode("utf-8") for n, t in texts.items()}, names)
 
 
 def rev(folder: Path, names: tuple[str, ...]) -> str | None:
@@ -123,7 +143,9 @@ def check_twin(parent: Path, name: str, label: str) -> None:
     if not is_folder_name(name):
         raise ValueError(f"{label} name {name!r} is not a folder name")
     # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
-    if name not in folders(parent) and (other := twin(parent, name)) is not None:
+    held = folders(parent)
+    other = next((f for f in held if f.lower() == name.lower()), None) if name not in held else None
+    if other is not None:
         raise ValueError(f"{label} {other!r} already exists: names must differ by more than letter case")
 
 
@@ -194,8 +216,8 @@ _SAFE = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._ -"
 def slug(name: str) -> str:
     """Filesystem-safe name: percent-encode (UTF-8) anything outside
     [A-Za-z0-9._ -] plus a leading dot. Used for export download filenames,
-    whose readers trust the file content and never the name, and for gitsync
-    repo folders, where the folder is the dashboard's name (`unslug`)."""
+    whose readers trust the file content and never the name, and for
+    dashboard folders, where the folder is the dashboard's name (`unslug`)."""
     out: list[str] = []
     for i, ch in enumerate(name):
         if ch in _SAFE and not (ch == "." and i == 0):
@@ -218,7 +240,7 @@ _MAX_FOLDER_BYTES = 255  # one path component, on every common filesystem
 def name_error(name: str, others: list[str]) -> tuple[int, str] | None:
     """Why a dashboard named `name` can't join `others`, as (HTTP status,
     message); None when it can, or is already one of them. A name must fit a
-    repo folder and stay apart from the others on a case-insensitive disk."""
+    folder and stay apart from the others on a case-insensitive disk."""
     folder = slug(name)
     if name in others:
         return None

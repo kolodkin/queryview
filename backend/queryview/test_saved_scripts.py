@@ -4,7 +4,6 @@ import pytest
 
 from . import itemfiles, saved_scripts
 from .saved_scripts import (
-    all_scripts,
     delete_script,
     get_script,
     list_scripts,
@@ -30,21 +29,6 @@ def test_upsert_get_list(default_ws_id, wipe_workspace_entities):
     assert _run(get_script("missing", default_ws_id)) is None
     assert [s["name"] for s in _run(list_scripts(default_ws_id))] == ["a_clean", "b_load"]
     assert "sql" not in _run(list_scripts(default_ws_id))[0]
-
-
-# req: scripts, save, row
-def test_all_scripts_names_each_workspace(default_ws_id, wipe_workspace_entities):
-    wipe_workspace_entities(default_ws_id)
-    _run(create_workspace("scripts-all"))
-    other = _run(resolve("scripts-all"))
-    try:
-        _run(upsert_script("staging_orders", "SELECT 1", workspace_id=other.id))
-        mine = {(s["workspace_id"], s["name"]): s for s in _run(all_scripts())}
-        assert mine[(other.id, "staging_orders")]["workspace"] == "scripts-all"
-        assert mine[(other.id, "staging_orders")]["script"] == "SELECT 1"
-    finally:
-        wipe_workspace_entities(other.id)
-        _run(delete_workspace("scripts-all"))
 
 
 # req: scripts, save, api

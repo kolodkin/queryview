@@ -31,7 +31,7 @@ class YamlIOError(Exception):
         self.status = status
 
 
-# --- Entity <-> mapping codec (shared with gitsync) -------------------------
+# --- Entity <-> mapping codec ------------------------------------------------
 
 
 class DashboardDoc(Strict):
