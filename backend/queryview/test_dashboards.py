@@ -478,6 +478,16 @@ def test_dashboard_case_only_twin_refused(default_ws_id):
         _run(upsert_dashboard("Sales", "<p/>", {}, workspace_id=default_ws_id))
 
 
+# req: storage, folder, dashboard name
+def test_a_folder_named_by_hand_is_listed_with_the_name_it_needs(default_ws_id, clone_base):
+    folder = clone_base / str(default_ws_id) / "dashboards" / "ventas-año"
+    folder.mkdir(parents=True)
+    (folder / "dashboard.html").write_text("<p/>")
+    (folder / "queries.yaml").write_text("{}")
+    listed = [d for d in _run(list_dashboards(default_ws_id)) if d["name"] == "ventas-año"]
+    assert "ventas-a%C3%B1o" in listed[0]["error"]
+
+
 # req: storage, folder, name
 def test_an_empty_dashboard_name_reaches_nothing(default_ws_id, clone_base):
     _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))

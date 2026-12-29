@@ -175,7 +175,8 @@ async def list_dashboards(workspace_id: int) -> list[dict[str, Any]]:
     for name, folder in _names(await _base(workspace_id) / "dashboards"):
         try:
             _load(folder, name)
-            error = None
+            # Opened by name, so by the folder that name is written as: any other is never found.
+            error = None if folder.name == slug(name) else f"rename its folder to {slug(name)!r}"
         except ItemError as e:
             error = str(e)
         out.append({"name": name, "updated_at": itemfiles.updated_at(folder, DASHBOARD_FILES), "error": error})

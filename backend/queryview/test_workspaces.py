@@ -285,6 +285,7 @@ def test_local_path_used_once(local_repo):
     _run(create_workspace("lp-a", local_path=str(local_repo)))
     try:
         _refused(409, "lp-b", local_path=str(local_repo))
+        _refused(409, "lp-b", local_path=f"{local_repo}/")  # the same folder, spelled otherwise
         _run(create_workspace("lp-c"))
         with pytest.raises(WorkspaceError) as e:
             _run(update_workspace("lp-c", local_path=str(local_repo)))

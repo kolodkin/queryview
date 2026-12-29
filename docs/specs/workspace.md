@@ -34,7 +34,7 @@ Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 - A `local_path` that is no existing directory, or that is inside a git work tree
   below its top, is a `400`; one git refuses is a `400` with git's message.
   <!-- req: workspace, folder, path, checked -->
-- A `local_path` another workspace uses is a `409`.
+- A `local_path` another workspace uses is a `409`, with or without a trailing `/`.
   <!-- req: workspace, folder, path, once -->
 - A `subfolder` is a relative path with no `.`, `..` or `.git` segment, else a `400`.
   <!-- req: workspace, folder, subfolder, shape -->

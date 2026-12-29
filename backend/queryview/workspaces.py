@@ -185,6 +185,17 @@ async def _check_folder(s: AsyncSession, row: Workspace) -> None:
             raise WorkspaceError(f"subfolder {row.subfolder!r} holds other files: {', '.join(strays[:3])}", status=400)
 
 
+def _clean_path(value: object) -> str | None:
+    """A local path as it is stored: one spelling per folder, so two workspaces
+    cannot share one by a trailing `/`. None for none."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise WorkspaceError("local path must be a folder's path", status=400)
+    # shortcut: a symlink to the folder still passes as another, compare resolved paths if that bites.
+    return os.path.normpath(value.strip()) if value.strip() else None
+
+
 async def all_recs() -> list[WorkspaceRec]:
     """Every workspace, oldest first."""
     await _ensure_schema()
@@ -290,7 +301,7 @@ async def create_workspace(
             name=name,
             remote=_encrypt_str(remote) if remote else None,
             branch=branch.strip() or "main",
-            local_path=local_path or None,
+            local_path=_clean_path(local_path),
             subfolder=subfolder or None,
         )
         await _check_folder(s, row)
@@ -331,7 +342,7 @@ async def update_workspace(
             row.branch = branch.strip()
         before = _to_rec(row)
         if local_path is not _UNSET:
-            row.local_path = local_path or None
+            row.local_path = _clean_path(local_path)
         if subfolder is not _UNSET:
             row.subfolder = subfolder or None
         if (row.local_path, row.subfolder) != (before.local_path, before.subfolder) and (n := item_count(before)):

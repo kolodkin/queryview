@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-from . import sessions
+from . import itemfiles, sessions
 from .conftest import app
 
 
@@ -71,3 +71,13 @@ def test_a_dot_dot_name_in_the_url_deletes_nothing(default_ws_id, clone_base):
         assert c.post(f"/api/{kind}/%2e%2e/rename", json={"new_name": "x"}).status_code in (400, 404), kind
         assert c.get(f"/api/{kind}/%2e%2e").status_code in (400, 404), kind
     assert (base / "scripts" / "kept" / "script.sql").exists()
+
+
+# req: storage, folder, disk refused
+def test_a_write_the_disk_refuses_is_a_409_with_the_reason(client, monkeypatch):
+    def refuse(*_a, **_k):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(itemfiles, "write", refuse)
+    got = client.post("/api/scripts", json={"name": "load", "script": "SELECT 1"})
+    assert got.status_code == 409 and "Permission denied" in got.json()["message"]

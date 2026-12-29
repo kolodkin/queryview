@@ -328,13 +328,15 @@ ANY_REV = "*"  # a save that does not say which version it edited
 
 
 async def _store(op: Awaitable[Any], kind: str = "dashboard") -> Any:
-    """Map the store's KeyError/ValueError to 404/409."""
+    """Map the store's KeyError to 404, and its ValueError or the disk's refusal to 409."""
     try:
         return await op
     except KeyError as e:
         raise GitSyncError(f"{kind} {e.args[0]!r} not found", status=404) from e
     except ValueError as e:
         raise GitSyncError(str(e), status=409) from e
+    except OSError as e:  # a folder that cannot be written: say why, not a bare 500
+        raise GitSyncError(f"cannot change the {kind}'s files: {e.strerror or e}", status=409) from e
 
 
 async def _ready(ws: WorkspaceRec) -> None:
