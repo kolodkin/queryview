@@ -245,7 +245,7 @@ export function GraphView({
         {kinds.length > 0 && (
           <ul
             data-testid="qv-graph-legend"
-            className="max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-xs text-slate-200"
+            className="pointer-events-auto max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-xs text-slate-200"
           >
             {kinds.map((l) => (
               <li key={l} className="flex items-center gap-1.5">
