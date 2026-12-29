@@ -118,8 +118,11 @@ function adopt(next: SessionState): SessionState {
   const ui = { ...(next.ui ?? {}) }
   for (const [view, changes] of Object.entries(pending.ui ?? {}))
     ui[view] = { ...ui[view], ...changes }
-  state = { ...next, ui }
+  const first = !state
+  // Row fields are only still queued when patchSession ran before there was a session.
+  state = { ...next, ...pending, ui }
   tabWrite(SESSION_KEY, state.id)
+  if (first) void flushPatches()
   for (const f of rowListeners) f(state)
   return state
 }
@@ -253,9 +256,10 @@ async function sendPatch(
 export async function flushPatches(): Promise<void> {
   clearTimeout(timer)
   const sid = state?.id
+  if (!sid) return // no session yet: the queue waits for the first row
   const body = pending
   pending = {}
-  if (!sid || taken || Object.keys(body).length === 0) return
+  if (taken || Object.keys(body).length === 0) return
   const gen = localGen
   try {
     const data = await sendPatch(sid, body)
@@ -297,9 +301,10 @@ export function patchView(view: string, changes: Record<string, unknown>): void 
 // Row fields are discrete acts — a navigation, a workspace switch —
 // so they flush at once rather than queueing.
 export function patchSession(changes: SessionPatch): Promise<void> {
+  pending = { ...pending, ...changes }
+  // Before attach answers (a workspace picked while the page loads): kept for the first row.
   if (!state) return Promise.resolve()
   state = { ...state, ...changes } as SessionState
-  pending = { ...pending, ...changes }
   localGen++
   return flushPatches()
 }

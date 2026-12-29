@@ -80,6 +80,9 @@ a remembered preference, never your work in the live tab.
 - A failed write never surfaces as an error. <!-- req: session, store, lost write -->
 - A reply to an older write, or to one for a session the tab has left, is dropped, so it
   cannot undo a newer switch. <!-- req: session, store, late reply -->
+- A change made before the tab's session is known, such as a workspace picked while the
+  page loads, is kept and written once the session attaches.
+  <!-- req: session, store, early -->
 - `pagehide` sends what is still pending with the release, and the server saves it
   before freeing the claim. <!-- req: session, store, release -->
 

@@ -118,6 +118,8 @@ version, anything else the patch version.
 
 - Sessions: a tab duplicated, or opened on a named session, right after a
   reload no longer takes the reloaded tab's session.
+- A workspace picked while the page is still loading is kept, not reset to the
+  session's previous one.
 - Explorer: picking a row on a remote Postgres no longer takes a round trip
   per foreign key: every linked row comes back in one statement.
 - A page picked in the nav just as the app finished opening is kept, not
