@@ -762,7 +762,15 @@ function Shell() {
               />
             }
           />
-          <Route path="/explorer" element={<ExplorerView connection={connection} />} />
+          <Route
+            path="/explorer"
+            element={
+              <ExplorerView
+                connection={connection}
+                onSelectDatabase={(db) => void switchDatabase(db)}
+              />
+            }
+          />
           <Route
             path="/dashboard"
             element={

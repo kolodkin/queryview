@@ -37,7 +37,7 @@ import {
 } from './explorerSettings'
 import { NumberInput } from './NumberInput'
 import { useNumberSetting } from './useNumberSetting'
-import { isFolderNav } from './folderNav'
+import { PARENT, childFolders, folderLabel, isFolderNav, parentFolder } from './folderNav'
 import { apiFetch, postJson } from './api'
 import { patchSession } from './session'
 import { WHERE_KEY, tabRead, tabWrite } from './tabStorage'
@@ -170,7 +170,13 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
   return { graph, onExplore, note, loading }
 }
 
-function ExplorerView({ connection }: { connection: Connection | null }) {
+function ExplorerView({
+  connection,
+  onSelectDatabase,
+}: {
+  connection: Connection | null
+  onSelectDatabase: (database: string) => void
+}) {
   const ready = isReady(connection)
   const scope = connectionKey(connection)
   const cypher = connection?.type === 'neo4j'
@@ -512,6 +518,17 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   )
   const tableProps = { columns, rows, types, shownIdx, testid: 'explorer-output', dimmed: busy }
 
+  // DuckDB folder mode: `..` and the subfolders, as in the pill menu.
+  const folderParent =
+    connection && isFolderNav(connection) ? parentFolder(connection.database ?? '.') : null
+  const folderRows =
+    connection && isFolderNav(connection)
+      ? [
+          ...(folderParent === null ? [] : [PARENT]),
+          ...childFolders(connection.databases, connection.database ?? '.'),
+        ]
+      : []
+
   if (!ready) {
     return (
       <div className="w-full max-w-md text-center">
@@ -579,6 +596,26 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
             More than {maxEntries} files: only the first {maxEntries} are listed, and *.ext entries
             read only those.
           </p>
+        )}
+        {folderRows.length > 0 && (
+          // Its own scroll, so many subfolders never push the files off screen.
+          <div
+            data-testid="explorer-folders"
+            className="mt-2 max-h-40 shrink-0 space-y-1 overflow-auto border-b border-white/10 pb-2"
+          >
+            {folderRows.map((f) => (
+              <button
+                key={f}
+                type="button"
+                data-testid="explorer-folder"
+                title={f}
+                onClick={() => onSelectDatabase(f === PARENT ? (folderParent ?? '.') : f)}
+                className="block w-full truncate rounded px-2 py-1.5 text-left text-sm text-slate-300 hover:bg-white/10"
+              >
+                {f === PARENT ? f : `${folderLabel(f)}/`}
+              </button>
+            ))}
+          </div>
         )}
         {tables.length > 0 && (
           <form

@@ -31,6 +31,7 @@ const names = (page: Page) => page.locator('[data-testid="explorer-table"] > spa
 // req: explorer, folder, files
 // req: explorer, folder, path
 // req: explorer, folder, glob
+// req: explorer, folder, sidebar
 test("folder connection navigates folders and browses files", async ({ page, seeds, shot }) => {
   const folder = await seeds.folder();
   await connectFolder(page, folder);
@@ -63,6 +64,16 @@ test("folder connection navigates folders and browses files", async ({ page, see
   await expect(options).toHaveText([".."]);
   await shot("folder picker in a subfolder: parent entry");
   await pickFolder(page, "..");
+  await expect(names(page)).toHaveText(["extra.csv", "items.csv", "*.csv"]);
+
+  // The sidebar walks the same folders: subfolders at the root, `..` below it.
+  const sideFolders = page.getByTestId("explorer-folder");
+  await expect(sideFolders).toHaveText(["sub/"]);
+  await sideFolders.click();
+  await expect(names(page)).toHaveText(["nested.csv.gz"]);
+  await expect(sideFolders).toHaveText([".."]);
+  await shot("sidebar folders in a subfolder: parent entry");
+  await sideFolders.click();
   await expect(names(page)).toHaveText(["extra.csv", "items.csv", "*.csv"]);
 
   // Union by name: the glob entry still browses, now across both files.
