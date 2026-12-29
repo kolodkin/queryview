@@ -142,8 +142,8 @@ at once cannot race:
   <!-- req: session, claim, stale -->
 - Releasing, or switching to another session, frees the claim at once.
   <!-- req: session, claim, released -->
-- A release from a page the tab has since reloaded frees nothing: a reload's beacon can
-  land after the new page's attach. Both name their page load in `page`.
+- The release a page beacons as it closes frees nothing once the tab has reloaded: a
+  reload's beacon can land after the new page's attach. Both name their page load in `page`.
   <!-- req: session, claim, late release -->
 - An unnamed session is never resumed, and is deleted, its in-memory connections too,
   once released and idle for 90 seconds. <!-- req: session, claim, swept -->
