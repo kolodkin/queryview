@@ -5,7 +5,9 @@ run_sql. Registry conformance and config validation are in test_contract."""
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
+import pytest
 from pymysql.constants import COMMAND, FIELD_TYPE
 from pymysql.err import OperationalError
 
@@ -20,7 +22,8 @@ from queryview.drivers.base import (
     TablesResult,
     TextResult,
 )
-from queryview.drivers.mysql import _CONV, MySqlConfig, MySqlDriver, _raw_connect
+from queryview.drivers.held import connections, owner
+from queryview.drivers.mysql import _CONV, MySqlConfig, MySqlDriver, _MyHeld, _raw_connect
 
 CFG = MySqlConfig("h", 3306, "u", "")
 
@@ -50,6 +53,8 @@ def _fake(monkeypatch, results):
                 raise log["close_error"]
 
     class _Conn:
+        closed, _reader = False, SimpleNamespace(at_eof=lambda: False)
+
         def thread_id(self):
             return 7
 
@@ -93,6 +98,7 @@ def test_run_query_builds_aliased_backtick_sql_and_decodes_json(monkeypatch):
     assert isinstance(csv, TextResult) and csv.text == 'id,doc\n1152921504606846976,"{""a"": 1.5}"'
 
 
+# req: explorer, tables, estimates, drivers, mysql
 def test_list_tables_reads_information_schema(monkeypatch):
     monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
     tables = [("items", 3, 16384, 0), ("v", None, None, 1)]
@@ -113,6 +119,9 @@ def test_run_sql_is_read_only_and_capped(monkeypatch):
     assert log["sql"] == ["SET SESSION TRANSACTION READ ONLY", "SHOW TABLES"]
 
 
+# req: scripts, mysql, cap, killed
+# req: scripts, errors, stop, drivers
+# req: scripts, rows, cap, drivers
 def test_execute_script_kills_a_capped_select_and_stops_at_the_first_error(monkeypatch):
     def results(sql):
         if "missing" in sql:
@@ -137,6 +146,7 @@ def test_execute_script_kills_a_capped_select_and_stops_at_the_first_error(monke
     assert "missing" in out[3].message and len(log["sql"]) == 5
 
 
+# req: scripts, mysql, cap, killed
 def test_a_killed_select_is_not_an_error(monkeypatch):
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)] * (SCRIPT_ROW_CAP + 1)))
     log["close_error"] = OperationalError(1317, "Query execution was interrupted")
@@ -148,6 +158,7 @@ def test_a_killed_select_is_not_an_error(monkeypatch):
     assert not out[0].ok and "Lost connection" in out[0].message
 
 
+# req: scripts, mysql, cap, transaction
 def test_a_capped_select_in_a_transaction_is_read_to_its_end(monkeypatch):
     # A `FOR UPDATE` in the script's transaction locks only the rows it reaches.
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)] * (SCRIPT_ROW_CAP + 1)))
@@ -156,6 +167,7 @@ def test_a_capped_select_in_a_transaction_is_read_to_its_end(monkeypatch):
     assert out[0].truncated and log["sql"] == ["SELECT id FROM t FOR UPDATE"] and log["drained"] == 1
 
 
+# req: scripts, mysql, cap, no kill
 def test_a_failed_kill_falls_back_to_reading_the_rest(monkeypatch):
     def results(sql):
         if sql.startswith("KILL"):
@@ -167,6 +179,7 @@ def test_a_failed_kill_falls_back_to_reading_the_rest(monkeypatch):
     assert out[0].ok and out[0].truncated and log["drained"] == 1
 
 
+# req: scripts, mysql, cap, call
 def test_a_capped_call_is_read_to_its_end(monkeypatch):
     # Only a read is killed: a procedure may still write after its first result.
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)] * (SCRIPT_ROW_CAP + 1)))
@@ -260,6 +273,7 @@ def test_time_and_bit_keep_their_values():
     assert _CONV[FIELD_TYPE.BIT](b"\x05") == 5
 
 
+# req: connect, add, named database, only
 def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
     log = _fake(monkeypatch, lambda sql: (ID, [(1,)]))
     cfg = MySqlConfig("h", 3306, "u", "", "sales_reporting")
@@ -267,7 +281,7 @@ def test_a_named_database_is_the_only_one_tested_and_listed(monkeypatch):
     assert log["database"] == "sales_reporting"
     r = asyncio.run(MySqlDriver().list_databases(cfg))
     assert r == DatabasesResult(["sales_reporting"], current="sales_reporting")
-    assert log["sql"] == ["SELECT 1"]  # no SHOW DATABASES
+    assert log["sql"] == ["SELECT 1", "SELECT 1"]  # the test, then the listing's own check: no SHOW DATABASES
 
 
 def test_a_saved_config_with_a_dropped_key_still_loads():
@@ -311,7 +325,7 @@ def _graph(monkeypatch, row=((1, "Ada"),), books=(("18446744073709551615", 18446
     return _fake(monkeypatch, results)
 
 
-# req: architecture/api/around
+# req: explorer, row graph, key, listed
 def test_mysql_list_tables_reports_keys_a_foreign_key_links(monkeypatch):
     _graph(monkeypatch)
     r = asyncio.run(MySqlDriver().list_tables(CFG, "shop"))
@@ -321,7 +335,11 @@ def test_mysql_list_tables_reports_keys_a_foreign_key_links(monkeypatch):
     assert "key" not in tables["events"] and "key" not in tables["tags"]  # a datetime key; no link
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, shape
+# req: explorer, row graph, around, node
+# req: explorer, row graph, around, relationship
+# req: explorer, row graph, around, values
+# req: explorer, row graph, around, quoted
 def test_mysql_around_returns_the_row_and_its_linked_rows_in_column_order(monkeypatch):
     log = _graph(monkeypatch)
     r = asyncio.run(MySqlDriver().around(CFG, "shop", '["authors","1"]', 300))
@@ -338,7 +356,8 @@ def test_mysql_around_returns_the_row_and_its_linked_rows_in_column_order(monkey
     assert any(s.endswith("LIMIT 300") for s in log["sql"] if "JOIN `books`" in s)
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, quoted
+# req: explorer, row graph, around, refused
 def test_mysql_around_quotes_identifiers_and_finds_no_missing_row(monkeypatch):
     log = _graph(monkeypatch, row=())
     r = asyncio.run(MySqlDriver().around(CFG, "shop", '["authors","9"]', 300))
@@ -346,7 +365,7 @@ def test_mysql_around_quotes_identifiers_and_finds_no_missing_row(monkeypatch):
     assert any("FROM `authors` t WHERE t.`id` =" in s for s in log["sql"])
 
 
-# req: architecture/api/around
+# req: explorer, row graph, around, refused
 def test_mysql_around_rejects_an_unusable_id_before_fetching(monkeypatch):
     for bad, message in (("nope", "invalid node id"), ('["events","x"]', "no such table or key")):
         log = _graph(monkeypatch)
@@ -355,7 +374,7 @@ def test_mysql_around_rejects_an_unusable_id_before_fetching(monkeypatch):
         assert not any(s.startswith("SELECT t.*") for s in log["sql"])
 
 
-# req: architecture/api/linked
+# req: explorer, row graph, linked, page
 def test_mysql_linked_asks_once_for_the_page(monkeypatch):
     log = _graph(monkeypatch)
     r = asyncio.run(MySqlDriver().linked(CFG, "shop", ['["authors","1"]', '["authors","2"]']))
@@ -364,7 +383,7 @@ def test_mysql_linked_asks_once_for_the_page(monkeypatch):
     assert "VALUES ROW(CAST(_utf8mb4 X'31' AS SIGNED)), ROW(CAST(_utf8mb4 X'32' AS SIGNED))" in sql
 
 
-# req: architecture/api/catalog-cache
+# req: explorer, row graph, catalog
 def test_mysql_reads_the_catalog_once_until_the_table_list_reloads(monkeypatch):
     log = _graph(monkeypatch)
     d = MySqlDriver()
@@ -373,3 +392,76 @@ def test_mysql_reads_the_catalog_once_until_the_table_list_reloads(monkeypatch):
     assert sum("CONSTRAINT_NAME = 'PRIMARY'" in s for s in log["sql"]) == 1
     asyncio.run(d.list_tables(CFG, "shop"))
     assert sum("CONSTRAINT_NAME = 'PRIMARY'" in s for s in log["sql"]) == 2
+
+
+# req: connect, held, reused
+# req: connect, held, separate
+def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkeypatch):
+    log = _fake(monkeypatch, lambda sql: None if sql.startswith("SET") else (ID, [(1,)]))
+    resets = []
+
+    async def reset(self, conn):
+        resets.append(self.timeout)
+
+    monkeypatch.setattr(_MyHeld, "reset", reset)
+
+    async def go():
+        owner.set("s1")
+        for _ in range(2):
+            await MySqlDriver().run_query(CFG, "SELECT 1", "shop", 10, 0, None)
+            await MySqlDriver().execute_script(CFG, "SELECT 1", "shop")
+            await asyncio.gather(*connections._tasks)  # the reset, then back to idle
+        opened = list(log["timeouts"])
+        await connections.close_all()
+        return opened
+
+    assert asyncio.run(go()) == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
+    assert resets == [30, SCRIPT_TIMEOUT_SECONDS] * 2
+
+
+# req: connect, held, reset
+# req: connect, held, closed, reset
+# req: connect, held, mysql, no database
+def test_a_reset_restores_the_connection_and_refuses_one_with_an_unread_result():
+    sent = []
+
+    class _Conn:
+        _result: SimpleNamespace | None = None
+
+        async def _execute_command(self, command, payload):
+            sent.append(command)
+
+        async def _read_ok_packet(self):
+            pass
+
+        async def _read_packet(self):
+            pass
+
+        async def autocommit(self, on):
+            sent.append(("autocommit", on))
+
+        async def set_charset(self, name):
+            sent.append(name)
+
+        async def select_db(self, name):
+            sent.append(name)
+
+        async def query(self, sql):
+            sent.append(sql)
+
+    conn = _Conn()
+    shop = _MyHeld(CFG, "shop", 30, write=True)
+    asyncio.run(shop.reset(conn))
+    assert sent == [
+        0x1F,  # COM_RESET_CONNECTION: transaction, temporary tables, settings
+        ("autocommit", True),
+        "utf8mb4",  # the reset dropped it
+        "shop",  # a script's USE may have left another
+        COMMAND.COM_SET_OPTION,  # one statement a call, still
+        "SET SESSION max_execution_time = 30000",
+    ]
+    conn._result = SimpleNamespace(unbuffered_active=True)
+    with pytest.raises(RuntimeError):  # closed instead of drained
+        asyncio.run(shop.reset(conn))
+    with pytest.raises(RuntimeError):  # opened on no database: never held
+        asyncio.run(_MyHeld(CFG, None, 30, write=True).reset(_Conn()))

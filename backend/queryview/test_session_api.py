@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from queryview.conftest import app
 
 
-# req: architecture/sessions/attach
+# req: session, claim, attach, new
 def test_attach_creates_a_session_and_returns_it():
     client = TestClient(app)
     r = client.post("/api/sessions/attach", json={"tab": "tab-http-1"})
@@ -18,14 +18,14 @@ def test_attach_creates_a_session_and_returns_it():
     assert body["session"]["id"]
 
 
-# req: architecture/sessions/attach
+# req: session, claim, attach, tab token
 def test_attach_requires_a_tab_token():
     client = TestClient(app)
     r = client.post("/api/sessions/attach", json={})
     assert r.status_code == 400
 
 
-# req: architecture/sessions/attach
+# req: session, claim, attach, new
 def test_attach_starts_a_new_session_when_the_last_named_one_is_held():
     client = TestClient(app)
     ids = []
@@ -40,7 +40,7 @@ def test_attach_starts_a_new_session_when_the_last_named_one_is_held():
     assert fresh["pinned"] is False
 
 
-# req: architecture/api/session-scoped-api
+# req: session, api, patch
 def test_patch_and_read_back_through_the_header():
     client = TestClient(app)
     sid = client.post("/api/sessions/attach", json={"tab": "tab-http-2"}).json()["session"]["id"]
@@ -51,6 +51,7 @@ def test_patch_and_read_back_through_the_header():
     assert any(row["id"] == sid for row in listed)
 
 
+# req: session, name, reserved, own
 def test_patch_refuses_an_ordinal_label():
     client = TestClient(app)
     sid = client.post("/api/sessions/attach", json={"tab": "tab-http-7"}).json()["session"]["id"]
@@ -59,6 +60,7 @@ def test_patch_refuses_an_ordinal_label():
     assert "reserved" in r.json()["message"]
 
 
+# req: session, switch, delete, refused
 def test_delete_refuses_a_held_session():
     client = TestClient(app)
     sid = client.post("/api/sessions/attach", json={"tab": "tab-http-3"}).json()["session"]["id"]
@@ -66,7 +68,7 @@ def test_delete_refuses_a_held_session():
     assert r.status_code == 409
 
 
-# req: architecture/sessions/release-then-attach
+# req: session, claim, attach, named
 def test_release_frees_the_claim_so_the_next_tab_resumes_it():
     client = TestClient(app)
     sid = client.post("/api/sessions/attach", json={"tab": "tab-http-4"}).json()["session"]["id"]
@@ -77,7 +79,7 @@ def test_release_frees_the_claim_so_the_next_tab_resumes_it():
     assert again["session"]["id"] == sid
 
 
-# req: architecture/sessions/release-then-attach
+# req: session, store, release
 def test_release_applies_the_state_the_tab_had_not_flushed():
     """A reload fires pagehide inside the client's debounce window, so the
     beacon carries the pending patch and it must not be lost."""
@@ -95,7 +97,8 @@ def test_release_applies_the_state_the_tab_had_not_flushed():
     assert resumed["ui"]["explorer"]["sidebarWidth"] == 376
 
 
-# req: architecture/sessions/lapsed-claim-409
+# req: session, claim, taken
+# req: session, claim, forced
 def test_a_heartbeat_on_a_taken_session_is_409_and_force_takes_it_back():
     client = TestClient(app)
     sid = client.post("/api/sessions/attach", json={"tab": "tab-http-6"}).json()["session"]["id"]

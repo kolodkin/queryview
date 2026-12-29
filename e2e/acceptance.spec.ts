@@ -29,7 +29,8 @@ import {
 } from "./fixtures";
 
 
-// req: user_guide/connect/add-connection
+// req: connect, add, form
+// req: connect, add, saved
 for (const c of CASES) {
   test(`a new connection is saved [${c.id}]`, async ({ page, seeds, baseURL }) => {
     const seed = await seeds[c.seed]();
@@ -54,7 +55,16 @@ for (const c of CASES) {
   });
 }
 
-// req: user_guide/connect/open-database
+// req: connect, open, pick
+// req: connect, open, ready
+// req: connect, open, again
+// req: connect, open, active
+// req: connect, open, switch
+// req: connect, open, back
+// req: connect, open, parameter
+// req: connect, add, back
+// req: session, remember, connection
+// req: app, landing, connected
 test("connect, pick a database, find it reconnected after a reload", async ({ page }) => {
   // loads the app and shows the heading
   await openConnect(page);
@@ -139,7 +149,10 @@ test("connect, pick a database, find it reconnected after a reload", async ({ pa
   await expect(page.getByTestId("connection-status")).toContainText("· system");
 });
 
-// req: user_guide/query/run-sql
+// req: query, run
+// req: query, paging, step
+// req: query, columns, pick
+// req: query, csv, page
 test("run SQL, pick columns, page and download CSV", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items ORDER BY id");
@@ -175,7 +188,10 @@ test("run SQL, pick columns, page and download CSV", async ({ duckPage: page }) 
   expect(csv).not.toContain("alpha");
 });
 
-// req: user_guide/scripts/run-script
+// req: scripts, run, as written
+// req: scripts, errors, stop
+// req: scripts, errors, applied
+// req: scripts, errors, named
 test("a script runs its writes and stops at the first error", async ({ page, seeds }) => {
   const seed = await seeds.duckdb();
   const table = `qv_accept_${uid()}`;
@@ -207,7 +223,12 @@ test("a script runs its writes and stops at the first error", async ({ page, see
   }
 });
 
-// req: user_guide/explorer/browse-tables
+// req: explorer, tables, listed
+// req: explorer, tables, estimates
+// req: explorer, rows, open
+// req: explorer, rows, fields
+// req: explorer, rows, order
+// req: explorer, rows, pages
 for (const c of CASES) {
   test(`explorer browse, order, fields, paginate [${c.id}]`, async ({ page, seeds, shot }) => {
     await connect(page, c, await seeds[c.seed]());
@@ -272,7 +293,7 @@ for (const c of CASES) {
   });
 }
 
-// req: user_guide/dashboard/live-dashboard
+// req: dashboard, open, live
 test("a saved dashboard shows its data as it is now", async ({ page, seeds, baseURL }) => {
   await seeds.testDb();
   const table = `${chDb()}.live_${uid()}`;
@@ -297,7 +318,11 @@ test("a saved dashboard shows its data as it is now", async ({ page, seeds, base
   }
 });
 
-// req: user_guide/gitsync/workspace-git, user_guide/gitsync/restore-ui, user_guide/gitsync/not-in-git
+// req: gitsync, commit, dashboard
+// req: gitsync, restore, list
+// req: gitsync, restore, pick
+// req: gitsync, restore, current
+// req: gitsync, status, not in git
 test("git save and restore dashboard round trip", async ({ page, baseURL, seeds, shot }) => {
   test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
   // Unique per attempt: a CI retry shares the remote, which keeps the first
@@ -343,7 +368,8 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   await expect(rows.first()).not.toHaveAttribute("aria-current");
 });
 
-// req: user_guide/export_import/yaml-export-import, user_guide/export_import/ui
+// req: export, dashboard
+// req: export, dashboard, import
 test("dashboard export import round trip", async ({ page, baseURL, shot }, testInfo) => {
   // Download a dashboard as YAML from the UI, drift the stored copy, then
   // import the downloaded file back and verify it overwrote the drift.
@@ -374,7 +400,13 @@ test("dashboard export import round trip", async ({ page, baseURL, shot }, testI
   expect(body.queries).toEqual({ q: "SELECT 1" });
 });
 
-// req: user_guide/mcp/agent-drives, user_guide/mcp/arming, user_guide/mcp/toast, user_guide/scripts/agent-push, user_guide/query/edit-lock
+// req: scripts, agent, push
+// req: scripts, agent, typing
+// req: mcp, arm, prompt
+// req: mcp, arm, disarm
+// req: mcp, toast, gone
+// req: mcp, toast, held
+// req: mcp, toast, close
 test("mcp push_script fills and runs the scripts editor", async ({ page, context, seeds, baseURL, shot }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await connect(page, DUCK, await seeds.duckdb());
@@ -432,7 +464,9 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   expect(lost.ok).toBe(false);
 });
 
-// req: user_guide/dashboard/dashboard-many-connections, user_guide/dashboard_authoring/federated, user_guide/queryview/federated-pill
+// req: dashboard, federated, side by side
+// req: dashboard, federated, pill
+// req: dashboard, federated, leaving
 test("one dashboard shows ClickHouse and Postgres side by side", async ({ page, seeds, baseURL }) => {
   await connect(page, CH, await seeds.testDb());
   const pg = await savePostgresMarks(baseURL, seeds);
@@ -472,7 +506,10 @@ test("one dashboard shows ClickHouse and Postgres side by side", async ({ page, 
   }
 });
 
-// req: user_guide/hooks/write-hook, user_guide/hooks/hook-value
+// req: hooks, write, run now
+// req: hooks, write, save
+// req: hooks, schedule
+// req: hooks, value
 test("a hook written on the page reaches a dashboard", async ({ page, seeds, baseURL }) => {
   const name = `e2e_${uid(6)}`;
   await page.goto("/hooks");

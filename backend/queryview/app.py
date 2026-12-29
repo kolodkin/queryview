@@ -19,7 +19,18 @@ from fastapi.responses import (
     StreamingResponse,
 )
 
-from . import gitsync, hook_run, hook_schedule, hooks, remote, saved_scripts, sessions, workspaces, yamlio
+from . import (
+    env_connections,
+    gitsync,
+    hook_run,
+    hook_schedule,
+    hooks,
+    remote,
+    saved_scripts,
+    sessions,
+    workspaces,
+    yamlio,
+)
 from .connect import (
     _ensure_schema,
     around,
@@ -66,8 +77,8 @@ from .dashboard_queries import (
 )
 from .dashboards import get_dashboard, list_dashboards
 from .drivers import DRIVERS
-from .drivers.base import Err, page_cursor
-from .drivers.clickhouse import close_client
+from .drivers.base import Err, close_client, page_cursor
+from .drivers.held import connections
 from .mcp_server import mcp
 from .serving import serve_static
 from .strict import refusal
@@ -96,6 +107,7 @@ def _status_error(
 async def lifespan(app: FastAPI):
     # Schema to head before serving any request (single-process, no lock needed).
     await _ensure_schema()
+    await env_connections.register(os.environ)
     # A mounted sub-app's lifespan isn't run by the parent, so run the MCP session
     # manager here. streamable_http_app() (at mount, in create_app) initializes
     # mcp.session_manager before this runs.
@@ -108,6 +120,7 @@ async def lifespan(app: FastAPI):
             with suppress(asyncio.CancelledError):
                 await schedule
             await close_client()
+            await connections.close_all()
 
 
 # Every route, registered once at import; create_app() puts them on an app.
@@ -441,7 +454,7 @@ async def _with_params(
 
 async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple[Target, str] | JSONResponse:
     """A federated widget's query: the target its `connection` and `database`
-    name (docs/architecture/dashboards.md — "Which connection, which database")
+    name (docs/specs/dashboard.md — "Which connection, which database")
     and the SQL with any `values` substituted, or the failed response. A false
     `when` fails it before the connection is looked up."""
     values = await _widget_values(request, b) if "params" in b else {}
@@ -794,7 +807,7 @@ async def dashboards_delete(name: str, request: Request):
     return await _gitsync_json(gitsync.delete(ws, name))
 
 
-# --- Hooks (docs/architecture/hooks.md) ----------------------------------------------
+# --- Hooks (docs/specs/hooks.md) ----------------------------------------------
 
 
 def _with_last_run(h: dict[str, Any], workspace_id: int) -> dict[str, Any]:
@@ -871,7 +884,7 @@ async def hooks_delete(name: str, request: Request):
     return await _gitsync_json(gitsync.delete_hook(ws, name))
 
 
-# --- Saved scripts (docs/architecture/api.md#saved-scripts) ---------------------------
+# --- Saved scripts (docs/specs/scripts.md#saved-scripts) ---------------------------
 
 
 @router.get("/api/scripts")

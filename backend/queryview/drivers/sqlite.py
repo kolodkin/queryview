@@ -1,7 +1,7 @@
 """SQLite driver (aiosqlite). Short-lived connections per request, like
 Postgres; the config is a file path and there is no database picker.
 
-Rows as a graph (docs/architecture/api.md, "Rows as a graph"): keys come from
+Rows as a graph (docs/specs/explorer.md, "Rows as a graph"): keys come from
 `pragma_table_info` and `pragma_foreign_key_list`; key values are bound as
 text, which a column's own affinity turns back into its type."""
 

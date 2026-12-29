@@ -16,7 +16,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 // The pill a federated dashboard shows in place of the session's connection
 // (docs/user_guide/queryview.md): its connections, and per connection the last
 // run's status. Before the first reply it has the names alone. Without
-// `onUnlock` (the viewer server) a locked row offers no Unlock. `children` is
+// `onUnlock` a locked row offers no Unlock. `children` is
 // the dialog an Unlock opened: inside the pill, so a press in it keeps the list open.
 export function FederatedPill({
   connections,

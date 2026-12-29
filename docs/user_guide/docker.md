@@ -53,6 +53,21 @@ docker run -d --name queryview \
   ghcr.io/kolodkin/queryview:latest
 ```
 
+## Connections from the environment
+
+Pass [environment connections](./connect.md#environment-connections) like any other
+variable. A database on your machine is `host.docker.internal`, as above:
+
+```bash
+docker run ... \
+  -e QV_CONNECTION_0_NAME=warehouse -e QV_CONNECTION_0_TYPE=clickhouse \
+  -e QV_CONNECTION_0_HOST=host.docker.internal -e QV_CONNECTION_0_PORT=8123 \
+  -e QV_CONNECTION_0_USERNAME=reader -e QV_CONNECTION_0_PASSWORD=... ...
+```
+
+A file written by [`queryview export-env`](./creds.md#exporting-connections) is not a
+`--env-file`: its values are quoted.
+
 ## Hooks
 
 A [hook](./hooks.md) reads none of the container's environment and fetches

@@ -2,14 +2,23 @@
 // knows the passphrase keeps working, the agent is refused on every path, and a
 // lock survives a reload but asks again in a fresh tab
 // (docs/user_guide/connect.md#locked-connections).
-import { copyFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import {
   AGENT_DIR,
+  CH,
+  CH_HOST,
+  CH_PASSWORD,
+  CH_PORT,
+  CH_USER,
   DUCK,
   api,
   armRemote,
+  caseById,
+  chDb,
+  chExec,
   connCard as card,
   connect,
   expect,
@@ -18,6 +27,7 @@ import {
   openNewQuery,
   startNewConnection,
   sessionId,
+  startApp,
   executeSql,
   test,
   uid,
@@ -31,7 +41,7 @@ async function answerPrompt(page: Page, passphrase: string): Promise<void> {
   await page.getByTestId("passphrase-submit").click();
 }
 
-// req: user_guide/connect/save-session-connection
+// req: connect, session only, save
 test("Save keeps a session connection as a saved one", async ({ page, seeds, baseURL }) => {
   const seed = await seeds.duckdb();
   await connect(page, DUCK, seed);
@@ -54,6 +64,8 @@ test("Save keeps a session connection as a saved one", async ({ page, seeds, bas
   }
 });
 
+// req: connect, edit, form
+// req: connect, edit, saved
 test("edit reopens the form on the saved values", async ({ page, seeds }) => {
   const seed = await seeds.duckdb();
   await connect(page, DUCK, seed);
@@ -75,7 +87,7 @@ test("edit reopens the form on the saved values", async ({ page, seeds }) => {
   await expect(card(page, DUCK.id)).toHaveCount(1);
 });
 
-// req: user_guide/connect/read-only
+// req: connect, read only, saved
 test("read-only is saved with the connection and can be switched off", async ({ duckPage: page }) => {
   const reopen = async () => {
     await openConnect(page);
@@ -100,6 +112,7 @@ test("read-only is saved with the connection and can be switched off", async ({ 
   await expect(page.getByTestId("conn-read-only")).not.toBeChecked();
 });
 
+// req: connect, delete, confirm
 test("delete drops the card and disconnects", async ({ duckPage: page }) => {
   await openConnect(page);
   page.once("dialog", (d) => d.dismiss());
@@ -111,6 +124,10 @@ test("delete drops the card and disconnects", async ({ duckPage: page }) => {
   await expect(page.getByTestId("connection-status")).toHaveCount(0);
 });
 
+// req: connect, lock, card
+// req: connect, lock, edit
+// req: connect, lock, delete
+// req: connect, lock, asks
 test("a locked connection edits and deletes with its passphrase", async ({ duckPage: page }) => {
   await openConnect(page);
   const c = card(page, DUCK.id);
@@ -140,7 +157,12 @@ test("a locked connection edits and deletes with its passphrase", async ({ duckP
   await expect(c).toHaveCount(0);
 });
 
-// req: user_guide/connect/locked-hidden-from-agent, user_guide/creds/locked-until-unlocked
+// req: connect, lock, card
+// req: connect, lock, agent
+// req: connect, lock, rest
+// req: connect, lock, tab
+// req: connect, lock, asks
+// req: connect, lock, remove
 test("locked connection keeps the agent out", async ({ duckPage: page, baseURL }) => {
   const sessionId = await armRemote(page);
   const mcp = (tool: string, args: Record<string, unknown>) => mcpCall(baseURL!, tool, { session_id: sessionId, ...args });
@@ -200,12 +222,14 @@ test("locked connection keeps the agent out", async ({ duckPage: page, baseURL }
   expect((await mcp("run_query", { query: "SELECT 1" })).ok).toBeTruthy();
 });
 
-// req: user_guide/connect/agent-file-paths, user_guide/connect/agent-connections
-test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", async ({ context, seeds, baseURL }) => {
+// req: connect, files, paths
+// req: connect, agent, add
+// req: connect, agent, use
+test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", async ({ page, context, seeds, baseURL }, testInfo) => {
   test.skip(Boolean(process.env.BASE_URL), "needs a backend this suite starts, which sets AGENT_FILE_PATHS");
-  const outside = await seeds.duckdb();
+  const outside = testInfo.outputPath("outside.duckdb");
   const inside = join(AGENT_DIR, `sales-${uid()}.duckdb`);
-  copyFileSync(outside, inside);
+  for (const path of [outside, inside]) copyFileSync(await seeds.duckdb(), path);
   try {
     const name = `agent-duck-${uid()}`;
     const add = (path: string) => mcpCall(baseURL!, "add_connection", { name, type: "duckdb", config: { path } });
@@ -217,12 +241,20 @@ test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", as
     const tab = await context.newPage();
     await tab.goto(made.url as string);
     await expect(tab.getByTestId("explorer-output")).toContainText("gamma");
+    // The user's own tab on the outside file: arming it does not hand the file over.
+    await connect(page, DUCK, outside);
+    const session_id = await armRemote(page);
+    const refused = { ok: false, message: expect.stringContaining("AGENT_FILE_PATHS") };
+    expect(await mcpCall(baseURL!, "run_query", { session_id, query: "SELECT * FROM items" })).toEqual(refused);
+    expect(await mcpCall(baseURL!, "run_script", { session_id, script: "DROP TABLE items" })).toEqual(refused);
   } finally {
     rmSync(inside, { force: true });
   }
 });
 
-// req: user_guide/connect/link-fills-form
+// req: connect, link, fills
+// req: connect, link, host
+// req: connect, link, spent
 test("a link fills the new-connection form, leaving host and password to type", async ({ page }) => {
   const name = `linked-${uid()}`;
   const typed = "host=db.example.internal&password=x"; // never read from a link
@@ -235,9 +267,14 @@ test("a link fills the new-connection form, leaving host and password to type", 
   await expect(page.getByTestId("pg-password")).toHaveValue("");
   // The link is spent once read: a reload shows the cards, not the form again.
   await expect(page).toHaveURL(/\/connect$/);
+
+  await page.goto("/connect?new=clickhouse&database=sales_reporting");
+  await expect(page.getByTestId("ch-database")).toHaveValue("sales_reporting");
+  await page.goto("/connect?new=duckdb&path=/data/sales.duckdb");
+  await expect(page.getByTestId("duck-path")).toHaveValue("/data/sales.duckdb");
 });
 
-// req: user_guide/connect/replace-asks
+// req: connect, add, replace
 test("a new connection under a saved name asks before replacing it", async ({ page, seeds }) => {
   const name = `taken-${uid()}`;
   const path = await seeds.duckdb();
@@ -265,4 +302,196 @@ test("a new connection under a saved name asks before replacing it", async ({ pa
   page.once("dialog", (d) => d.accept());
   await page.getByTestId("duck-connect").click();
   await expect(page.getByTestId("duckdb-form")).toHaveCount(0);
+});
+
+// req: connect, add, test
+// req: connect, add, back
+test("Test connection and the way back save nothing", async ({ page, seeds }) => {
+  const name = `tested-${uid()}`;
+  await openConnect(page);
+  await startNewConnection(page, "duckdb");
+  await page.getByTestId("duck-name").fill(name);
+  await page.getByTestId("duck-path").fill(await seeds.duckdb());
+  await page.getByTestId("duck-test").click();
+  await expect(page.getByTestId("duck-result")).toHaveAttribute("data-ok", "true");
+  await page.getByTestId("form-back").click();
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.getByTestId("new-conn-duckdb").or(page.getByTestId("new-menu-toggle")).first()).toBeVisible();
+  await expect(card(page, name)).toHaveCount(0);
+  await expect(page.getByTestId("connection-status")).toHaveCount(0);
+});
+
+// req: connect, drivers, sqlite
+// req: connect, drivers, file
+test("sqlite wants an existing file, and opens it without a picker", async ({ page, seeds }, testInfo) => {
+  const missing = testInfo.outputPath("missing.db");
+  await openConnect(page);
+  await startNewConnection(page, "sqlite");
+  await page.getByTestId("sq-name").fill(`lite-${uid()}`);
+  const result = page.getByTestId("sq-result");
+  await page.getByTestId("sq-path").fill(":memory:");
+  await page.getByTestId("sq-connect").click();
+  await expect(result).toContainText("in-memory SQLite isn't supported");
+  await page.getByTestId("sq-path").fill(missing);
+  await page.getByTestId("sq-test").click();
+  await expect(result).toContainText("unable to open");
+  expect(existsSync(missing)).toBe(false);
+  await page.getByTestId("sq-path").fill(await seeds.sqlite());
+  await page.getByTestId("sq-connect").click();
+  await page.waitForURL("**/explorer");
+  await expect(page.getByTestId("db-picker")).toHaveCount(0);
+});
+
+// req: connect, open, failed
+test("a card that fails to open says why under the cards", async ({ page, seeds, baseURL }) => {
+  await seeds.testDb();
+  const name = `gone-${uid()}`;
+  const database = `${chDb()}_gone`;
+  await chExec(`CREATE DATABASE IF NOT EXISTS ${database}`);
+  try {
+    await openConnect(page);
+    const config = { host: CH_HOST, port: CH_PORT, username: CH_USER, password: CH_PASSWORD, database };
+    const headers = { "X-QV-Session": `other-${uid()}` };
+    const made = await api(`${baseURL}/api/db/connect`, { json: { type: "clickhouse", name, ...config }, headers });
+    expect(made.body.ok, made.body.message).toBe(true);
+    await page.reload({ waitUntil: "networkidle" });
+    await chExec(`DROP DATABASE ${database}`);
+    await card(page, name).click();
+    await expect(page.getByTestId("connect-error")).toContainText(database);
+  } finally {
+    await chExec(`DROP DATABASE IF EXISTS ${database}`);
+    await api(`${baseURL}/api/db/connections`, { method: "DELETE", json: { name }, ok: false });
+  }
+});
+
+// req: connect, session only, add
+test("a session-only connection is this session's alone", async ({ page, seeds, baseURL }) => {
+  const name = `mine-${uid()}`;
+  await openConnect(page);
+  await startNewConnection(page, "duckdb");
+  await page.getByTestId("duck-name").fill(name);
+  await page.getByTestId("duck-path").fill(await seeds.duckdb());
+  await page.getByTestId("conn-session-only").check();
+  await page.getByTestId("duck-connect").click();
+  await page.waitForURL("**/explorer");
+  const names = async (sid: string) => {
+    const r = await api(`${baseURL}/api/db/connections`, { headers: { "X-QV-Session": sid } });
+    return r.body.connections.map((c: { name: string }) => c.name);
+  };
+  expect(await names(await sessionId(page))).toContain(name);
+  expect(await names(`other-${uid()}`)).not.toContain(name);
+});
+
+// req: connect, agent, badge
+// req: connect, agent, refresh
+// req: connect, agent, metadata
+test("the agent's connection appears on an armed tab, badged, without its credentials", async ({ page, seeds, baseURL }) => {
+  await connect(page, CH, await seeds.testDb());
+  await openConnect(page);
+  const sid = await armRemote(page);
+  const name = `agent-${uid()}`;
+  const config = { host: CH_HOST, port: Number(CH_PORT), username: CH_USER, password: CH_PASSWORD };
+  const mcp = (tool: string, args: Record<string, unknown>) => mcpCall(baseURL!, tool, args);
+  expect(await mcp("add_connection", { name, type: "clickhouse", config })).toMatchObject({ ok: true });
+  try {
+    await expect(card(page, name)).toContainText("agent");
+    await expect(card(page, CH.id)).not.toContainText("agent");
+    const { connections } = await mcp("list_connections", { session_id: sid });
+    expect(connections.map((c: { name: string }) => c.name)).toContain(name);
+    for (const c of connections)
+      for (const key of ["config", "host", "username", "password"]) expect(c).not.toHaveProperty(key);
+  } finally {
+    await mcp("remove_connection", { name });
+  }
+  await expect(card(page, name)).toHaveCount(0);
+});
+
+// req: connect, delete, sessions
+test("deleting a connection disconnects the other sessions on it", async ({ page, seeds, baseURL }) => {
+  const name = `shared-${uid()}`;
+  await openConnect(page);
+  const made = await api(`${baseURL}/api/sessions/select`, { json: { tab: uid() } });
+  const other = { "X-QV-Session": made.body.session.id as string };
+  await api(`${baseURL}/api/db/connect`, { json: { type: "duckdb", name, path: await seeds.duckdb() }, headers: other });
+  expect((await api(`${baseURL}/api/session`, { headers: other })).body.connected).toBe(true);
+  await page.reload({ waitUntil: "networkidle" });
+  page.once("dialog", (d) => d.accept());
+  await card(page, name).getByTestId("conn-delete").click();
+  await expect(card(page, name)).toHaveCount(0);
+  expect((await api(`${baseURL}/api/session`, { headers: other })).body.connected).toBe(false);
+});
+
+for (const c of [DUCK, caseById("sqlite")]) {
+  // req: query, files, duckdb
+  // req: query, files, sqlite
+  test(`a query reaches no file but its own [${c.id}]`, async ({ page, seeds, baseURL }, testInfo) => {
+    await connect(page, c, await seeds[c.seed]());
+    const session_id = await armRemote(page);
+    const other = testInfo.outputPath("other.db");
+    const attach = await mcpCall(baseURL!, "run_query", { session_id, query: `ATTACH '${other}' AS x` });
+    expect(attach.ok).toBe(false);
+    expect(existsSync(other)).toBe(false);
+    if (c !== DUCK) return;
+    const secret = testInfo.outputPath("secret.txt");
+    writeFileSync(secret, "top secret");
+    const read = await mcpCall(baseURL!, "run_query", { session_id, query: `SELECT * FROM read_text('${secret}')` });
+    expect(read).toMatchObject({ ok: false, message: expect.stringContaining("Permission") });
+  });
+}
+
+// --- Environment connections (docs/user_guide/connect.md#environment-connections) ---
+
+/** `QV_CONNECTION_<n>_*` for a DuckDB file connection named `name`. */
+const envConnection = (n: number, name: string, path: string) => ({
+  [`QV_CONNECTION_${n}_NAME`]: name,
+  [`QV_CONNECTION_${n}_TYPE`]: "duckdb",
+  [`QV_CONNECTION_${n}_PATH`]: path,
+});
+
+/** A page of its own on an app the test started: the `context` fixture's
+ * pages carry a session of the worker's app. */
+const pageOn = async (browser: Browser, url: string): Promise<Page> =>
+  (await browser.newContext({ baseURL: url })).newPage();
+
+// One start to save a connection, one on the variables: `dup` clashes with it, `from_env` does not.
+// req: connect, env, variables
+// req: connect, env, card
+// req: connect, env, clash
+test("Environment connections: an env badge and no controls, a warning on a clash", async ({ browser, seeds }) => {
+  const seed = await seeds.duckdb();
+  const dataDir = mkdtempSync(join(tmpdir(), "qv-e2e-env-"));
+  try {
+    const first = await startApp({}, dataDir);
+    try {
+      const page = await pageOn(browser, first.url);
+      await openConnect(page);
+      const headers = { "X-QV-Session": await sessionId(page) };
+      await api(`${first.url}/api/db/connect`, { json: { type: "duckdb", name: "dup", path: seed }, headers });
+      await page.context().close();
+    } finally {
+      await first.stop();
+    }
+    const second = await startApp({ ...envConnection(0, "dup", seed), ...envConnection(1, "from_env", seed) }, dataDir);
+    try {
+      const page = await pageOn(browser, second.url);
+      await openConnect(page);
+      await expect(card(page, "dup")).toHaveCount(1);
+      await expect(card(page, "dup").getByTestId("conn-env-badge")).toHaveCount(0);
+      await expect(card(page, "dup").getByTestId("conn-env-skipped")).toHaveAttribute(
+        "title",
+        "QV_CONNECTION_0_NAME has this name and was skipped; rename or delete one of them and restart",
+      );
+      const env = card(page, "from_env");
+      await expect(env.getByTestId("conn-env-badge")).toHaveText("env");
+      for (const control of ["conn-save", "conn-edit", "conn-lock", "conn-delete"])
+        await expect(env.getByTestId(control)).toHaveCount(0);
+      await env.click();
+      await expect(page.getByTestId("connection-status")).toContainText("from_env");
+      await page.context().close();
+    } finally {
+      await second.stop();
+    }
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
 });

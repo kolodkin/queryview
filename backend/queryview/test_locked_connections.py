@@ -48,6 +48,7 @@ def _connected(name: str, path: str = ":memory:") -> TestClient:
     return c
 
 
+# req: connect, lock, card, hash
 def test_hash_verifies_and_never_stores_the_passphrase():
     stored = _hash_passphrase("open sesame")
     assert "open sesame" not in stored
@@ -56,7 +57,8 @@ def test_hash_verifies_and_never_stores_the_passphrase():
     assert _hash_passphrase("x") != _hash_passphrase("x"), "a fresh salt per lock"
 
 
-# req: architecture/mcp/locked-refuses-both
+# req: connect, lock, card, hash
+# req: connect, lock, rest, routes
 def test_lock_keeps_the_locking_tab_working_and_shuts_out_everyone_else():
     c = _connected("lock-duck")
     # A space can't appear in base64, so the plaintext never hides in the hash by chance.
@@ -92,7 +94,8 @@ def test_lock_keeps_the_locking_tab_working_and_shuts_out_everyone_else():
     assert c.post("/api/db/query", json={"query": "SELECT 1"}).status_code == 403
 
 
-# req: architecture/mcp/locked-refuses-both
+# req: connect, lock, agent, tools
+# req: connect, lock, hidden, lists
 def test_mcp_tools_are_refused_on_a_locked_connection():
     c = _connected("lock-mcp-duck")
     assert c.post("/api/db/lock", json={"name": "lock-mcp-duck", "passphrase": "pw"}).json()["ok"]
@@ -117,7 +120,8 @@ def test_mcp_tools_are_refused_on_a_locked_connection():
     assert saved["pushed"] is False and saved["message"] == "connection is locked"
 
 
-# req: architecture/mcp/locked-refuses-both
+# req: connect, lock, agent, session info
+# req: connect, lock, agent, tools
 def test_a_locked_connection_tells_the_agent_nothing_about_itself(tmp_path):
     (tmp_path / "sub").mkdir()
     (tmp_path / "a.csv").write_text("id\n1\n")
@@ -136,6 +140,8 @@ def test_a_locked_connection_tells_the_agent_nothing_about_itself(tmp_path):
     assert _run(mcp_server.push_dashboard(sid, "<p>", {"q": "SELECT 1"}))["database"] is None
 
 
+# req: connect, lock, asks, token
+# req: connect, lock, guesses, backoff
 def test_unlock_takes_the_passphrase_and_opening_lands_locked(_no_backoff):
     c = _connected("lock-open-duck")
     assert c.post("/api/db/lock", json={"name": "lock-open-duck", "passphrase": "pw"}).json()["ok"]
@@ -165,8 +171,9 @@ def test_unlock_takes_the_passphrase_and_opening_lands_locked(_no_backoff):
     assert third.post("/api/db/query", json={"query": "SELECT 1"}).status_code == 403
 
 
+# req: connect, lock, asks, token
 def test_lock_refusals_and_removal():
-    c = _connected("lock-rm-duck")
+    c = _connected("lock-rm-duck", _agent_duck_config("lock-rm-duck").path)
     assert c.post("/api/db/lock", json={"name": "lock-rm-duck", "passphrase": ""}).status_code == 400
     assert c.post("/api/db/lock", json={"name": "lock-absent", "passphrase": "pw"}).status_code == 400
     assert c.post("/api/db/unlock", json={"name": "lock-rm-duck", "passphrase": "pw"}).status_code == 400
@@ -188,6 +195,7 @@ def test_lock_refusals_and_removal():
     assert c.post("/api/db/unlock", json={"name": "lock-rm-duck", "passphrase": "pw2"}).json()["ok"]
 
 
+# req: connect, lock, tab, restart
 def test_a_restart_forgets_tokens_but_not_the_lock():
     c = _connected("lock-restart-duck")
     r = c.post("/api/db/lock", json={"name": "lock-restart-duck", "passphrase": "pw"})
@@ -203,6 +211,7 @@ def test_a_restart_forgets_tokens_but_not_the_lock():
     assert c.post("/api/db/query", json={"query": "SELECT 1"}).json()["ok"]
 
 
+# req: connect, lock, card, others
 def test_lock_reaches_sessions_already_on_the_connection():
     c = _connected("lock-shared-duck")
     other = _client()
@@ -212,6 +221,7 @@ def test_lock_reaches_sessions_already_on_the_connection():
     assert _run(mcp_server.run_query(other.headers["X-QV-Session"], "SELECT 1"))["message"] == "connection is locked"
 
 
+# req: connect, lock, rest, routes
 def test_resaving_a_locked_connection_keeps_it_locked():
     c = _connected("lock-resave-duck")
     token = c.post("/api/db/lock", json={"name": "lock-resave-duck", "passphrase": "pw"}).json()["token"]
@@ -227,6 +237,7 @@ def test_resaving_a_locked_connection_keeps_it_locked():
     assert c.get("/api/session").json()["locked"] is True
 
 
+# req: connect, lock, asks, token
 def test_one_token_per_session_so_locking_another_connection_keeps_this_one_open():
     c = _connected("lock-tok-a")
     _connected("lock-tok-b")
@@ -234,6 +245,7 @@ def test_one_token_per_session_so_locking_another_connection_keeps_this_one_open
     assert c.post("/api/db/lock", json={"name": "lock-tok-b", "passphrase": "pw"}).json()["token"] == token
 
 
+# req: connect, edit, blank password, route
 def test_edit_reads_the_config_back_without_the_password_and_a_blank_one_keeps_it(monkeypatch):
     from queryview.drivers import DRIVERS
     from queryview.drivers.base import DatabasesResult
@@ -259,6 +271,7 @@ def test_edit_reads_the_config_back_without_the_password_and_a_blank_one_keeps_i
     assert c.get("/api/db/connections/nope").status_code == 404
 
 
+# req: connect, lock, rest, routes
 def test_a_locked_connection_hides_its_config_from_a_tab_without_the_token():
     c = _connected("edit-locked-duck")
     token = c.post("/api/db/lock", json={"name": "edit-locked-duck", "passphrase": "pw"}).json()["token"]
@@ -268,6 +281,7 @@ def test_a_locked_connection_hides_its_config_from_a_tab_without_the_token():
     assert c.get("/api/db/connections/edit-locked-duck").json()["config"] == {"path": ":memory:", "read_only": False}
 
 
+# req: connect, lock, rest, routes
 def test_delete_disconnects_every_session_on_it_and_a_locked_one_takes_the_passphrase():
     c = _connected("del-duck")
     other = _client()
@@ -300,6 +314,7 @@ def test_delete_drops_a_session_connection_of_this_session():
     assert "del-session-duck" not in {x["name"] for x in c.get("/api/db/connections").json()["connections"]}
 
 
+# req: connect, lock, hidden, lists
 def test_list_databases_leaves_out_locked_connections_even_when_unlocked():
     c = _connected("lock-list-duck")
     sid = c.headers["X-QV-Session"]
@@ -320,21 +335,30 @@ def test_list_databases_leaves_out_locked_connections_even_when_unlocked():
     assert _run(mcp_server.list_databases("no-such-session"))["ok"] is False
 
 
+# req: connect, agent, use, databases
+# req: connect, agent, use, databases failed
 def test_list_databases_reports_a_failing_connection_without_failing_the_rest(monkeypatch, tmp_path):
     monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path))  # reachable, so it is opened
     sid = _connected("list-fail-duck", str(tmp_path / "fail.duckdb")).headers["X-QV-Session"]
+    _connected("list-fine-duck", str(tmp_path / "fine.duckdb"))
+    list_databases = connect.DRIVERS["duckdb"].list_databases
 
     async def boom(config, limit=1000, current=None):
-        raise RuntimeError("server gone")
+        if config.path.endswith("fail.duckdb"):
+            raise RuntimeError("server gone")
+        return await list_databases(config, limit, current)
 
     monkeypatch.setattr(connect.DRIVERS["duckdb"], "list_databases", boom)
+    listed = {x["name"]: x for x in _run(mcp_server.list_databases(sid))["connections"]}
+    assert listed["list-fail-duck"]["error"] == "RuntimeError: server gone"
+    assert listed["list-fine-duck"]["reachable"] is True and "error" not in listed["list-fine-duck"]
     out = _run(mcp_server.list_databases(sid, "list-fail-duck"))
     assert out["connections"] == [
         {"name": "list-fail-duck", "type": "duckdb", "reachable": True, "error": "RuntimeError: server gone"}
     ]
 
 
-# req: architecture/dashboards/named-connection
+# req: dashboard, federated, lookup, locked
 def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
     _run(connect.delete_connection("", "warehouse", ""))
     owner = _connected("warehouse")
@@ -354,7 +378,8 @@ def test_a_dashboard_reaches_a_locked_connection_only_with_the_token():
         _run(connect.delete_connection("", "warehouse", "pw"))
 
 
-# req: architecture/mcp/locked-refuses-both
+# req: connect, lock, hidden, unknown
+# req: dashboard, agent, federated, unknown
 def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     sid = _run(sessions.create_session()).id
     _run(add_session_connection(sid, "lock-race-duck", _agent_duck_config("lock-race-duck"), "duckdb", "agent"))
@@ -373,7 +398,7 @@ def test_a_connection_locked_mid_run_reads_as_unknown_to_the_agent(monkeypatch):
     assert "locked" not in str(out)
 
 
-# req: architecture/hooks/host-query
+# req: hooks, query, locked
 def test_a_saved_target_of_a_locked_connection_is_refused_whoever_unlocked_it():
     c = _connected("lock-hook-duck")
     assert c.post("/api/db/lock", json={"name": "lock-hook-duck", "passphrase": "pw"}).json()["ok"]
@@ -382,7 +407,7 @@ def test_a_saved_target_of_a_locked_connection_is_refused_whoever_unlocked_it():
     assert _run(connect.saved_target("lock-nowhere", None)) == ("unknown", 'unknown connection "lock-nowhere"')
 
 
-# req: architecture/overview/read-only-connection
+# req: connect, read only, open tabs, re-save
 def test_a_re_save_reaches_the_tabs_already_on_the_connection(tmp_path):
     path = str(tmp_path / "shared.duckdb")
     duckdb.connect(path).close()
@@ -397,7 +422,8 @@ def test_a_re_save_reaches_the_tabs_already_on_the_connection(tmp_path):
     assert a.post("/api/db/execute", json={"script": "CREATE TABLE t (id INTEGER)"}).json()["results"][0]["ok"]
 
 
-# req: architecture/api/save-session-connection
+# req: connect, session only, save, route
+# req: connect, session only, save, other name
 def test_save_turns_a_session_connection_into_a_saved_one():
     c = _client()
     body = {"type": "duckdb", "name": "save-session-duck", "path": ":memory:", "session": True}
@@ -419,7 +445,7 @@ def test_save_turns_a_session_connection_into_a_saved_one():
     assert connect._session_conn(connect.AGENT_CONNS, "save-agent-duck") is None
 
 
-# req: architecture/api/save-session-connection
+# req: connect, session only, save, once
 def test_a_failed_save_keeps_the_session_connection_and_two_at_once_save_it_once(monkeypatch):
     c = _client()
     name = "save-twice-duck"

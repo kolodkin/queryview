@@ -9,7 +9,7 @@ import sqlite3
 
 import pytest
 
-from queryview import sessions
+from queryview import connect, sessions
 from queryview.connect import _db_path
 from queryview.workspaces import (
     DEFAULT_WORKSPACE,
@@ -48,18 +48,21 @@ def _add_dashboard(workspace_id: int, name: str) -> None:
     )
 
 
+# req: workspace, default, fallback, renamed
 def test_default_workspace_is_seeded():
     rec = _run(resolve(DEFAULT_WORKSPACE))
     assert rec.name == "default"
     assert isinstance(rec.id, int)
 
 
+# req: workspace, manage, unknown
 def test_resolve_unknown_is_404():
     with pytest.raises(WorkspaceError) as e:
         _run(resolve("no-such-ws"))
     assert e.value.status == 404
 
 
+# req: workspace, manage, token, stripped
 def test_create_list_and_encrypted_remote_round_trip():
     _run(create_workspace("t2-crt", remote="https://u:tok@example.test/r.git", branch="dev"))
     rec = _run(resolve("t2-crt"))
@@ -85,6 +88,7 @@ def test_create_list_and_encrypted_remote_round_trip():
     assert "example.test" not in stored
 
 
+# req: workspace, manage, taken, conflict
 def test_create_duplicate_is_409_and_bad_names_400():
     _run(create_workspace("t2-dup"))
     with pytest.raises(WorkspaceError) as e:
@@ -98,6 +102,9 @@ def test_create_duplicate_is_409_and_bad_names_400():
     assert e.value.status == 400
 
 
+# req: workspace, manage, routes
+# req: workspace, manage, remote kept
+# req: workspace, manage, taken, conflict
 def test_update_rename_set_and_clear_remote():
     _run(create_workspace("t2-upd", remote="https://example.test/a.git"))
     _run(update_workspace("t2-upd", new_name="t2-upd2", branch="rel"))
@@ -110,6 +117,7 @@ def test_update_rename_set_and_clear_remote():
     assert e.value.status == 409
 
 
+# req: workspace, delete, not empty, refused
 def test_delete_refuses_non_empty_then_deletes_empty():
     _run(create_workspace("t2-del"))
     rec = _run(resolve("t2-del"))
@@ -124,6 +132,8 @@ def test_delete_refuses_non_empty_then_deletes_empty():
         _run(resolve("t2-del"))
 
 
+# req: workspace, manage, rename, sessions
+# req: workspace, delete, empty, sessions
 def test_rename_and_delete_carry_sessions_along():
     """Sessions name their workspace, so a rename moves them with it and a
     delete moves them to the fallback workspace instead of stranding them."""
@@ -142,6 +152,20 @@ def test_rename_and_delete_carry_sessions_along():
     assert _run(sessions.workspace_of(rec.id)) == moved_to
 
 
+# req: workspace, delete, last, refused
+def test_the_last_workspace_is_not_deleted(tmp_path, monkeypatch):
+    """On a private DB: the shared one holds other tests' workspaces."""
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(connect, "_engine", None)
+    monkeypatch.setattr(connect, "_schema_ready", False)
+    monkeypatch.setattr(connect, "_key", None)
+    with pytest.raises(WorkspaceError, match="last workspace") as e:
+        _run(delete_workspace(DEFAULT_WORKSPACE))
+    assert e.value.status == 409
+    assert _run(resolve(DEFAULT_WORKSPACE)).name == DEFAULT_WORKSPACE
+
+
+# req: workspace, default, fallback, renamed
 def test_the_fallback_survives_renaming_the_seeded_workspace():
     """Nothing looks the first workspace up by the name "default"."""
     from queryview import sessions
@@ -156,7 +180,8 @@ def test_the_fallback_survives_renaming_the_seeded_workspace():
         _run(update_workspace("t-renamed-default", new_name=DEFAULT_WORKSPACE))
 
 
-# req: architecture/storage/scripts
+# req: scripts, save, row, kept
+# req: workspace, delete, not empty, refused
 def test_a_script_keeps_its_workspace_from_deletion_and_counts_as_one_entity():
     _run(create_workspace("t2-script"))
     rec = _run(resolve("t2-script"))
@@ -170,6 +195,7 @@ def test_a_script_keeps_its_workspace_from_deletion_and_counts_as_one_entity():
     _run(delete_workspace("t2-script"))
 
 
+# req: workspace, delete, not empty, refused
 def test_delete_refuses_a_dashboard_saved_after_the_emptiness_check(monkeypatch):
     """A dashboard saved between the emptiness check and the delete must keep
     the workspace (409), not be orphaned by it."""
@@ -205,12 +231,13 @@ def _values_in(workspace: str) -> dict[str, str]:
     return values
 
 
-# req: architecture/storage/workspace-values
+# req: dashboard, workspace value, stored, deleted
 def test_an_unknown_session_reads_no_workspace_values():
     assert _run(session_values("no-such-session")) == (None, {})
 
 
-# req: architecture/storage/workspace-values
+# req: dashboard, workspace value, stored
+# req: dashboard, workspace value, stored, deleted
 def test_workspace_values_are_kept_per_workspace_and_go_with_it():
     _run(create_workspace("wv-a"))
     _run(create_workspace("wv-b"))
@@ -226,7 +253,7 @@ def test_workspace_values_are_kept_per_workspace_and_go_with_it():
     assert _sql("SELECT count(*) FROM workspace_values WHERE name='watchlist'") == 0
 
 
-# req: architecture/storage/workspace-values
+# req: dashboard, workspace value, stored, at once
 def test_two_first_stores_of_one_value_at_once_both_succeed():
     _run(create_workspace("wv-c"))
 
