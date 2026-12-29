@@ -14,7 +14,7 @@ folder (their config holds credentials). The rules behind this page are in
 | --- | --- |
 | A file edited on disk, **Import**, **Restore**, an agent's push | A local change: the item is `not committed` |
 | **Save**, **Rename**, **Delete** | [A commit](#committing) |
-| **Sync**; entering or changing the workspace's [remote URL](./workspace.md#set-a-git-remote) runs one too | [Fetch, merge and push](#sync) |
+| **Sync**; saving the workspace's [remote URL](./workspace.md#set-a-git-remote) commits what is uncommitted, then runs one | [Fetch, merge and push](#sync) |
 | **Cancel sync** | The open merge is undone |
 
 Nothing else changes the folder or reaches the remote. **Save** commits a local change,
@@ -44,7 +44,7 @@ Your **Save**, **Rename** and **Delete** on the
 [dashboard](./dashboard.md#the-page-dashboard), [Hooks](./hooks.md) and
 [Scripts](./scripts.md#save-a-script) pages write the item's files. In a repo each is
 also one commit, on whatever branch is checked out. Nothing is pushed until you
-[sync](#sync). An agent's push, an Import and a Restore write files and commit nothing.
+[sync](#sync).
 
 | Action | Commit |
 | --- | --- |
@@ -100,8 +100,6 @@ In a folder that is no repo, **Restore** is not shown.
 
 **Sync**, in the workspace panel (header dropdown → *Manage workspaces…*), fetches
 the remote's branch, merges it into the workspace's folder and pushes your commits.
-It also runs when a remote is saved. Nothing else fetches or pushes: opening the app,
-**Save** and **Restore** do not.
 
 - A sync brings in what was committed elsewhere and pushes what was committed here,
   for the whole workspace at once. <!-- req: gitsync, sync -->
@@ -117,8 +115,7 @@ conflict is listed as `in conflict` and is not opened or run.
 
 Next to the switcher, `↑3` counts the commits a **Sync** has yet to push.
 
-**Sync** is refused while an item has changes no commit holds, after an Import, an
-agent's push or a Restore: **Save** the item first. When the push fails, your commits
+**Sync** is refused while an item has changes no commit holds: **Save** the item first. When the push fails, your commits
 stay in the folder and the next **Sync** pushes them.
 
 ## Repository layout
@@ -150,6 +147,6 @@ Every QueryView on one repo must read this layout: one that expects the name
 in `meta.yaml` skips dashboard folders. An older QueryView ignores `scripts/`.
 
 Dashboards saved before query text was renamed from `sql` to `query` still
-load; to rewrite them in the repo too, run
+load; to rewrite their files, run
 `python -m queryview.migrations.upgrade_query_keys` once
 ([specs/storage.md](../specs/storage.md#renamed-keys)).

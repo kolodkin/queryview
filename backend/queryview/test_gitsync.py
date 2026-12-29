@@ -257,6 +257,10 @@ def test_save_refuses_a_case_twin_and_an_overlong_name(default_ws):
     with pytest.raises(GitSyncError) as e:
         _run(gitsync.save(default_ws, {**_BOARD, "name": "sales"}))
     assert e.value.status == 409 and "letter case" in str(e.value)
+    _run(gitsync.save(default_ws, {**_BOARD, "name": "other"}))
+    with pytest.raises(GitSyncError) as e:
+        _run(gitsync.rename(default_ws, "other", "sales"))
+    assert e.value.status == 409
     with pytest.raises(GitSyncError) as e:
         _run(gitsync.save(default_ws, {**_BOARD, "name": "x" * 300}))
     assert e.value.status == 400

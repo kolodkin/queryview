@@ -88,7 +88,7 @@ token, is encrypted with the same key.
   and entering the remote again connects it.
   <!-- req: storage, encryption, key, changed, remote -->
 
-Its saves commit nothing until then.
+Its folder stays a repo, so its saves still commit; only Sync waits until then.
 
 ## Workspace values
 

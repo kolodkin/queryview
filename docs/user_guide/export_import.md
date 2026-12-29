@@ -25,7 +25,7 @@ are never exported, since their config holds credentials.
 
 From 0.2.0 a workspace's dashboards, hooks and scripts are
 [files in its folder](./workspace.md#keep-a-workspace-in-a-folder-of-yours), and the
-upgrade drops the database rows that held them. To carry them over:
+upgrade does not carry the old ones over. To do that:
 
 1. On the old version, export each workspace from its manage panel.
 2. Upgrade and start QueryView.

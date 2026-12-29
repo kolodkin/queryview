@@ -37,8 +37,7 @@ the manage panel. The active workspace is session state (see
 
 ## Set a git remote
 
-You set a workspace's remote and branch in the manage panel; they are kept in
-the app's database, not in environment variables.
+You set a workspace's remote and branch in the manage panel.
 
 - A token in the remote URL is never shown again: the panel shows the URL with the
   credential stripped (`https://host/org/repo.git`).

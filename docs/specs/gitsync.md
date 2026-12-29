@@ -140,8 +140,8 @@ too. Nothing is fetched.
 ## Status
 
 - `GET /api/git/status` answers `repo`, `remote`, the folder's `path`, `ahead` (commits
-  not yet pushed), `merging`, the items in `conflicts` and the `changed` ones, which
-  differ from the last commit. <!-- req: gitsync, status, api -->
+  not yet pushed), `merging`, the items in `conflicts`, the `changed` ones, which
+  differ from the last commit, and `error`: why the folder takes no save, else null. <!-- req: gitsync, status, api -->
 
 ## Folders
 
@@ -158,7 +158,7 @@ too. Nothing is fetched.
 
 | Method | Path              | Body          | Description |
 | ------ | ----------------- | ------------- | ----------- |
-| GET    | `/api/git/status` | `?workspace=` | `{ok, repo, remote, path, ahead, merging, conflicts: [{kind, name}], changed: [{kind, name}]}`. |
+| GET    | `/api/git/status` | `?workspace=` | `{ok, repo, remote, path, ahead, merging, conflicts: [{kind, name}], changed: [{kind, name}], error}`. |
 | POST   | `/api/git/sync`   | `{workspace?}` | Fetch, merge, push. `{ok, merged, pushed, conflicts}`; refused → `409`, git or the remote failing → `502`. |
 | POST   | `/api/git/cancel` | `{workspace?}` | Abort the open merge. `{ok}`; none open → `409`. |
 | GET    | `/api/git/history` | `?kind=&name=&before=&limit=10&workspace=` | The dashboard's revisions, newest first. `{ok, revisions: [{sha, date, message}], has_more}`. |

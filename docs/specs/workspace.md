@@ -1,7 +1,7 @@
 # Workspaces
 
-Dashboards belong to a workspace; each workspace syncs
-to its own git remote. See [workspace.md](../user_guide/workspace.md).
+A workspace's dashboards, hooks and scripts are files in its folder; one with a
+remote syncs to it. See [workspace.md](../user_guide/workspace.md).
 Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 `workspace` name, defaulting to the fallback workspace.
 
