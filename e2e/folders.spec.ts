@@ -109,6 +109,8 @@ test("union by name adds columns only some files have", async ({ page, seeds, sh
 // req: explorer, folder, cut list
 // req: explorer, folder, max entries, remembered
 // req: explorer, folder, sidebar, scroll
+// req: explorer, folder, sidebar, filter
+// req: explorer, folder, files, wording
 test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   const nums = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
   const files = nums.map((n) => `f${n}.csv`);
@@ -123,6 +125,15 @@ test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   await expect(page.getByTestId("explorer-folder")).toHaveCount(12);
   const foldersBox = page.getByTestId("explorer-folders");
   expect(await foldersBox.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  await expect(page.getByTestId("explorer-tables").getByRole("heading", { name: "Files" })).toBeVisible();
+  // One filter narrows folders and files together.
+  const filter = page.getByTestId("explorer-table-filter");
+  await expect(filter).toHaveAttribute("placeholder", "Filter 12 folders, 13 files…");
+  await filter.fill("07");
+  await expect(page.getByTestId("explorer-folder")).toHaveText(["d07/"]);
+  await expect(names(page)).toHaveText(["f07.csv"]);
+  await shot("sidebar filter: one folder and one file match");
+  await filter.fill("");
 
   // Max entries 10: the first ten files (and a glob over just those), ten folders.
   const limit = page.getByTestId("explorer-max-entries");

@@ -12,7 +12,8 @@ version, anything else the patch version.
 ### Added
 
 - Explorer: on a DuckDB folder connection the sidebar lists **..** and the
-  subfolders above the files, so you can walk folders without the pill menu. See
+  subfolders above the files, so you can walk folders without the pill menu; the
+  sidebar filter narrows folders and files together. See
   [explorer.md](./docs/user_guide/explorer.md#duckdb-folder-mode).
 - Connections from environment variables: `QV_CONNECTION_<n>_<FIELD>`
   (`QV_CONNECTION_0_NAME`, `QV_CONNECTION_0_TYPE`, `QV_CONNECTION_0_HOST`, …) define
