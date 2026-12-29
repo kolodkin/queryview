@@ -1,13 +1,13 @@
 # Storage
 
-Where connections live and how they are kept: the SQLite data directory, migrations, the `connections` table and config encryption. Connecting from the app is in [connect.md](../user_guide/connect.md).
+Where connections and workspace items live and how they are kept: the SQLite data directory, migrations, the `connections` table, config encryption and the workspace folder. Connecting from the app is in [connect.md](../user_guide/connect.md).
 
 ## Storage & migrations
 
 - QueryView's state lives in one data directory, `DATA_DIR`, `~/.queryview` when unset,
   which is created if missing. <!-- req: storage, data dir, default -->
 - The data directory holds the SQLite file `db.sqlite`, the key file `encryption.key`
-  and the git clones under `gitsync`. <!-- req: storage, data dir, files -->
+  and the workspaces' own folders under `gitsync`. <!-- req: storage, data dir, files -->
 
 The backend is **single-process** — SQLite is single-writer, so one process owns
 the file, and no cross-process migration lock is needed. The schema is owned by
@@ -62,6 +62,9 @@ path for DuckDB) are not columns — each driver serializes its own config to a
 dict that is JSON-encoded and stored encrypted in `config`. Adding a future
 driver needs no schema change.
 
+The `workspaces` table holds each workspace's `local_path` and `subfolder`,
+both nullable text, stored plain. <!-- req: storage, workspaces, folder columns -->
+
 ## Config encryption
 
 Storing the entire config (not just a password field) keeps the storage layer
@@ -85,7 +88,7 @@ token, is encrypted with the same key.
   and entering the remote again connects it.
   <!-- req: storage, encryption, key, changed, remote -->
 
-Its saves commit nothing until then.
+Its folder stays a repo, so its saves still commit; only Sync waits until then.
 
 ## Workspace values
 
@@ -98,18 +101,39 @@ Its saves commit nothing until then.
 - Workspace values follow a renamed workspace, are deleted with it, and do not keep it
   from being deleted. <!-- req: dashboard, workspace value, stored, deleted -->
 
-- A hook is one row of `hooks`: `workspace_id`, `name`, `script`, `every` (seconds),
-  `env` (a JSON list of variable names) and `updated_at`, unique per workspace and name.
-  <!-- req: hooks, store, row -->
+## Workspace folder
+
+A workspace's dashboards, hooks and saved scripts are files in its
+[folder](./workspace.md), and the database holds none of them.
+
+| Kind | Folder | Files |
+|---|---|---|
+| Dashboard | `dashboards/{name}/`, the name percent-encoded where a folder cannot hold it | `dashboard.html`, `queries.yaml`, and `meta.yaml` when it declares params |
+| Hook | `hooks/{name}/` | `hook.py`, `meta.yaml` (`every`, `env`) |
+| Saved script | `scripts/{name}/` | `script.sql` |
+
+- An item is its folder's files: a save writes them, and nothing else holds a copy.
+  <!-- req: storage, folder, files -->
+- An item is read from its files each time, so an edit made on disk is what a list or
+  an open returns next. <!-- req: storage, folder, disk -->
+- An item whose files cannot be read as one is listed with why in `error`, and opening
+  it is a `422` with that text. <!-- req: storage, folder, broken -->
+- A name that is not one folder name (empty, `..` or a path) names no item: a read
+  finds nothing, and a rename or delete is a `404`. <!-- req: storage, folder, name -->
+- A dashboard folder whose name is not the one QueryView writes for it is listed with
+  the folder name it needs in `error`. <!-- req: storage, folder, dashboard name -->
+- A save, rename or delete the disk refuses is a `409` with the system's reason.
+  <!-- req: storage, folder, disk refused -->
+- A save writes the item's own files and leaves any other file in its folder; a delete
+  removes them, and the folder only when nothing else is in it.
+  <!-- req: storage, folder, own files -->
+- A folder that holds none of an item's file names is not an item: it is not listed,
+  not counted, and a rename or delete of it is a `404`. <!-- req: storage, folder, not an item -->
+- A save of text holding git's conflict marker lines is a `409` that writes nothing: it
+  would read back as in conflict. <!-- req: storage, folder, marker text -->
 - The schedule reads the hooks of every workspace, each with its workspace's name.
   <!-- req: hooks, store, all -->
-- Hook rows follow a renamed workspace and, like dashboards, keep it from being deleted.
-  <!-- req: hooks, store, workspace -->
-- A saved script is one row of `scripts`: `workspace_id`, `name`, `sql` and
-  `updated_at`, unique per workspace and name. <!-- req: scripts, save, row -->
-- Script rows follow a renamed workspace. <!-- req: scripts, save, row, renamed -->
-- A script, like a dashboard or a hook, keeps its workspace from being deleted.
-  <!-- req: scripts, save, row, kept -->
+
 
 ## Strict YAML
 
@@ -118,8 +142,8 @@ refuses the file by name, `unknown key 'theme'`:
 
 - An unknown key is refused in an import document, each entry of a workspace document,
   and a dashboard's params. <!-- req: storage, files, strict, import -->
-- An unknown key is refused in a git-sync folder's `queries.yaml` and `meta.yaml`, also
-  in a folder an agent passes as `dir`; a sync skips the folder.
+- An unknown key is refused in an item's `queries.yaml` and `meta.yaml`, also in a
+  folder an agent passes as `dir`: the item is [listed with the error](#workspace-folder).
   <!-- req: storage, files, strict, folder -->
 
 A dashboard's `meta.yaml` holds `params` only, a hook's `every` and `env`.
@@ -131,35 +155,26 @@ written, which an agent can fix in one step.
 ## Renamed keys
 
 Query text is `query`, a `;`-separated script is `script`, and each statement
-of a script run is `statement`. The `scripts.sql` column maps to `script` in
-the API.
+of a script run is `statement`.
 
 A dashboard's old keys are a query entry's `sql` (now `query`) and a param's
 `options_sql` (now `options_query`).
 
-- A stored row and what a browser saves or runs still load with the old keys, which read
-  as the new ones. <!-- req: storage, upgrade, old keys, read -->
-- A workspace's git-sync repo reads them the same way, at any
-  commit. <!-- req: storage, upgrade, old keys, repo -->
+- A dashboard's files and what a browser saves or runs still load with the old keys,
+  which read as the new ones. <!-- req: storage, upgrade, old keys, read -->
+- A restore reads them the same way from the repo, at any commit. <!-- req: storage, upgrade, old keys, repo -->
 - A YAML import and an agent's tool arguments, a folder passed as `dir` included, take
   the new names only (`sql is now query`).
   <!-- req: storage, upgrade, old keys, refused -->
 
 `python -m queryview.migrations.upgrade_query_keys`, run once with QueryView
 stopped, rewrites each dashboard that has an old key and prints each one's outcome
-per workspace: `rewritten`, `skipped` or the git error.
+per workspace: `rewritten` or why its files cannot be read.
 
-- Without a remote, the upgrade rewrites the row.
-  <!-- req: storage, upgrade, script, row -->
-- With a remote, after a merge-in, the upgrade rewrites the row and the repo files, all
-  in one commit `dashboards: rename sql keys to query` and one push.
-  <!-- req: storage, upgrade, script, repo -->
-- A dashboard edited locally, or behind the remote, is `skipped`: it gets the new keys
-  on its next Save. <!-- req: storage, upgrade, script, skipped -->
-- A dashboard without old keys stays as written by the upgrade.
+- The upgrade rewrites the dashboard's files under the new keys and makes no commit:
+  the next Save commits them. <!-- req: storage, upgrade, script, files -->
+- A dashboard without old keys is left as it is.
   <!-- req: storage, upgrade, script, untouched -->
 
-**Why a one-off script:** the rewrite commits to the user's remote, and an
-older QueryView reading that repo refuses the new keys, so the operator
-chooses when it runs. The latest-commit check keeps it from overwriting
-another instance's newer work.
+**Why a one-off script:** an older QueryView reading the same repo refuses the new
+keys, so the operator chooses when it runs.

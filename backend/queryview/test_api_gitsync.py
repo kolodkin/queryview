@@ -1,99 +1,91 @@
-"""The /api/git surface: validation 400s, unconfigured 409, and a store ->
-history -> restore round trip against a local bare repo."""
+"""The /api/git surface and the save routes' `rev` (docs/specs/gitsync.md)."""
 
 from __future__ import annotations
-
-import asyncio
 
 from fastapi.testclient import TestClient
 
 from queryview.conftest import app
 
-# The git_env fixture (bare repo + redirected clone base) lives in conftest.py.
 
-
-def _run(coro):
-    return asyncio.run(coro)
-
-
-def _default_ws_id() -> int:
-    from queryview.workspaces import DEFAULT_WORKSPACE, resolve
-
-    return _run(resolve(DEFAULT_WORKSPACE)).id
+# req: gitsync, commit, changed on disk, rev
+def test_a_stale_rev_is_a_409_on_every_save_route(clone_base, default_ws_id):
+    c = TestClient(app)
+    bodies = {
+        "scripts": {"name": "top", "script": "SELECT 1"},
+        "hooks": {"name": "stock", "script": "async def hook():\n    return '1'\n", "every": 60, "env": []},
+        "dashboards": {"name": "sales", "html": "<p/>", "queries": {"q": "SELECT 1"}},
+    }
+    changed = {"scripts": {"script": "SELECT 2"}, "hooks": {"every": 120}, "dashboards": {"html": "<p>new</p>"}}
+    for kind, body in bodies.items():
+        assert c.post(f"/api/{kind}", json={**body, "rev": None}).json()["ok"], kind
+        rev = c.get(f"/api/{kind}/{body['name']}").json()["rev"]
+        other = {**body, **changed[kind]}  # the same content again would pass: nothing to lose
+        stale = c.post(f"/api/{kind}", json={**other, "rev": "0" * 64})
+        assert stale.status_code == 409 and stale.json()["message"] == "changed on disk, reload", kind
+        assert c.post(f"/api/{kind}", json={**other, "rev": None}).status_code == 409, kind  # it exists now
+        again = c.post(f"/api/{kind}", json={**body, "rev": rev}).json()
+        assert again["ok"] and again["rev"] == rev, kind  # unchanged content: the same rev, for the next save
+        assert c.post(f"/api/{kind}", json=body).json()["ok"], kind  # no rev: not checked
 
 
 # req: gitsync, status, api
-def test_status_reports_unconfigured():
-    # Outside git_env the default workspace has no remote configured.
-    c = TestClient(app)
-    assert c.get("/api/git/status").json() == {"configured": False, "conflicts": []}
+def test_status_of_a_plain_folder(clone_base, default_ws_id):
+    got = TestClient(app).get("/api/git/status").json()
+    assert got == {
+        "ok": True,
+        "repo": False,
+        "remote": False,
+        "path": str(clone_base / str(default_ws_id)),
+        "ahead": 0,
+        "merging": False,
+        "conflicts": [],
+        "changed": [],
+        "error": None,
+    }
 
 
-# req: gitsync, status, api
-def test_status_reports_configured(git_env):
+# req: gitsync, sync, api
+def test_sync_and_cancel_routes(git_env, default_ws_id):
     c = TestClient(app)
-    assert c.get("/api/git/status").json() == {"configured": True, "conflicts": []}
+    assert c.post("/api/scripts", json={"name": "one", "script": "SELECT 1"}).json()["committed"] is False
+    assert c.post("/api/git/sync", json={}).json() == {"ok": True, "merged": False, "pushed": True, "conflicts": []}
+    assert c.get("/api/git/status").json()["repo"] is True
+    none = c.post("/api/git/cancel", json={})
+    assert none.status_code == 409 and none.json()["ok"] is False
+
+
+# req: gitsync, remote, set, unrelated
+def test_entering_an_unrelated_remote_is_a_409_until_joined(git_env, default_ws_id):
+    c = TestClient(app)
+    assert c.post("/api/scripts", json={"name": "theirs", "script": "SELECT 1"}).json()["ok"]
+    assert c.post("/api/git/sync", json={}).json()["ok"]
+    assert c.post("/api/workspaces", json={"name": "aj-b"}).json()["ok"]
+    try:
+        assert c.post("/api/scripts", json={"name": "mine", "script": "SELECT 2", "workspace": "aj-b"}).json()["ok"]
+        asked = c.patch("/api/workspaces/aj-b", json={"remote": str(git_env)})
+        assert asked.status_code == 409 and asked.json()["join"] is True
+        listed = {w["name"]: w for w in c.get("/api/workspaces").json()["workspaces"]}
+        assert listed["aj-b"]["remote"] is None  # not saved
+        joined = c.patch("/api/workspaces/aj-b", json={"remote": str(git_env), "join": True}).json()
+        assert joined["ok"] and joined["sync"] == {"merged": True, "pushed": True, "conflicts": []}
+    finally:
+        for name in ("mine", "theirs"):
+            c.delete(f"/api/scripts/{name}?workspace=aj-b")
+        c.delete("/api/workspaces/aj-b")
+        c.delete("/api/scripts/theirs")
+
+
+# req: gitsync, sync, api
+def test_sync_without_a_remote_is_a_409(clone_base, default_ws_id):
+    assert TestClient(app).post("/api/git/sync", json={}).status_code == 409
 
 
 # req: gitsync, restore, api
-def test_validation_400():
+def test_history_and_restore_routes(clone_base, default_ws_id):
     c = TestClient(app)
-    assert c.post("/api/git/restore", json={}).status_code == 400
-    assert c.post("/api/git/restore", json={"kind": "nope", "name": "x"}).status_code == 400
-    assert c.post("/api/git/restore", json={"kind": "dashboard"}).status_code == 400  # name required
-    # The removed query kind is a bad request on every endpoint, conn_type or not.
-    query = {"kind": "query", "name": "x", "conn_type": "clickhouse"}
-    for r in (
-        c.post("/api/git/restore", json=query),
-        c.get("/api/git/history", params=query),
-    ):
-        assert r.status_code == 400
-        assert r.json() == {"ok": False, "message": "unknown kind 'query' (expected 'dashboard')"}
-
-
-# req: gitsync, commit, api
-def test_git_store_endpoint_is_gone():
-    assert TestClient(app).post("/api/git/store", json={"kind": "dashboard", "name": "x"}).status_code in (404, 405)
-
-
-# req: gitsync, restore, list, own
-# req: gitsync, restore, pick, head
-def test_save_history_restore_round_trip(git_env):
-    from queryview.dashboards import get_dashboard
-
-    c = TestClient(app)
-    entity = {"kind": "dashboard", "name": "api rt"}
-    r1 = c.post("/api/dashboards", json={"name": "api rt", "html": "<p>v1</p>", "queries": {"q": "SELECT 1"}}).json()
-    assert r1["ok"] is True and r1["committed"] is True
-    c.post("/api/dashboards", json={"name": "api rt", "html": "<p>v2</p>", "queries": {"q": "SELECT 2"}})
-
-    h = c.get("/api/git/history", params=entity).json()
-    assert h["ok"] is True and len(h["revisions"]) == 2 and h["has_more"] is False
-    oldest = h["revisions"][-1]["sha"]
-
-    r2 = c.post("/api/git/restore", json={**entity, "ref": oldest}).json()
-    assert r2["ok"] is True
-    d = _run(get_dashboard("api rt", _default_ws_id()))
-    assert d is not None and d["html"] == "<p>v1</p>" and d["queries"] == {"q": "SELECT 1"}
-
-
-# req: gitsync, restore, pick, missing
-def test_restore_unknown_entity_404(git_env):
-    c = TestClient(app)
-    r = c.post("/api/git/restore", json={"kind": "dashboard", "name": "never stored api"})
-    assert r.status_code == 404
-
-
-# req: gitsync, sync, imported, no remote
-def test_sync_merges_on_demand_and_needs_a_remote():
-    c = TestClient(app)
-    r = c.post("/api/git/sync", json={})
-    assert r.status_code == 409  # the default workspace has no remote here
-
-
-# req: gitsync, commit, dashboard, unchanged
-def test_unchanged_save_reports_no_commit(git_env):
-    c = TestClient(app)
-    body = {"name": "api same", "html": "<p>s</p>", "queries": {}}
-    assert c.post("/api/dashboards", json=body).json()["committed"] is True
-    assert c.post("/api/dashboards", json=body).json()["committed"] is False
+    assert c.get("/api/git/history?kind=dashboard").status_code == 400
+    assert c.get("/api/git/history?kind=hook&name=x").status_code == 400
+    assert c.post("/api/git/restore", json={"kind": "dashboard"}).status_code == 400
+    plain = c.get("/api/git/history?kind=dashboard&name=sales")
+    assert plain.status_code == 409 and plain.json()["ok"] is False
+    assert c.post("/api/git/restore", json={"kind": "dashboard", "name": "sales"}).status_code == 409

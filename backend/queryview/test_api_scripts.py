@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-from . import sessions
+from . import itemfiles, sessions
 from .conftest import app
 
 
@@ -42,3 +42,42 @@ def test_refusals(client):
     assert client.post("/api/scripts/one/rename", json={"new_name": "bad name"}).status_code == 400
     assert client.post("/api/scripts/missing/rename", json={"new_name": "x"}).status_code == 404
     assert client.post("/api/scripts/one/rename", json={"new_name": "two"}).status_code == 409
+
+
+# req: storage, folder, broken
+def test_broken_items_are_a_422_and_listed_with_error(default_ws_id, clone_base):
+    base = clone_base / str(default_ws_id)
+    for kind, files in (
+        ("scripts", {"script.sql": " "}),
+        ("hooks", {"hook.py": "x", "meta.yaml": "every: ["}),
+        ("dashboards", {"dashboard.html": "<p/>", "queries.yaml": "q: ["}),
+    ):
+        (base / kind / "bad").mkdir(parents=True)
+        for name, text in files.items():
+            (base / kind / "bad" / name).write_text(text)
+        c = TestClient(app)
+        got = c.get(f"/api/{kind}/bad")
+        assert got.status_code == 422 and got.json()["message"], kind
+        assert c.get(f"/api/{kind}").json()[kind][0]["error"] == got.json()["message"], kind
+
+
+# req: storage, folder, name
+def test_a_dot_dot_name_in_the_url_deletes_nothing(default_ws_id, clone_base):
+    c = TestClient(app, raise_server_exceptions=False)
+    base = clone_base / str(default_ws_id)
+    assert c.post("/api/scripts", json={"name": "kept", "script": "SELECT 1"}).json()["ok"]
+    for kind in ("scripts", "hooks"):
+        assert c.delete(f"/api/{kind}/%2e%2e").status_code in (400, 404), kind
+        assert c.post(f"/api/{kind}/%2e%2e/rename", json={"new_name": "x"}).status_code in (400, 404), kind
+        assert c.get(f"/api/{kind}/%2e%2e").status_code in (400, 404), kind
+    assert (base / "scripts" / "kept" / "script.sql").exists()
+
+
+# req: storage, folder, disk refused
+def test_a_write_the_disk_refuses_is_a_409_with_the_reason(client, monkeypatch):
+    def refuse(*_a, **_k):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(itemfiles, "write", refuse)
+    got = client.post("/api/scripts", json={"name": "load", "script": "SELECT 1"})
+    assert got.status_code == 409 and "Permission denied" in got.json()["message"]

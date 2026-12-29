@@ -23,6 +23,7 @@ from queryview.dashboards import (
 )
 from queryview.drivers.clickhouse import ChConfig
 from queryview.gitsync import save_and_push
+from queryview.itemfiles import ItemError
 from queryview.mcp_server import push_dashboard
 from queryview.workspaces import DEFAULT_WORKSPACE, resolve
 
@@ -97,8 +98,8 @@ def test_list_dashboards_orders_by_name_and_omits_payload(default_ws_id):
     names = [d["name"] for d in _run(list_dashboards(default_ws_id))]
     assert names.index("alpha") < names.index("zeta")
     row = next(d for d in _run(list_dashboards(default_ws_id)) if d["name"] == "alpha")
-    assert set(row) == {"name", "updated_at", "commit_sha"}
-    assert row["commit_sha"] is None
+    assert set(row) == {"name", "updated_at", "error"}
+    assert row["error"] is None
 
 
 def _default_ws():
@@ -443,3 +444,56 @@ def test_save_keeps_a_when_and_refuses_one_naming_an_undeclared_param():
     assert client.post("/api/dashboards", json={**body, "params": params}).json()["ok"]
     assert client.get(f"/api/dashboards/{name}").json()["queries"] == {"q": entry}
     client.delete(f"/api/dashboards/{name}")
+
+
+# req: storage, folder, files
+def test_dashboard_is_files_in_the_folder(default_ws_id, clone_base):
+    _run(upsert_dashboard("Sales / EU", "<p>v1</p>", {"q": "SELECT 1"}, workspace_id=default_ws_id))
+    d = clone_base / str(default_ws_id) / "dashboards" / "Sales %2F EU"
+    assert (d / "dashboard.html").read_text() == "<p>v1</p>" and (d / "queries.yaml").exists()
+    assert not (d / "meta.yaml").exists()
+    (d / "dashboard.html").write_text("<p>v2</p>")
+    got = _run(get_dashboard("Sales / EU", default_ws_id)) or {}
+    assert got["html"] == "<p>v2</p>" and got["rev"] and "commit_sha" not in got
+
+
+# req: storage, folder, broken
+def test_broken_dashboard_is_listed_with_its_error(default_ws_id, clone_base):
+    d = clone_base / str(default_ws_id) / "dashboards" / "sales"
+    d.mkdir(parents=True)
+    (d / "dashboard.html").write_text("<p/>")
+    (d / "queries.yaml").write_text("<<<<<<< HEAD\nq: [")
+    row = _run(list_dashboards(default_ws_id))[0]
+    assert row["name"] == "sales" and "malformed dashboard file" in row["error"]
+    with pytest.raises(ItemError):
+        _run(get_dashboard("sales", default_ws_id))
+    (d / "queries.yaml").unlink()
+    assert "queries.yaml is missing" in _run(list_dashboards(default_ws_id))[0]["error"]
+
+
+# req: gitsync, layout, case twin, checked
+def test_dashboard_case_only_twin_refused(default_ws_id):
+    _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
+    with pytest.raises(ValueError, match="letter case"):
+        _run(upsert_dashboard("Sales", "<p/>", {}, workspace_id=default_ws_id))
+
+
+# req: storage, folder, dashboard name
+def test_a_folder_named_by_hand_is_listed_with_the_name_it_needs(default_ws_id, clone_base):
+    folder = clone_base / str(default_ws_id) / "dashboards" / "ventas-año"
+    folder.mkdir(parents=True)
+    (folder / "dashboard.html").write_text("<p/>")
+    (folder / "queries.yaml").write_text("{}")
+    listed = [d for d in _run(list_dashboards(default_ws_id)) if d["name"] == "ventas-año"]
+    assert "ventas-a%C3%B1o" in listed[0]["error"]
+
+
+# req: storage, folder, name
+def test_an_empty_dashboard_name_reaches_nothing(default_ws_id, clone_base):
+    _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
+    assert _run(get_dashboard("", default_ws_id)) is None
+    with pytest.raises(KeyError):
+        _run(delete_dashboard("", workspace_id=default_ws_id))
+    with pytest.raises(KeyError):
+        _run(rename_dashboard("", "other", workspace_id=default_ws_id))
+    assert (clone_base / str(default_ws_id) / "dashboards" / "sales").is_dir()

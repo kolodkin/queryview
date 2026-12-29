@@ -21,6 +21,18 @@ are never exported, since their config holds credentials.
 - The Scripts page has the same **Export** and **Import** for the [saved
   script](./scripts.md) shown. <!-- req: export, script -->
 
+## Upgrading to 0.2.0
+
+From 0.2.0 a workspace's dashboards, hooks and scripts are
+[files in its folder](./workspace.md#keep-a-workspace-in-a-folder-of-yours), and the
+upgrade does not carry the old ones over. To do that:
+
+1. On the old version, export each workspace from its manage panel.
+2. Upgrade and start QueryView.
+3. Import each file into its workspace.
+4. In a workspace with a git remote, open and **Save** each imported item to commit
+   it, then **Sync**.
+
 ## The file format
 
 - Every exported file says what it holds in a top-level `kind`, and import goes by the

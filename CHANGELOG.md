@@ -15,6 +15,17 @@ version, anything else the patch version.
   subfolders above the files, so you can walk folders without the pill menu; the
   sidebar filter narrows folders and files together. See
   [explorer.md](./docs/user_guide/explorer.md#duckdb-folder-mode).
+- Workspaces: **Local path** and **Subfolder** in the manage panel keep a
+  workspace's dashboards, hooks and scripts in a folder of yours, such as your
+  project's git repo; the panel shows the folder in use under **Files**.
+- Next to the workspace switcher, `↑3` counts the commits a **Sync** has yet
+  to push, and a **⚠** opens the notice of a sync left in conflict, with
+  **Cancel sync**.
+- Workspaces: setting a remote that shares no history with a workspace that
+  already has items asks before joining the two; declined, the remote is not
+  set.
+- A dashboard or hook whose files cannot be read stays in its list with the
+  reason; a script stays in its list and gives the reason when opened.
 - Connections from environment variables: `QV_CONNECTION_<n>_<FIELD>`
   (`QV_CONNECTION_0_NAME`, `QV_CONNECTION_0_TYPE`, `QV_CONNECTION_0_HOST`, …) define
   connections read at startup and kept in memory only. See
@@ -64,6 +75,26 @@ version, anything else the patch version.
 
 ### Changed
 
+- **Breaking:** dashboards, hooks and saved scripts are files in the
+  workspace's folder, `{data dir}/gitsync/{workspace id}/` or a folder of
+  yours set as the workspace's **Local path**, and no longer rows in the
+  database. Export each workspace before upgrading and import it after: the
+  upgrade drops the rows (steps in `docs/user_guide/export_import.md`,
+  "Upgrading to 0.2.0").
+- **Breaking:** **Save**, **Rename** and **Delete** commit in a workspace
+  whose folder is a git repo and no longer push. A save of an item whose files
+  changed on disk since the page loaded it is refused with
+  `changed on disk, reload`.
+- **Breaking:** **Sync** fetches, merges and pushes the whole workspace. An
+  item changed on both sides leaves the git merge open in the workspace's
+  folder, to resolve there or to end with **Cancel sync**; the per-dashboard
+  conflict list is gone. Changing or clearing a workspace's remote keeps its
+  files and history.
+- **Restore** writes the chosen revision into the dashboard's files and makes
+  no commit; the next **Save** commits it. It also works in a workspace on a
+  local path, and no longer fetches.
+- The dashboard picker's `not in git` mark is now `not committed`, and
+  **Restore** is hidden in a workspace whose folder is no git repo.
 - Postgres, MySQL and Neo4j queries reuse a connection held per session
   instead of opening one each, and GraphQL requests share one HTTP client: a
   query no longer pays the connect and TLS round trips. Reads and scripts hold
@@ -89,6 +120,10 @@ version, anything else the patch version.
 
 ### Fixed
 
+- Sessions: a tab duplicated, or opened on a named session, right after a
+  reload no longer takes the reloaded tab's session.
+- A workspace picked while the page is still loading is kept, not reset to the
+  session's previous one.
 - Explorer: picking a row on a remote Postgres no longer takes a round trip
   per foreign key: every linked row comes back in one statement.
 - A page picked in the nav just as the app finished opening is kept, not

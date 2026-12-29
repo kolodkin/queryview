@@ -341,12 +341,18 @@ async def _claim(s: AsyncSession, row: Session, tab: str, now: int) -> None:
     await _sweep(s, now)
 
 
+# The page load behind each tab's claim, as its attach named it. In memory: a
+# restart only brings back the old rule, where any release from the tab frees.
+# shortcut: a tab that never releases keeps its entry until a restart, move it to a column on the claim if that grows.
+_pages: dict[str, str] = {}
+
+
 class SessionTaken(Exception):
     """A heartbeat found its session claimed by another live tab."""
 
 
 async def attach(
-    tab: str, session_id: str | None, force_new: bool = False, keep: bool = False
+    tab: str, session_id: str | None, force_new: bool = False, keep: bool = False, page: str = ""
 ) -> tuple[SessionRec, bool]:
     """Resolve and claim the session this tab should show: the id it already has,
     else the most recently active named session if no tab holds it, else a fresh
@@ -356,11 +362,14 @@ async def attach(
     case falls through when another live tab holds that id — a duplicated tab
     carries a copy of sessionStorage and must not hijack the original. With
     `keep` (a running tab's heartbeat) it raises SessionTaken instead, so the
-    tab is told rather than silently moved to another session.
+    tab is told rather than silently moved to another session. `page` names
+    the page load attaching, for `release` to tell an older one by.
     """
     await _ensure_schema()
     now = _now_ms()
     async with _writes, _open() as s:
+        if page and not keep:  # a heartbeat may be the old page's, landing late
+            _pages[tab] = page
         row = None if force_new else await s.get(Session, session_id) if session_id else None
         if row is not None and (not _is_held(row, now) or row.claimed_by == tab):
             await _claim(s, row, tab, now)
@@ -402,11 +411,15 @@ async def select_session(tab: str, sid: str | None, force: bool = False) -> tupl
         return _to_rec(row, now), ""
 
 
-async def release(tab: str) -> None:
+async def release(tab: str, page: str = "") -> None:
     """Drop whatever this tab holds (the pagehide beacon). Idempotent; the TTL
-    covers the tab that never got to send it."""
+    covers the tab that never got to send it. Nothing is dropped for a `page`
+    the tab has since reloaded: its beacon can land after the new page's attach."""
     await _ensure_schema()
     async with _writes, _open() as s:
+        if page and _pages.get(tab, page) != page:
+            return
+        _pages.pop(tab, None)
         await s.exec(_free(tab))
         await s.commit()
 

@@ -1,7 +1,10 @@
-// Workspaces, git sync controls and popovers: none needs a database. The YAML
-// and git round trips are in acceptance.spec.ts.
-import { readFileSync, writeFileSync } from "node:fs";
-import { api, expect, gitConfigured, sessionId, switchWorkspace, test, uid } from "./fixtures";
+// Workspaces, their folders, git sync and popovers: none needs a database. The
+// YAML and restore round trips are in acceptance.spec.ts.
+import { execFileSync } from "node:child_process";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { api, expect, sessionId, switchWorkspace, tempRepo, test, uid } from "./fixtures";
 
 // req: workspace, switch, own dashboards
 test("switcher isolates dashboards", async ({ page, baseURL }) => {
@@ -117,59 +120,148 @@ test("the manage panel creates, renames and deletes a workspace", async ({ page,
   }
 });
 
-// Git sync: in CI a loopback git daemon (start-git-daemon action) serves a
-// remote the backend fixture points the default workspace at, so the
-// save/restore round trip (acceptance.spec.ts) runs; on an unconfigured stack
-// that test skips and Restore renders disabled.
+const dropWorkspace = async (baseURL: string | undefined, ws: string, items: string[] = []) => {
+  for (const item of items) await api(`${baseURL}/api/${item}?workspace=${ws}`, { method: "DELETE", ok: false });
+  await api(`${baseURL}/api/workspaces/${ws}`, { method: "DELETE", ok: false });
+};
+
+async function openManage(page: Page): Promise<void> {
+  await page.getByTestId("workspace-switcher").click();
+  await page.getByTestId("workspace-manage").click();
+}
+
 // req: gitsync, remote, none
-test("git controls disabled when unconfigured", async ({ page, baseURL }) => {
-  test.skip(await gitConfigured(baseURL!), "git sync is configured; disabled-state not applicable");
-  await page.goto("/dashboard");
-  await expect(page.getByTestId("git-restore-toggle")).toBeDisabled();
-  await expect(page.getByTestId("git-commit")).toHaveCount(0); // Save commits
+// req: gitsync, repo
+test("a workspace in a plain folder offers no Sync and no Restore", async ({ page, baseURL }) => {
+  const [ws, dash] = [`e2e-${uid(6)}`, `plain ${uid(6)}`];
+  await api(`${baseURL}/api/workspaces`, { json: { name: ws } });
+  try {
+    const saved = await api(`${baseURL}/api/dashboards`, { json: { name: dash, html: "<p>x</p>", queries: {}, workspace: ws } });
+    expect(saved.body.committed).toBe(false);
+    await page.goto("/dashboard");
+    await switchWorkspace(page, ws);
+    await expect(page.getByTestId("dashboard-select").locator("option", { hasText: dash })).toHaveText(dash);
+    await expect(page.getByTestId("git-restore-toggle")).toHaveCount(0);
+    await openManage(page);
+    await expect(page.getByTestId("ws-folder")).toBeVisible();
+    await expect(page.getByTestId("workspace-sync")).toHaveCount(0);
+  } finally {
+    await dropWorkspace(baseURL, ws, [`dashboards/${encodeURIComponent(dash)}`]);
+  }
 });
 
-// req: gitsync, sync, imported
-// req: gitsync, conflict, kept
-// req: gitsync, conflict, settled
-test("Sync from repo imports what is new and marks what differs", async ({ page, baseURL }) => {
-  test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
-  // Another workspace on the same remote and branch stands in for another QueryView.
-  const [ws, fresh, clash] = [`e2e-${uid(6)}`, `sync new ${uid(6)}`, `sync clash ${uid(6)}`];
-  const { workspaces } = (await api(`${baseURL}/api/workspaces`)).body;
-  const branch = workspaces.find((w: { name: string }) => w.name === "default").branch;
-  await api(`${baseURL}/api/workspaces`, { json: { name: ws, remote: process.env.E2E_GIT_REMOTE, branch } });
-  const save = (name: string, html: string, workspace: string) =>
-    api(`${baseURL}/api/dashboards`, { json: { name, html, queries: {}, workspace } });
-  const importHere = (name: string, html: string) =>
-    fetch(`${baseURL}/api/import`, { method: "POST", body: `kind: dashboard\nname: ${name}\nhtml: ${html}\nqueries: {}\n` });
-  const conflict = page.getByTestId("workspace-conflicts");
+// req: workspace, folder
+// req: gitsync, restore, list
+test("a workspace on a local path keeps and commits its items in that folder", async ({ page, baseURL }) => {
+  const [ws, dash, repo] = [`e2e-${uid(6)}`, `local ${uid(6)}`, await tempRepo()];
   try {
-    expect((await importHere(clash, "<p>mine</p>")).ok).toBe(true); // Import never commits
-    await save(clash, "<p>theirs</p>", ws);
-    await save(fresh, "<p>new</p>", ws);
+    await page.goto("/dashboard");
+    await openManage(page);
+    await page.getByTestId("workspace-name-input").fill(ws);
+    await page.getByTestId("ws-local-path").fill(repo);
+    await page.getByTestId("ws-subfolder").fill("reports");
+    await page.getByTestId("workspace-create").click();
+    await expect(page.getByTestId("workspace-switcher")).toContainText(ws);
 
-    await page.goto("/dashboard", { waitUntil: "networkidle" });
-    await page.getByTestId("workspace-switcher").click();
-    await page.getByTestId("workspace-manage").click();
-    await page.getByTestId("workspace-sync").click();
-    await expect(page.getByTestId("workspace-sync-note")).toContainText("Synced");
-    expect((await api(`${baseURL}/api/dashboards/${encodeURIComponent(fresh)}`)).body.html).toBe("<p>new</p>");
-    expect((await api(`${baseURL}/api/dashboards/${encodeURIComponent(clash)}`)).body.html).toBe("<p>mine</p>");
-    await conflict.click();
-    await expect(page.getByTestId("workspace-conflicts-panel")).toContainText(clash);
+    const saved = await api(`${baseURL}/api/dashboards`, { json: { name: dash, html: "<p>x</p>", queries: {}, workspace: ws } });
+    expect(saved.body.committed).toBe(true);
+    expect(readFileSync(join(repo, "reports", "dashboards", dash, "dashboard.html"), "utf8")).toBe("<p>x</p>");
+    expect(execFileSync("git", ["log", "-1", "--format=%s"], { cwd: repo, encoding: "utf8" }).trim()).toBe(`store dashboard ${dash}`);
 
-    // Saving the local copy settles it.
-    await save(clash, "<p>mine</p>", "default");
-    await page.reload();
-    await expect(page.getByTestId("workspace-switcher")).toBeVisible();
-    await expect(conflict).toHaveCount(0);
+    // A repo of yours: Restore lists the commit, and Sync is yours to run with git.
+    await page.goto(`/dashboard?name=${encodeURIComponent(dash)}`);
+    await page.getByTestId("git-restore-toggle").click();
+    await expect(page.getByTestId("git-revision-row")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await openManage(page);
+    await expect(page.getByTestId("ws-local-path")).toHaveValue(repo);
+    await expect(page.getByTestId("ws-folder")).toContainText(repo);
+    await expect(page.getByTestId("ws-subfolder")).toHaveValue("reports");
+    await expect(page.getByTestId("workspace-sync")).toHaveCount(0);
   } finally {
-    for (const n of [fresh, clash]) {
-      await api(`${baseURL}/api/dashboards/${encodeURIComponent(n)}`, { method: "DELETE", ok: false });
-      await api(`${baseURL}/api/dashboards/${encodeURIComponent(n)}?workspace=${ws}`, { method: "DELETE", ok: false });
-    }
-    await api(`${baseURL}/api/workspaces/${ws}`, { method: "PATCH", json: { remote: null }, ok: false });
+    await dropWorkspace(baseURL, ws, [`dashboards/${encodeURIComponent(dash)}`]);
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+// req: gitsync, sync
+// req: gitsync, sync, conflict
+test("Sync brings in the remote's items, and a conflict is left open until cancelled", async ({ page, baseURL }) => {
+  // Two workspaces on one remote stand in for two QueryViews.
+  const [here, there, remote] = [`e2e-${uid(6)}`, `e2e-${uid(6)}`, await tempRepo(true)];
+  const [fresh, clash] = [`fresh_${uid(6)}`, `clash_${uid(6)}`];
+  const save = (name: string, script: string, workspace: string, ok?: false) =>
+    api(`${baseURL}/api/scripts`, { json: { name, script, workspace }, ok });
+  const scriptText = async (name: string) =>
+    (await api(`${baseURL}/api/scripts/${name}?workspace=${here}`, { ok: false })).body.script;
+  try {
+    for (const name of [here, there]) await api(`${baseURL}/api/workspaces`, { json: { name, remote } });
+    await save(fresh, "SELECT 1", there);
+    await api(`${baseURL}/api/git/sync`, { json: { workspace: there } });
+
+    await page.goto("/dashboard");
+    await switchWorkspace(page, here);
+    await openManage(page);
+    await page.getByTestId("workspace-sync").click();
+    await expect(page.getByTestId("workspace-sync-note")).toContainText("merged the remote");
+    expect(await scriptText(fresh)).toBe("SELECT 1");
+
+    // The same script saved on both sides: the next Sync stops on it.
+    await save(clash, "SELECT there", there);
+    await api(`${baseURL}/api/git/sync`, { json: { workspace: there } });
+    await save(clash, "SELECT here", here);
+    await page.getByTestId("workspace-sync").click();
+    const notice = page.getByTestId("git-conflict-notice");
+    await expect(notice).toContainText(`script ${clash}`);
+    await expect(notice).toContainText("Ask your agent to resolve the git conflict in this folder.");
+    const { path } = (await api(`${baseURL}/api/git/status?workspace=${here}`)).body;
+    await expect(page.getByTestId("git-conflict-path")).toHaveText(path);
+    expect((await save(fresh, "SELECT 2", here, false)).status).toBe(409); // no save until it is closed
+
+    await page.getByTestId("git-cancel-sync").click();
+    await expect(notice).toBeHidden();
+    await expect(page.getByTestId("workspace-conflicts")).toHaveCount(0);
+    await expect(page.getByTestId("git-unsynced")).toHaveText("↑1");
+    expect(await scriptText(clash)).toBe("SELECT here");
+  } finally {
+    await dropWorkspace(baseURL, here, [`scripts/${fresh}`, `scripts/${clash}`]);
+    await dropWorkspace(baseURL, there, [`scripts/${fresh}`, `scripts/${clash}`]);
+    rmSync(remote, { recursive: true, force: true });
+  }
+});
+
+// req: workspace, manage, remote, unrelated
+test("setting a remote with an unrelated history asks before joining", async ({ page, baseURL }) => {
+  const [here, there, remote] = [`e2e-${uid(6)}`, `e2e-${uid(6)}`, await tempRepo(true)];
+  const [mine, theirs] = [`mine_${uid(6)}`, `theirs_${uid(6)}`];
+  const names = async () =>
+    (await api(`${baseURL}/api/scripts?workspace=${here}`)).body.scripts.map((s: { name: string }) => s.name);
+  try {
+    await api(`${baseURL}/api/workspaces`, { json: { name: there, remote } });
+    await api(`${baseURL}/api/scripts`, { json: { name: theirs, script: "SELECT 1", workspace: there } });
+    await api(`${baseURL}/api/git/sync`, { json: { workspace: there } });
+    await api(`${baseURL}/api/workspaces`, { json: { name: here } });
+    await api(`${baseURL}/api/scripts`, { json: { name: mine, script: "SELECT 2", workspace: here } });
+
+    await page.goto("/dashboard");
+    await switchWorkspace(page, here);
+    await openManage(page);
+    await page.getByTestId("workspace-remote-input").fill(remote);
+    let asked = page.waitForEvent("dialog");
+    await page.getByTestId("workspace-save").click();
+    await (await asked).dismiss(); // declined: nothing is set
+    expect(await names()).toEqual([mine]);
+    const listed = (await api(`${baseURL}/api/workspaces`)).body.workspaces;
+    expect(listed.find((w: { name: string }) => w.name === here).remote).toBeNull();
+
+    asked = page.waitForEvent("dialog");
+    await page.getByTestId("workspace-save").click();
+    await (await asked).accept();
+    await expect.poll(names).toEqual([mine, theirs]);
+  } finally {
+    await dropWorkspace(baseURL, here, [`scripts/${mine}`, `scripts/${theirs}`]);
+    await dropWorkspace(baseURL, there, [`scripts/${mine}`, `scripts/${theirs}`]);
+    rmSync(remote, { recursive: true, force: true });
   }
 });
 

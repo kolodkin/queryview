@@ -12,8 +12,15 @@ documents and imported back — one at a time or a whole workspace at once. See
   imports into another. <!-- req: export, workspace, round trip -->
 - A bad argument is a `400`, an unknown entity or workspace a `404`.
   <!-- req: export, api, export refused -->
+- Exporting a broken item, or a workspace holding one, is a `409` naming it.
+  <!-- req: export, broken, refused -->
+- An export reads the items' files, and an import writes them.
+  <!-- req: export, files -->
 - An empty body, invalid YAML or an unknown `kind` is a `400`.
   <!-- req: export, api, import refused -->
+- An import waits its turn behind a save or sync of the workspace, and while a merge
+  is open in its folder it is a `409` that writes nothing.
+  <!-- req: export, api, import, open merge -->
 - An import checks every entry, a hook's and a script's rules included, before it writes
   any. <!-- req: export, format, checked -->
 - An entry without a required field is refused; a workspace document may be empty.

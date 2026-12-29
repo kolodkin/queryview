@@ -1,35 +1,22 @@
-"""Saved-script store: a script's SQL, keyed by name within a workspace.
-Mirrors hooks.py; the table is described in docs/specs/storage.md."""
+"""Saved-script store: a script is a folder, `scripts/{name}/`, in its
+workspace's folder, holding script.sql. Mirrors hooks.py; the layout is in
+docs/specs/storage.md."""
 
 from __future__ import annotations
 
 import re
-from typing import Any, ClassVar
+from pathlib import Path
+from typing import Any
 
-from sqlalchemy import UniqueConstraint
-from sqlmodel import Field, SQLModel, col, select
-from sqlmodel.ext.asyncio.session import AsyncSession
-
-from .connect import _engine_for_db, _ensure_schema, _now_ms
+from . import itemfiles, workspaces
 from .dashboard_params import _IDENT
-from .workspaces import Workspace
+from .itemfiles import ItemError
 
 MAX_SQL = 100_000
 # Keeps scripts/{name}/ within a filesystem name limit.
 MAX_NAME = 100
-# A script's git folder, scripts/{name}/.
-SCRIPT_FILES = ("script.sql",)
-
-
-class SavedScript(SQLModel, table=True):
-    __tablename__: ClassVar[str] = "scripts"
-    __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_scripts_ws_name"),)
-
-    id: int | None = Field(default=None, primary_key=True)
-    name: str = Field(index=True)  # unique per workspace
-    workspace_id: int  # owning workspace (workspaces.id)
-    sql: str
-    updated_at: int  # unix ms
+# A script's folder, scripts/{name}/.
+SCRIPT_FILES = itemfiles.ITEM_FILES["scripts"]
 
 
 def script_name_error(name: object) -> str | None:
@@ -51,91 +38,69 @@ def script_fields_error(name: object, sql: object) -> str | None:
     return None
 
 
-def _where(name: str, workspace_id: int):
-    return select(SavedScript).where(SavedScript.name == name, SavedScript.workspace_id == workspace_id)
+def script_reldir(name: str) -> str:
+    return f"scripts/{name}"
 
 
-def _payload(row: SavedScript) -> dict[str, Any]:
-    return {"name": row.name, "script": row.sql, "updated_at": row.updated_at}
+async def _parent(workspace_id: int, write: bool = False) -> Path:
+    ws = await workspaces.by_id(workspace_id)
+    return (workspaces.writable_items_dir(ws) if write else workspaces.items_dir(ws)) / "scripts"
+
+
+def _load(folder: Path, name: str) -> dict[str, Any] | None:
+    """The script in `folder`, None when there is none; ItemError when its
+    file breaks a script's rules."""
+    texts = itemfiles.read(folder, SCRIPT_FILES)
+    if texts is None:
+        return None
+    if "script.sql" not in texts:
+        raise ItemError("script.sql is missing")
+    if why := script_fields_error(name, texts["script.sql"]):
+        raise ItemError(why)
+    return {
+        "name": name,
+        "script": texts["script.sql"],
+        "updated_at": itemfiles.updated_at(folder, SCRIPT_FILES),
+        "rev": itemfiles.rev_of_texts(texts, SCRIPT_FILES),
+    }
+
+
+def _listed(parent: Path) -> list[dict[str, Any]]:
+    return itemfiles.listed(parent, SCRIPT_FILES, _load)
 
 
 async def upsert_script(name: str, sql: str, *, workspace_id: int) -> None:
-    """Insert or replace a script by (workspace, name)."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        row = (await s.exec(_where(name, workspace_id))).first()
-        if row is None:
-            row = SavedScript(name=name, workspace_id=workspace_id, sql="", updated_at=0)
-        row.sql = sql
-        row.updated_at = _now_ms()
-        s.add(row)
-        await s.commit()
+    """Write a script's file. ValueError for a name that differs from another
+    script's only by letter case."""
+    parent = await _parent(workspace_id, write=True)
+    itemfiles.check_twin(parent, name, "script")
+    itemfiles.write(parent / name, {"script.sql": sql}, SCRIPT_FILES)
 
 
 async def get_script(name: str, workspace_id: int) -> dict[str, Any] | None:
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        row = (await s.exec(_where(name, workspace_id))).first()
-    return _payload(row) if row is not None else None
+    """{name, script, updated_at, rev}, or None. ItemError when broken."""
+    return _load(await _parent(workspace_id) / name, name) if itemfiles.is_folder_name(name) else None
 
 
 async def list_scripts(workspace_id: int) -> list[dict[str, Any]]:
-    """One workspace's scripts ordered by name, without the SQL."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (
-            await s.exec(
-                select(SavedScript.name, SavedScript.updated_at)
-                .where(SavedScript.workspace_id == workspace_id)
-                .order_by(SavedScript.name)
-            )
-        ).all()
-    return [{"name": name, "updated_at": updated_at} for name, updated_at in rows]
+    """One workspace's scripts ordered by name, without the SQL; `error` says
+    why a broken one cannot be opened."""
+    return [
+        {"name": sc["name"], "updated_at": sc["updated_at"], "error": sc.get("error")}
+        for sc in _listed(await _parent(workspace_id))
+    ]
 
 
-async def all_scripts() -> list[dict[str, Any]]:
-    """Every workspace's scripts, each with its `workspace_id` and `workspace` name."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (
-            await s.exec(
-                select(SavedScript, Workspace.name)
-                .join(Workspace, col(Workspace.id) == col(SavedScript.workspace_id))
-                .order_by(col(SavedScript.workspace_id), col(SavedScript.name))
-            )
-        ).all()
-    return [{**_payload(r), "workspace_id": r.workspace_id, "workspace": ws} for r, ws in rows]
+async def scripts_full(workspace_id: int) -> list[dict[str, Any]]:
+    """One workspace's scripts in full: _load's shape, or {name, updated_at, error}."""
+    return _listed(await _parent(workspace_id))
 
 
 async def rename_script(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a script; KeyError when `old` is missing, ValueError when `new` is taken."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        rows = (
-            await s.exec(
-                select(SavedScript).where(
-                    col(SavedScript.name).in_([old, new]), SavedScript.workspace_id == workspace_id
-                )
-            )
-        ).all()
-        by_name = {r.name: r for r in rows}
-        if old not in by_name:
-            raise KeyError(old)
-        if new in by_name:
-            raise ValueError(f"script {new!r} already exists")
-        row = by_name[old]
-        row.name = new
-        row.updated_at = _now_ms()
-        s.add(row)
-        await s.commit()
+    itemfiles.rename(await _parent(workspace_id), old, new, SCRIPT_FILES, "script")
 
 
 async def delete_script(name: str, *, workspace_id: int) -> None:
     """Delete a script; KeyError when it doesn't exist."""
-    await _ensure_schema()
-    async with AsyncSession(_engine_for_db()) as s:
-        row = (await s.exec(_where(name, workspace_id))).first()
-        if row is None:
-            raise KeyError(name)
-        await s.delete(row)
-        await s.commit()
+    itemfiles.delete(await _parent(workspace_id), name, SCRIPT_FILES)
