@@ -167,19 +167,20 @@ heartbeat, and the digit is the row that sent it. A request sits on its sender's
 sent and on the server row when it arrives; the dots are `R0` in transit.
 
 ```
-time          ----------------------------------------->
+time                    --------------------------------------->
 
-0 old page    ====R0.....................
-1 new page             A1==========================H1===
-2 second tab                                  A2========
-  server      ---------A1----------------R0---A2---H1---
+0 tab A, before reload  ==R0.................
+1 tab A, after reload          A1========================H1=====
+2 tab B                                             A2==========
+  server                -------A1------------R0-----A2---H1-----
 ```
 
-- `A1`: the reloaded page reclaims its session X, "Q3 report".
-- `R0`: the old page's release of X, arriving late. It is ignored, so X stays claimed.
-- `A2`: gets a new session Y. Were `R0` honored, `A2` would take X: by carrying X's id (a
-  duplicated tab), or because X is the latest named session (a new tab).
-- `H1`: the reloaded page still holds X.
+- `A1`: tab A, reloaded, reclaims its session X, "Q3 report".
+- `R0`: tab A's release of X from before the reload, arriving late. It is ignored, so X
+  stays claimed.
+- `A2`: tab B gets a new session Y. Were `R0` honored, tab B would take X: by carrying X's
+  id (a duplicate of tab A), or because X is the latest named session (a new tab).
+- `H1`: tab A still holds X.
 
 - A tab whose claim lapsed learns it on its next heartbeat (sent with `keep`, see
   [api.md](./api.md)), which gets a `409` and stops the tab's writes.
