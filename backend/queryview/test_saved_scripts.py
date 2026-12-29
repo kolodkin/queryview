@@ -8,10 +8,8 @@ from .saved_scripts import (
     get_script,
     list_scripts,
     rename_script,
-    script_fields_error,
     upsert_script,
 )
-from .workspaces import WorkspaceError, create_workspace, delete_workspace, resolve, update_workspace
 
 
 def _run(coro):
