@@ -60,6 +60,11 @@ let timer: ReturnType<typeof setTimeout> | undefined
 // Subscribers to every row the mirror adopts, whatever brought it.
 const rowListeners = new Set<(row: SessionState) => void>()
 
+// This page load, sent with attach and release: the server ignores a release
+// from a load the tab has since replaced (docs/specs/session.md, "Claims and the heartbeat").
+// Not randomUUID: plain HTTP has none, and this runs at import.
+const PAGE = String(performance.timeOrigin)
+
 function mintTabToken(): string {
   const minted = crypto.randomUUID()
   tabWrite(TAB_KEY, minted)
@@ -140,7 +145,7 @@ export class SessionTakenError extends Error {}
 // `keep` is the heartbeat's form: a session another live tab now holds is
 // reported (409) rather than swapped for a different one.
 export async function attachSession(keep = false): Promise<SessionState> {
-  const body: Record<string, unknown> = { tab: tabToken() }
+  const body: Record<string, unknown> = { tab: tabToken(), page: PAGE }
   const known = tabRead(SESSION_KEY)
   if (known) body.session_id = known
   if (keep) body.keep = true
@@ -213,7 +218,7 @@ export function releaseSession(): void {
   const tab = tabRead(TAB_KEY)
   if (!tab) return
   clearTimeout(timer)
-  const payload: Record<string, unknown> = { tab, ...pending }
+  const payload: Record<string, unknown> = { tab, page: PAGE, ...pending }
   // The URL goes along even when it isn't pending: a navigation's own PATCH
   // may still be in flight, and the unload cancels it.
   if (state?.id && !taken) Object.assign(payload, { session_id: state.id, url: state.url })
