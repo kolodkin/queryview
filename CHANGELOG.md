@@ -9,6 +9,8 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
 ### Added
 
 - Workspaces: **Local path** and **Subfolder** in the manage panel keep a
@@ -195,5 +197,6 @@ run `statement`.
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
 
-[unreleased]: https://github.com/kolodkin/queryview/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/kolodkin/queryview/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kolodkin/queryview/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kolodkin/queryview/compare/v0.0.9...v0.1.0
