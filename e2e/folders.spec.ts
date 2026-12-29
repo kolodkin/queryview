@@ -32,6 +32,7 @@ const names = (page: Page) => page.locator('[data-testid="explorer-table"] > spa
 // req: explorer, folder, path
 // req: explorer, folder, glob
 // req: explorer, folder, sidebar
+// req: explorer, folder, sidebar, enter
 test("folder connection navigates folders and browses files", async ({ page, seeds, shot }) => {
   const folder = await seeds.folder();
   await connectFolder(page, folder);
@@ -107,6 +108,7 @@ test("union by name adds columns only some files have", async ({ page, seeds, sh
 // req: explorer, folder, max entries
 // req: explorer, folder, cut list
 // req: explorer, folder, max entries, remembered
+// req: explorer, folder, sidebar, scroll
 test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   const nums = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
   const files = nums.map((n) => `f${n}.csv`);
@@ -117,6 +119,10 @@ test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   // The default 1000 lists all twelve of each.
   await expect(names(page)).toHaveText([...files, "*.csv"]);
   await expect(page.getByTestId("explorer-truncated")).toHaveCount(0);
+  // Twelve folders overflow the sidebar's folder list, which scrolls by itself.
+  await expect(page.getByTestId("explorer-folder")).toHaveCount(12);
+  const foldersBox = page.getByTestId("explorer-folders");
+  expect(await foldersBox.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
 
   // Max entries 10: the first ten files (and a glob over just those), ten folders.
   const limit = page.getByTestId("explorer-max-entries");
@@ -130,6 +136,7 @@ test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   await status.click();
   await expect(options).toHaveText(folders.slice(0, 10));
   await expect(page.getByTestId("db-select-truncated")).toContainText("More than 10 folders");
+  await expect(page.getByTestId("explorer-folders-truncated")).toContainText("More than 10 folders");
   await shot("max entries 10: folder list cut, with notice");
   await status.click();
 

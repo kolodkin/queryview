@@ -519,14 +519,11 @@ function ExplorerView({
   const tableProps = { columns, rows, types, shownIdx, testid: 'explorer-output', dimmed: busy }
 
   // DuckDB folder mode: `..` and the subfolders, as in the pill menu.
-  const folderParent =
-    connection && isFolderNav(connection) ? parentFolder(connection.database ?? '.') : null
+  const folder = connection && isFolderNav(connection) ? (connection.database ?? '.') : null
+  const folderParent = folder === null ? null : parentFolder(folder)
   const folderRows =
-    connection && isFolderNav(connection)
-      ? [
-          ...(folderParent === null ? [] : [PARENT]),
-          ...childFolders(connection.databases, connection.database ?? '.'),
-        ]
+    connection && folder !== null
+      ? [...(folderParent === null ? [] : [PARENT]), ...childFolders(connection.databases, folder)]
       : []
 
   if (!ready) {
@@ -595,6 +592,11 @@ function ExplorerView({
           <p data-testid="explorer-truncated" className="mt-2 text-xs text-amber-300">
             More than {maxEntries} files: only the first {maxEntries} are listed, and *.ext entries
             read only those.
+          </p>
+        )}
+        {connection?.foldersTruncated && (
+          <p data-testid="explorer-folders-truncated" className="mt-2 text-xs text-amber-300">
+            More than {maxEntries} folders: only the first {maxEntries} are listed.
           </p>
         )}
         {folderRows.length > 0 && (

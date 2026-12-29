@@ -227,8 +227,11 @@ root; reopening the connection does too.
 - Picking a folder in the pill menu enters it. <!-- req: explorer, folder, enter -->
 - The sidebar lists the folder's data files, and picking one browses its rows.
   <!-- req: explorer, folder, files -->
-- Above the files, the sidebar lists **..** and the subfolders in a short list that
-  scrolls by itself, and picking one enters it. <!-- req: explorer, folder, sidebar -->
+- Above the files, the sidebar lists the subfolders and, below the root, **..**.
+  <!-- req: explorer, folder, sidebar -->
+- Picking a folder in the sidebar enters it. <!-- req: explorer, folder, sidebar, enter -->
+- A long folder list scrolls by itself, so the files stay in view.
+  <!-- req: explorer, folder, sidebar, scroll -->
 - Beside a selected file's name is its path from the root (`sub/nested.csv.gz`).
   <!-- req: explorer, folder, path -->
 - An extension with two or more files also gets a **`*.<ext>`** entry, which browses
