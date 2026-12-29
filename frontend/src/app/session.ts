@@ -60,6 +60,11 @@ let timer: ReturnType<typeof setTimeout> | undefined
 // Subscribers to every row the mirror adopts, whatever brought it.
 const rowListeners = new Set<(row: SessionState) => void>()
 
+// This page load, sent with attach and release: the server ignores a release
+// from a load the tab has since replaced (docs/specs/session.md, "Claims and the heartbeat").
+// Not randomUUID: plain HTTP has none, and this runs at import.
+const PAGE = String(performance.timeOrigin)
+
 function mintTabToken(): string {
   const minted = crypto.randomUUID()
   tabWrite(TAB_KEY, minted)
@@ -113,8 +118,11 @@ function adopt(next: SessionState): SessionState {
   const ui = { ...(next.ui ?? {}) }
   for (const [view, changes] of Object.entries(pending.ui ?? {}))
     ui[view] = { ...ui[view], ...changes }
-  state = { ...next, ui }
+  const first = !state
+  // Row fields are only still queued when patchSession ran before there was a session.
+  state = { ...next, ...pending, ui }
   tabWrite(SESSION_KEY, state.id)
+  if (first) void flushPatches()
   for (const f of rowListeners) f(state)
   return state
 }
@@ -140,7 +148,7 @@ export class SessionTakenError extends Error {}
 // `keep` is the heartbeat's form: a session another live tab now holds is
 // reported (409) rather than swapped for a different one.
 export async function attachSession(keep = false): Promise<SessionState> {
-  const body: Record<string, unknown> = { tab: tabToken() }
+  const body: Record<string, unknown> = { tab: tabToken(), page: PAGE }
   const known = tabRead(SESSION_KEY)
   if (known) body.session_id = known
   if (keep) body.keep = true
@@ -213,7 +221,7 @@ export function releaseSession(): void {
   const tab = tabRead(TAB_KEY)
   if (!tab) return
   clearTimeout(timer)
-  const payload: Record<string, unknown> = { tab, ...pending }
+  const payload: Record<string, unknown> = { tab, page: PAGE, ...pending }
   // The URL goes along even when it isn't pending: a navigation's own PATCH
   // may still be in flight, and the unload cancels it.
   if (state?.id && !taken) Object.assign(payload, { session_id: state.id, url: state.url })
@@ -248,9 +256,10 @@ async function sendPatch(
 export async function flushPatches(): Promise<void> {
   clearTimeout(timer)
   const sid = state?.id
+  if (!sid) return // no session yet: the queue waits for the first row
   const body = pending
   pending = {}
-  if (!sid || taken || Object.keys(body).length === 0) return
+  if (taken || Object.keys(body).length === 0) return
   const gen = localGen
   try {
     const data = await sendPatch(sid, body)
@@ -292,9 +301,10 @@ export function patchView(view: string, changes: Record<string, unknown>): void 
 // Row fields are discrete acts — a navigation, a workspace switch —
 // so they flush at once rather than queueing.
 export function patchSession(changes: SessionPatch): Promise<void> {
+  pending = { ...pending, ...changes }
+  // Before attach answers (a workspace picked while the page loads): kept for the first row.
   if (!state) return Promise.resolve()
   state = { ...state, ...changes } as SessionState
-  pending = { ...pending, ...changes }
   localGen++
   return flushPatches()
 }

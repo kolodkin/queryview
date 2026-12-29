@@ -12,12 +12,17 @@ export type Hook = {
   every: number
   env: string[]
   last_run?: LastRun
+  // The files' content when read: sent with a save, which is refused when
+  // they changed on disk since (docs/user_guide/gitsync.md, "Committing").
+  rev?: string
+  // In a list: why a broken hook cannot be read.
+  error?: string | null
 }
 
 // What an agent's push_hook sends; `name` is '' for a new draft.
 export type HookPush = { name: string; script: string; every: number; env: string[] }
 
-export type HookResult = { ok: boolean; message?: string; value?: string }
+export type HookResult = { ok: boolean; message?: string; value?: string; rev?: string }
 
 export const MIN_EVERY = 60
 
@@ -49,14 +54,16 @@ export async function listHooks(workspace: string): Promise<Hook[]> {
   return (r.hooks ?? []) as Hook[]
 }
 
+// Null when the hook is gone (404); a broken one throws its error.
 export async function getHook(workspace: string, name: string): Promise<Hook | null> {
   const res = await apiFetch(`${hookPath(name)}?${ws(workspace)}`)
+  if (res.status === 422) throw new Error(`Hook “${name}”: ${(await res.json()).message}`)
   return res.ok ? ((await res.json()) as Hook) : null
 }
 
 export async function saveHook(workspace: string, hook: Hook): Promise<HookResult> {
-  const { name, script, every, env } = hook
-  return (await postJson('/api/hooks', { name, script, every, env, workspace })).json()
+  const { name, script, every, env, rev } = hook
+  return (await postJson('/api/hooks', { name, script, every, env, rev, workspace })).json()
 }
 
 export async function renameHook(

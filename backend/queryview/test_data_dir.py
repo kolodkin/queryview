@@ -16,7 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from queryview.connect import _data_dir, _db_path, _key_path
-from queryview.gitsync import _clone_base
+from queryview.workspaces import folder_base
 
 
 # req: storage, data dir, default
@@ -31,7 +31,7 @@ def test_every_path_hangs_off_the_data_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     assert _db_path() == tmp_path / "db.sqlite"
     assert _key_path() == tmp_path / "encryption.key"
-    assert _clone_base() == tmp_path / "gitsync"
+    assert folder_base() == tmp_path / "gitsync"
 
 
 # req: storage, data dir, default

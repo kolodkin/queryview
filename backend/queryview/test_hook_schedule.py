@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from . import hook_run, hook_schedule, hooks, sessions
+from . import hook_run, hook_schedule, hooks, sessions, workspaces
 from .workspaces import DEFAULT_WORKSPACE, session_values
 
 
@@ -164,3 +164,30 @@ def test_a_hook_of_a_workspace_deleted_mid_tick_stores_nothing(monkeypatch):
     monkeypatch.setattr(hooks, "all_hooks", ghost)
     _run(hook_schedule.tick(now=1000))
     assert _value("ghost") is None
+
+
+# req: hooks, schedule, broken
+def test_broken_hook_does_not_run_and_shows_error(default_ws_id, clone_base):
+    d = clone_base / str(default_ws_id) / "hooks" / "stock"
+    d.mkdir(parents=True)
+    (d / "hook.py").write_text(_returns("1"))
+    (d / "meta.yaml").write_text("every: [")
+    _run(hook_schedule.tick(now=1000))
+    got = hook_schedule.status(default_ws_id, "stock")
+    assert got and "meta.yaml" in got["error"] and "value" not in got
+    assert _value("stock") is None
+
+
+# req: hooks, schedule, folder gone
+def test_missing_local_path_does_not_stop_the_tick(default_ws_id, tmp_path):
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    _run(workspaces.create_workspace("hs-gone", local_path=str(gone)))
+    try:
+        gone.rmdir()
+        _save("stock", _returns("7"), workspace_id=default_ws_id)
+        _run(hook_schedule.tick(now=1000))
+        assert _value("stock") == "7"
+        assert _run(hooks.list_hooks(_run(workspaces.resolve("hs-gone")).id)) == []
+    finally:
+        _run(workspaces.delete_workspace("hs-gone"))

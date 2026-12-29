@@ -6,7 +6,9 @@ real one, and resets the lazy module-level engine/schema state in
 
 from __future__ import annotations
 
+import asyncio
 import os
+import shutil
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -15,6 +17,7 @@ import pytest
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from queryview import workspaces
 from queryview.app import create_app
 from queryview.drivers import graphql_mock
 
@@ -26,10 +29,8 @@ app = create_app()
 def clone_base(tmp_path, monkeypatch) -> Path:
     """Redirect every workspace's sync clone into this test's tmpdir, so clones
     never land in the session data dir and can't leak between tests."""
-    from queryview import gitsync
-
     base = tmp_path / "clones"
-    monkeypatch.setattr(gitsync, "_clone_base", lambda: base)
+    monkeypatch.setattr(workspaces, "folder_base", lambda: base)
     return base
 
 
@@ -55,25 +56,21 @@ def git_env(tmp_path, clone_base):
 
 @pytest.fixture
 def wipe_workspace_entities():
-    """A callable that deletes every entity a workspace owns — teardown for
-    import tests that must leave a non-default workspace empty so
+    """A callable that deletes every item a workspace's folder holds — teardown
+    for import tests that must leave a non-default workspace empty so
     delete_workspace accepts it."""
-    import asyncio
-
-    from sqlalchemy import text
 
     def _wipe(workspace_id: int) -> None:
-        import queryview.connect as c
-
-        async def go():
-            async with c._engine_for_db().begin() as conn:
-                await conn.execute(text("DELETE FROM dashboards WHERE workspace_id = :w"), {"w": workspace_id})
-                await conn.execute(text("DELETE FROM hooks WHERE workspace_id = :w"), {"w": workspace_id})
-                await conn.execute(text("DELETE FROM scripts WHERE workspace_id = :w"), {"w": workspace_id})
-
-        asyncio.run(go())
+        ws = asyncio.run(workspaces.by_id(workspace_id))
+        for kind in workspaces.ITEM_FOLDERS:
+            shutil.rmtree(workspaces.items_dir(ws) / kind, ignore_errors=True)
 
     return _wipe
+
+
+@pytest.fixture(autouse=True)
+def _own_folders(clone_base):
+    """Every test's workspace folders are in its own tmpdir."""
 
 
 @pytest.fixture
@@ -116,3 +113,25 @@ def gql(_gql_server: str) -> str:
     """Base URL of the live mock GraphQL server, its data reset for this test."""
     graphql_mock.reset()
     return _gql_server
+
+
+def _git_in(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+@pytest.fixture
+def local_repo(tmp_path) -> Path:
+    """A git repo of the user's: one commit, a staged file and an unstaged
+    edit, which no QueryView operation may touch."""
+    repo = tmp_path / "project"
+    (repo / "notes").mkdir(parents=True)
+    (repo / "README.md").write_text("project\n")
+    _git_in(repo, "init", "-b", "main")
+    _git_in(repo, "config", "user.email", "dev@example.internal")
+    _git_in(repo, "config", "user.name", "dev")
+    _git_in(repo, "add", "README.md")
+    _git_in(repo, "commit", "-m", "start")
+    (repo / "notes" / "staged.txt").write_text("staged\n")
+    _git_in(repo, "add", "notes/staged.txt")
+    (repo / "README.md").write_text("project, edited\n")
+    return repo
