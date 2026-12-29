@@ -162,6 +162,25 @@ at once cannot race:
 - A lapsed claim that was never released keeps its session.
   <!-- req: session, claim, not swept -->
 
+**A late release, over time.** Left to right; `R` is a release, `A` an attach, `H` a
+heartbeat, and the digit is the row that sent it. A request sits on its sender's row when
+sent and on the server row when it arrives; the dots are `R0` in transit.
+
+```
+time          ----------------------------------------->
+
+0 old page    ====R0.....................
+1 new page             A1==========================H1===
+2 second tab                                  A2========
+  server      ---------A1----------------R0---A2---H1---
+```
+
+- `A1`: the reloaded page reclaims its session X, "Q3 report".
+- `R0`: the old page's release of X, arriving late. It is ignored, so X stays claimed.
+- `A2`: gets a new session Y. Were `R0` honored, `A2` would take X: by carrying X's id (a
+  duplicated tab), or because X is the latest named session (a new tab).
+- `H1`: the reloaded page still holds X.
+
 - A tab whose claim lapsed learns it on its next heartbeat (sent with `keep`, see
   [api.md](./api.md)), which gets a `409` and stops the tab's writes.
   <!-- req: session, claim, taken -->
