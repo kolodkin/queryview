@@ -85,7 +85,7 @@ test("the Explorer lists labels with node counts", async ({ neo4jPage: page, sho
 });
 
 // req: user_guide/explorer/neo4j-graph
-// req: user_guide/graph/neighbourhood, user_guide/graph/aggregate, user_guide/graph/zoom-fit
+// req: user_guide/graph/neighbourhood, user_guide/graph/aggregate, user_guide/graph/zoom-fit, user_guide/graph/legend
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvPerson").click();
@@ -110,6 +110,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await page.unroute("**/api/db/query", slow);
   await expect(graph).toHaveAttribute("data-edges", "2");
   await expect(page.getByTestId("qv-details")).toContainText("Ada");
+  await expect(page.getByTestId("qv-graph-legend").locator("li")).toHaveText(["QvCompany", "QvPerson"]);
   await shot("neo4j explorer: Ada's neighbourhood");
 
   // Fit brings a zoomed drawing back to where it was placed.

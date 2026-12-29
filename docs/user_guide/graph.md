@@ -39,6 +39,8 @@ and opens on the graph:
   - A node is a circle colored by its first label that not every drawn node
     has (so a `Node` label they all carry is passed over), and captioned with
     its `name`, else its `title`, else its first property, else its label.
+    <!-- req: legend -->
+    A legend under **Fit**, at the top right, names the label of each color.
   - A relationship is an arrow labelled with its type. One whose end is not
     in the page gets a small grey node there.
   - Drag a node to move it, the background to pan; scroll to zoom. See

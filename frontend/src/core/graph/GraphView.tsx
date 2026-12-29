@@ -23,6 +23,8 @@ const PALETTE = [
   '#f87171',
 ]
 const STUB = '#475569'
+const color = (graph: Graph, label: string) =>
+  PALETTE[Math.max(0, graph.labels.indexOf(label)) % PALETTE.length]
 
 const STYLE: cytoscape.StylesheetJson = [
   {
@@ -112,9 +114,7 @@ export function GraphView({
           data: {
             id: n.id,
             label: n.stub ? '' : caption(n),
-            color: n.stub
-              ? STUB
-              : PALETTE[Math.max(0, graph.labels.indexOf(kind(n))) % PALETTE.length],
+            color: n.stub ? STUB : color(graph, kind(n)),
             size: n.stub ? 14 : 32,
           },
         })),
@@ -189,6 +189,8 @@ export function GraphView({
     if (picked) cy.getElementById(picked).select()
   }, [graph, picked])
 
+  const kind = colorLabel(graph)
+  const kinds = graph.labels.filter((l) => graph.nodes.some((n) => !n.stub && kind(n) === l))
   return (
     <div className="relative w-full shrink-0">
       <div
@@ -199,15 +201,33 @@ export function GraphView({
         data-picked={picked ?? undefined}
         className="h-96 w-full rounded-xl border border-white/10"
       />
-      <button
-        type="button"
-        data-testid="qv-graph-fit"
-        title="Fit the drawing into view"
-        onClick={() => fit.current()}
-        className="glass-btn absolute top-2 right-2 px-2 py-0.5 text-xs"
-      >
-        Fit
-      </button>
+      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
+        <button
+          type="button"
+          data-testid="qv-graph-fit"
+          title="Fit the drawing into view"
+          onClick={() => fit.current()}
+          className="glass-btn pointer-events-auto px-2 py-0.5 text-xs"
+        >
+          Fit
+        </button>
+        {kinds.length > 0 && (
+          <ul
+            data-testid="qv-graph-legend"
+            className="max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-xs text-slate-200"
+          >
+            {kinds.map((l) => (
+              <li key={l} className="flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ background: color(graph, l) }}
+                />
+                {l}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }
