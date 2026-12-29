@@ -118,8 +118,11 @@ function adopt(next: SessionState): SessionState {
   const ui = { ...(next.ui ?? {}) }
   for (const [view, changes] of Object.entries(pending.ui ?? {}))
     ui[view] = { ...ui[view], ...changes }
-  state = { ...next, ui }
+  const first = !state
+  // Row fields are only still queued when patchSession ran before there was a session.
+  state = { ...next, ...pending, ui }
   tabWrite(SESSION_KEY, state.id)
+  if (first) void flushPatches()
   for (const f of rowListeners) f(state)
   return state
 }
@@ -155,14 +158,10 @@ export async function attachSession(keep = false): Promise<SessionState> {
   const data = await res.json()
   if (!data?.session) throw new Error('attach returned no session')
   const next = data.session as SessionState
-  const first = !state
   // A different session always lands: the server replaced a deleted one.
   // withoutHeartbeat keeps switches from racing this.
-  const row = next.id !== state?.id ? adopt(next) : adoptIfCurrent(gen, next, 'attach')
-  if (!first || Object.keys(pending).length === 0) return row
-  // What patchSession queued while there was no session goes out now.
-  void patchSession(pending)
-  return state ?? row
+  if (next.id !== state?.id) return adopt(next)
+  return adoptIfCurrent(gen, next, 'attach')
 }
 
 export function isTaken(): boolean {
@@ -257,9 +256,10 @@ async function sendPatch(
 export async function flushPatches(): Promise<void> {
   clearTimeout(timer)
   const sid = state?.id
+  if (!sid) return // no session yet: the queue waits for the first row
   const body = pending
   pending = {}
-  if (!sid || taken || Object.keys(body).length === 0) return
+  if (taken || Object.keys(body).length === 0) return
   const gen = localGen
   try {
     const data = await sendPatch(sid, body)
@@ -301,13 +301,10 @@ export function patchView(view: string, changes: Record<string, unknown>): void 
 // Row fields are discrete acts — a navigation, a workspace switch —
 // so they flush at once rather than queueing.
 export function patchSession(changes: SessionPatch): Promise<void> {
-  if (!state) {
-    // Before attach answers (a workspace picked while the page loads): kept for it.
-    pending = { ...pending, ...changes }
-    return Promise.resolve()
-  }
-  state = { ...state, ...changes } as SessionState
   pending = { ...pending, ...changes }
+  // Before attach answers (a workspace picked while the page loads): kept for the first row.
+  if (!state) return Promise.resolve()
+  state = { ...state, ...changes } as SessionState
   localGen++
   return flushPatches()
 }
