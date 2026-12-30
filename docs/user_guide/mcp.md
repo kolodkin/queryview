@@ -40,7 +40,7 @@ and `open_explorer` each open one when given a `session_name` in place of a
 `session_id`:
 
 - One such call creates a [session](./session.md#tabs) of the agent's own on
-  the `connection` and `database` it names, and fills it as the matching push tool
+  the `connection` and `database` it names, and fills it as a push to a session
   would. <!-- req: mcp, tab, opens -->
 - The reply to such a call carries the tab's `session_id` and its link,
   `<origin>/?session=<id>`; opening it shows the tab, armed, with the work in it.

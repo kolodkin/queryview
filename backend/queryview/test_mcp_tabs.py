@@ -123,6 +123,8 @@ def test_a_fill_that_raises_leaves_no_tab(monkeypatch):
 
 
 # req: mcp, tab, opens, either
+# req: mcp, tab, opens, needs connection
+# req: mcp, tab, opens, blank
 def test_a_push_names_one_session_or_one_tab():
     sid = _connected_session("tabs-either", DuckConfig(":memory:"))
     before = len(_run(sessions.list_sessions()))
