@@ -95,18 +95,6 @@ def _typed(folder: str) -> str:
     return unslug(folder) or folder
 
 
-async def upsert_dashboards(items: list[dict[str, Any]], *, workspace_id: int) -> None:
-    """Write many dashboards, each a dict with `name`, `html`, a `queries`
-    dict and an optional `params` list. ValueError for a name that differs
-    from another dashboard's only by letter case."""
-    parent = await _base(workspace_id, write=True) / "dashboards"
-    for d in items:
-        itemfiles.check_twin(parent, slug(d["name"]), "dashboard", _typed)
-    for d in items:
-        files = dashboard_to_files({"html": d["html"], "queries": d["queries"], "params": d.get("params") or []})
-        itemfiles.write(parent / slug(d["name"]), files, DASHBOARD_FILES)
-
-
 async def upsert_dashboard(
     name: str,
     html: str,
@@ -115,23 +103,22 @@ async def upsert_dashboard(
     *,
     workspace_id: int,
 ) -> None:
-    await upsert_dashboards(
-        [{"name": name, "html": html, "queries": queries, "params": params or []}], workspace_id=workspace_id
-    )
+    """Write a dashboard's files. ItemError for a name its folder can't hold."""
+    parent = await _base(workspace_id, write=True) / "dashboards"
+    itemfiles.check_name(parent, slug(name), "dashboard", _typed)
+    files = dashboard_to_files({"html": html, "queries": queries, "params": params or []})
+    itemfiles.write(parent / slug(name), files, DASHBOARD_FILES, "dashboard")
 
 
 async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
-    """Rename a dashboard; KeyError when `old` is missing, ValueError when `new` is taken."""
+    """Rename a dashboard; ItemError when `old` is missing or `new` is taken."""
     parent = await _base(workspace_id) / "dashboards"
     itemfiles.rename(parent, slug(old), slug(new), DASHBOARD_FILES, "dashboard", _typed)
 
 
 async def delete_dashboard(name: str, *, workspace_id: int) -> None:
-    """Delete a dashboard; KeyError when it doesn't exist."""
-    try:
-        itemfiles.delete(await _base(workspace_id) / "dashboards", slug(name), DASHBOARD_FILES)
-    except KeyError:
-        raise KeyError(name) from None  # by its name, not its folder's
+    """Delete a dashboard; ItemError when it doesn't exist."""
+    itemfiles.delete(await _base(workspace_id) / "dashboards", slug(name), DASHBOARD_FILES, "dashboard", _typed)
 
 
 DASHBOARD = itemfiles.Kind(
@@ -139,7 +126,7 @@ DASHBOARD = itemfiles.Kind(
     DASHBOARD_FILES,
     dashboard_reldir,
     dashboard_to_files,
-    lambda d, ws_id: upsert_dashboards([d], workspace_id=ws_id),
+    lambda d, ws_id: upsert_dashboard(d["name"], d["html"], d["queries"], d.get("params"), workspace_id=ws_id),
     rename_dashboard,
     delete_dashboard,
 )

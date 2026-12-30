@@ -46,13 +46,6 @@ no picker and lists only what `SHOW TABLES` returns.
   wrote it, so a reader can tell a file from an older QueryView from a broken
   one and name the upgrade it needs.
 
-## Workspace folder code
-
-- **One error family for the stores.** The stores raise `KeyError`,
-  `ValueError` and `OSError`, and each caller picks its own status, so a broken
-  item is a 422, 409 or 502 by route. Errors that carry their status would be
-  translated once.
-
 ## Deferred
 
 Out of scope by design, not planned yet.

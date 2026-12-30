@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from queryview import gitrun, gitsync, hooks, itemfiles, saved_scripts, workspaces, yamlio
+from queryview import gitrun, gitsync, hooks, itemfiles, mcp_server, saved_scripts, workspaces, yamlio
 from queryview.dashboards import (
     DASHBOARD,
     dashboard_from_files,
@@ -20,7 +20,9 @@ from queryview.dashboards import (
     get_dashboard,
     list_dashboards,
 )
+from queryview.errors import StatusError
 from queryview.gitsync import GitSyncError
+from queryview.itemfiles import ItemError
 from queryview.workspaces import DEFAULT_WORKSPACE, WorkspaceRec
 
 
@@ -239,13 +241,13 @@ def test_status_reports_changed_items(local_ws, local_repo, default_ws):
 def test_rename_to_taken_name_is_409_and_missing_is_404(local_ws):
     _run(gitsync.save(local_ws, DASHBOARD, _BOARD))
     _run(gitsync.save(local_ws, DASHBOARD, {**_BOARD, "name": "Other"}))
-    with pytest.raises(GitSyncError) as e:
+    with pytest.raises(ItemError) as e:
         _run(gitsync.rename(local_ws, DASHBOARD, "Sales", "Other"))
     assert e.value.status == 409
-    with pytest.raises(GitSyncError) as e:
+    with pytest.raises(ItemError) as e:
         _run(gitsync.rename(local_ws, DASHBOARD, "nope", "x"))
     assert e.value.status == 404
-    with pytest.raises(GitSyncError) as e:
+    with pytest.raises(ItemError) as e:
         _run(gitsync.delete(local_ws, DASHBOARD, "nope"))
     assert e.value.status == 404
 
@@ -254,17 +256,17 @@ def test_rename_to_taken_name_is_409_and_missing_is_404(local_ws):
 # req: gitsync, layout, case twin, checked
 def test_save_refuses_a_case_twin_and_an_overlong_name(default_ws):
     _run(gitsync.save(default_ws, DASHBOARD, _BOARD))
-    with pytest.raises(GitSyncError) as e:
+    with pytest.raises(ItemError) as e:
         _run(gitsync.save(default_ws, DASHBOARD, {**_BOARD, "name": "sales"}))
     assert e.value.status == 409 and "letter case" in str(e.value)
     _run(gitsync.save(default_ws, DASHBOARD, {**_BOARD, "name": "other"}))
-    with pytest.raises(GitSyncError) as e:
+    with pytest.raises(ItemError) as e:
         _run(gitsync.rename(default_ws, DASHBOARD, "other", "sales"))
     assert e.value.status == 409
-    with pytest.raises(GitSyncError) as e:
+    with pytest.raises(ItemError) as e:
         _run(gitsync.save(default_ws, DASHBOARD, {**_BOARD, "name": "x" * 300}))
     assert e.value.status == 400
-    with pytest.raises(GitSyncError) as e:
+    with pytest.raises(ItemError) as e:
         _run(gitsync.rename(default_ws, DASHBOARD, "Sales", "y" * 300))
     assert e.value.status == 400
     assert _run(get_dashboard("Sales", default_ws.id))
@@ -565,6 +567,23 @@ def test_history_and_restore_refused_in_plain_folder(default_ws, local_ws, local
 
 
 # req: gitsync, restore, pick, deleted
+# req: gitsync, restore, pick, broken
+def test_restoring_a_broken_revision_is_a_422_and_writes_nothing(local_ws, local_repo):
+    _run(gitsync.save(local_ws, DASHBOARD, _board("<p>v1</p>")))
+    queries = local_repo / "dashboards" / "sales" / "queries.yaml"
+    good = queries.read_text()
+    queries.write_text("a: [")
+    _out(local_repo, "commit", "-qam", "broken")
+    queries.write_text(good)
+    with pytest.raises(StatusError) as e:
+        _run(gitsync.restore(local_ws, "dashboard", "sales"))
+    assert e.value.status == 422 and queries.read_text() == good
+    assert _run(mcp_server._git_tool(gitsync.restore(local_ws, "dashboard", "sales"))) == {
+        "ok": False,
+        "message": str(e.value),
+    }
+
+
 # req: gitsync, restore, pick, missing
 def test_restore_brings_back_a_deleted_dashboard(local_ws):
     first = _run(gitsync.save(local_ws, DASHBOARD, _board("<p>v1</p>")))["sha"]
@@ -594,7 +613,7 @@ def test_restore_refuses_a_twin_of_a_saved_dashboard(local_ws):
     first = _run(gitsync.save(local_ws, DASHBOARD, _board("<p>v1</p>")))["sha"]
     _run(gitsync.delete(local_ws, DASHBOARD, "sales"))
     _run(gitsync.save(local_ws, DASHBOARD, _board("<p>new</p>", "Sales")))
-    with pytest.raises(GitSyncError) as e:
+    with pytest.raises(ItemError) as e:
         _run(gitsync.restore(local_ws, "dashboard", "sales", first))
     assert e.value.status == 409
 
@@ -840,7 +859,7 @@ def test_restore_reads_a_folder_named_with_any_character(local_repo):
 # req: storage, folder, marker text
 def test_text_with_conflict_markers_is_not_saved(local_ws, local_repo):
     text = "<<<<<<< HEAD\nSELECT 1\n=======\nSELECT 2\n>>>>>>> main\n"
-    with pytest.raises(GitSyncError, match="conflict marker") as e:
+    with pytest.raises(ItemError, match="conflict marker") as e:
         _run(gitsync.save(local_ws, saved_scripts.SCRIPT, _script("marked", text)))
     assert e.value.status == 409 and not (local_repo / "scripts" / "marked").exists()
 
@@ -855,7 +874,7 @@ def test_a_project_folder_that_is_no_item_is_left_alone(local_ws, local_repo):
         gitsync.delete(local_ws, saved_scripts.SCRIPT, "deploy"),
         gitsync.rename(local_ws, saved_scripts.SCRIPT, "deploy", "other"),
     ):
-        with pytest.raises(GitSyncError) as e:
+        with pytest.raises(ItemError) as e:
             _run(change)
         assert e.value.status == 404
     assert run.read_text() == "echo deploy\n"

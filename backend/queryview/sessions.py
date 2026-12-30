@@ -18,6 +18,7 @@ from sqlmodel import Field, SQLModel, col, delete, func, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from .connect import _engine_for_db, _ensure_schema, _now_ms, forget_session
+from .errors import StatusError
 
 # A claim older than this is stale: the tab closed, crashed or slept, and the
 # session is free for the next tab that asks. Past a minute because browsers
@@ -31,10 +32,8 @@ DEFAULT_URL = "/connect"
 _ORDINAL_LABEL = re.compile(r"session\s*(\d+)", re.IGNORECASE)
 
 
-class ReservedLabelError(ValueError):
+class ReservedLabelError(StatusError):
     """A label patch_session refuses: it would read as an ordinal one."""
-
-    status = 400
 
 
 # Session writes run one at a time, so a reload's `attach` sees the pagehide

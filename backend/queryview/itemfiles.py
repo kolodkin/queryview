@@ -6,13 +6,16 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
 import yaml
+
+from .errors import StatusError
 
 # The markers git leaves in a file both sides changed.
 _CONFLICT = re.compile(r"^<{7} .*^={7}$.*^>{7} ", re.M | re.S)
@@ -40,8 +43,21 @@ class Kind:
     delete: Callable[..., Awaitable[None]]
 
 
-class ItemError(ValueError):
-    """An item whose files cannot be read as one; the text is shown to the user."""
+class ItemError(StatusError, ValueError):
+    """A fault of an item: 422 its files cannot be read as one (the default),
+    404 there is no such item, 409 its name is taken or the disk refuses, 400
+    its name is too long."""
+
+    status = 422
+
+
+@contextmanager
+def _disk(label: str) -> Iterator[None]:
+    """The disk's refusal to change an item's files, as a 409 saying why."""
+    try:
+        yield
+    except OSError as e:
+        raise ItemError(f"cannot change the {label}'s files: {e.strerror or e}", 409) from e
 
 
 def read(folder: Path, names: tuple[str, ...]) -> dict[str, str] | None:
@@ -61,24 +77,33 @@ def read(folder: Path, names: tuple[str, ...]) -> dict[str, str] | None:
     return out
 
 
+_MAX_FOLDER_BYTES = 255  # one path component, on every common filesystem
+
+
 def is_folder_name(name: object) -> bool:
     """Whether `name` names one folder directly under its parent: `..`, an
     empty name or a path would reach outside the item."""
     return isinstance(name, str) and name not in ("", ".", "..") and not any(c in name for c in "/\\\0")
 
 
-def write(folder: Path, files: dict[str, str], names: tuple[str, ...]) -> None:
+def write(folder: Path, files: dict[str, str], names: tuple[str, ...], label: str) -> None:
     """Make the folder hold `files`, dropping the others of `names`: a file
     that is not the item's is left alone."""
+    data: dict[str, bytes] = {}  # bytes: line endings stay as given
     for n, text in files.items():
         if _CONFLICT.search(text):  # it would read back as in conflict, and never open again
-            raise ValueError(f"{n} holds git conflict marker lines")
-    folder.mkdir(parents=True, exist_ok=True)
-    for n in names:
-        if n not in files:
-            (folder / n).unlink(missing_ok=True)
-    for n, text in files.items():
-        (folder / n).write_bytes(text.encode("utf-8"))  # bytes: line endings stay as given
+            raise ItemError(f"{n} holds git conflict marker lines", 409)
+        try:
+            data[n] = text.encode("utf-8")
+        except UnicodeEncodeError as e:
+            raise ItemError(f"{n} cannot be written as UTF-8: {e.reason}", 409) from e
+    with _disk(label):
+        folder.mkdir(parents=True, exist_ok=True)
+        for n in names:
+            if n not in files:
+                (folder / n).unlink(missing_ok=True)
+        for n, content in data.items():
+            (folder / n).write_bytes(content)
 
 
 def folders(parent: Path) -> list[str]:
@@ -147,48 +172,53 @@ def updated_at(folder: Path, names: tuple[str, ...]) -> int:
     return max(times) // 1_000_000 if times else 0
 
 
-def twin(parent: Path, folder: str) -> str | None:
-    """Another folder under `parent` that differs from `folder` only by letter case."""
-    return next((f for f in folders(parent) if f != folder and f.lower() == folder.lower()), None)
-
-
-def check_twin(parent: Path, name: str, label: str, show: Callable[[str], str] = str) -> None:
-    """ValueError when `name` cannot be a new or saved item folder under
-    `parent`: no folder name, or another's name in a different letter case.
-    `show` gives a folder's name as the user typed it."""
+def check_name(
+    parent: Path, name: str, label: str, show: Callable[[str], str] = str, also: Collection[str] = ()
+) -> None:
+    """ItemError when `name` cannot be a new or saved item folder under
+    `parent`: no folder name, too long for one, or another's name in a
+    different letter case. `show` gives a folder's name as the user typed it;
+    `also` are names taken besides the folders there."""
     if not is_folder_name(name):
-        raise ValueError(f"{label} name {show(name)!r} is not a folder name")
+        raise ItemError(f"{label} name {show(name)!r} is not a folder name", 409)
+    if (size := len(name.encode("utf-8"))) > _MAX_FOLDER_BYTES:
+        raise ItemError(f"{label} name is too long: {size} bytes encoded, at most {_MAX_FOLDER_BYTES}", 400)
     # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
-    held = folders(parent)
+    with _disk(label):
+        held = [*folders(parent), *also]
     other = next((f for f in held if f.lower() == name.lower()), None) if name not in held else None
     if other is not None:
-        raise ValueError(f"{label} {show(other)!r} already exists: names must differ by more than letter case")
+        raise ItemError(f"{label} {show(other)!r} already exists: names must differ by more than letter case", 409)
 
 
 def rename(
     parent: Path, old: str, new: str, names: tuple[str, ...], label: str, show: Callable[[str], str] = str
 ) -> None:
-    """Rename the item `old`; KeyError when it is no item, ValueError when
-    `new` is no folder name or is taken. `show` as in check_twin."""
-    if not is_folder_name(old) or not is_item(parent / old, names):
-        raise KeyError(show(old))
-    if not is_folder_name(new):
-        raise ValueError(f"{label} name {show(new)!r} is not a folder name")
-    if old.lower() != new.lower() and ((parent / new).is_dir() or twin(parent, new) is not None):
-        raise ValueError(f"{label} {show(new)!r} already exists")
-    move(parent / old, parent / new)
+    """Rename the item `old`. ItemError when it is no item, or when `new` is
+    taken or cannot name a folder. `show` as in check_name."""
+    with _disk(label):
+        if not is_folder_name(old) or not is_item(parent / old, names):
+            raise ItemError(f"{label} {show(old)!r} not found", 404)
+        others = [f for f in folders(parent) if f != old]
+        recased = new.lower() == old.lower() and not any(f.lower() == new.lower() for f in others)
+        if not recased:
+            check_name(parent, new, label, show)
+            if (parent / new).is_dir():
+                raise ItemError(f"{label} {show(new)!r} already exists", 409)
+        move(parent / old, parent / new)
 
 
-def delete(parent: Path, name: str, names: tuple[str, ...]) -> None:
+def delete(parent: Path, name: str, names: tuple[str, ...], label: str, show: Callable[[str], str] = str) -> None:
     """Delete the item `name`: its own files, and the folder unless something
-    else is in it. KeyError when it is no item."""
+    else is in it. ItemError when it is no item. `show` as in check_name."""
     folder = parent / name
-    if not is_folder_name(name) or not is_item(folder, names):
-        raise KeyError(name)
-    for n in names:
-        (folder / n).unlink(missing_ok=True)
-    if not any(folder.iterdir()):
-        folder.rmdir()
+    with _disk(label):
+        if not is_folder_name(name) or not is_item(folder, names):
+            raise ItemError(f"{label} {show(name)!r} not found", 404)
+        for n in names:
+            (folder / n).unlink(missing_ok=True)
+        if not any(folder.iterdir()):
+            folder.rmdir()
 
 
 def move(src: Path, dst: Path) -> None:
@@ -250,21 +280,3 @@ def unslug(folder: str) -> str | None:
     two folders never decode to one name, and for a blank name."""
     name = unquote(folder)
     return name if name.strip() and slug(name) == folder else None
-
-
-_MAX_FOLDER_BYTES = 255  # one path component, on every common filesystem
-
-
-def name_error(name: str, others: list[str]) -> tuple[int, str] | None:
-    """Why a dashboard named `name` can't join `others`, as (HTTP status,
-    message); None when it can, or is already one of them. A name must fit a
-    folder and stay apart from the others on a case-insensitive disk."""
-    folder = slug(name)
-    if name in others:
-        return None
-    if len(folder) > _MAX_FOLDER_BYTES:
-        return 400, f"dashboard name is too long: {len(folder)} bytes encoded, at most {_MAX_FOLDER_BYTES}"
-    twin = next((o for o in others if slug(o).lower() == folder.lower()), None)
-    if twin is not None:
-        return 409, f"dashboard {twin!r} already exists: names must differ by more than letter case"
-    return None

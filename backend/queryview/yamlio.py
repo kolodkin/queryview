@@ -13,22 +13,18 @@ from typing import Any
 import yaml
 
 from . import workspaces
-from .dashboards import dashboard_names, fields_error, get_dashboard, list_dashboards_full, upsert_dashboards
-from .hooks import get_hook, hook_fields_error, hooks_full, upsert_hook
-from .itemfiles import ItemError, check_twin, dump_yaml, name_error, slug
-from .saved_scripts import get_script, script_fields_error, scripts_full, upsert_script
+from .dashboards import DASHBOARD, fields_error, get_dashboard, list_dashboards_full
+from .errors import StatusError
+from .hooks import HOOK, get_hook, hook_fields_error, hooks_full
+from .itemfiles import ItemError, check_name, dump_yaml, slug, unslug
+from .saved_scripts import SCRIPT, get_script, script_fields_error, scripts_full
 from .strict import Strict, Text, refusal
 from .workspaces import WorkspaceRec
 
 
-class YamlIOError(Exception):
+class YamlIOError(StatusError):
     """Export/import failure carrying an HTTP-ish status for the API layer:
-    400 malformed document or a name too long, 404 entity not found, 409 a
-    name taken."""
-
-    def __init__(self, message: str, status: int = 400):
-        super().__init__(message)
-        self.status = status
+    400 malformed document, 404 entity not found."""
 
 
 # --- Entity <-> mapping codec ------------------------------------------------
@@ -181,14 +177,6 @@ def parse_document(text: str) -> tuple[str, Any]:
 
 
 async def export(kind: str, name: str, ws: WorkspaceRec) -> tuple[str, str]:
-    """`_export`, with a broken item (ItemError) as a 409 naming why."""
-    try:
-        return await _export(kind, name, ws)
-    except ItemError as e:
-        raise YamlIOError(f"cannot export a broken item: {e}", status=409) from e
-
-
-async def _export(kind: str, name: str, ws: WorkspaceRec) -> tuple[str, str]:
     """Export dispatch shared by every caller (REST today, MCP/CLI tomorrow):
     validates kind/name, loads the document, and owns the `{slug}.{kind}.yaml`
     download-filename convention. Returns (filename, text)."""
@@ -240,34 +228,24 @@ async def export_workspace(workspace_id: int) -> str:
 async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
     """Import a document into a workspace, upserting by name. The whole
     document is validated before the first write, so a malformed file changes
-    nothing. A name new
-    to the workspace must pass `name_error`, against the entries before it
-    too. Hooks and scripts of the same name are overwritten. Returns
+    nothing. A name must pass `check_name`, against the entries before it too.
+    Hooks and scripts of the same name are overwritten. Returns
     {'kind', 'dashboards', 'hooks', 'scripts'}, the last three counts."""
     kind, payload = parse_document(text)
     dashboards = payload["dashboards"] if kind == "workspace" else [payload] if kind == "dashboard" else []
     hooks = payload["hooks"] if kind == "workspace" else [payload] if kind == "hook" else []
     scripts = payload["scripts"] if kind == "workspace" else [payload] if kind == "script" else []
-    names = await dashboard_names(workspace_id)
-    for d in dashboards:
-        err = name_error(d["name"], names)
-        if err is not None:
-            raise YamlIOError(err[1], status=err[0])
-        names.append(d["name"])
-    try:
-        # Every name is checked before the first write: a refused file changes nothing.
-        ws = await workspaces.by_id(workspace_id)
-        for label, folder, entries in (("hook", "hooks", hooks), ("script", "scripts", scripts)):
-            for e in entries:
-                check_twin(workspaces.items_dir(ws) / folder, e["name"], label)
-        if dashboards:
-            await upsert_dashboards(dashboards, workspace_id=workspace_id)
-        for h in hooks:
-            await upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=workspace_id)
-        for sc in scripts:
-            await upsert_script(sc["name"], sc["script"], workspace_id=workspace_id)
-    except ValueError as e:  # a name differing from another only by letter case
-        raise YamlIOError(str(e), status=409) from e
+    # Every name is checked before the first write: a refused file changes nothing.
+    base = workspaces.items_dir(await workspaces.by_id(workspace_id))
+    for kind_of, entries in ((DASHBOARD, dashboards), (HOOK, hooks), (SCRIPT, scripts)):
+        before: list[str] = []
+        for e in entries:
+            folder = base / kind_of.reldir(e["name"])
+            check_name(folder.parent, folder.name, kind_of.label, lambda f: unslug(f) or f, before)
+            before.append(folder.name)
+    for kind_of, entries in ((DASHBOARD, dashboards), (HOOK, hooks), (SCRIPT, scripts)):
+        for e in entries:
+            await kind_of.upsert(e, workspace_id)
     # shortcut: items are written one by one, so a crash between leaves part
     # of the document; write to a temp folder and swap if that bites.
     return {"kind": kind, "dashboards": len(dashboards), "hooks": len(hooks), "scripts": len(scripts)}

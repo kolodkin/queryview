@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from . import itemfiles, saved_scripts
+from .itemfiles import ItemError
 from .saved_scripts import (
     delete_script,
     get_script,
@@ -34,7 +35,7 @@ def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(upsert_script("a_clean", "SELECT 1", workspace_id=default_ws_id))
     _run(upsert_script("b_load", "SELECT 2", workspace_id=default_ws_id))
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(rename_script("missing", "other", workspace_id=default_ws_id))
     with pytest.raises(ValueError):
         _run(rename_script("a_clean", "b_load", workspace_id=default_ws_id))
@@ -42,7 +43,7 @@ def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
     assert [s["name"] for s in _run(list_scripts(default_ws_id))] == ["b_load", "c_clean"]
     _run(delete_script("c_clean", workspace_id=default_ws_id))
     assert _run(get_script("c_clean", default_ws_id)) is None
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(delete_script("c_clean", workspace_id=default_ws_id))
 
 
@@ -77,8 +78,8 @@ def test_script_name_that_is_no_folder_name_reaches_nothing(default_ws_id, clone
     _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=default_ws_id))
     for bad in ("..", ".", "", "top/.."):
         assert _run(saved_scripts.get_script(bad, default_ws_id)) is None, bad
-        with pytest.raises(KeyError):
+        with pytest.raises(ItemError, match="not found"):
             _run(saved_scripts.delete_script(bad, workspace_id=default_ws_id))
-        with pytest.raises(KeyError):
+        with pytest.raises(ItemError, match="not found"):
             _run(saved_scripts.rename_script(bad, "other", workspace_id=default_ws_id))
     assert (clone_base / str(default_ws_id) / "scripts" / "top" / "script.sql").exists()

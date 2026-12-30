@@ -19,20 +19,17 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from . import gitrun, itemfiles
 from .connect import _data_dir, _decrypt_str, _encrypt_str, _engine_for_db, _ensure_schema
+from .errors import StatusError
 
 # The name the first workspace is seeded with. It can be renamed, so nothing
 # looks a workspace up by this name: "no workspace given" means fallback().
 DEFAULT_WORKSPACE = "default"
 
 
-class WorkspaceError(Exception):
+class WorkspaceError(StatusError):
     """Workspace failure carrying an HTTP-ish status for the API layer:
     400 invalid input, 404 unknown workspace, 409 conflict (duplicate name,
     delete of a non-empty workspace)."""
-
-    def __init__(self, message: str, status: int = 400):
-        super().__init__(message)
-        self.status = status
 
 
 class Workspace(SQLModel, table=True):
@@ -120,9 +117,9 @@ def gone_error(ws: WorkspaceRec) -> str | None:
 
 
 def writable_items_dir(ws: WorkspaceRec) -> Path:
-    """items_dir for a write; ValueError when the folder is gone."""
+    """items_dir for a write; WorkspaceError when the folder is gone."""
     if why := gone_error(ws):
-        raise ValueError(why)
+        raise WorkspaceError(why, status=409)
     return items_dir(ws)
 
 
@@ -200,12 +197,12 @@ def item_count(ws: WorkspaceRec) -> int:
 
 
 async def by_id(workspace_id: int) -> WorkspaceRec:
-    """The workspace with this id; KeyError when it is gone."""
+    """The workspace with this id; WorkspaceError when it is gone."""
     await _ensure_schema()
     async with AsyncSession(_engine_for_db()) as s:
         row = (await s.exec(select(Workspace).where(Workspace.id == workspace_id))).first()
     if row is None:
-        raise KeyError(workspace_id)
+        raise WorkspaceError(f"workspace {workspace_id} no longer exists", status=404)
     return _to_rec(row)
 
 

@@ -106,11 +106,11 @@ def _listed(parent: Path) -> list[dict[str, Any]]:
 
 
 async def upsert_hook(name: str, script: str, every: int, env: list[str], *, workspace_id: int) -> None:
-    """Write a hook's files. ValueError for a name that differs from another
+    """Write a hook's files. ItemError for a name that differs from another
     hook's only by letter case."""
     parent = await _parent(workspace_id, write=True)
-    itemfiles.check_twin(parent, name, "hook")
-    itemfiles.write(parent / name, hook_to_files({"script": script, "every": every, "env": env}), HOOK_FILES)
+    itemfiles.check_name(parent, name, "hook")
+    itemfiles.write(parent / name, hook_to_files({"script": script, "every": every, "env": env}), HOOK_FILES, "hook")
 
 
 async def get_hook(name: str, workspace_id: int) -> dict[str, Any] | None:
@@ -143,13 +143,13 @@ async def all_hooks() -> list[dict[str, Any]]:
 
 
 async def rename_hook(old: str, new: str, *, workspace_id: int) -> None:
-    """Rename a hook; KeyError when `old` is missing, ValueError when `new` is taken."""
+    """Rename a hook; ItemError when `old` is missing or `new` is taken."""
     itemfiles.rename(await _parent(workspace_id), old, new, HOOK_FILES, "hook")
 
 
 async def delete_hook(name: str, *, workspace_id: int) -> None:
-    """Delete a hook; KeyError when it doesn't exist."""
-    itemfiles.delete(await _parent(workspace_id), name, HOOK_FILES)
+    """Delete a hook; ItemError when it doesn't exist."""
+    itemfiles.delete(await _parent(workspace_id), name, HOOK_FILES, "hook")
 
 
 HOOK = itemfiles.Kind(

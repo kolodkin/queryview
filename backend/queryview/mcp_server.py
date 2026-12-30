@@ -40,6 +40,7 @@ from .dashboard_params import parse_params
 from .dashboards import DASHBOARD_FILES, _dashboard_event, dashboard_exists, dashboard_from_files
 from .drivers import DRIVERS
 from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, DriverConfig, agent_file_paths, in_agent_paths, is_inside
+from .errors import StatusError
 from .itemfiles import ItemError
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
@@ -1026,11 +1027,11 @@ def _origin(ctx: Context | None) -> str:
 
 
 async def _git_tool(coro) -> dict[str, Any]:
-    """Await a gitsync operation, mapping its result (or GitSyncError) to the
+    """Await a gitsync operation, mapping its result (or StatusError) to the
     tool result — the one place the git-tool error contract lives."""
     try:
         return {"ok": True, **(await coro)}
-    except gitsync.GitSyncError as e:
+    except StatusError as e:
         return {"ok": False, "message": str(e)}
 
 
