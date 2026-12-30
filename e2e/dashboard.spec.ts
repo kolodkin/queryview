@@ -84,8 +84,10 @@ test("a query past the Timeout says it timed out, not the connection", async ({ 
   await connect(page, CH, await seeds.testDb());
   const chip = page.getByTestId("query-timeout");
   await chip.fill("1");
-  await chip.press("Enter");
-  await expect(chip).toHaveValue("1");
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/sessions/")),
+    chip.press("Enter"),
+  ]);
   const name = `slow-${uid()}`;
   await api(`${baseURL}/api/dashboards`, { json: { name, html: "<p></p>", queries: { slow: "SELECT sleep(2)" } } });
   await page.goto(`/dashboard?name=${name}`);

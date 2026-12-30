@@ -13,6 +13,7 @@ import { zoomText } from './zoomText'
 // One color per label (colorLabel's), by the label's place in the page's
 // sorted list: a label keeps its color whichever chip is picked. Each is a
 // highlight, the color and its shade, the stops of the circle's diagonal gradient.
+// Past eight labels the colors repeat; a node with no label is grey, as a stub.
 const PALETTE = [
   ['#bfdbfe', '#60a5fa', '#2563eb'],
   ['#fbcfe8', '#f472b6', '#db2777'],
@@ -24,8 +25,10 @@ const PALETTE = [
   ['#fecaca', '#f87171', '#dc2626'],
 ]
 const STUB = ['#94a3b8', '#475569', '#1e293b']
-const shadesOf = (graph: Graph, label: string) =>
-  PALETTE[Math.max(0, graph.labels.indexOf(label)) % PALETTE.length]
+const shadesOf = (graph: Graph, label: string) => {
+  const i = graph.labels.indexOf(label)
+  return i < 0 ? STUB : PALETTE[i % PALETTE.length]
+}
 
 const STYLE: cytoscape.StylesheetJson = [
   {
@@ -220,8 +223,8 @@ export function GraphView({
     if (picked) cy.getElementById(picked).select()
   }, [graph, picked])
 
-  const kind = colorLabel(graph)
-  const kinds = graph.labels.filter((l) => graph.nodes.some((n) => !n.stub && kind(n) === l))
+  const used = new Set(graph.nodes.filter((n) => !n.stub).map(colorLabel(graph)))
+  const kinds = graph.labels.filter((l) => used.has(l))
   return (
     <div className="relative w-full shrink-0">
       <div

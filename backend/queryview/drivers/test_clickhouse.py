@@ -342,7 +342,7 @@ def test_requests_connect_within_the_query_timeout(monkeypatch):
     assert seen[1]["connect"] == 45 and seen[1]["read"] == RUN_SQL_TIMEOUT_SECONDS + 45
 
 
-# req: query, timeout, message
+# req: query, timeout, message, clickhouse
 @pytest.mark.parametrize(
     ("error", "message"),
     [
