@@ -76,6 +76,10 @@ instead; see [A node's neighbourhood](#a-nodes-neighbourhood). So does a
 [Postgres, MySQL or SQLite table page](./explorer.md#rows-as-a-graph), whose nodes
 are rows.
 
+A legend under **Fit**, at the graph's top right, names the label of each color.
+Past eight labels the colors repeat; a node with no label is grey.
+<!-- req: graph, legend -->
+
 ## Zoom and fit
 
 - **Fit**, at the graph's top right, brings the whole drawing back into view, never

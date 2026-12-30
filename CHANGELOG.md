@@ -9,7 +9,7 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-29
+## [0.2.0] - 2026-12-30
 
 ### Added
 
@@ -29,6 +29,8 @@ version, anything else the patch version.
 - Explorer: a **Where** box filters a table's rows by a condition you type; the
   URL carries it. See
   [explorer.md](./docs/user_guide/explorer.md#browsing-behavior).
+- Graph: a legend under **Fit** names the label of each color. See
+  [graph.md](./docs/user_guide/graph.md#graph-results).
 
 ### Changed
 
@@ -61,6 +63,11 @@ version, anything else the patch version.
   [connect.md](./docs/user_guide/connect.md#agent-file-paths).
 - The agent's `run_hook` no longer reads DuckDB and SQLite files outside
   `AGENT_FILE_PATHS`. See [specs/mcp.md](./docs/specs/mcp.md#agent-file-paths).
+
+### Fixed
+
+- ClickHouse: a query that runs past **Timeout** says `query timed out after
+  <n>s`, no longer `connection timed out`.
 
 ## [0.1.0] - 2026-12-21
 
