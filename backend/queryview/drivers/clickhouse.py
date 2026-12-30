@@ -139,17 +139,21 @@ async def ch_fetch(
         params["database"] = database
     auth = (c.username, c.password)
 
+    limit = timeout or query_timeout.get()
     request = shared_client().build_request(
         "POST" if write else "GET",
         url,
         params=params if write else {"query": q, **params},
         content=q.encode() if write else None,
-        timeout=timeout or query_timeout.get(),
+        timeout=limit,
     )
     try:
         res = await resend_once(lambda: shared_client().send(request, auth=auth), safe=not write)
-    except httpx.TimeoutException:
+    except httpx.ConnectTimeout:
         return Err(f"connection timed out (query_id {query_id})")
+    except httpx.TimeoutException:
+        read = limit.read if isinstance(limit, httpx.Timeout) else limit
+        return Err(f"query timed out after {read:g}s (query_id {query_id})")
     except httpx.HTTPError as err:
         return Err(f"{error_message(err)} (query_id {query_id})")
     text = res.text.strip()

@@ -342,6 +342,27 @@ def test_requests_connect_within_the_query_timeout(monkeypatch):
     assert seen[1]["connect"] == 45 and seen[1]["read"] == RUN_SQL_TIMEOUT_SECONDS + 45
 
 
+# req: query, timeout, message
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (httpx.ReadTimeout, "query timed out after 45s"),
+        (httpx.ConnectTimeout, "connection timed out"),
+    ],
+)
+def test_a_timeout_names_what_ran_out(monkeypatch, error, message):
+    def handler(req):
+        raise error("slow", request=req)
+
+    _transport(monkeypatch, handler)
+    token = query_timeout.set(45)
+    try:
+        r = asyncio.run(ch_fetch(CFG, "SELECT 1"))
+    finally:
+        query_timeout.reset(token)
+    assert isinstance(r, Err) and r.message.startswith(message + " (query_id ")
+
+
 def test_a_read_is_sent_again_when_its_kept_connection_was_closed(monkeypatch):
     """A write is not: the server may have run it."""
     calls = []

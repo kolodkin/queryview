@@ -14,6 +14,11 @@ version, anything else the patch version.
 - Graph: a legend under **Fit** names the label of each color. See
   [graph.md](./docs/user_guide/graph.md#graph-results).
 
+### Fixed
+
+- ClickHouse: a query that runs past **Timeout** says `query timed out after
+  <n>s`, no longer `connection timed out`.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
