@@ -52,6 +52,11 @@ def test_push_script_opens_a_connected_tab_whose_pushes_wait_for_it():
     assert rec is not None and rec.connection_name == "tabs-duck"
     remote.unregister(sid)
 
+    dash = _run(push_dashboard(html="<p></p>", queries={"q": "SELECT 1"}, session_name="d", connection="tabs-duck"))
+    rec = _run(sessions.get_session_rec(dash["session_id"]))
+    assert dash["ok"] and rec is not None and rec.connection_name == "tabs-duck"
+    remote.unregister(dash["session_id"])
+
     before = len(_run(sessions.list_sessions()))
     blank = _run(push_script(script="SELECT 1", session_name=" ", connection="x", ctx=ctx))
     assert "need a `session_name`" in blank["message"]
