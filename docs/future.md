@@ -67,8 +67,6 @@ Refactors that change no behavior beyond error wording.
 
 Out of scope by design, not planned yet.
 
-- **Multi-user git sync.** Git sync assumes a single user syncs each
-  workspace; multi-user sync needs git pulling or a webhook first.
 - **MariaDB.** The MySQL driver targets MySQL only. MariaDB speaks the same
   protocol but lacks `max_execution_time` (it has `max_statement_time`, in
   seconds), so the MySQL driver's connect step fails there. Support would set

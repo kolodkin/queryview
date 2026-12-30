@@ -2,35 +2,30 @@
 
 ## Intent
 
-A dashboard page loads through several kinds of request, and the app and the
-[viewer server](../../user_guide/viewer_server.md) each have their own:
+A dashboard page loads through several kinds of request:
 
-| | App | Viewer server |
-|---|---|---|
-| Params and the page's own queries | `/api/runqueries` | `/api/run` |
-| A table widget's rows, sort, CSV | `/api/db/query` | `/api/query` |
-| A table widget's columns | `/api/db/describe` | `/api/describe` |
+| | Request |
+|---|---|
+| Params and the page's own queries | `/api/runqueries` |
+| A table widget's rows, sort, CSV | `/api/db/query` |
+| A table widget's columns | `/api/db/describe` |
 
-Each widget request resolves on its own. On the viewer server it checks the
-sent values against the params' options again, running the `options_sql` its
-query uses; the app skips that check, so the two behave differently.
+Each widget request resolves on its own, and none checks the sent values
+against the params' options.
 
-One run call replaces all of these for dashboards, with the same logic in both
-servers, and the page becomes a dependency tree: each param and each query is
+One run call replaces all of these for dashboards, and the page becomes a
+dependency tree: each param and each query is
 a value that re-runs only when a value it uses changes. Two reasons, both
 wanted: fewer database queries on load and on a param change, and simpler
 frontend code.
 
 ## Goals
 
-- One endpoint, `POST /api/run`, serves every dashboard scenario in both
-  servers: load, a param change, Execute, a widget's next page, a sort, CSV.
+- One endpoint, `POST /api/run`, serves every dashboard scenario: load, a param change, Execute, a widget's next page, a sort, CSV.
 - Opening a dashboard is one run call: params resolved once, every query on
   the page run, the first page of each table widget included.
 - A change re-runs and re-renders only what depends on it.
-- The app and the viewer server share the run logic and the frontend tree.
-  They differ only in where the SQL comes from.
-- Both check each value against its param's options. *(Decided: the app pays
+- The run checks each value against its param's options. *(Decided: the app pays
   one option query when someone pages or sorts a widget whose query uses an
   `options_sql` param.)*
 
@@ -50,8 +45,7 @@ frontend code.
 
 ## Anti-goals
 
-- The viewer server never accepts SQL, and never puts an unchecked value into
-  SQL.
+- An unchecked value never reaches SQL.
 - The browser never parses SQL or placeholders: the dependencies come from
   the server.
 - One failing widget query does not blank the page.
@@ -78,28 +72,28 @@ frontend code.
 
 ### The run call
 
-Request, shared part:
+Request:
 
 ```
 {
   queries: [{name, limit?, offset?, order_by?, format?}],   // which to run, each with its page
   resolve: "all" | [<param>],                               // optional: params to resolve besides those the queries use
-  values:  {<param>: <string>}
+  values:  {<param>: <string>},
+  sql:     {<name>: <SQL>},
+  params:  [...]
 }
 ```
 
 `queries` is a list, so two widgets over one query with different pages both
 fit; results come back as a list in the same order.
 
-- The viewer server adds `connection` and `dashboard` (names). The SQL and
-  params come from its repo copy.
-- The app adds `sql: {<name>: <SQL>}` and `params: [...]`: the dashboard as
-  open in the page, so an unsaved edit runs. It runs on the session's
-  connection, behind the existing session gate.
+- `sql` and `params` are the dashboard as open in the page, so an unsaved
+  edit runs. It runs on the session's connection, behind the existing session
+  gate.
 - A query's page defaults to no sort, offset 0 and the dashboard row cap
   (1000). `format: "csv"` returns text instead of rows.
 
-The server, identically in both, runs what it is asked and nothing else:
+The server runs what it is asked and nothing else:
 
 1. Parses the params, and resolves those the requested queries use, directly
    or through another param's `options_sql` (the existing `needed` rule,
@@ -120,8 +114,7 @@ The server, identically in both, runs what it is asked and nothing else:
    ```
 
 `uses` is the dependency map for the queries and params this call handled:
-the params each one references. It holds names only, so the viewer server
-still sends no SQL. It comes with every reply rather than from a separate
+the params each one references. It comes with every reply rather than from a separate
 call, so SQL edited in the app's query popup gets its new map when it runs.
 
 Per-query status replaces fail-fast: a failing query fails alone. The request
@@ -133,9 +126,9 @@ no session is needed" rule carry over.
 
 ### The dependency tree in the page
 
-One core module, used by both pages (`DashboardView`, `ViewerApp`), holds the
-tree and is the only code that calls the run endpoint. A page passes in only
-its transport: what to add to the request.
+One core module holds the tree and is the only code that calls the run
+endpoint. `DashboardView` passes in only its transport: what to add to the
+request.
 
 - **Nodes are the elements on the page.** *(Decided.)* The wiring from `uses`
   is applied to the DOM: a `<qv-select-view>` receives the values of the
@@ -206,32 +199,31 @@ its transport: what to add to the request.
 
 - App: `/api/runqueries`; the `params` and `values` handling in
   `/api/db/query` and `/api/db/describe`.
-- Viewer server: `/api/query`, `/api/describe`.
-- Frontend: the two widget transports, `sharedPost`, and the duplicated run
-  and re-run code in the two pages.
+- Frontend: the widget transport, `sharedPost`, and the page's run and
+  re-run code.
 
 ### Docs
 
-`specs/api.md`, `specs/viewer_server.md`, `dashboard_authoring.md` (the run section and
+`specs/api.md`, `specs/dashboard.md`, `dashboard_authoring.md` (the run section and
 Widgets). This spec and its plan are deleted when the work ships.
 
 ### Tests
 
-- Backend: the run logic tested once and exercised through both servers. For
+- Backend: the run logic tested through the app's route. For
   load, a param change and a widget page, a test counts the queries the
   database receives; these counts are the measurable goal.
-- A value outside its options never reaches the SQL, in both servers.
+- A value outside its options never reaches the SQL.
 - Frontend: unit tests for the tree's pure logic: which nodes ask after a
   change, that a server-corrected value causes no second run, that one render
   makes one call, and that a dependent param costs exactly one more.
-- The existing dashboard, widgets and viewer e2e specs pass with their
+- The existing dashboard and widgets e2e specs pass with their
   assertions unchanged, apart from request names they intercept.
 
 ## Calls made while writing this up
 
 These were not discussed; each is open to correction.
 
-- The endpoint is named `/api/run` in both servers.
+- The endpoint is named `/api/run`.
 - Per-query status instead of fail-fast for the whole call.
 - The dependency map travels in every run reply, not in a separate call.
 - The page's own queries, and params whose options depend on another param,
@@ -256,8 +248,8 @@ These were not discussed; each is open to correction.
 ## Left to the builder
 
 - Module and function names, and how the shared run logic is split between
-  `dashboard_queries.py` and the two route files.
+  `dashboard_queries.py` and `app.py`.
 - How the nodes share state (context, a store, or props) and how the batch
   is flushed.
 - Whether the work lands as one change or in steps (backend endpoint first,
-  then each page).
+  then the page).

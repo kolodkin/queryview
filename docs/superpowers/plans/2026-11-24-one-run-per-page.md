@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One `POST /api/run` serves every dashboard request in the app and the viewer server, and the page re-runs only what depends on a change.
+**Goal:** One `POST /api/run` serves every dashboard request, and the page re-runs only what depends on a change.
 
-**Architecture:** A shared backend function runs the queries it is asked for, resolves only the params they use, and returns per-query results plus a dependency map (`uses`). A shared frontend layer holds the page's params and results, batches the asks of one change into one call, and answers the frame's widgets from what it holds. The two pages differ only in a transport function.
+**Architecture:** A shared backend function runs the queries it is asked for, resolves only the params they use, and returns per-query results plus a dependency map (`uses`). A shared frontend layer holds the page's params and results, batches the asks of one change into one call, and answers the frame's widgets from what it holds. The page passes in a transport function.
 
 **Tech Stack:** Python 3.11, FastAPI, pytest; React, TypeScript, vitest, Playwright.
 
@@ -12,16 +12,16 @@
 
 ## Global Constraints
 
-- The viewer server never accepts SQL and never puts an unchecked value into SQL.
+- An unchecked value never reaches SQL.
 - The browser never parses SQL or `{placeholders}`: dependencies come from `uses`.
-- Both servers check each value against its param's options (the app too).
+- The run checks each value against its param's options.
 - A dashboard is federated (every query and `options_sql` names a connection) or not; the shared run takes a target per query and returns `connections` for a federated one (see `docs/specs/dashboard.md`, `named-connection`).
 - `window.queries`, `window.params`, `setParams`, `<qv-select-view>`, `<qv-param>` keep their meaning for dashboard authors.
 - Explorer and Scripts keep `/api/db/query` and `/api/db/describe`.
 - A query's page defaults to no sort, offset 0, limit 1000 (`DASHBOARD_ROW_CAP`); a given limit is clamped to 1..1000.
 - At most 5 queries of one call in flight (`DASHBOARD_CONCURRENCY`).
 - Repo rules: `uv run`, imports at file top, no `__all__`, invented example names only, no AI attribution in commits. Load the project `vmodel` skill before adding a test and before editing docs.
-- Old endpoints and code paths stay working until Task 8 removes them, so every task leaves the app and the viewer usable.
+- Old endpoints and code paths stay working until Task 7 removes them, so every task leaves the app usable.
 
 ## Review Focus
 
@@ -296,7 +296,7 @@ Behaviour the tests pin (spec sections "The dependency tree in the page", "Widge
 - **A reply with a lower sequence number** than one already applied does not change params or own results.
 - **After `dispose()`** nothing is posted and no state changes.
 - `usePageRunner` creates a runner per `loadKey`, disposes the previous one, and wires `listenToFrame` to `widget` and `setParams` through `markedRuns`. It holds no dependency logic of its own: what has no element (the own queries, the params) is an entry in the runner's state, judged by the same `isStale` rule a widget element applies to its inputs.
-- **In the frame:** `params-results` stores `d.uses` in `window.uses` and `d.revs` in `window.revs` when present. `SelectView` computes its inputs from `window.params`, `window.uses.queries[query]` and `window.revs[query]`, re-reads them on `params-results`, and when they change returns to offset 0 and asks. It sends `view` (`v` + its index among the document's `qv-select-view` elements when first rendered). **Until Task 8** it also keeps today's trigger (ask again when `params-results` names its query or names none) for a host that sends no `uses`.
+- **In the frame:** `params-results` stores `d.uses` in `window.uses` and `d.revs` in `window.revs` when present. `SelectView` computes its inputs from `window.params`, `window.uses.queries[query]` and `window.revs[query]`, re-reads them on `params-results`, and when they change returns to offset 0 and asks. It sends `view` (`v` + its index among the document's `qv-select-view` elements when first rendered). **Until Task 7** it also keeps today's trigger (ask again when `params-results` names its query or names none) for a host that sends no `uses`.
 
 - [ ] **Step 1: Write the failing tests** in `pageRunner.test.ts`, driving `createPageRunner` with a fake transport that records requests:
 
@@ -320,7 +320,7 @@ Add to `srcDoc.test.ts`: `window.uses` is written, escaped like the rest; to `wi
 
 - [ ] **Step 2: Run:** `npm test -w frontend -- pageRunner srcDoc widgetChannel`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `npm test -w frontend`, `npm run lint -w frontend`, `npm run build:e2e -w frontend`, then `npx playwright test --trace off e2e/dashboard.spec.ts e2e/widgets.spec.ts e2e/server.spec.ts`. Expected: all pass; the pages still use the old path and widgets fall back to today's trigger.
+- [ ] **Step 4: Run** `npm test -w frontend`, `npm run lint -w frontend`, `npm run build:e2e -w frontend`, then `npx playwright test --trace off e2e/dashboard.spec.ts e2e/widgets.spec.ts`. Expected: all pass; the pages still use the old path and widgets fall back to today's trigger.
 - [ ] **Step 5: Commit** `Core: the page runner, and widgets that re-run on their inputs`.
 
 ### Task 6: The app's dashboard page
@@ -354,50 +354,18 @@ test('a param change re-runs only the widget that uses it')   // two widgets; as
 - [ ] **Step 4: Run** `npm run lint -w frontend && npm test -w frontend && npm run e2e`. Expected: all pass.
 - [ ] **Step 5: Commit** `Dashboard page: one run call, re-running only what a change reaches`.
 
-### Task 7: The viewer server and its page
+### Task 7: Remove the old paths, and the docs
 
 **Files:**
-- Modify: `backend/queryview/server/main.py`, `frontend/src/viewer/ViewerApp.tsx`
-- Test: `backend/queryview/server/test_main.py`, `e2e/server.spec.ts`
-
-**Interfaces:**
-- Consumes: `run_page`, `parse_asks`, `parse_resolve`, `clean_values` (Task 2); `usePageRunner` (Task 5).
-- Produces: nothing new.
-
-What changes:
-- `POST /api/run` on the viewer server takes `{connection, dashboard, queries: [{name, …}], resolve?, values?}` and calls `run_page((driver, conn.config, conn.database), dash["queries"], dash["params"], …)`. Statuses: `404` unknown connection, dashboard or query; `400` malformed body or `reason: params`; `200` otherwise. No `warning`: the viewer server stays silent about a malformed param.
-- `/api/query`, `/api/describe` and `_widget_sql` are deleted.
-- `ViewerApp`'s transport posts `{...request, connection, dashboard}` to `/api/run`; a `404` sets the page error as today. `own` is `dash.queries` without the widget-owned names; `loadKey` is `connection + dashboard`; one frame, `id: 'page'`. The load effect's run, `resolvedRef`, `shownResultsRef` and the hand-written `onSetParams`/`onWidget` go.
-
-- [ ] **Step 1: Rewrite the affected tests in `server/test_main.py` to the new shape and add:**
-
-```python
-def test_run_pages_and_sorts_one_query(client)                     # replaces test_query_pages_and_sorts
-def test_run_csv(client)                                           # replaces test_query_csv
-def test_run_returns_uses_and_no_sql(client)                       # "SELECT" not in r.text
-def test_a_widget_page_runs_only_the_options_its_query_needs(...)  # same counts, through /api/run
-def test_query_and_describe_routes_are_gone(client)                # 404
-```
-
-Keep every security test (`a value outside the options never reaches the sql`, `a param declared twice…`, hostile values, hostile order-by now a per-query failure) passing through `/api/run`.
-
-- [ ] **Step 2: Run:** `uv run --group test pytest backend/queryview/server -q`. Expected: FAIL on the new shape.
-- [ ] **Step 3: Implement the route and migrate `ViewerApp`.**
-- [ ] **Step 4: Run** the backend suite, ruff, `npm run lint -w frontend`, `npm test -w frontend`, `npm run e2e`. Expected: all pass.
-- [ ] **Step 5: Commit** `Viewer server: the shared run, and a page on the page runner`.
-
-### Task 8: Remove the old paths, and the docs
-
-**Files:**
-- Modify: `backend/queryview/app.py`, `backend/queryview/dashboard_queries.py`, their tests; `frontend/src/core/widgets/SelectView.tsx`, `frameChannel.ts`, `frontend/src/core/dashboard/frameHost.ts` (+ test); `docs/specs/api.md`, `docs/specs/viewer_server.md`, `docs/specs/dashboard.md`, `docs/user_guide/dashboard_authoring.md`
+- Modify: `backend/queryview/app.py`, `backend/queryview/dashboard_queries.py`, their tests; `frontend/src/core/widgets/SelectView.tsx`, `frameChannel.ts`, `frontend/src/core/dashboard/frameHost.ts` (+ test); `docs/specs/api.md`, `docs/specs/dashboard.md`, `docs/user_guide/dashboard_authoring.md`
 - Delete: `docs/superpowers/specs/2026-11-24-one-run-per-page-design.md`, this plan
 
 What goes:
 - App: the `/api/runqueries` route; `_with_params` and the `params`/`values` handling in `/api/db/query` and `/api/db/describe`.
 - `dashboard_queries.py`: `run_dashboard`, `run_dashboard_on`, `run_dashboard_queries`, `run_queries_on`, `session_sql`, `ready_sql`, `resolved_part`, and anything left with no caller. Grep each name across `backend/` before deleting; `rows_to_columns` in `drivers/base.py` goes too if nothing else uses it.
-- Tests of the removed functions and routes: port any behaviour not already covered by Tasks 2, 3 and 7 to `run_page` / `/api/run`, then delete the rest.
+- Tests of the removed functions and routes: port any behaviour not already covered by Tasks 2 and 3 to `run_page` / `/api/run`, then delete the rest.
 - Frontend: `SelectView`'s legacy trigger and `onParamsResults`' query list if unused; `answerWidget`, `widgetPage` and `WidgetPost` in `frameHost.ts` if the page runner replaced them.
-- Docs: `/api/run` replaces `/api/runqueries` in `specs/api.md` (also drop `params`/`values` from the `/api/db/query` and `/api/db/describe` rows); `specs/viewer_server.md` drops `/api/query` and `/api/describe`; `specs/dashboard.md`'s "Running the queries" (restate its `runqueries` and `fail-fast` statements and their test markers) and `user_guide/dashboard_authoring.md`'s Widgets section describe the one call and that a change re-runs only what uses it. Grep `docs/` and code comments for `runqueries` and the old heading text, and fix back-links.
+- Docs: `/api/run` replaces `/api/runqueries` in `specs/api.md` (also drop `params`/`values` from the `/api/db/query` and `/api/db/describe` rows); `specs/dashboard.md`'s "Running the queries" (restate its `runqueries` and `fail-fast` statements and their test markers) and `user_guide/dashboard_authoring.md`'s Widgets section describe the one call and that a change re-runs only what uses it. Grep `docs/` and code comments for `runqueries` and the old heading text, and fix back-links.
 
 - [ ] **Step 1: Add the failing tests:** `test_runqueries_route_is_gone` (404) in `test_dashboards.py`; in `test_api_db.py`, `/api/db/query` with `params` in the body runs the query text as written.
 - [ ] **Step 2: Run them.** Expected: FAIL.
