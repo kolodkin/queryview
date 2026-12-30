@@ -12,7 +12,8 @@ documents and imported back — one at a time or a whole workspace at once. See
   imports into another. <!-- req: export, workspace, round trip -->
 - A bad argument is a `400`, an unknown entity or workspace a `404`.
   <!-- req: export, api, export refused -->
-- Exporting a broken item, or a workspace holding one, is a `422` with the reason.
+- Exporting a broken item is a `422` with the reason, and so is a workspace holding
+  one, naming the item.
   <!-- req: export, broken, refused -->
 - An export reads the items' files, and an import writes them.
   <!-- req: export, files -->

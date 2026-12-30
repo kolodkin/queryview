@@ -385,6 +385,13 @@ def test_export_of_a_broken_item_is_refused(clone_base):
         with pytest.raises(ItemError) as e:
             _run(export(kind, name, ws))
         assert e.value.status == 422 and "script is required" in str(e.value)
+    board = clone_base / str(ws.id) / "dashboards" / "sales"
+    board.mkdir(parents=True)
+    (board / "dashboard.html").write_text("<p>x</p>")
+    (board / "queries.yaml").write_text("a: [")
+    with pytest.raises(ItemError, match="^sales: ") as e:
+        _run(export("workspace", "", ws))
+    assert e.value.status == 422
 
 
 # req: export, format, all or nothing

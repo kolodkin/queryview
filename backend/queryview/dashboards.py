@@ -165,8 +165,13 @@ async def list_dashboards(workspace_id: int) -> list[dict[str, Any]]:
 
 async def list_dashboards_full(workspace_id: int) -> list[dict[str, Any]]:
     """One workspace's dashboards ordered by name, each in get_dashboard's
-    shape: the whole-workspace YAML export. ItemError for a broken one."""
-    found = [_load(folder, name) for name, folder in _names(await _base(workspace_id) / "dashboards")]
+    shape: the whole-workspace YAML export. ItemError naming a broken one."""
+    found = []
+    for name, folder in _names(await _base(workspace_id) / "dashboards"):
+        try:
+            found.append(_load(folder, name))
+        except ItemError as e:
+            raise ItemError(f"{name}: {e}") from e
     return [d for d in found if d is not None]
 
 
