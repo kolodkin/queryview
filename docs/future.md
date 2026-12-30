@@ -22,6 +22,12 @@ no picker and lists only what `SHOW TABLES` returns.
 - **Driver scope.** A dashboard's SQL is written for one driver, yet every
   dashboard lists for every connection. An optional driver on the dashboard
   would hide it from sessions on another.
+- **One run per page.** A dashboard loads through one request for its params
+  and own queries, then one or more per table widget, and a widget's request
+  does not check the sent values against the params' options. One call would
+  run everything the page asks for, check the values, and return which params
+  each query uses, so a param change re-runs only what depends on it. It would
+  also cover the query of a widget a script creates, which today runs up front.
 - **Script-created widgets.** The widget bundle loads only when a `<qv-*>`
   tag is written in the HTML: a widget a script creates never loads.
 - **Snapshots for agents.** An agent building a report from one or more
