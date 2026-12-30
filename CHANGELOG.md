@@ -9,13 +9,6 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
-### Added
-
-- Explorer: on a DuckDB folder connection the sidebar lists **..** and the
-  subfolders above the files, so you can walk folders without the pill menu; the
-  sidebar filter narrows folders and files together. See
-  [explorer.md](./docs/user_guide/explorer.md#duckdb-folder-mode).
-
 ## [0.2.0] - 2026-12-29
 
 ### Added
