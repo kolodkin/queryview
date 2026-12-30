@@ -179,7 +179,7 @@ notable change under **Unreleased** in the change that makes it. After merging
 entries, and move the branch's entries back under **Unreleased** when `main`
 has released the section they were in. To release:
 
-1. On a `release/vX.Y.Z` branch, rename **Unreleased** to
+1. On a branch, rename **Unreleased** to
    `## [X.Y.Z] - YYYY-MM-DD`, add an empty **Unreleased** above it and update
    the compare links at the bottom.
 2. Merge its pull request to `main`.
