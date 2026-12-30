@@ -51,8 +51,7 @@ version, anything else the patch version.
   credentials. The Explorer lists root query fields, queries page by their
   declared variables, and mutations run from Scripts. See
   [specs/graphql.md](./docs/specs/graphql.md).
-- `/api/health` reports the running `version`, on the app and the viewer
-  server.
+- `/api/health` reports the running `version`.
 - Explorer: a Postgres, MySQL or SQLite table whose primary key a foreign key
   links to another table shows its rows as a graph, with **Table**, **Graph**
   and **Side by side** views, and marks the rows that have linked rows. See
@@ -113,6 +112,8 @@ version, anything else the patch version.
 
 ### Removed
 
+- **Breaking:** the viewer server: the `queryview-server` command, its config
+  file and its display-only page are gone.
 - **Breaking:** the `new_connection` MCP tool. Call `add_connection`, then a
   `new_*` tool naming the connection.
 
