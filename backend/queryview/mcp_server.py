@@ -149,8 +149,8 @@ async def run_script(
 
 @mcp.tool()
 async def push_script(
+    script: str,
     session_id: str | None = None,
-    script: str | None = None,
     run: bool = False,
     session_name: str | None = None,
     connection: str | None = None,
@@ -164,8 +164,8 @@ async def push_script(
     The text lands on the unnamed scratchpad; a saved script is never changed.
 
     Args:
-        session_id: The session id shown in the QueryView popover, or an earlier reply's.
         script: The script; separate statements with `;`.
+        session_id: The session id shown in the QueryView popover, or an earlier reply's.
         run: Also run it (default False: load only).
         session_name: Instead of `session_id`: what the work is for. Opens a new
             tab of your own on `connection` / `database` and pushes into it. The
@@ -177,12 +177,8 @@ async def push_script(
         connection: With `session_name`: the connection the new tab opens on.
         database: With `session_name`: the database of `connection`.
     """
-    if script is None:
-        return _failed("script required")
-    if session_name is not None and not session_id and connection is None:
-        return _failed(_TAB_CONNECTION)
     tab = await _own_tab(
-        session_id, session_name, connection, database, ctx, _failed, lambda sid: push_script(sid, script, run)
+        session_id, session_name, connection, database, ctx, _failed, lambda sid: push_script(script, sid, run), True
     )
     if isinstance(tab, dict):
         return tab
@@ -501,10 +497,8 @@ async def open_explorer(
         session_name, connection, database: Instead of `session_id`, a new tab
             of your own, as push_script takes them.
     """
-    if session_name is not None and not session_id and connection is None:
-        return _failed(_TAB_CONNECTION)
     tab = await _own_tab(
-        session_id, session_name, connection, database, ctx, _failed, lambda sid: open_explorer(sid, table)
+        session_id, session_name, connection, database, ctx, _failed, lambda sid: open_explorer(sid, table), True
     )
     if isinstance(tab, dict):
         return tab
@@ -631,7 +625,7 @@ async def push_dashboard(
     if isinstance(tab, dict):
         return tab
     session_id = tab
-    rec = await sessions.get_session_rec(session_id) if session_id else None
+    rec = await sessions.get_session_rec(session_id)
     if rec is None:
         return _push_failed("not connected")
     if dir:
@@ -984,12 +978,9 @@ async def _in_new_tab(
 ) -> dict[str, Any]:
     """Create an agent tab named `session_name`, open `connection` / `database`
     on it, then `fill` it. A refused connection or fill deletes the tab again."""
-    name = session_name.strip()
-    if not name:
-        return fail("session_name required")
     if database is not None and connection is None:
         return fail("`database` needs a `connection`")
-    sid = (await sessions.create_tab(name)).id
+    sid = (await sessions.create_tab(session_name)).id
     remote.open_pending(sid)
     _tab_urls[sid] = f"{_origin(ctx)}/?session={sid}"
     r: dict[str, Any] = {"ok": False}  # a fill that raises leaves no tab either
@@ -1004,9 +995,6 @@ async def _in_new_tab(
     return r if r["ok"] else {k: v for k, v in r.items() if k not in ("session_id", "url")}
 
 
-_TAB_CONNECTION = "`connection` required with `session_name`"
-
-
 async def _own_tab(
     session_id: str | None,
     session_name: str | None,
@@ -1015,19 +1003,22 @@ async def _own_tab(
     ctx: Context | None,
     fail: Callable[[str], dict[str, Any]],
     fill: Callable[[str], Awaitable[dict[str, Any]]],
+    needs_connection: bool = False,
 ) -> dict[str, Any] | str:
     """Where a push goes: the `session_id` to push to, or the whole reply, when
     `session_name` opened a tab and `fill` pushed into it, or the call is refused."""
-    if session_id:  # a client may fill the arguments it leaves out with ""
-        session_name, connection, database = (
-            v if v and v.strip() else None for v in (session_name, connection, database)
-        )
+    # A client may fill the arguments it leaves out with "".
+    session_id, session_name, connection, database = (
+        v.strip() if v and v.strip() else None for v in (session_id, session_name, connection, database)
+    )
     if session_name is None:
         if connection is not None or database is not None:
             return fail("`connection` / `database` need a `session_name`: no tool switches a session")
         return session_id or fail("pass `session_id`, or `session_name`")
     if session_id:
         return fail("pass either `session_id`, or `session_name`")
+    if needs_connection and connection is None:
+        return fail("`connection` required with `session_name`")
     return await _in_new_tab(session_name, connection, database, ctx, fail, fill)
 
 

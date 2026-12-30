@@ -53,10 +53,8 @@ def test_push_script_opens_a_connected_tab_whose_pushes_wait_for_it():
     remote.unregister(sid)
 
     before = len(_run(sessions.list_sessions()))
-    assert (
-        _run(push_script(script="SELECT 1", session_name=" ", connection="x", ctx=ctx))["message"]
-        == "session_name required"
-    )
+    blank = _run(push_script(script="SELECT 1", session_name=" ", connection="x", ctx=ctx))
+    assert "need a `session_name`" in blank["message"]
     assert _run(push_script(script="SELECT 1", session_name="orders", connection="absent", ctx=ctx))["ok"] is False
     assert len(_run(sessions.list_sessions())) == before
 
@@ -75,7 +73,7 @@ def test_push_hook_queues_into_a_tab_that_arms_later():
         remote.register(sid)  # the browser tab arms and finds the hook queued
         msg = _run(remote.next_message(sid, 1.0))
         assert msg is not None and msg["type"] == "hook"
-        assert _run(push_script(sid, "SELECT 2"))["message"] == "not connected"  # no connection: nothing pushed
+        assert _run(push_script("SELECT 2", sid))["message"] == "not connected"  # no connection: nothing pushed
     finally:
         remote.unregister(sid)
     # A refused push creates no tab.
@@ -126,12 +124,15 @@ def test_a_push_names_one_session_or_one_tab():
     pushes = {push_script: {"script": "SELECT 1"}, push_dashboard: {}, push_hook: {}, open_explorer: {}}
     for push, kw in pushes.items():
         assert _run(push(**kw))["message"] == "pass `session_id`, or `session_name`"
-        assert _run(push(sid, session_name="t", **kw))["message"] == "pass either `session_id`, or `session_name`"
+        assert (
+            _run(push(session_id=sid, session_name="t", **kw))["message"]
+            == "pass either `session_id`, or `session_name`"
+        )
         if push is not push_hook:  # no push switches a session
-            assert "need a `session_name`" in _run(push(sid, connection="tabs-either", **kw))["message"]
+            assert "need a `session_name`" in _run(push(session_id=sid, connection="tabs-either", **kw))["message"]
         if push in (push_script, open_explorer):  # these open on a connection only
             assert _run(push(session_name="t", **kw))["message"] == "`connection` required with `session_name`"
     assert len(_run(sessions.list_sessions())) == before
     # Arguments a client fills with "" count as left out.
-    blank = _run(push_script(sid, "SELECT 1", session_name="", connection=" "))
-    assert blank == _run(push_script(sid, "SELECT 1"))  # the push itself answers: no tab is armed here
+    blank = _run(push_script("SELECT 1", sid, session_name="", connection=" "))
+    assert blank == _run(push_script("SELECT 1", sid))  # the push itself answers: no tab is armed here

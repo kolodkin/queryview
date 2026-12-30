@@ -48,11 +48,11 @@ def test_push_script_delivers_to_the_armed_session():
     sid = _connected_session("ss-push")
     rid = remote.register(sid)
     try:
-        out = _run(push_script(rid, "SELECT 1; SELECT 2", run=True))
+        out = _run(push_script("SELECT 1; SELECT 2", rid, run=True))
         assert out["ok"] is True and out["message"] == "delivered"
         msg = _run(remote.next_message(rid, 1.0))
         assert msg == {"type": "script", "script": "SELECT 1; SELECT 2", "run": True}
-        _run(push_script(rid, "SELECT 3"))
+        _run(push_script("SELECT 3", rid))
         msg = _run(remote.next_message(rid, 1.0))
         assert msg is not None and msg["run"] is False
     finally:
@@ -64,7 +64,7 @@ def test_push_script_blocked_while_user_edits():
     rid = remote.register(_connected_session("ss-lock"))
     try:
         assert remote.acquire(rid, "human")[0]
-        out = _run(push_script(rid, "SELECT 1"))
+        out = _run(push_script("SELECT 1", rid))
         assert out["ok"] is False and out["message"] == "blocked, user editing"
         assert _run(remote.next_message(rid, 0.1)) is None
     finally:
@@ -73,14 +73,14 @@ def test_push_script_blocked_while_user_edits():
 
 # req: scripts, agent, push, refused
 def test_push_script_unknown_session_fails():
-    assert _run(push_script("no-such-session", "SELECT 1"))["ok"] is False
+    assert _run(push_script("SELECT 1", "no-such-session"))["ok"] is False
 
 
 # req: scripts, agent, push, refused
 def test_push_script_on_disconnected_session_is_not_delivered():
     rid = remote.register(_run(sessions.create_session()).id)
     try:
-        assert _run(push_script(rid, "SELECT 1", run=True)) == {
+        assert _run(push_script("SELECT 1", rid, run=True)) == {
             "ok": False,
             "message": "not connected",
             "database": None,

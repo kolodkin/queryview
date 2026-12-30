@@ -250,7 +250,7 @@ def test_an_armed_session_on_a_file_outside_the_paths_is_refused(tmp_path, monke
         "run_query": lambda: run_query(sid, "SELECT n FROM staff"),
         "run_script": lambda: run_script(sid, f"ATTACH '{planted}' AS p; CREATE TABLE p.t (n)"),
         "run_dashboard": lambda: run_dashboard(sid, {"q": "SELECT n FROM staff"}),
-        "push_script": lambda: push_script(sid, "SELECT 1", run=True),
+        "push_script": lambda: push_script("SELECT 1", sid, run=True),
         "push_dashboard": lambda: push_dashboard(sid, "<p/>", {"q": "SELECT n FROM staff"}),
         "open_explorer": lambda: open_explorer(sid, "staff"),
     }
