@@ -42,21 +42,12 @@ no picker and lists only what `SHOW TABLES` returns.
 
 ## Workspace folder code
 
-Refactors that change no behavior beyond error wording.
+A refactor that changes no behavior beyond error wording.
 
-- **One save, rename and delete for every kind.** `gitsync` holds nine
-  functions, three per kind, that differ only in folder, file names and label.
-  A per-kind record in `itemfiles` would leave three.
 - **One error family for the stores.** The stores raise `KeyError`,
   `ValueError` and `OSError`, and each caller picks its own status, so a broken
   item is a 422, 409 or 502 by route. Errors that carry their status would be
   translated once.
-- **One git runner.** `workspaces` runs git by itself to find a local path's
-  top folder, without `gitsync`'s timeout or its "git is not installed"
-  message. A small module both import would hold the runner.
-- **Dashboards on the shared name checks.** `dashboards` repeats the case-twin
-  and rename checks that `itemfiles` holds for hooks and scripts. Sharing them
-  changes the wording of the errors.
 
 ## Deferred
 

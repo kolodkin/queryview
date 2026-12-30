@@ -806,7 +806,7 @@ async def dashboards_rename(name: str, request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.rename(ws, name, new_name))
+    return await _gitsync_json(gitsync.rename(ws, gitsync.DASHBOARD, name, new_name))
 
 
 @router.delete("/api/dashboards/{name:path}")
@@ -814,7 +814,7 @@ async def dashboards_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.delete(ws, name))
+    return await _gitsync_json(gitsync.delete(ws, gitsync.DASHBOARD, name))
 
 
 # --- Hooks (docs/specs/hooks.md) ----------------------------------------------
@@ -871,8 +871,11 @@ async def hooks_upsert(request: Request):
     if isinstance(ws, JSONResponse):
         return ws
     return await _gitsync_json(
-        gitsync.save_hook(
-            ws, {"name": name, "script": script, "every": every, "env": env}, b.get("rev", gitsync.ANY_REV)
+        gitsync.save(
+            ws,
+            gitsync.HOOK,
+            {"name": name, "script": script, "every": every, "env": env},
+            b.get("rev", gitsync.ANY_REV),
         )
     )
 
@@ -887,7 +890,7 @@ async def hooks_rename(name: str, request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.rename_hook(ws, name, new_name))  # type: ignore[arg-type]  # checked above
+    return await _gitsync_json(gitsync.rename(ws, gitsync.HOOK, name, new_name))  # type: ignore[arg-type]  # checked above
 
 
 @router.delete("/api/hooks/{name}")
@@ -895,7 +898,7 @@ async def hooks_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.delete_hook(ws, name))
+    return await _gitsync_json(gitsync.delete(ws, gitsync.HOOK, name))
 
 
 # --- Saved scripts (docs/specs/scripts.md#saved-scripts) ---------------------------
@@ -930,7 +933,9 @@ async def scripts_upsert(request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "script": sql}, b.get("rev", gitsync.ANY_REV)))
+    return await _gitsync_json(
+        gitsync.save(ws, gitsync.SCRIPT, {"name": name, "script": sql}, b.get("rev", gitsync.ANY_REV))
+    )
 
 
 @router.post("/api/scripts/{name}/rename")
@@ -943,7 +948,7 @@ async def scripts_rename(name: str, request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.rename_script(ws, name, new_name))  # type: ignore[arg-type]  # checked above
+    return await _gitsync_json(gitsync.rename(ws, gitsync.SCRIPT, name, new_name))  # type: ignore[arg-type]  # checked above
 
 
 @router.delete("/api/scripts/{name}")
@@ -951,7 +956,7 @@ async def scripts_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.delete_script(ws, name))
+    return await _gitsync_json(gitsync.delete(ws, gitsync.SCRIPT, name))
 
 
 # --- Git sync: per-entity backup/restore (see docs/user_guide/gitsync.md) -------------

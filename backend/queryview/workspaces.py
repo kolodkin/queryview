@@ -5,9 +5,7 @@ docs/user_guide/workspace.md."""
 
 from __future__ import annotations
 
-import asyncio
 import os
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -19,7 +17,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Field, SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from . import itemfiles
+from . import gitrun, itemfiles
 from .connect import _data_dir, _decrypt_str, _encrypt_str, _engine_for_db, _ensure_schema
 
 # The name the first workspace is seeded with. It can be renamed, so nothing
@@ -140,21 +138,13 @@ def subfolder_error(value: object) -> str | None:
     return None
 
 
-def _git_top(path: Path) -> tuple[str | None, str | None]:
+async def _git_top(path: Path) -> tuple[str | None, str | None]:
     """(the top of the git work tree `path` is in, None), (None, None) for a
     folder git knows nothing about, or (None, git's refusal)."""
-    done = subprocess.run(  # noqa: S603 - fixed argv
-        ["git", "-C", str(path), "rev-parse", "--show-toplevel"],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**os.environ, "LC_ALL": "C"},  # the message below is matched in English
-    )
-    if done.returncode == 0:
-        return done.stdout.strip(), None
-    if "not a git repository" in done.stderr:
-        return None, None
-    return None, done.stderr.strip() or "git refused the folder"
+    try:
+        return (await gitrun.run("rev-parse", "--show-toplevel", cwd=path)).strip(), None
+    except gitrun.GitError as e:
+        return None, None if "not a git repository" in str(e) else str(e)
 
 
 async def _check_folder(s: AsyncSession, row: Workspace) -> None:
@@ -168,7 +158,7 @@ async def _check_folder(s: AsyncSession, row: Workspace) -> None:
         path = Path(row.local_path)
         if not path.is_absolute() or not path.is_dir():
             raise WorkspaceError(f"local path {row.local_path!r} is not an existing folder", status=400)
-        top, refusal = await asyncio.to_thread(_git_top, path)
+        top, refusal = await _git_top(path)
         if refusal:
             raise WorkspaceError(refusal, status=400)
         if top is not None and Path(top).resolve() != path.resolve():

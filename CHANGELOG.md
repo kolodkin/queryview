@@ -9,6 +9,14 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Changed
+
+- Setting a workspace's **Local path** on a server without git is refused with
+  `git is not installed on the server`, and the check times out like any other
+  git call.
+- A dashboard name refused as a folder name or as taken reads like a hook's or
+  script's: `dashboard name '' is not a folder name`.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

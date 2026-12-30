@@ -33,8 +33,8 @@ def test_git_tools_work_in_the_sessions_workspace(local_repo):
     _run(create_workspace("mcp-lp", local_path=str(local_repo)))
     ws = _run(resolve("mcp-lp"))
     board = {"name": "sess dash", "html": "<p>v1</p>", "queries": {"q": "SELECT 1"}, "params": []}
-    first = _run(gitsync.save(ws, board))["sha"]
-    _run(gitsync.save(ws, {**board, "html": "<p>v2</p>"}))
+    first = _run(gitsync.save(ws, gitsync.DASHBOARD, board))["sha"]
+    _run(gitsync.save(ws, gitsync.DASHBOARD, {**board, "html": "<p>v2</p>"}))
     rec = _run(sessions.create_session())
     _run(sessions.patch_session(rec.id, workspace="mcp-lp"))
     rid = remote.register(rec.id)
@@ -50,5 +50,5 @@ def test_git_tools_work_in_the_sessions_workspace(local_repo):
         assert _run(git_history("dashboard", "sess dash"))["ok"] is False  # the default workspace: no repo
     finally:
         remote.unregister(rid)
-        _run(gitsync.delete(ws, "sess dash"))
+        _run(gitsync.delete(ws, gitsync.DASHBOARD, "sess dash"))
         _run(delete_workspace("mcp-lp"))

@@ -96,13 +96,7 @@ async def upsert_dashboards(items: list[dict[str, Any]], *, workspace_id: int) -
     from another dashboard's only by letter case."""
     parent = await _base(workspace_id, write=True) / "dashboards"
     for d in items:
-        folder = slug(d["name"])
-        if not itemfiles.is_folder_name(folder):
-            raise ValueError("a dashboard needs a name")
-        # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
-        if (other := itemfiles.twin(parent, folder)) is not None and folder not in itemfiles.folders(parent):
-            taken = unslug(other) or other
-            raise ValueError(f"dashboard {taken!r} already exists: names must differ by more than letter case")
+        itemfiles.check_twin(parent, slug(d["name"]), "dashboard")
     for d in items:
         files = dashboard_to_files({"html": d["html"], "queries": d["queries"], "params": d.get("params") or []})
         itemfiles.write(parent / slug(d["name"]), files, DASHBOARD_FILES)
@@ -123,16 +117,10 @@ async def upsert_dashboard(
 
 async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a dashboard; KeyError when `old` is missing, ValueError when `new` is taken."""
-    parent = await _base(workspace_id) / "dashboards"
-    src, dst = parent / slug(old), parent / slug(new)
-    if not itemfiles.is_folder_name(slug(old)) or not itemfiles.is_item(src, DASHBOARD_FILES):
-        raise KeyError(old)
-    if not itemfiles.is_folder_name(slug(new)):
-        raise ValueError("a dashboard needs a name")
-    case_only = slug(old).lower() == slug(new).lower()
-    if (dst.is_dir() and not case_only) or (not case_only and itemfiles.twin(parent, slug(new)) is not None):
-        raise ValueError(f"dashboard {new!r} already exists")
-    itemfiles.move(src, dst)
+    try:
+        itemfiles.rename(await _base(workspace_id) / "dashboards", slug(old), slug(new), DASHBOARD_FILES, "dashboard")
+    except KeyError:
+        raise KeyError(old) from None  # by its name, not its folder's
 
 
 async def delete_dashboard(name: str, *, workspace_id: int) -> None:
