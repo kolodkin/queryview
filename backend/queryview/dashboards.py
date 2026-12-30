@@ -122,12 +122,8 @@ async def upsert_dashboard(
 
 async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a dashboard; KeyError when `old` is missing, ValueError when `new` is taken."""
-    try:
-        itemfiles.rename(
-            await _base(workspace_id) / "dashboards", slug(old), slug(new), DASHBOARD_FILES, "dashboard", _typed
-        )
-    except KeyError:
-        raise KeyError(old) from None  # by its name, not its folder's
+    parent = await _base(workspace_id) / "dashboards"
+    itemfiles.rename(parent, slug(old), slug(new), DASHBOARD_FILES, "dashboard", _typed)
 
 
 async def delete_dashboard(name: str, *, workspace_id: int) -> None:
@@ -143,7 +139,7 @@ DASHBOARD = itemfiles.Kind(
     DASHBOARD_FILES,
     dashboard_reldir,
     dashboard_to_files,
-    lambda d, ws_id: upsert_dashboard(d["name"], d["html"], d["queries"], d.get("params"), workspace_id=ws_id),
+    lambda d, ws_id: upsert_dashboards([d], workspace_id=ws_id),
     rename_dashboard,
     delete_dashboard,
 )
@@ -165,7 +161,7 @@ async def dashboard_exists(name: str, workspace_id: int) -> bool:
 def _names(parent: Path) -> list[tuple[str, Path]]:
     """Every dashboard folder's (name, path), ordered by name. A folder name
     QueryView does not write is listed by that name."""
-    found = [(unslug(f) or f, parent / f) for f in itemfiles.items(parent, DASHBOARD_FILES)]
+    found = [(_typed(f), parent / f) for f in itemfiles.items(parent, DASHBOARD_FILES)]
     return sorted(found)
 
 

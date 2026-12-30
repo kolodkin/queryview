@@ -42,8 +42,6 @@ no picker and lists only what `SHOW TABLES` returns.
 
 ## Workspace folder code
 
-A refactor that changes no behavior beyond error wording.
-
 - **One error family for the stores.** The stores raise `KeyError`,
   `ValueError` and `OSError`, and each caller picks its own status, so a broken
   item is a 422, 409 or 502 by route. Errors that carry their status would be

@@ -171,7 +171,7 @@ def rename(
     """Rename the item `old`; KeyError when it is no item, ValueError when
     `new` is no folder name or is taken. `show` as in check_twin."""
     if not is_folder_name(old) or not is_item(parent / old, names):
-        raise KeyError(old)
+        raise KeyError(show(old))
     if not is_folder_name(new):
         raise ValueError(f"{label} name {show(new)!r} is not a folder name")
     if old.lower() != new.lower() and ((parent / new).is_dir() or twin(parent, new) is not None):

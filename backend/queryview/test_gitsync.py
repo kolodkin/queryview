@@ -679,6 +679,7 @@ def test_dashboard_files_round_trip():
 def test_git_missing_binary_is_gitsync_error(tmp_path, monkeypatch):
     # An empty PATH means no `git` executable: report it as a GitSyncError
     # (502, like any other git failure) rather than leaking FileNotFoundError.
+    assert "git cannot run in" in (_run(workspaces._git_top(tmp_path / "gone"))[1] or "")  # not "not installed"
     monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(GitSyncError) as e:
         _run(gitsync._git("--version"))

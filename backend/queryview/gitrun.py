@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
 from pathlib import Path
 
 # Seconds before a git invocation is killed; only network calls come close.
@@ -35,10 +36,12 @@ async def run(*args: str, cwd: Path | None = None, extra_env: dict[str, str] | N
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-    except FileNotFoundError as e:
-        # No `git` on PATH: a deployment problem, not a repo problem. Say so
-        # instead of surfacing a bare FileNotFoundError as a 500.
-        raise GitError("git is not installed on the server") from e
+    except OSError as e:
+        # Say why instead of surfacing a bare OSError as a 500: a folder that
+        # is gone or closed to us, or no `git` on PATH (a deployment problem).
+        if shutil.which("git") is None:
+            raise GitError("git is not installed on the server") from e
+        raise GitError(f"git cannot run in {cwd}: {e.strerror or e}") from e
     try:
         out, err = await asyncio.wait_for(proc.communicate(), TIMEOUT_S)
     except TimeoutError as e:
