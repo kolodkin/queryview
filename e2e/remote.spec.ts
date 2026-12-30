@@ -57,7 +57,7 @@ test("mcp open_explorer browses the table", async ({ page, seeds, baseURL }) => 
 // req: mcp, tab, link
 // req: mcp, tab, named
 // req: mcp, tab, later push
-test("mcp new_script opens a session of the agent's own at its link", async ({ page, context, seeds, baseURL }) => {
+test("mcp push_script with a session_name opens a session of the agent's own at its link", async ({ page, context, seeds, baseURL }) => {
   await seeds.testDb();
   await connect(page, CH, chDb()); // the user's own tab, untouched below
   const mine = await sessionId(page);
@@ -65,7 +65,7 @@ test("mcp new_script opens a session of the agent's own at its link", async ({ p
   const name = saved.name;
 
   // One call opens the tab on a connection and queues the script before anyone opens the link.
-  const made = await mcpCall(baseURL!, "new_script", {
+  const made = await mcpCall(baseURL!, "push_script", {
     session_name: "orders",
     script: "SELECT 42 AS answer",
     connection: name,

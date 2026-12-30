@@ -26,8 +26,6 @@ from queryview.mcp_server import (
     add_connection,
     list_connections,
     list_databases,
-    new_explorer,
-    new_script,
     open_explorer,
     push_dashboard,
     push_script,
@@ -231,9 +229,11 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
     _run(_save_active_connection("af-saved", DuckConfig(str(duck)), "duckdb"))
     _run(_save_active_connection("af-saved-out", DuckConfig(str(outside)), "duckdb"))
     assert _run(run_query(sid, "SELECT n FROM orders", connection="af-saved"))["rows"] == [[7]]
-    assert _run(new_explorer("sales", "af-saved", table="orders"))["ok"] is True
+    assert _run(open_explorer(session_name="sales", connection="af-saved", table="orders"))["ok"] is True
     assert _run(run_query(sid, "SELECT 1", connection="af-saved-out"))["message"] == _FILE_REFUSED
-    assert _run(new_script("hr", "SELECT 1", "af-saved-out"))["message"] == _FILE_REFUSED
+    assert (
+        _run(push_script(script="SELECT 1", session_name="hr", connection="af-saved-out"))["message"] == _FILE_REFUSED
+    )
 
 
 # req: connect, files, paths, session
@@ -351,31 +351,33 @@ def test_add_connection_refuses_a_taken_name_and_bad_input():
 # req: connect, agent, remove, own
 def test_agent_cannot_remove_saved_or_user_connections_nor_switch_to_their_duckdb():
     from queryview.connect import add_session_connection
-    from queryview.mcp_server import new_script, remove_connection, run_query
+    from queryview.mcp_server import remove_connection, run_query
 
     sid = _connected_session("ag-saved", DuckConfig(":memory:"))
     _run(add_session_connection(sid, "ag-user", DuckConfig(":memory:"), "duckdb", "user"))
     for name in ("ag-saved", "ag-user"):
         out = _run(remove_connection(name))
         assert out["ok"] is False and "ask the user" in out["message"]
-    out = _run(new_script("t", "SELECT 1", "ag-saved"))
+    out = _run(push_script(script="SELECT 1", session_name="t", connection="ag-saved"))
     assert out["ok"] is False and ", ".join(_AGENT_DRIVERS) in out["message"]
     out = _run(run_query(sid, "SELECT 1", connection="ag-saved", database="x"))
     assert out["ok"] is False and ", ".join(_AGENT_DRIVERS) in out["message"]
-    assert "no connection named" in _run(new_script("t", "SELECT 1", "ag-absent"))["message"]
+    assert (
+        "no connection named"
+        in _run(push_script(script="SELECT 1", session_name="t", connection="ag-absent"))["message"]
+    )
 
 
 # req: connect, agent, add, any session
 def test_agent_switches_to_a_saved_network_connection(monkeypatch):
     from queryview import connect
-    from queryview.mcp_server import new_script
 
     async def one_db(conn_type, config, limit=1000, current=None):  # no live server
         return DatabasesResult(["analytics"]), None
 
     monkeypatch.setattr(connect, "_list_databases", one_db)
     _run(_save_active_connection("ag-saved-ch", ChConfig("h.example.internal", 8123, "u", "p"), "clickhouse"))
-    out = _run(new_script("orders", "SELECT 1", "ag-saved-ch", "analytics"))
+    out = _run(push_script(script="SELECT 1", session_name="orders", connection="ag-saved-ch", database="analytics"))
     assert out["ok"] is True and out["database"] == "analytics"
     rec = _run(sessions.get_session_rec(out["session_id"]))
     assert rec is not None and (rec.connection_name, rec.tab) == ("ag-saved-ch", "orders")

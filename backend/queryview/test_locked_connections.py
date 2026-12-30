@@ -113,7 +113,7 @@ def test_mcp_tools_are_refused_on_a_locked_connection():
     listed = [x["name"] for x in _run(mcp_server.list_connections(sid))["connections"]]
     assert "lock-mcp-duck" not in listed  # though this session is on it, unlocked
     assert _run(mcp_server.open_explorer(sid))["message"] == "connection is locked"
-    tab = _run(mcp_server.new_script("locked", "SELECT 1", "lock-mcp-duck"))
+    tab = _run(mcp_server.push_script(script="SELECT 1", session_name="locked", connection="lock-mcp-duck"))
     assert tab == {"ok": False, "message": "connection is locked", "database": None}
     # The REST push surface, with the session id only.
     saved = c.post("/api/dashboards", json={"name": "lock-mcp dash", "html": "<p/>", "session_id": sid}).json()

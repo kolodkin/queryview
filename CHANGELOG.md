@@ -9,6 +9,14 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** the MCP tools `new_script`, `new_dashboard`, `new_hook` and
+  `new_explorer`. Pass `session_name` (with `connection` and `database`) to
+  `push_script`, `push_dashboard`, `push_hook` or `open_explorer` in place of
+  `session_id`: it opens the tab and fills it, as they did. See
+  [mcp.md](./docs/user_guide/mcp.md#let-the-agent-open-its-own-tabs).
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

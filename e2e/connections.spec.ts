@@ -236,7 +236,7 @@ test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", as
     expect(await add(outside)).toMatchObject({ ok: false });
     expect(await add(inside)).toMatchObject({ ok: true });
     // Added on no session: a tab of the agent's own opens on it by name.
-    const made = await mcpCall(baseURL!, "new_explorer", { session_name: "sales", connection: name, table: "items" });
+    const made = await mcpCall(baseURL!, "open_explorer", { session_name: "sales", connection: name, table: "items" });
     expect(made).toMatchObject({ ok: true });
     const tab = await context.newPage();
     await tab.goto(made.url as string);

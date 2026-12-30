@@ -44,7 +44,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     a reachable DuckDB or SQLite one, in memory only.
     <!-- req: connect, agent, add, kinds -->
   - `add_connection` takes no session: every session resolves the connection by name, so
-    a `new_*` tool opens a tab on it. <!-- req: connect, agent, add, any session -->
+    a push naming a `session_name` opens a tab on it. <!-- req: connect, agent, add, any session -->
   - `add_connection` refuses a taken name, an unknown type and a config the driver
     refuses. <!-- req: connect, agent, add, refused -->
   - `read_only: true` in `config` makes the connection
@@ -56,10 +56,13 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     <!-- req: connect, agent, refresh, message -->
   - An unknown connection name's error lists the available ones.
     <!-- req: connect, open, unknown -->
-- Agent tabs: `new_script`, `new_dashboard`, `new_hook` and `new_explorer`
-  take `session_name` and otherwise their push tool's arguments. The agent's connection
-  rules apply.
-  - Each of these tools creates the
+- Agent tabs: `push_script`, `push_dashboard`, `push_hook` and `open_explorer`
+  take `session_name` (with `connection` and `database`, except `push_hook`) in place of
+  `session_id`. The agent's connection rules apply.
+  - A call with both `session_id` and `session_name`, with neither, or with a
+    `connection` or `database` and no `session_name`, is refused.
+    <!-- req: mcp, tab, opens, either -->
+  - A call with `session_name` creates the
     [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs), opens its `connection`
     and `database` when given, pushes, and returns the link at the origin the agent
     reached the server on. <!-- req: mcp, tab, opens, connection -->
@@ -274,8 +277,8 @@ connection the user [locked](../user_guide/connect.md#locked-connections) behind
 passphrase:
 
 - `run_query`, `run_script`, an unfederated `run_dashboard`, `push_script`,
-  `push_dashboard`, `open_explorer` and a `new_*` tool naming the locked connection
-  refuse with `connection is locked`, and name no database.
+  `push_dashboard` and `open_explorer`, on a session or opening a tab on the locked
+  connection, refuse with `connection is locked`, and name no database.
   <!-- req: connect, lock, agent, tools -->
 - `session_info` reports only that the connection is locked, with no name, type,
   database or tables. <!-- req: connect, lock, agent, session info -->

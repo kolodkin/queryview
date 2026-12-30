@@ -35,13 +35,14 @@ the [Explorer](./explorer.md) opens on a table. While you type, its pushes are
 ## Let the agent open its own tabs
 
 An agent works in browser tabs of its own, one per task, and leaves your
-sessions alone unless you hand it an id. `new_script`, `new_dashboard`, `new_hook`
-and `new_explorer` each open one:
+sessions alone unless you hand it an id. `push_script`, `push_dashboard`, `push_hook`
+and `open_explorer` each open one when given a `session_name` in place of a
+`session_id`:
 
-- One call of these tools creates a [session](./session.md#tabs) of the agent's own on
+- One such call creates a [session](./session.md#tabs) of the agent's own on
   the `connection` and `database` it names, and fills it as the matching push tool
   would. <!-- req: mcp, tab, opens -->
-- The reply to a `new_*` call carries the tab's `session_id` and its link,
+- The reply to such a call carries the tab's `session_id` and its link,
   `<origin>/?session=<id>`; opening it shows the tab, armed, with the work in it.
   <!-- req: mcp, tab, link -->
 - An agent's tab lists as **Agent › orders**, after its `session_name`.
