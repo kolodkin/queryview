@@ -12,7 +12,7 @@ import yaml
 
 from . import itemfiles, workspaces
 from .dashboard_entries import Entry, is_federated, queries_error, upgrade
-from .itemfiles import ItemError, dump_yaml, slug, unslug
+from .itemfiles import ItemError, dump_yaml, slug
 from .strict import Strict, refusal
 from .validation import dashboard_params_error
 
@@ -90,11 +90,6 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
     return {**d, "rev": itemfiles.rev_of_texts(files, DASHBOARD_FILES)}
 
 
-def _typed(folder: str) -> str:
-    """A dashboard folder's name as the user typed it."""
-    return unslug(folder) or folder
-
-
 async def upsert_dashboard(
     name: str,
     html: str,
@@ -103,9 +98,10 @@ async def upsert_dashboard(
     *,
     workspace_id: int,
 ) -> None:
-    """Write a dashboard's files. ItemError for a name its folder can't hold."""
+    """Write a dashboard's files. ItemError for a name its folder
+    can't hold, or files that can't be written."""
     parent = await _base(workspace_id, write=True) / "dashboards"
-    itemfiles.check_name(parent, slug(name), "dashboard", _typed)
+    itemfiles.check_name(parent, slug(name), "dashboard")
     files = dashboard_to_files({"html": html, "queries": queries, "params": params or []})
     itemfiles.write(parent / slug(name), files, DASHBOARD_FILES, "dashboard")
 
@@ -113,12 +109,12 @@ async def upsert_dashboard(
 async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a dashboard; ItemError when `old` is missing or `new` is taken."""
     parent = await _base(workspace_id) / "dashboards"
-    itemfiles.rename(parent, slug(old), slug(new), DASHBOARD_FILES, "dashboard", _typed)
+    itemfiles.rename(parent, slug(old), slug(new), DASHBOARD_FILES, "dashboard")
 
 
 async def delete_dashboard(name: str, *, workspace_id: int) -> None:
     """Delete a dashboard; ItemError when it doesn't exist."""
-    itemfiles.delete(await _base(workspace_id) / "dashboards", slug(name), DASHBOARD_FILES, "dashboard", _typed)
+    itemfiles.delete(await _base(workspace_id) / "dashboards", slug(name), DASHBOARD_FILES, "dashboard")
 
 
 DASHBOARD = itemfiles.Kind(
@@ -148,13 +144,8 @@ async def dashboard_exists(name: str, workspace_id: int) -> bool:
 def _names(parent: Path) -> list[tuple[str, Path]]:
     """Every dashboard folder's (name, path), ordered by name. A folder name
     QueryView does not write is listed by that name."""
-    found = [(_typed(f), parent / f) for f in itemfiles.items(parent, DASHBOARD_FILES)]
+    found = [(itemfiles.typed(f), parent / f) for f in itemfiles.items(parent, DASHBOARD_FILES)]
     return sorted(found)
-
-
-async def dashboard_names(workspace_id: int) -> list[str]:
-    """One workspace's dashboard names, broken ones included: nothing is parsed."""
-    return [name for name, _ in _names(await _base(workspace_id) / "dashboards")]
 
 
 async def list_dashboards(workspace_id: int) -> list[dict[str, Any]]:

@@ -187,7 +187,7 @@ def _items(ws: WorkspaceRec, paths: list[str]) -> list[dict[str, str]]:
     for path in paths:
         parts = path.removeprefix(prefix).split("/")
         if path.startswith(prefix) and len(parts) >= 3 and parts[0] in _KINDS:
-            name = (unslug(parts[1]) or parts[1]) if parts[0] == "dashboards" else parts[1]
+            name = (itemfiles.typed(parts[1])) if parts[0] == "dashboards" else parts[1]
             found.add((_KINDS[parts[0]], name))
     return [{"kind": kind, "name": name} for kind, name in sorted(found)]
 

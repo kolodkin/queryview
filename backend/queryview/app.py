@@ -782,13 +782,13 @@ async def dashboards_rename(name: str, request: Request):
     if not new_name:
         return JSONResponse({"ok": False, "message": "new_name is required"}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    return await _gitsync_json(gitsync.rename(ws, DASHBOARD, name, new_name))
+    return {"ok": True, **(await gitsync.rename(ws, DASHBOARD, name, new_name))}
 
 
 @router.delete("/api/dashboards/{name:path}")
 async def dashboards_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    return await _gitsync_json(gitsync.delete(ws, DASHBOARD, name))
+    return {"ok": True, **(await gitsync.delete(ws, DASHBOARD, name))}
 
 
 # --- Hooks (docs/specs/hooks.md) ----------------------------------------------
@@ -838,14 +838,17 @@ async def hooks_upsert(request: Request):
     if why := hooks.hook_fields_error(name, script, every, env):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    return await _gitsync_json(
-        gitsync.save(
-            ws,
-            hooks.HOOK,
-            {"name": name, "script": script, "every": every, "env": env},
-            b.get("rev", gitsync.ANY_REV),
-        )
-    )
+    return {
+        "ok": True,
+        **(
+            await gitsync.save(
+                ws,
+                hooks.HOOK,
+                {"name": name, "script": script, "every": every, "env": env},
+                b.get("rev", gitsync.ANY_REV),
+            )
+        ),
+    }
 
 
 @router.post("/api/hooks/{name}/rename")
@@ -856,13 +859,13 @@ async def hooks_rename(name: str, request: Request):
     if why := hooks.hook_name_error(new_name):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    return await _gitsync_json(gitsync.rename(ws, hooks.HOOK, name, new_name))  # type: ignore[arg-type]  # checked above
+    return {"ok": True, **(await gitsync.rename(ws, hooks.HOOK, name, new_name))}  # type: ignore[arg-type]  # checked above
 
 
 @router.delete("/api/hooks/{name}")
 async def hooks_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    return await _gitsync_json(gitsync.delete(ws, hooks.HOOK, name))
+    return {"ok": True, **(await gitsync.delete(ws, hooks.HOOK, name))}
 
 
 # --- Saved scripts (docs/specs/scripts.md#saved-scripts) ---------------------------
@@ -891,9 +894,10 @@ async def scripts_upsert(request: Request):
     if why := saved_scripts.script_fields_error(name, sql):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    return await _gitsync_json(
-        gitsync.save(ws, saved_scripts.SCRIPT, {"name": name, "script": sql}, b.get("rev", gitsync.ANY_REV))
-    )
+    return {
+        "ok": True,
+        **(await gitsync.save(ws, saved_scripts.SCRIPT, {"name": name, "script": sql}, b.get("rev", gitsync.ANY_REV))),
+    }
 
 
 @router.post("/api/scripts/{name}/rename")
@@ -904,13 +908,13 @@ async def scripts_rename(name: str, request: Request):
     if why := saved_scripts.script_name_error(new_name):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    return await _gitsync_json(gitsync.rename(ws, saved_scripts.SCRIPT, name, new_name))  # type: ignore[arg-type]  # checked above
+    return {"ok": True, **(await gitsync.rename(ws, saved_scripts.SCRIPT, name, new_name))}  # type: ignore[arg-type]  # checked above
 
 
 @router.delete("/api/scripts/{name}")
 async def scripts_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    return await _gitsync_json(gitsync.delete(ws, saved_scripts.SCRIPT, name))
+    return {"ok": True, **(await gitsync.delete(ws, saved_scripts.SCRIPT, name))}
 
 
 # --- Git sync: per-entity backup/restore (see docs/user_guide/gitsync.md) -------------
@@ -926,15 +930,10 @@ def _gitsync_args(kind: Any, name: Any) -> tuple[str, str] | JSONResponse:
     return kind, name
 
 
-async def _gitsync_json(coro):
-    """A gitsync operation's result as the endpoint response."""
-    return {"ok": True, **(await coro)}
-
-
 @router.get("/api/git/status")
 async def git_status(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    return await _gitsync_json(gitsync.status(ws))
+    return {"ok": True, **(await gitsync.status(ws))}
 
 
 # The workspace panel's Sync: merge in what was committed elsewhere, then push.
@@ -943,7 +942,7 @@ async def git_sync(request: Request):
     b = await _read_json(request)
     b = b if isinstance(b, dict) else {}
     ws = await _resolve_workspace(_clean_str(b.get("workspace")) or None)
-    return await _gitsync_json(gitsync.sync(ws))
+    return {"ok": True, **(await gitsync.sync(ws))}
 
 
 # The conflict notice's Cancel sync: abort the open merge.
@@ -980,7 +979,7 @@ async def git_history(request: Request):
     except ValueError:
         limit = 10
     ws = await _resolve_workspace(q.get("workspace"))
-    return await _gitsync_json(gitsync.history(ws, kind, name, q.get("before") or None, limit))
+    return {"ok": True, **(await gitsync.history(ws, kind, name, q.get("before") or None, limit))}
 
 
 @router.post("/api/git/restore")
@@ -992,7 +991,7 @@ async def git_restore(request: Request):
         return args
     kind, name = args
     ws = await _resolve_workspace(b.get("workspace"))
-    return await _gitsync_json(gitsync.restore(ws, kind, name, _clean_str(b.get("ref")) or None))
+    return {"ok": True, **(await gitsync.restore(ws, kind, name, _clean_str(b.get("ref")) or None))}
 
 
 # --- YAML export / import (see docs/user_guide/export_import.md) ----------------------

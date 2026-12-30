@@ -16,7 +16,7 @@ from . import workspaces
 from .dashboards import DASHBOARD, fields_error, get_dashboard, list_dashboards_full
 from .errors import StatusError
 from .hooks import HOOK, get_hook, hook_fields_error, hooks_full
-from .itemfiles import ItemError, check_name, dump_yaml, slug, unslug
+from .itemfiles import ItemError, check_name, dump_yaml, slug
 from .saved_scripts import SCRIPT, get_script, script_fields_error, scripts_full
 from .strict import Strict, Text, refusal
 from .workspaces import WorkspaceRec
@@ -237,13 +237,14 @@ async def import_text(text: str, workspace_id: int) -> dict[str, Any]:
     scripts = payload["scripts"] if kind == "workspace" else [payload] if kind == "script" else []
     # Every name is checked before the first write: a refused file changes nothing.
     base = workspaces.items_dir(await workspaces.by_id(workspace_id))
-    for kind_of, entries in ((DASHBOARD, dashboards), (HOOK, hooks), (SCRIPT, scripts)):
+    groups = ((DASHBOARD, dashboards), (HOOK, hooks), (SCRIPT, scripts))
+    for kind_of, entries in groups:
         before: list[str] = []
         for e in entries:
             folder = base / kind_of.reldir(e["name"])
-            check_name(folder.parent, folder.name, kind_of.label, lambda f: unslug(f) or f, before)
+            check_name(folder.parent, folder.name, kind_of.label, before)
             before.append(folder.name)
-    for kind_of, entries in ((DASHBOARD, dashboards), (HOOK, hooks), (SCRIPT, scripts)):
+    for kind_of, entries in groups:
         for e in entries:
             await kind_of.upsert(e, workspace_id)
     # shortcut: items are written one by one, so a crash between leaves part

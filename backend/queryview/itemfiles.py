@@ -172,15 +172,12 @@ def updated_at(folder: Path, names: tuple[str, ...]) -> int:
     return max(times) // 1_000_000 if times else 0
 
 
-def check_name(
-    parent: Path, name: str, label: str, show: Callable[[str], str] = str, also: Collection[str] = ()
-) -> None:
+def check_name(parent: Path, name: str, label: str, also: Collection[str] = ()) -> None:
     """ItemError when `name` cannot be a new or saved item folder under
     `parent`: no folder name, too long for one, or another's name in a
-    different letter case. `show` gives a folder's name as the user typed it;
-    `also` are names taken besides the folders there."""
+    different letter case. `also` are names taken besides the folders there."""
     if not is_folder_name(name):
-        raise ItemError(f"{label} name {show(name)!r} is not a folder name", 409)
+        raise ItemError(f"{label} name {typed(name)!r} is not a folder name", 409)
     if (size := len(name.encode("utf-8"))) > _MAX_FOLDER_BYTES:
         raise ItemError(f"{label} name is too long: {size} bytes encoded, at most {_MAX_FOLDER_BYTES}", 400)
     # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
@@ -188,33 +185,30 @@ def check_name(
         held = [*folders(parent), *also]
     other = next((f for f in held if f.lower() == name.lower()), None) if name not in held else None
     if other is not None:
-        raise ItemError(f"{label} {show(other)!r} already exists: names must differ by more than letter case", 409)
+        raise ItemError(f"{label} {typed(other)!r} already exists: names must differ by more than letter case", 409)
 
 
-def rename(
-    parent: Path, old: str, new: str, names: tuple[str, ...], label: str, show: Callable[[str], str] = str
-) -> None:
+def rename(parent: Path, old: str, new: str, names: tuple[str, ...], label: str) -> None:
     """Rename the item `old`. ItemError when it is no item, or when `new` is
-    taken or cannot name a folder. `show` as in check_name."""
+    taken or cannot name a folder."""
     with _disk(label):
         if not is_folder_name(old) or not is_item(parent / old, names):
-            raise ItemError(f"{label} {show(old)!r} not found", 404)
-        others = [f for f in folders(parent) if f != old]
-        recased = new.lower() == old.lower() and not any(f.lower() == new.lower() for f in others)
-        if not recased:
-            check_name(parent, new, label, show)
+            raise ItemError(f"{label} {typed(old)!r} not found", 404)
+        same = [f for f in folders(parent) if f.lower() == new.lower()]
+        if same != [old]:  # more than a change of its own letter case
+            check_name(parent, new, label)
             if (parent / new).is_dir():
-                raise ItemError(f"{label} {show(new)!r} already exists", 409)
+                raise ItemError(f"{label} {typed(new)!r} already exists", 409)
         move(parent / old, parent / new)
 
 
-def delete(parent: Path, name: str, names: tuple[str, ...], label: str, show: Callable[[str], str] = str) -> None:
+def delete(parent: Path, name: str, names: tuple[str, ...], label: str) -> None:
     """Delete the item `name`: its own files, and the folder unless something
-    else is in it. ItemError when it is no item. `show` as in check_name."""
+    else is in it. ItemError when it is no item."""
     folder = parent / name
     with _disk(label):
         if not is_folder_name(name) or not is_item(folder, names):
-            raise ItemError(f"{label} {show(name)!r} not found", 404)
+            raise ItemError(f"{label} {typed(name)!r} not found", 404)
         for n in names:
             (folder / n).unlink(missing_ok=True)
         if not any(folder.iterdir()):
@@ -280,3 +274,8 @@ def unslug(folder: str) -> str | None:
     two folders never decode to one name, and for a blank name."""
     name = unquote(folder)
     return name if name.strip() and slug(name) == folder else None
+
+
+def typed(folder: str) -> str:
+    """A folder's name as the user typed the item's: a dashboard's is encoded."""
+    return unslug(folder) or folder

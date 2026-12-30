@@ -566,7 +566,6 @@ def test_history_and_restore_refused_in_plain_folder(default_ws, local_ws, local
     _out(local_repo, "merge", "--abort")
 
 
-# req: gitsync, restore, pick, deleted
 # req: gitsync, restore, pick, broken
 def test_restoring_a_broken_revision_is_a_422_and_writes_nothing(local_ws, local_repo):
     _run(gitsync.save(local_ws, DASHBOARD, _board("<p>v1</p>")))
@@ -584,6 +583,7 @@ def test_restoring_a_broken_revision_is_a_422_and_writes_nothing(local_ws, local
     }
 
 
+# req: gitsync, restore, pick, deleted
 # req: gitsync, restore, pick, missing
 def test_restore_brings_back_a_deleted_dashboard(local_ws):
     first = _run(gitsync.save(local_ws, DASHBOARD, _board("<p>v1</p>")))["sha"]

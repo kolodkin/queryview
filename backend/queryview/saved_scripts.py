@@ -70,8 +70,8 @@ def _listed(parent: Path) -> list[dict[str, Any]]:
 
 
 async def upsert_script(name: str, sql: str, *, workspace_id: int) -> None:
-    """Write a script's file. ItemError for a name that differs from another
-    script's only by letter case."""
+    """Write a script's file. ItemError for a name its folder
+    can't hold, or a file that can't be written."""
     parent = await _parent(workspace_id, write=True)
     itemfiles.check_name(parent, name, "script")
     itemfiles.write(parent / name, {"script.sql": sql}, SCRIPT_FILES, "script")
