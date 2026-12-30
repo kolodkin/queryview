@@ -150,3 +150,14 @@ async def rename_hook(old: str, new: str, *, workspace_id: int) -> None:
 async def delete_hook(name: str, *, workspace_id: int) -> None:
     """Delete a hook; KeyError when it doesn't exist."""
     itemfiles.delete(await _parent(workspace_id), name, HOOK_FILES)
+
+
+HOOK = itemfiles.Kind(
+    "hook",
+    HOOK_FILES,
+    hook_reldir,
+    hook_to_files,
+    lambda h, ws_id: upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=ws_id),
+    rename_hook,
+    delete_hook,
+)

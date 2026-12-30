@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -23,6 +24,20 @@ ITEM_FILES = {
     "hooks": ("hook.py", "meta.yaml"),
     "scripts": ("script.sql",),
 }
+
+
+@dataclass(frozen=True)
+class Kind:
+    """What a Save, Rename or Delete needs to know of a kind of item; each
+    store fills one in."""
+
+    label: str
+    files: tuple[str, ...]
+    reldir: Callable[[str], str]
+    to_files: Callable[[dict[str, Any]], dict[str, str]]
+    upsert: Callable[[dict[str, Any], int], Awaitable[None]]  # (item, workspace id)
+    rename: Callable[..., Awaitable[None]]
+    delete: Callable[..., Awaitable[None]]
 
 
 class ItemError(ValueError):
@@ -137,27 +152,30 @@ def twin(parent: Path, folder: str) -> str | None:
     return next((f for f in folders(parent) if f != folder and f.lower() == folder.lower()), None)
 
 
-def check_twin(parent: Path, name: str, label: str) -> None:
+def check_twin(parent: Path, name: str, label: str, show: Callable[[str], str] = str) -> None:
     """ValueError when `name` cannot be a new or saved item folder under
-    `parent`: no folder name, or another's name in a different letter case."""
+    `parent`: no folder name, or another's name in a different letter case.
+    `show` gives a folder's name as the user typed it."""
     if not is_folder_name(name):
-        raise ValueError(f"{label} name {name!r} is not a folder name")
+        raise ValueError(f"{label} name {show(name)!r} is not a folder name")
     # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
     held = folders(parent)
     other = next((f for f in held if f.lower() == name.lower()), None) if name not in held else None
     if other is not None:
-        raise ValueError(f"{label} {other!r} already exists: names must differ by more than letter case")
+        raise ValueError(f"{label} {show(other)!r} already exists: names must differ by more than letter case")
 
 
-def rename(parent: Path, old: str, new: str, names: tuple[str, ...], label: str) -> None:
+def rename(
+    parent: Path, old: str, new: str, names: tuple[str, ...], label: str, show: Callable[[str], str] = str
+) -> None:
     """Rename the item `old`; KeyError when it is no item, ValueError when
-    `new` is no folder name or is taken."""
+    `new` is no folder name or is taken. `show` as in check_twin."""
     if not is_folder_name(old) or not is_item(parent / old, names):
         raise KeyError(old)
     if not is_folder_name(new):
-        raise ValueError(f"{label} name {new!r} is not a folder name")
+        raise ValueError(f"{label} name {show(new)!r} is not a folder name")
     if old.lower() != new.lower() and ((parent / new).is_dir() or twin(parent, new) is not None):
-        raise ValueError(f"{label} {new!r} already exists")
+        raise ValueError(f"{label} {show(new)!r} already exists")
     move(parent / old, parent / new)
 
 

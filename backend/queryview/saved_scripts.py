@@ -104,3 +104,14 @@ async def rename_script(old: str, new: str, *, workspace_id: int) -> None:
 async def delete_script(name: str, *, workspace_id: int) -> None:
     """Delete a script; KeyError when it doesn't exist."""
     itemfiles.delete(await _parent(workspace_id), name, SCRIPT_FILES)
+
+
+SCRIPT = itemfiles.Kind(
+    "script",
+    SCRIPT_FILES,
+    script_reldir,
+    lambda s: {"script.sql": s["script"]},
+    lambda s, ws_id: upsert_script(s["name"], s["script"], workspace_id=ws_id),
+    rename_script,
+    delete_script,
+)

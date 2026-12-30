@@ -476,6 +476,9 @@ def test_dashboard_case_only_twin_refused(default_ws_id):
     _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
     with pytest.raises(ValueError, match="letter case"):
         _run(upsert_dashboard("Sales", "<p/>", {}, workspace_id=default_ws_id))
+    _run(upsert_dashboard("a/b", "<p/>", {}, workspace_id=default_ws_id))
+    with pytest.raises(ValueError, match="'a/b' already exists"):  # the name as typed, not its folder's
+        _run(upsert_dashboard("A/b", "<p/>", {}, workspace_id=default_ws_id))
 
 
 # req: storage, folder, dashboard name

@@ -8,31 +8,28 @@ import asyncio
 import logging
 import shutil
 import time
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from . import connect, gitrun, hooks, itemfiles, saved_scripts, workspaces, yamlio
+from . import connect, gitrun, itemfiles, workspaces, yamlio
 from .dashboard_entries import Entry, upgrade
 from .dashboards import (
     _REQUIRED_FILES,
+    DASHBOARD,
     DASHBOARD_FILES,
     _dashboard_event,
     dashboard_exists,
     dashboard_from_files,
     dashboard_names,
     dashboard_reldir,
-    dashboard_to_files,
-    delete_dashboard,
     get_dashboard,
     list_dashboards,
-    rename_dashboard,
     upsert_dashboard,
 )
-from .itemfiles import ItemError, name_error, unslug
+from .itemfiles import ItemError, Kind, name_error, unslug
 from .workspaces import WorkspaceRec, split_credential
 
 log = logging.getLogger("queryview.gitsync")
@@ -333,48 +330,6 @@ async def _check_new_name(ws: WorkspaceRec, name: str, old: str | None = None) -
     err = name_error(name, others)
     if err is not None:
         raise GitSyncError(err[1], status=err[0])
-
-
-@dataclass(frozen=True)
-class Kind:
-    """What Save, Rename and Delete need to know of a kind of item."""
-
-    label: str
-    files: tuple[str, ...]
-    reldir: Callable[[str], str]
-    to_files: Callable[[dict[str, Any]], dict[str, str]]
-    upsert: Callable[[dict[str, Any], int], Awaitable[None]]  # (item, workspace id)
-    rename: Callable[..., Awaitable[None]]
-    delete: Callable[..., Awaitable[None]]
-
-
-DASHBOARD = Kind(
-    "dashboard",
-    DASHBOARD_FILES,
-    dashboard_reldir,
-    dashboard_to_files,
-    lambda d, ws_id: upsert_dashboard(d["name"], d["html"], d["queries"], d.get("params"), workspace_id=ws_id),
-    rename_dashboard,
-    delete_dashboard,
-)
-HOOK = Kind(
-    "hook",
-    hooks.HOOK_FILES,
-    hooks.hook_reldir,
-    hooks.hook_to_files,
-    lambda h, ws_id: hooks.upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=ws_id),
-    hooks.rename_hook,
-    hooks.delete_hook,
-)
-SCRIPT = Kind(
-    "script",
-    saved_scripts.SCRIPT_FILES,
-    saved_scripts.script_reldir,
-    lambda s: {"script.sql": s["script"]},
-    lambda s, ws_id: saved_scripts.upsert_script(s["name"], s["script"], workspace_id=ws_id),
-    saved_scripts.rename_script,
-    saved_scripts.delete_script,
-)
 
 
 async def save(ws: WorkspaceRec, kind: Kind, item: dict[str, Any], rev: str | None = ANY_REV) -> dict[str, Any]:

@@ -90,13 +90,18 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
     return {**d, "rev": itemfiles.rev_of_texts(files, DASHBOARD_FILES)}
 
 
+def _typed(folder: str) -> str:
+    """A dashboard folder's name as the user typed it."""
+    return unslug(folder) or folder
+
+
 async def upsert_dashboards(items: list[dict[str, Any]], *, workspace_id: int) -> None:
     """Write many dashboards, each a dict with `name`, `html`, a `queries`
     dict and an optional `params` list. ValueError for a name that differs
     from another dashboard's only by letter case."""
     parent = await _base(workspace_id, write=True) / "dashboards"
     for d in items:
-        itemfiles.check_twin(parent, slug(d["name"]), "dashboard")
+        itemfiles.check_twin(parent, slug(d["name"]), "dashboard", _typed)
     for d in items:
         files = dashboard_to_files({"html": d["html"], "queries": d["queries"], "params": d.get("params") or []})
         itemfiles.write(parent / slug(d["name"]), files, DASHBOARD_FILES)
@@ -118,7 +123,9 @@ async def upsert_dashboard(
 async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
     """Rename a dashboard; KeyError when `old` is missing, ValueError when `new` is taken."""
     try:
-        itemfiles.rename(await _base(workspace_id) / "dashboards", slug(old), slug(new), DASHBOARD_FILES, "dashboard")
+        itemfiles.rename(
+            await _base(workspace_id) / "dashboards", slug(old), slug(new), DASHBOARD_FILES, "dashboard", _typed
+        )
     except KeyError:
         raise KeyError(old) from None  # by its name, not its folder's
 
@@ -129,6 +136,17 @@ async def delete_dashboard(name: str, *, workspace_id: int) -> None:
         itemfiles.delete(await _base(workspace_id) / "dashboards", slug(name), DASHBOARD_FILES)
     except KeyError:
         raise KeyError(name) from None  # by its name, not its folder's
+
+
+DASHBOARD = itemfiles.Kind(
+    "dashboard",
+    DASHBOARD_FILES,
+    dashboard_reldir,
+    dashboard_to_files,
+    lambda d, ws_id: upsert_dashboard(d["name"], d["html"], d["queries"], d.get("params"), workspace_id=ws_id),
+    rename_dashboard,
+    delete_dashboard,
+)
 
 
 async def get_dashboard(name: str, workspace_id: int) -> dict[str, Any] | None:
