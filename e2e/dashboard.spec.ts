@@ -79,6 +79,21 @@ test("a malformed param is named above the dashboard, which still renders", asyn
   await expect(page.getByTestId("dashboard-error")).toHaveCount(0);
 });
 
+// req: query, timeout, message
+test("a query past the Timeout says it timed out, not the connection", async ({ page, seeds, baseURL }) => {
+  await connect(page, CH, await seeds.testDb());
+  const chip = page.getByTestId("query-timeout");
+  await chip.fill("1");
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/sessions/")),
+    chip.press("Enter"),
+  ]);
+  const name = `slow-${uid()}`;
+  await api(`${baseURL}/api/dashboards`, { json: { name, html: "<p></p>", queries: { slow: "SELECT sleep(2)" } } });
+  await page.goto(`/dashboard?name=${name}`);
+  await expect(page.getByTestId("dashboard-error")).toContainText("slow: query timed out after 1s");
+});
+
 // req: dashboard, run, failed
 test("dashboard runqueries error shows banner", async ({ duckPage: page, baseURL, shot }) => {
   // A dashboard whose query is invalid opens on a fail-fast error banner

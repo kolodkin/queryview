@@ -31,3 +31,6 @@ driver's own rules in [neo4j.md](./neo4j.md) and [graphql.md](./graphql.md).
   <!-- req: query, timeout, applies, out of range -->
 - ClickHouse, Postgres, SQLite and Neo4j end a request at that limit.
   <!-- req: query, timeout, applies, drivers -->
+- In ClickHouse's [timeout message](../user_guide/queryview.md#query-timeout), `<n>` is
+  the request's read limit.
+  <!-- req: query, timeout, message, clickhouse -->

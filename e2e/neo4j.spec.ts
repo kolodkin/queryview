@@ -107,6 +107,7 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, aggregate
 // req: graph, neighbourhood, clear
 // req: graph, zoom, fit
+// req: graph, legend
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvPerson").click();
@@ -131,6 +132,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await page.unroute("**/api/db/query", slow);
   await expect(graph).toHaveAttribute("data-edges", "2");
   await expect(page.getByTestId("qv-details")).toContainText("Ada");
+  await expect(page.getByTestId("qv-graph-legend").locator("li")).toHaveText(["QvCompany", "QvPerson"]);
   await shot("neo4j explorer: Ada's neighbourhood");
 
   // Fit brings a zoomed drawing back to where it was placed.

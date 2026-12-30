@@ -13,6 +13,7 @@ import { zoomText } from './zoomText'
 // One color per label (colorLabel's), by the label's place in the page's
 // sorted list: a label keeps its color whichever chip is picked. Each is a
 // highlight, the color and its shade, the stops of the circle's diagonal gradient.
+// Past eight labels the colors repeat; a node with no label is grey, as a stub.
 const PALETTE = [
   ['#bfdbfe', '#60a5fa', '#2563eb'],
   ['#fbcfe8', '#f472b6', '#db2777'],
@@ -24,6 +25,10 @@ const PALETTE = [
   ['#fecaca', '#f87171', '#dc2626'],
 ]
 const STUB = ['#94a3b8', '#475569', '#1e293b']
+const shadesOf = (graph: Graph, label: string) => {
+  const i = graph.labels.indexOf(label)
+  return i < 0 ? STUB : PALETTE[i % PALETTE.length]
+}
 
 const STYLE: cytoscape.StylesheetJson = [
   {
@@ -126,12 +131,7 @@ export function GraphView({
     const el = box.current!
     const kind = colorLabel(graph)
     // Each node's shades, by its id.
-    const shades = new Map(
-      graph.nodes.map((n) => [
-        n.id,
-        n.stub ? STUB : PALETTE[Math.max(0, graph.labels.indexOf(kind(n))) % PALETTE.length],
-      ]),
-    )
+    const shades = new Map(graph.nodes.map((n) => [n.id, n.stub ? STUB : shadesOf(graph, kind(n))]))
     const cy = (drawing.current = cytoscape({
       container: el,
       style: STYLE,
@@ -223,6 +223,8 @@ export function GraphView({
     if (picked) cy.getElementById(picked).select()
   }, [graph, picked])
 
+  const used = new Set(graph.nodes.filter((n) => !n.stub).map(colorLabel(graph)))
+  const kinds = graph.labels.filter((l) => used.has(l))
   return (
     <div className="relative w-full shrink-0">
       <div
@@ -233,15 +235,33 @@ export function GraphView({
         data-picked={picked ?? undefined}
         className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop"
       />
-      <button
-        type="button"
-        data-testid="qv-graph-fit"
-        title="Fit the drawing into view"
-        onClick={() => fit.current()}
-        className="glass-btn absolute top-2 right-2 px-2 py-0.5 text-xs"
-      >
-        Fit
-      </button>
+      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
+        <button
+          type="button"
+          data-testid="qv-graph-fit"
+          title="Fit the drawing into view"
+          onClick={() => fit.current()}
+          className="glass-btn pointer-events-auto px-2 py-0.5 text-xs"
+        >
+          Fit
+        </button>
+        {kinds.length > 0 && (
+          <ul
+            data-testid="qv-graph-legend"
+            className="pointer-events-auto max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-xs text-slate-200"
+          >
+            {kinds.map((l) => (
+              <li key={l} className="flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ background: shadesOf(graph, l)[1] }}
+                />
+                {l}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }

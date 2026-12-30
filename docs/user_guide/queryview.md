@@ -143,6 +143,9 @@ database may take.
 - The limit covers queries, describes, table and database lists and the connect probe,
   on every database but DuckDB, where a query runs to completion.
   <!-- req: query, timeout, applies -->
+- On ClickHouse, a query with no answer in time fails with `query timed out after
+  <n>s`, and a server that does not answer the connect with `connection timed out`.
+  <!-- req: query, timeout, message -->
 
 An agent's `run_query` and a script run connect within it, then have their own
 longer limits. MySQL ends only a `SELECT` on the server at a limit, this one or a
