@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendRevisions, type GitRevision } from './gitsync'
+import { appendRevisions, conflictNotice, type GitRevision } from './gitsync'
 
 const rev = (sha: string): GitRevision => ({ sha, date: 0, message: sha })
 
@@ -16,5 +16,38 @@ describe('appendRevisions', () => {
 
   it('handles an empty first page', () => {
     expect(appendRevisions([], [rev('a')]).map((r) => r.sha)).toEqual(['a'])
+  })
+})
+
+const state = {
+  repo: true,
+  remote: true,
+  path: '/data/gitsync/1',
+  ahead: 0,
+  merging: false,
+  conflicts: [],
+  changed: [],
+}
+
+describe('conflictNotice', () => {
+  it('is null without an open merge', () => {
+    expect(conflictNotice(null)).toBeNull()
+    expect(conflictNotice(state)).toBeNull()
+  })
+
+  it('names the items and the folder of an open merge', () => {
+    const merging = {
+      ...state,
+      merging: true,
+      conflicts: [{ kind: 'script' as const, name: 'top' }],
+    }
+    expect(conflictNotice(merging)).toEqual({ items: ['script top'], path: '/data/gitsync/1' })
+  })
+
+  it('still shows when git names no item', () => {
+    expect(conflictNotice({ ...state, merging: true })).toEqual({
+      items: [],
+      path: '/data/gitsync/1',
+    })
   })
 })

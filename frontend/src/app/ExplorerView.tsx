@@ -37,7 +37,7 @@ import {
 } from './explorerSettings'
 import { NumberInput } from './NumberInput'
 import { useNumberSetting } from './useNumberSetting'
-import { isFolderNav } from './folderNav'
+import { PARENT, childFolders, folderLabel, isFolderNav, parentFolder } from './folderNav'
 import { apiFetch, postJson } from './api'
 import { patchSession } from './session'
 import { WHERE_KEY, tabRead, tabWrite } from './tabStorage'
@@ -170,7 +170,13 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
   return { graph, onExplore, note, loading }
 }
 
-function ExplorerView({ connection }: { connection: Connection | null }) {
+function ExplorerView({
+  connection,
+  onSelectDatabase,
+}: {
+  connection: Connection | null
+  onSelectDatabase: (database: string) => void
+}) {
   const ready = isReady(connection)
   const scope = connectionKey(connection)
   const cypher = connection?.type === 'neo4j'
@@ -512,6 +518,21 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
   )
   const tableProps = { columns, rows, types, shownIdx, testid: 'explorer-output', dimmed: busy }
 
+  // DuckDB folder mode: `..` and the subfolders, as in the pill menu.
+  const folder = connection && isFolderNav(connection) ? (connection.database ?? '.') : null
+  const folderParent = folder === null ? null : parentFolder(folder)
+  const subfolders = connection && folder !== null ? childFolders(connection.databases, folder) : []
+  // The filter narrows the subfolders with the files; `..` always stays.
+  const shownFolders = filterNames(subfolders, tableFilter, (f) => folderLabel(f))
+  const folderRows = [...(folderParent === null ? [] : [PARENT]), ...shownFolders]
+  // A folder connection's sidebar entries are files, not tables.
+  const noun = folder === null ? 'table' : 'file'
+  const Noun = folder === null ? 'Table' : 'File'
+  function enterFolder(f: string) {
+    setTableFilter('')
+    onSelectDatabase(f === PARENT ? (folderParent ?? '.') : f)
+  }
+
   if (!ready) {
     return (
       <div className="w-full max-w-md text-center">
@@ -535,7 +556,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
         className="glass-panel relative flex shrink-0 flex-col p-4"
       >
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-slate-200">Tables</h2>
+          <h2 className="text-sm font-semibold text-slate-200">{Noun}s</h2>
           {sidebarWidth !== DEFAULT_SIDEBAR_WIDTH && (
             <button
               type="button"
@@ -580,28 +601,56 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
             read only those.
           </p>
         )}
-        {tables.length > 0 && (
+        {connection?.foldersTruncated && (
+          <p data-testid="explorer-folders-truncated" className="mt-2 text-xs text-amber-300">
+            More than {maxEntries} folders: only the first {maxEntries} are listed.
+          </p>
+        )}
+        {(tables.length > 0 || subfolders.length > 0) && (
           <form
             className="mt-2"
             onSubmit={(e) => {
               // Enter opens the first match, so a typed fragment is enough.
               e.preventDefault()
               if (shownTables.length > 0) pickTable(shownTables[0].name)
+              else if (shownFolders.length > 0) enterFolder(shownFolders[0])
             }}
           >
             <input
               type="search"
               value={tableFilter}
               onChange={(e) => setTableFilter(e.target.value)}
-              placeholder={`Filter ${count(tables.length - viewCount, 'table')}${
+              placeholder={`Filter ${
+                subfolders.length ? `${count(subfolders.length, 'folder')}, ` : ''
+              }${count(tables.length - viewCount, noun)}${
                 viewCount ? ` and ${count(viewCount, 'view')}` : ''
               }…`}
-              aria-label="Filter tables"
+              aria-label={`Filter ${noun}s`}
               data-testid="explorer-table-filter"
               autoComplete="off"
               className="glass-input w-full px-3 py-1.5 text-sm"
             />
           </form>
+        )}
+        {folderRows.length > 0 && (
+          // Its own scroll, so many subfolders never push the files off screen.
+          <div
+            data-testid="explorer-folders"
+            className="mt-2 max-h-40 shrink-0 space-y-1 overflow-auto border-b border-white/10 pb-2"
+          >
+            {folderRows.map((f) => (
+              <button
+                key={f}
+                type="button"
+                data-testid="explorer-folder"
+                title={f}
+                onClick={() => enterFolder(f)}
+                className="block w-full truncate rounded px-2 py-1.5 text-left text-sm text-slate-300 hover:bg-white/10"
+              >
+                {f === PARENT ? f : `${folderLabel(f)}/`}
+              </button>
+            ))}
+          </div>
         )}
         {tablesError && (
           <p data-testid="explorer-tables-error" className="mt-2 text-sm text-red-300">
@@ -609,7 +658,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
           </p>
         )}
         {tablesLoading ? (
-          <Loading label="Loading tables…" testid="explorer-tables-loading" />
+          <Loading label={`Loading ${noun}s…`} testid="explorer-tables-loading" />
         ) : (
           <div className="mt-2 min-h-0 grow basis-0 space-y-1 overflow-auto">
             {shownTables.map((t) => {
@@ -655,11 +704,11 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
               )
             })}
             {tables.length === 0 && !tablesError && (
-              <p className="text-sm text-slate-400">No tables.</p>
+              <p className="text-sm text-slate-400">No {noun}s.</p>
             )}
             {tables.length > 0 && shownTables.length === 0 && (
               <p data-testid="explorer-table-filter-empty" className="text-sm text-slate-400">
-                No tables match “{tableFilter.trim()}”.
+                No {noun}s match “{tableFilter.trim()}”.
               </p>
             )}
           </div>
@@ -696,7 +745,7 @@ function ExplorerView({ connection }: { connection: Connection | null }) {
       >
         {!table ? (
           <p data-testid="explorer-hint" className="text-sm text-slate-400">
-            Select a table to browse its rows.
+            Select a {noun} to browse its rows.
           </p>
         ) : (
           <>

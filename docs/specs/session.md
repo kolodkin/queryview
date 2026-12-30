@@ -80,6 +80,9 @@ a remembered preference, never your work in the live tab.
 - A failed write never surfaces as an error. <!-- req: session, store, lost write -->
 - A reply to an older write, or to one for a session the tab has left, is dropped, so it
   cannot undo a newer switch. <!-- req: session, store, late reply -->
+- A change made before the tab's session is known, such as a workspace picked while the
+  page loads, is kept and written once the session attaches.
+  <!-- req: session, store, early -->
 - `pagehide` sends what is still pending with the release, and the server saves it
   before freeing the claim. <!-- req: session, store, release -->
 
@@ -104,6 +107,9 @@ sequenceDiagram
     Srv-->>New: session state with your last edits
 ```
 
+A beacon that lands after the `attach` still saves its edits, but the page has
+already read the row without them.
+
 The `/api/sessions/*` shapes are in [api.md](./api.md). Connection and database
 are not among them — `/api/db/connect`, `/open` and `/database` write those
 through, so connection changes keep one path.
@@ -112,6 +118,18 @@ through, so connection changes keep one path.
 
 What a user sees of this is in
 [session.md](../user_guide/session.md#refresh-new-tabs-and-the-claim).
+
+The terms this page uses:
+
+- **Claim**: a tab's hold on a session; one tab holds a session at a time.
+- **Tab token**: the id a tab mints for itself; a claim names it.
+- **Attach**: the request by which a tab asks for its session and claims it.
+- **Heartbeat**: the attach a tab repeats to keep its claim fresh.
+- **Release**: the request by which a tab gives its claim up.
+- **Beacon**: a request the browser still delivers after its page is gone; a closing or
+  reloading page sends its release as one, on `pagehide`.
+- **Page load**: one loading of the app in a tab; a reload is a new page load in the same
+  tab, with the same tab token.
 
 Each tab keeps `qv_tab` (a token it mints) and `qv_session` (what it is attached
 to) in `sessionStorage`. Both survive a refresh, neither crosses to a new tab —
@@ -139,14 +157,36 @@ at once cannot race:
   <!-- req: session, claim, stale -->
 - Releasing, or switching to another session, frees the claim at once.
   <!-- req: session, claim, released -->
+- The release a page beacons as it closes frees nothing once the tab has reloaded: a
+  reload's beacon can land after the new page's attach. Both name their page load in `page`.
+  <!-- req: session, claim, late release -->
 - An unnamed session is never resumed, and is deleted, its in-memory connections too,
   once released and idle for 90 seconds. <!-- req: session, claim, swept -->
 - A lapsed claim that was never released keeps its session.
   <!-- req: session, claim, not swept -->
 
-The 90 seconds before an unnamed session is swept are the reload grace: a
-reload's release beacon can land after its re-attach, and the next heartbeat
-re-claims the session well within it.
+**A late release, over time.** A tab's release from before its reload, arriving after its
+claim from after the reload, does not free that claim.
+
+Left to right; `R` is a release, `A` an attach, `H` a
+heartbeat, and the digit is the row that sent it. A request sits on its sender's row when
+sent and on the server row when it arrives; the dots are `R0` in transit.
+
+```
+time                    --------------------------------------->
+
+0 tab A, before reload  ==R0.................
+1 tab A, after reload          A1========================H1=====
+2 tab B                                             A2==========
+  server                -------A1------------R0-----A2---H1-----
+```
+
+- `A1`: tab A, reloaded, reclaims its session X, "Q3 report".
+- `R0`: tab A's release of X from before the reload, arriving late. It is ignored, so X
+  stays claimed.
+- `A2`: tab B gets a new session Y. Were `R0` honored, tab B would take X: by carrying X's
+  id (a duplicate of tab A), or because X is the latest named session (a new tab).
+- `H1`: tab A still holds X.
 
 - A tab whose claim lapsed learns it on its next heartbeat (sent with `keep`, see
   [api.md](./api.md)), which gets a `409` and stops the tab's writes.

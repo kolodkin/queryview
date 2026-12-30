@@ -24,13 +24,13 @@ def test_fresh_db_is_migrated_to_head():
         # application tables.
         assert {
             "connections",
-            "dashboards",
             "workspaces",
             "workspace_values",
-            "hooks",
-            "scripts",
             "alembic_version",
         } <= names, f"missing tables, got {sorted(names)}"
+
+        # Dashboards, hooks and scripts are files in the workspace's folder.
+        assert not {"dashboards", "hooks", "scripts"} & names
 
         versions = [r[0] for r in con.execute("SELECT version_num FROM alembic_version")]
     finally:
@@ -184,3 +184,14 @@ def test_sessions_queries_to_scripts_migration(tmp_path, monkeypatch):
     assert json.loads(got["old"]) == {"scripts": {"sql": "SELECT 1"}}
     assert json.loads(got["both"]) == {"scripts": {"sql": "new"}}
     assert got["broken"] == uis["broken"] and got["list"] == uis["list"]
+
+
+# req: storage, workspaces, folder columns
+def test_workspaces_has_folder_columns():
+    _run(_ensure_schema())
+    con = sqlite3.connect(_db_path())
+    try:
+        cols = {r[1]: r[3] for r in con.execute("PRAGMA table_info(workspaces)")}  # name -> notnull
+    finally:
+        con.close()
+    assert cols["local_path"] == 0 and cols["subfolder"] == 0

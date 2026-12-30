@@ -74,7 +74,7 @@ same workspace.
   <!-- req: hooks, rename old value -->
 - **Delete** removes the hook shown. <!-- req: hooks, delete -->
 
-In a workspace with a git remote, Save, Rename and Delete each commit, as
+In a workspace whose folder is a git repo, Save, Rename and Delete each commit, as
 [gitsync.md](./gitsync.md#repository-layout) describes. **Export** and
 **Import** move a hook as YAML ([export_import.md](./export_import.md)).
 

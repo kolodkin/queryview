@@ -97,6 +97,26 @@ def test_release_applies_the_state_the_tab_had_not_flushed():
     assert resumed["ui"]["explorer"]["sidebarWidth"] == 376
 
 
+# req: session, claim, late release
+def test_a_release_from_the_page_before_a_reload_frees_nothing():
+    """A reload's pagehide beacon can land after the new page's attach."""
+    client = TestClient(app)
+    old = {"tab": "tab-http-8", "page": "1"}
+    sid = client.post("/api/sessions/attach", json=old).json()["session"]["id"]
+    new = {"tab": "tab-http-8", "page": "2", "session_id": sid}
+    client.post("/api/sessions/attach", json=new)
+
+    # Nor does the old page's heartbeat, landing late too, make it the claim's page.
+    client.post("/api/sessions/attach", json={**old, "session_id": sid, "keep": True})
+    client.post("/api/sessions/release", json=old)
+
+    # Still held: a copy of the tab does not get its session.
+    copy = client.post("/api/sessions/attach", json={"tab": "tab-http-9", "session_id": sid}).json()
+    assert copy["session"]["id"] != sid
+    client.post("/api/sessions/release", json=new)
+    assert client.delete(f"/api/sessions/{sid}").status_code == 200  # the page's own release frees it
+
+
 # req: session, claim, taken
 # req: session, claim, forced
 def test_a_heartbeat_on_a_taken_session_is_409_and_force_takes_it_back():

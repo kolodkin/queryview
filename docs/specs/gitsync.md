@@ -1,146 +1,163 @@
 # Git sync
 
-How a workspace's clone, commits and merges work. Setting a remote, saving and restoring are in [gitsync.md](../user_guide/gitsync.md); the endpoints are [below](#endpoints).
+What git adds to a workspace's [folder](./workspace.md) when that folder is a repo:
+commits, sync, history and restore. Using them is in
+[gitsync.md](../user_guide/gitsync.md); the endpoints are [below](#endpoints). The
+files themselves are in [storage.md](./storage.md#workspace-folder).
 
-## The clone
+## The folder as a repo
 
-Each workspace has one clone, at `{data dir}/gitsync/{workspace id}/`. What the
-workspace and the repo last agreed on, the repo object id each entity had when it was
-imported, committed, restored or found identical, is kept with the conflict list in
-`{data dir}/gitsync/{workspace id}.sync.json`. Changing a workspace's remote or branch
-drops both.
+A workspace's folder is a repo when it is the top of a git work tree. QueryView's own
+folder becomes one when a remote is set; a local path is one when the user made it
+one.
 
-- A git call in a workspace without a remote is a `409`.
-  <!-- req: gitsync, remote, none, refused -->
-- A save, rename or delete in a workspace without a remote writes the row alone.
-  <!-- req: gitsync, remote, none, row alone -->
-- A commit in one workspace never shows in another's remote or history.
-  <!-- req: gitsync, remote, own, isolated -->
+- A save, rename or delete in a folder that is no repo changes the files alone, and
+  answers `committed: false`. <!-- req: gitsync, repo, plain -->
 - `http(s)` userinfo is split off the URL and percent-decoded; the `git@` in
   `git@host:path` is an SSH login and stays. <!-- req: gitsync, remote, credential -->
-- The clone's `.git/config` and git's arguments never hold the credential: each network
-  call gets it through its environment. <!-- req: gitsync, remote, credential, clone -->
+- Git's arguments never hold the credential: each network call gets it through its
+  environment. <!-- req: gitsync, remote, credential, clone -->
 - Git runs with stdin closed and prompts disabled, SSH in batch mode.
   <!-- req: gitsync, remote, never asks -->
+- Reading a folder's state never takes git's index lock (`GIT_OPTIONAL_LOCKS=0`), so it
+  blocks neither a save nor a git command of the user's. <!-- req: gitsync, status, no lock -->
 - A git call that hangs is stopped, after two minutes.
   <!-- req: gitsync, remote, timeout -->
 - A server without a `git` executable answers with that reason, as any git failure.
   <!-- req: gitsync, remote, no git -->
+- Git runs in the `C` locale, and paths are read NUL-separated: its messages and a path
+  with any character read the same on every machine. <!-- req: gitsync, remote, locale -->
 
 ## Commits
 
-Git commits are the versions: each user action makes exactly one commit touching
-one entity, so an entity's history is `git log -- <its path>`.
+Each save, rename and delete of a dashboard, hook or script is one commit touching one item, so an item's history is
+`git log -- <its folder>`. Nothing here fetches or pushes.
 
-- A save commits and pushes the dashboard's folder alone, whatever else lies in the
-  clone. <!-- req: gitsync, commit, dashboard, own folder -->
+- A commit holds the item's folder alone: files outside it, what the user staged and
+  what they left unstaged are as before. <!-- req: gitsync, commit, own paths -->
 - A save that changes nothing makes no commit.
   <!-- req: gitsync, commit, dashboard, unchanged -->
-- A rename is a pure `git mv`, a change of letter case included.
+- A rename moves the folder in one commit, a change of letter case included.
   <!-- req: gitsync, commit, rename, moved -->
-- Renaming a dashboard the repo doesn't hold makes no commit.
-  <!-- req: gitsync, commit, rename, not in repo -->
-- A name a row or a repo folder already holds is a `409`, and an unknown dashboard a
-  `404`. <!-- req: gitsync, commit, rename, taken -->
-- A conflict follows a renamed dashboard to its new name.
-  <!-- req: gitsync, commit, rename, conflict -->
-- A later sync does not bring a deleted dashboard back.
-  <!-- req: gitsync, commit, delete, gone -->
-- The row changes only once the push succeeds; a refused push also puts the clone back
-  on the remote's head. <!-- req: gitsync, commit, failed, rolled back -->
-- A rejected push is merged and tried again, each time after a longer random wait.
-  <!-- req: gitsync, commit, raced, retried -->
-- A row's `commit_sha` is the last commit that touched its folder and holds exactly its
-  content; it is `NULL` once the content changes outside git.
-  <!-- req: gitsync, status, commit sha -->
-- A save, rename, restore or merge-in sets `commit_sha`; a rename of a locally changed
-  dashboard leaves it `NULL`. <!-- req: gitsync, status, commit sha, set -->
-- A hook's save, rename and delete commit `hooks/{name}/` alone, by the same rules.
-  <!-- req: gitsync, hooks, commit, folder -->
-- A script's save, rename and delete commit `scripts/{name}/` alone, by the same rules.
-  <!-- req: gitsync, scripts, commit, folder -->
+- A rename onto a taken name is a `409`, and an unknown item a `404`.
+  <!-- req: gitsync, commit, rename, taken -->
+- A delete removes the folder in one commit. <!-- req: gitsync, commit, removed -->
+- A save carrying a `rev` that is not the item's files' now is a `409`,
+  `changed on disk, reload`, and writes nothing; `rev` is what the item's read
+  returned, `null` for a new item, and a save answers the new one.
+  <!-- req: gitsync, commit, changed on disk, rev -->
+- A save, rename or delete while a merge or rebase is open in the folder is a `409`.
+  <!-- req: gitsync, commit, busy -->
+- A commit is signed with the repo's own identity, or as
+  `queryview <queryview@localhost>` when it has none; the repo's config is not
+  written. <!-- req: gitsync, commit, identity -->
+- A commit the repo refuses, by a hook or signing, is a `409` with git's message, and
+  the item's files stay as written. <!-- req: gitsync, commit, refused by git -->
+- A save of exactly what the files already hold passes the `rev` check, so a save whose
+  commit git refused can be sent again. <!-- req: gitsync, commit, refused by git, again -->
+- A commit that finds git's index lock held, by a git command of the user's, tries
+  again for up to 2 seconds before it is that `409`. <!-- req: gitsync, commit, lock held -->
 
-A YAML import clears `commit_sha`, since no commit holds that content.
+**Why `--only`:** a local path is the user's working repo. `git commit --only -- <paths>`
+commits those paths and leaves the rest of their index and work tree alone.
+
+## Sync
+
+Sync is `git fetch`, `git merge origin/<branch>` and `git push origin HEAD:<branch>`
+in QueryView's own folder. It never resets, cleans or switches a branch.
+
+- A sync merges the remote's branch into the folder and pushes the folder's commits:
+  two workspaces on one remote end up with each other's items.
+  <!-- req: gitsync, sync, whole folder -->
+- A sync refuses a remote branch that shares no commit with the folder's, with a `409`
+  and nothing merged: only entering the remote joins two histories.
+  <!-- req: gitsync, sync, unrelated -->
+- Entering a remote whose branch shares no commit with a folder that has commits is a
+  `409` carrying `join: true`: nothing is merged or pushed and the remote is not
+  saved. Sent again with `join: true`, the two histories are joined and pushed.
+  <!-- req: gitsync, remote, set, unrelated -->
+- A sync of a workspace without a remote, or on a local path, is a `409`, and git is
+  not run there. <!-- req: gitsync, sync, own folder -->
+- A sync while an item has uncommitted changes is a `409` naming the items.
+  <!-- req: gitsync, sync, uncommitted -->
+- A merge that conflicts is left open: the sync answers the items in `conflicts`,
+  pushes nothing, and a save or another sync is a `409` until the merge is closed.
+  <!-- req: gitsync, sync, conflict, open merge -->
+- An item whose file holds git's conflict markers is listed with the error
+  `in conflict`. <!-- req: gitsync, sync, conflict, item -->
+- A merge committed in the folder, by anyone, ends the conflict, and the next sync
+  pushes it. <!-- req: gitsync, sync, conflict, resolved -->
+- `POST /api/git/cancel` runs `git merge --abort`; with no merge open it is a `409`.
+  <!-- req: gitsync, sync, cancel -->
+- In a local path it is a `409`: a merge open there is the user's own.
+  <!-- req: gitsync, sync, cancel, own folder -->
+- A push that fails leaves the commits in the folder: `ahead` counts them, and the
+  next sync pushes them. <!-- req: gitsync, sync, push failed -->
+- `POST /api/git/sync` answers `{merged, pushed, conflicts}`.
+  <!-- req: gitsync, sync, api -->
+
+## The remote
+
+- Setting a remote on a folder that holds items makes it a repo, commits them as
+  `import workspace`, merges the remote's branch and pushes.
+  <!-- req: gitsync, remote, set, items kept -->
+- Changing or clearing the remote keeps the folder and its history: only `origin`
+  changes. <!-- req: gitsync, remote, changed, folder kept -->
+- The sync that follows a changed remote pushes the folder's commits to the new one.
+  <!-- req: gitsync, remote, changed, pushed -->
+- Deleting a workspace removes QueryView's own folder, and never a local path.
+  <!-- req: gitsync, remote, deleted, own folder -->
 
 ## Restore
 
-Restore reads files at a chosen commit (`git show`) and overwrites the row; HEAD never
-moves and history is append-only.
+History and restore read the folder's own repo at what is checked out, in a local path
+too. Nothing is fetched.
 
-- History pages newest first over the entity's own commits.
+- History pages newest first over the dashboard's own commits.
   <!-- req: gitsync, restore, list, own -->
 - An unknown `before` in a history request is a `404`.
   <!-- req: gitsync, restore, list, unknown -->
-- Without a `ref`, a restore reads the remote's head, and a branch name reads that
-  branch on the remote, never the local copy of it.
-  <!-- req: gitsync, restore, pick, head -->
-- An entity or `ref` that isn't there is a `404` naming both.
-  <!-- req: gitsync, restore, pick, missing -->
+- A restore overwrites the dashboard's files with the commit's and makes no commit:
+  the dashboard is then `changed` until a save. <!-- req: gitsync, restore, pick, files -->
+- Without a `ref`, a restore reads `HEAD`. <!-- req: gitsync, restore, pick, head -->
+- A restore brings back a dashboard deleted since `ref`.
+  <!-- req: gitsync, restore, pick, deleted -->
+- A dashboard or `ref` that isn't there, or a folder missing a required file, is a
+  `404` naming it, and nothing is written. <!-- req: gitsync, restore, pick, missing -->
 - Bringing back a case twin of a saved dashboard is refused.
   <!-- req: gitsync, restore, pick, twin -->
-- `GET /api/git/status` says whether the workspace has a remote and lists its conflicts.
-  <!-- req: gitsync, status, api -->
+- History and restore in a folder that is no repo are a `409`, as is a restore while a
+  merge is open. <!-- req: gitsync, restore, plain -->
 - `/api/git/history` and `/api/git/restore` serve dashboards only: another `kind` or a
   missing argument is a `400`. <!-- req: gitsync, restore, api -->
-- No endpoint commits by itself: the entity's save, rename and delete do.
-  <!-- req: gitsync, commit, api -->
 
-## Merging
+## Status
 
-- A sync answers with what it imported and with every conflict.
-  <!-- req: gitsync, sync, imported, reply -->
-- A sync reads nothing outside `dashboards/`, `hooks/` and `scripts/`.
-  <!-- req: gitsync, sync, imported, folders -->
-- A sync without a remote is a `409`. <!-- req: gitsync, sync, imported, no remote -->
-- A row gone locally is imported again only when the repo's copy changed since the two
-  last agreed. <!-- req: gitsync, sync, removed here, agreed -->
-- A differing copy is a conflict only when the repo's copy changed since the two last
-  agreed. <!-- req: gitsync, sync, local edit, agreed -->
-- The conflicts are stored, so the app can list them without a sync.
-  <!-- req: gitsync, conflict, kept, stored -->
-- A stored conflict of a kind QueryView no longer syncs is left out.
-  <!-- req: gitsync, conflict, kept, old kind -->
-- A commit of the local copy or a restore of the repo's clears it.
-  <!-- req: gitsync, conflict, settled, either way -->
-- A sync imports a hook the workspace lacks, unless it was removed here, misses a file
-  or breaks a hook's rules. <!-- req: gitsync, hooks, sync, checked -->
-- A sync imports a script the workspace lacks and keeps the one it has.
-  <!-- req: gitsync, scripts, sync, checked -->
+- `GET /api/git/status` answers `repo`, `remote`, the folder's `path`, `ahead` (commits
+  not yet pushed), `merging`, the items in `conflicts`, the `changed` ones, which
+  differ from the last commit, and `error`: why the folder takes no save, else null. <!-- req: gitsync, status, api -->
 
 ## Folders
 
-- A name is percent-encoded into one path segment, and a folder the encoding would not
-  write (`a%41` for `aA`) is skipped with a warning in the server log.
+- A dashboard's name is percent-encoded into one path segment.
   <!-- req: gitsync, layout, folder name, encoded -->
-- A dashboard is `dashboard.html`, verbatim, and `queries.yaml`, plus `meta.yaml` only
-  when it declares params. <!-- req: gitsync, layout, files -->
-- `dashboard.html` and `queries.yaml` are both required: a restore of a folder missing
-  one is a `404` naming the file, and a sync skips it.
-  <!-- req: gitsync, layout, broken folder, missing -->
-- Malformed YAML or params make a folder refused.
-  <!-- req: gitsync, layout, broken folder, malformed -->
-- A dashboard whose repo folder is refused can still be renamed.
-  <!-- req: gitsync, layout, broken folder, renamed -->
 - A name's length is checked on a save and a rename, before anything is written.
   <!-- req: gitsync, layout, too long, checked -->
-- A case twin is a `409` on a save and a rename, with or without a remote, also when
-  another instance pushed it first. <!-- req: gitsync, layout, case twin, checked -->
-- Case twins that already exist, here or in the repo, can both still be saved.
-  <!-- req: gitsync, layout, case twin, existing -->
+- A name that differs from another item's of its kind only by letter case, a case
+  twin, is a `409` on a save and a rename.
+  <!-- req: gitsync, layout, case twin, checked -->
 
 ## Endpoints
 
-Dashboards can be backed up to (and restored from) each
-workspace's git repository, per entity. See
-[gitsync.md](../user_guide/gitsync.md) for the UI.
+| Method | Path              | Body          | Description |
+| ------ | ----------------- | ------------- | ----------- |
+| GET    | `/api/git/status` | `?workspace=` | `{ok, repo, remote, path, ahead, merging, conflicts: [{kind, name}], changed: [{kind, name}], error}`. |
+| POST   | `/api/git/sync`   | `{workspace?}` | Fetch, merge, push. `{ok, merged, pushed, conflicts}`; refused → `409`, git or the remote failing → `502`. |
+| POST   | `/api/git/cancel` | `{workspace?}` | Abort the open merge. `{ok}`; none open → `409`. |
+| GET    | `/api/git/history` | `?kind=&name=&before=&limit=10&workspace=` | The dashboard's revisions, newest first. `{ok, revisions: [{sha, date, message}], has_more}`. |
+| POST   | `/api/git/restore` | `{kind, name, ref?, workspace?}` | Overwrite the dashboard's files with those at `ref`, a sha from history or any ref of the repo, by default `HEAD`. `{ok, restored, sha}`. |
 
-| Method | Path              | Body                                            | Description |
-| ------ | ----------------- | ------------------------------------------------ | ----------- |
-| GET    | `/api/git/status`  | `?workspace=`                                    | Whether the workspace has a git remote configured, and the conflicts the last sync recorded. `{configured, conflicts: [{kind, name}]}`. |
-| POST   | `/api/git/sync`    | `{workspace?}`                                   | Merge the repo in (see [gitsync.md](../user_guide/gitsync.md#merge-in)). `{ok, imported, conflicts}`; no remote → `409`. |
-| GET    | `/api/git/history` | `?kind=&name=&before=&limit=10&workspace=` | The entity's revisions, newest first. `{ok, revisions: [{sha, date, message}], has_more}`. |
-| POST   | `/api/git/restore` | `{kind, name, ref?, workspace?}`                | Overwrite the local DB row with the entity's content at `ref`: a sha from history or a branch name (read as `origin/<name>`), by default the remote branch head. `{ok, restored, sha, imported, conflicts}`. Bringing back a name [its folder can't hold](../user_guide/gitsync.md#repository-layout) → `400` / `409`, as on Save. |
-
-`kind` is `"dashboard"`. MCP tools `git_history` and
-`git_restore` mirror the same surface, resolving the workspace from an
-optional `session_id` (see [workspace.md](../user_guide/workspace.md)).
+In `conflicts` and `changed`, `kind` is `"dashboard"`, `"hook"` or `"script"`; history
+and restore take `"dashboard"` only. MCP tools `git_history` and `git_restore` mirror
+those two, resolving the workspace from an optional `session_id` (see
+[workspace.md](../user_guide/workspace.md)).

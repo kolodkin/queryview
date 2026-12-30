@@ -40,18 +40,28 @@ no picker and lists only what `SHOW TABLES` returns.
 
 ## Git sync
 
-- **Local vs git status.** Show, per dashboard on the dashboard page, how the
-  local copy stands against the repo: in sync, local changes, behind (the
-  repo's copy changed since they last agreed) or conflict. The
-  [merge-in](./user_guide/gitsync.md#merge-in) already tracks this per entity.
-- **No Save while behind.** Today a Save pushes the local copy over a newer
-  one in the repo. Refuse Save when the dashboard is behind, until the user
-  takes the repo's copy with **Restore**.
-
 - **Format version in committed files.** Stamp each committed item (a
   dashboard folder, a hook, an export document) with the format version that
   wrote it, so a reader can tell a file from an older QueryView from a broken
   one and name the upgrade it needs.
+
+## Workspace folder code
+
+Refactors that change no behavior beyond error wording.
+
+- **One save, rename and delete for every kind.** `gitsync` holds nine
+  functions, three per kind, that differ only in folder, file names and label.
+  A per-kind record in `itemfiles` would leave three.
+- **One error family for the stores.** The stores raise `KeyError`,
+  `ValueError` and `OSError`, and each caller picks its own status, so a broken
+  item is a 422, 409 or 502 by route. Errors that carry their status would be
+  translated once.
+- **One git runner.** `workspaces` runs git by itself to find a local path's
+  top folder, without `gitsync`'s timeout or its "git is not installed"
+  message. A small module both import would hold the runner.
+- **Dashboards on the shared name checks.** `dashboards` repeats the case-twin
+  and rename checks that `itemfiles` holds for hooks and scripts. Sharing them
+  changes the wording of the errors.
 
 ## Deferred
 

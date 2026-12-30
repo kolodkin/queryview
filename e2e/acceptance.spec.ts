@@ -322,11 +322,9 @@ test("a saved dashboard shows its data as it is now", async ({ page, seeds, base
 // req: gitsync, restore, list
 // req: gitsync, restore, pick
 // req: gitsync, restore, current
-// req: gitsync, status, not in git
+// req: gitsync, status, not committed
 test("git save and restore dashboard round trip", async ({ page, baseURL, seeds, shot }) => {
-  test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
-  // Unique per attempt: a CI retry shares the remote, which keeps the first
-  // attempt's commit.
+  test.skip(!(await gitConfigured(baseURL!)), "the default workspace is not a git repo on this stack");
   const name = `gs e2e ${uid(6)}`;
   const save = (v: number) =>
     api(`${baseURL}/api/dashboards`, {
@@ -336,7 +334,7 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   // Each Save is one commit; restore v1 from the revision list.
   expect((await save(1)).body.committed).toBe(true);
   await save(2);
-  // A YAML import overwrites the row outside git: the picker marks it until a restore.
+  // A YAML import writes the files and commits nothing: the picker marks the dashboard.
   const doc = `kind: dashboard\nname: ${name}\nhtml: <p>v3</p>\nqueries:\n  q: SELECT 3\n`;
   expect((await fetch(`${baseURL}/api/import`, { method: "POST", body: doc })).ok).toBe(true);
   // Connected, so the dashboard renders instead of asking for a database.
@@ -344,28 +342,33 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   await page.goto(`/dashboard?name=${encodeURIComponent(name)}`);
   await expect(dashboardFrame(page).locator("body")).toContainText("v3");
   const option = page.getByTestId("dashboard-select").locator("option", { hasText: name });
-  await expect(option).toHaveText(`${name} · not in git`);
-  await shot("imported dashboard marked not in git");
+  await expect(option).toHaveText(`${name} · not committed`);
+  await shot("imported dashboard marked not committed");
   page.on("dialog", (d) => d.accept());
   await page.getByTestId("git-restore-toggle").click();
   const rows = page.getByTestId("git-revision-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`store dashboard ${name}`);
-  // No commit holds the imported copy, so no row is marked as the one you have.
+  // No commit holds the imported files, so no row is marked as the one you have.
   await expect(page.locator('[data-testid="git-revision-row"][aria-current]')).toHaveCount(0);
   await rows.last().getByTestId("git-revision-restore").click();
-  // The picker closes on a successful restore; only then check the store.
+  // The picker closes on a successful restore; only then check the files.
   await expect(page.getByTestId("git-revisions")).toBeHidden();
-  await expect(option).toHaveText(name);
   await expect(dashboardFrame(page).locator("body")).toContainText("v1");
-  await shot("restored dashboard no longer marked");
   const { body } = await api(`${baseURL}/api/dashboards/${encodeURIComponent(name)}`);
   expect(body.html).toContain("v1");
   expect(body.queries).toEqual({ q: "SELECT 1" });
-  // The list now marks the restored revision as the one you have.
+  // A restore commits nothing: the mark stays until the next Save.
+  await expect(option).toHaveText(`${name} · not committed`);
+  // Nothing was edited since the restore, yet Save is offered: it commits the files.
+  await page.getByTestId("dashboard-save").click();
+  await expect(option).toHaveText(name);
+  await shot("restored and saved dashboard no longer marked");
+  // The list now marks the newest revision as the one you have.
   await page.getByTestId("git-restore-toggle").click();
-  await expect(rows.last()).toHaveAttribute("aria-current", "true");
-  await expect(rows.first()).not.toHaveAttribute("aria-current");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toHaveAttribute("aria-current", "true");
+  await expect(rows.last()).not.toHaveAttribute("aria-current");
 });
 
 // req: export, dashboard

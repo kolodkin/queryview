@@ -79,6 +79,7 @@ from .dashboards import get_dashboard, list_dashboards
 from .drivers import DRIVERS
 from .drivers.base import Err, close_client, page_cursor
 from .drivers.held import connections
+from .itemfiles import ItemError
 from .mcp_server import mcp
 from .serving import serve_static
 from .strict import refusal
@@ -94,6 +95,11 @@ async def _read_json(request: Request) -> Any:
 
 def _clean_str(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
+
+
+async def _item_error(request: Request, e: Exception) -> JSONResponse:
+    """A broken item's files (docs/specs/storage.md, "Workspace folder"): a 422 saying why."""
+    return JSONResponse({"ok": False, "message": str(e)}, status_code=422)
 
 
 def _status_error(
@@ -205,7 +211,9 @@ async def sessions_attach(request: Request):
         return JSONResponse({"ok": False, "message": "tab is required"}, status_code=400)
     raw_id = _clean_str(b.get("session_id"))
     try:
-        rec, created = await sessions.attach(tab, raw_id or None, keep=b.get("keep") is True)
+        rec, created = await sessions.attach(
+            tab, raw_id or None, keep=b.get("keep") is True, page=_clean_str(b.get("page"))
+        )
     except sessions.SessionTaken:
         return _session_error("taken")
     return {"ok": True, "created": created, "session": _session_payload(rec)}
@@ -277,7 +285,7 @@ async def sessions_release(request: Request):
             ui=ui if isinstance(ui, dict) else None,
             workspace=_str_or_none(b, "workspace"),
         )
-    await sessions.release(tab)
+    await sessions.release(tab, _clean_str(b.get("page")))
     return {"ok": True}
 
 
@@ -734,7 +742,7 @@ async def _mark_hook_errors(sid: str, params: list[dict[str, Any]]) -> None:
                 p["hook_value_at"] = failed["value_at"]
 
 
-# The user's Save: upsert a dashboard (in a synced workspace also one commit,
+# The user's Save: upsert a dashboard (in a repo also one commit,
 # docs/user_guide/gitsync.md) and, with a session_id, push it to a live browser session.
 @router.post("/api/dashboards")
 async def dashboards_upsert(request: Request):
@@ -759,10 +767,12 @@ async def dashboards_upsert(request: Request):
         return ws
     session_id = _clean_str(b.get("session_id"))
     try:
-        pushed, committed, message = await gitsync.save_and_push(ws, name, html, queries, session_id or None, params)
+        pushed, saved, message = await gitsync.save_and_push(
+            ws, name, html, queries, session_id or None, params, b.get("rev", gitsync.ANY_REV)
+        )
     except gitsync.GitSyncError as e:
         return _status_error(e)
-    return {"ok": True, "persisted": True, "pushed": pushed, "committed": committed, "message": message}
+    return {"ok": True, "persisted": True, "pushed": pushed, **saved, "message": message}
 
 
 @router.get("/api/dashboards")
@@ -784,7 +794,7 @@ async def dashboards_get(name: str, request: Request):
     return d
 
 
-# Rename / Delete: a user action, one commit in a synced workspace (docs/user_guide/gitsync.md).
+# Rename / Delete: a user action, one commit in a repo (docs/user_guide/gitsync.md).
 # `:path`: a name may contain "/", which arrives decoded.
 @router.post("/api/dashboards/{name:path}/rename")
 async def dashboards_rename(name: str, request: Request):
@@ -860,7 +870,11 @@ async def hooks_upsert(request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.save_hook(ws, {"name": name, "script": script, "every": every, "env": env}))
+    return await _gitsync_json(
+        gitsync.save_hook(
+            ws, {"name": name, "script": script, "every": every, "env": env}, b.get("rev", gitsync.ANY_REV)
+        )
+    )
 
 
 @router.post("/api/hooks/{name}/rename")
@@ -916,7 +930,7 @@ async def scripts_upsert(request: Request):
     ws = await _resolve_workspace(b.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "script": sql}))
+    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "script": sql}, b.get("rev", gitsync.ANY_REV)))
 
 
 @router.post("/api/scripts/{name}/rename")
@@ -968,10 +982,10 @@ async def git_status(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
     if isinstance(ws, JSONResponse):
         return ws
-    return {"configured": gitsync.configured(ws), "conflicts": gitsync.conflicts(ws)}
+    return await _gitsync_json(gitsync.status(ws))
 
 
-# The workspace panel's Sync: merge in what was committed elsewhere.
+# The workspace panel's Sync: merge in what was committed elsewhere, then push.
 @router.post("/api/git/sync")
 async def git_sync(request: Request):
     b = await _read_json(request)
@@ -982,11 +996,29 @@ async def git_sync(request: Request):
     return await _gitsync_json(gitsync.sync(ws))
 
 
-async def _sync_attached(name: str) -> dict[str, Any]:
-    """Merge a just-attached remote in. The workspace is saved either way, so a
-    sync failure (unreachable remote) is reported, not raised."""
+# The conflict notice's Cancel sync: abort the open merge.
+@router.post("/api/git/cancel")
+async def git_cancel(request: Request):
+    b = await _read_json(request)
+    b = b if isinstance(b, dict) else {}
+    ws = await _resolve_workspace(_clean_str(b.get("workspace")) or None)
+    if isinstance(ws, JSONResponse):
+        return ws
     try:
-        return {"sync": await gitsync.sync(await workspaces.resolve(name))}
+        await gitsync.cancel_sync(ws)
+    except gitsync.GitSyncError as e:
+        return _status_error(e)
+    return {"ok": True}
+
+
+async def _sync_attached(name: str, join: bool = False) -> dict[str, Any]:
+    """Merge a just-attached remote in. The workspace is saved either way, so a
+    sync failure (unreachable remote) is reported, not raised; UnrelatedRemote
+    is the caller's to handle."""
+    try:
+        return {"sync": await gitsync.attach_remote(await workspaces.resolve(name), join=join)}
+    except gitsync.UnrelatedRemote:
+        raise
     except (gitsync.GitSyncError, workspaces.WorkspaceError) as e:
         return {"sync_error": str(e)}
 
@@ -1056,8 +1088,8 @@ async def import_yaml(request: Request):
     if not text.strip():
         return JSONResponse({"ok": False, "message": "YAML body required"}, status_code=400)
     try:
-        r = await yamlio.import_text(text, ws.id)
-    except yamlio.YamlIOError as e:
+        r = await gitsync.import_text(ws, text)
+    except (yamlio.YamlIOError, gitsync.GitSyncError) as e:
         return _status_error(e)
     return {"ok": True, **r}
 
@@ -1082,10 +1114,13 @@ async def workspaces_create(request: Request):
     remote_url = _clean_str(b.get("remote")) or None
     branch = _clean_str(b.get("branch")) or "main"
     try:
-        await workspaces.create_workspace(name, remote_url, branch)
+        await workspaces.create_workspace(name, remote_url, branch, b.get("local_path"), b.get("subfolder"))
     except workspaces.WorkspaceError as e:
         return _status_error(e)
-    return {"ok": True, **(await _sync_attached(name) if remote_url else {})}
+    try:
+        return {"ok": True, **(await _sync_attached(name) if remote_url else {})}
+    except gitsync.UnrelatedRemote as e:  # a local path is never synced, so a new workspace has no commits
+        return {"ok": True, "sync_error": str(e)}
 
 
 @router.patch("/api/workspaces/{name}")
@@ -1099,6 +1134,9 @@ async def workspaces_update(name: str, request: Request):
         kwargs["remote"] = _clean_str(b.get("remote")) or None
     if "branch" in b:
         kwargs["branch"] = _clean_str(b.get("branch")) or None
+    for key in ("local_path", "subfolder"):  # present-but-null clears; absent leaves as-is
+        if key in b:
+            kwargs[key] = b[key]
     try:
         before = await workspaces.resolve(name)
         await workspaces.update_workspace(name, **kwargs)
@@ -1107,12 +1145,14 @@ async def workspaces_update(name: str, request: Request):
     current = kwargs.get("new_name") or name
     after = await workspaces.resolve(current)
     changed = (after.remote, after.branch) != (before.remote, before.branch)
-    if changed:
-        # A different repo: the old clone and sync state no longer apply.
-        gitsync.forget(before.id)
     # Entering a remote (even the same one again) merges whatever it holds.
     if after.remote and (changed or kwargs.get("remote")):
-        return {"ok": True, **(await _sync_attached(current))}
+        try:
+            return {"ok": True, **(await _sync_attached(current, join=b.get("join") is True))}
+        except gitsync.UnrelatedRemote as e:
+            # Not joined without a yes: the remote is as it was before this request.
+            await workspaces.update_workspace(current, remote=before.remote, branch=before.branch)
+            return JSONResponse({"ok": False, "join": True, "message": str(e)}, status_code=409)
     return {"ok": True}
 
 
@@ -1163,6 +1203,7 @@ def create_app(frontend: bool = True) -> FastAPI:
     app.mount("/mcp", mcp.streamable_http_app(streamable_http_path="/", stateless_http=True))
     app.middleware("http")(session_header)
     app.include_router(router)
+    app.add_exception_handler(ItemError, _item_error)
     if frontend:
         # Last: it matches every path the routes above did not.
         app.add_api_route("/{full_path:path}", spa, methods=["GET"])

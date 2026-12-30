@@ -11,7 +11,7 @@ docker run -d --name queryview \
   ghcr.io/kolodkin/queryview:latest
 ```
 
-- **State:** everything (`db.sqlite`, `encryption.key`, `gitsync/` clones)
+- **State:** everything (`db.sqlite`, `encryption.key`, the workspaces' folders under `gitsync/`)
   lives in `/var/lib/queryview`, so the mount keeps it across restarts and
   upgrades. Without `-v` it is lost when the container is removed.
 - **Shared with `uvx`:** `~/.queryview` is also where a local `uvx queryview`

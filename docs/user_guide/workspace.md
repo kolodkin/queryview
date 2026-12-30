@@ -37,16 +37,40 @@ the manage panel. The active workspace is session state (see
 
 ## Set a git remote
 
-You set a workspace's remote and branch in the manage panel; they are kept in
-the app's database, not in environment variables.
+You set a workspace's remote and branch in the manage panel.
 
 - A token in the remote URL is never shown again: the panel shows the URL with the
   credential stripped (`https://host/org/repo.git`).
   <!-- req: workspace, manage, token -->
 
-A workspace without a remote is a plain namespace, and its git controls are
-[disabled](./gitsync.md#back-up-and-restore-from-the-app). Deleting a workspace leaves
-its git remote's history as it is.
+- Setting a remote that holds an unrelated history on a workspace that already has
+  items asks before joining the two. Declined, the remote is not set and nothing
+  changes. <!-- req: workspace, manage, remote, unrelated -->
+
+A workspace without a remote has no **Sync**. Setting one on a workspace that already
+has items keeps them: they are committed, merged with what the remote holds and
+pushed ([gitsync.md](./gitsync.md#sync)). Changing or clearing the remote keeps the
+workspace's files and history. Deleting a workspace removes the folder QueryView
+keeps for it, never a folder of yours, and leaves the remote's history as it is.
+
+## Keep a workspace in a folder of yours
+
+A workspace's dashboards, hooks and scripts are files in a folder. QueryView
+keeps its own unless you set one in the manage panel.
+
+- **Local path** is an existing folder on the machine QueryView runs on, such as
+  your project's git repo, and **Subfolder** is where in it `dashboards/`,
+  `hooks/` and `scripts/` live. <!-- req: workspace, folder -->
+
+A workspace has a remote or a local path, not both: in a folder of yours,
+pulling and pushing are yours, with git.
+
+The manage panel shows the folder in use under **Files**. You, your editor or your
+agent can change the files there: QueryView reads them each time.
+
+- A dashboard or hook whose files QueryView cannot read stays in its list with the
+  reason. A script stays in its list too, and gives the reason when you open it.
+  <!-- req: workspace, broken item -->
 
 ## Workspaces and your agent
 
