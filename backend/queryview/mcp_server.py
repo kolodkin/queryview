@@ -179,6 +179,8 @@ async def push_script(
     """
     if script is None:
         return _failed("script required")
+    if session_name is not None and not session_id and connection is None:
+        return _failed(_TAB_CONNECTION)
     tab = await _own_tab(
         session_id, session_name, connection, database, ctx, _failed, lambda sid: push_script(sid, script, run)
     )
@@ -499,6 +501,8 @@ async def open_explorer(
         session_name, connection, database: Instead of `session_id`, a new tab
             of your own, as push_script takes them.
     """
+    if session_name is not None and not session_id and connection is None:
+        return _failed(_TAB_CONNECTION)
     tab = await _own_tab(
         session_id, session_name, connection, database, ctx, _failed, lambda sid: open_explorer(sid, table)
     )
@@ -1000,6 +1004,9 @@ async def _in_new_tab(
     return r if r["ok"] else {k: v for k, v in r.items() if k not in ("session_id", "url")}
 
 
+_TAB_CONNECTION = "`connection` required with `session_name`"
+
+
 async def _own_tab(
     session_id: str | None,
     session_name: str | None,
@@ -1011,6 +1018,10 @@ async def _own_tab(
 ) -> dict[str, Any] | str:
     """Where a push goes: the `session_id` to push to, or the whole reply, when
     `session_name` opened a tab and `fill` pushed into it, or the call is refused."""
+    if session_id:  # a client may fill the arguments it leaves out with ""
+        session_name, connection, database = (
+            v if v and v.strip() else None for v in (session_name, connection, database)
+        )
     if session_name is None:
         if connection is not None or database is not None:
             return fail("`connection` / `database` need a `session_name`: no tool switches a session")

@@ -129,4 +129,9 @@ def test_a_push_names_one_session_or_one_tab():
         assert _run(push(sid, session_name="t", **kw))["message"] == "pass either `session_id`, or `session_name`"
         if push is not push_hook:  # no push switches a session
             assert "need a `session_name`" in _run(push(sid, connection="tabs-either", **kw))["message"]
+        if push in (push_script, open_explorer):  # these open on a connection only
+            assert _run(push(session_name="t", **kw))["message"] == "`connection` required with `session_name`"
     assert len(_run(sessions.list_sessions())) == before
+    # Arguments a client fills with "" count as left out.
+    blank = _run(push_script(sid, "SELECT 1", session_name="", connection=" "))
+    assert blank == _run(push_script(sid, "SELECT 1"))  # the push itself answers: no tab is armed here

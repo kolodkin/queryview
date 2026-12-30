@@ -60,7 +60,9 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   take `session_name` (with `connection` and `database`, except `push_hook`) in place of
   `session_id`. The agent's connection rules apply.
   - A call with both `session_id` and `session_name`, with neither, or with a
-    `connection` or `database` and no `session_name`, is refused.
+    `connection` or `database` and no `session_name`, is refused; so is a
+    `push_script` or `open_explorer` with a `session_name` and no `connection`.
+    Beside a `session_id`, a blank one of these arguments counts as left out.
     <!-- req: mcp, tab, opens, either -->
   - A call with `session_name` creates the
     [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs), opens its `connection`
