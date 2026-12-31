@@ -9,6 +9,12 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** the MCP tool `git_restore`. An agent can still list a
+  dashboard's revisions with `git_history`; restore one yourself on the
+  dashboard page.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

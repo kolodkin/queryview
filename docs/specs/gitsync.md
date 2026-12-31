@@ -160,6 +160,6 @@ too. Nothing is fetched.
 | POST   | `/api/git/restore` | `{kind, name, ref?, workspace?}` | Overwrite the dashboard's files with those at `ref`, a sha from history or any ref of the repo, by default `HEAD`. `{ok, restored, sha}`. |
 
 In `conflicts` and `changed`, `kind` is `"dashboard"`, `"hook"` or `"script"`; history
-and restore take `"dashboard"` only. MCP tools `git_history` and `git_restore` mirror
-those two, resolving the workspace from an optional `session_id` (see
+and restore take `"dashboard"` only. The MCP tool `git_history` mirrors
+the first, resolving the workspace from an optional `session_id` (see
 [workspace.md](../user_guide/workspace.md)).

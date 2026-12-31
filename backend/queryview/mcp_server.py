@@ -494,7 +494,7 @@ async def list_dashboards(session_id: str | None = None) -> dict[str, Any]:
     """List the saved dashboards (names + metadata, no HTML/queries payload).
 
     Use this to discover dashboard names — e.g. to pick a `name` for
-    git_history/git_restore with kind="dashboard", or to edit one
+    git_history with kind="dashboard", or to edit one
     with push_dashboard.
 
     Args:
@@ -1026,15 +1026,6 @@ def _origin(ctx: Context | None) -> str:
     return f"{request.url.scheme}://{request.url.netloc}" if request is not None else ""
 
 
-async def _git_tool(coro) -> dict[str, Any]:
-    """Await a gitsync operation, mapping its result (or StatusError) to the
-    tool result — the one place the git-tool error contract lives."""
-    try:
-        return {"ok": True, **(await coro)}
-    except StatusError as e:
-        return {"ok": False, "message": str(e)}
-
-
 @mcp.tool()
 async def git_history(
     kind: str,
@@ -1056,34 +1047,10 @@ async def git_history(
             session's workspace (default workspace otherwise).
 
     Returns {ok, revisions: [{sha, date, message}], has_more}; date is unix ms.
-    Pass a sha to git_restore's `ref` to restore that revision.
+    Read-only: the user restores a revision themselves, on the dashboard page.
     """
     ws = await _session_workspace_rec(session_id)
-    return await _git_tool(gitsync.history(ws, kind, name, before, limit))
-
-
-@mcp.tool()
-async def git_restore(
-    kind: str,
-    name: str,
-    ref: str | None = None,
-    session_id: str | None = None,
-) -> dict[str, Any]:
-    """Overwrite one dashboard's files with a git revision of them.
-
-    Reads the dashboard's files at `ref` (default: HEAD, which drops
-    uncommitted changes to it) and writes them to the workspace's folder. No
-    commit is made and HEAD never moves; the user's next Save commits.
-
-    Args:
-        kind: "dashboard" (the only kind).
-        name: The entity's name.
-        ref: A sha from git_history, or any ref of the folder's repo
-            (default: HEAD).
-        session_id: Optional armed-session id; the operation runs in that
-            session's workspace (default workspace otherwise).
-
-    Returns {ok, restored, sha} or {ok: False, message}.
-    """
-    ws = await _session_workspace_rec(session_id)
-    return await _git_tool(gitsync.restore(ws, kind, name, ref))
+    try:
+        return {"ok": True, **(await gitsync.history(ws, kind, name, before, limit))}
+    except StatusError as e:
+        return {"ok": False, "message": str(e)}

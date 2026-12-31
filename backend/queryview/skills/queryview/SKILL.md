@@ -225,4 +225,11 @@ body {
 - **Layout:** a responsive grid (`repeat(auto-fit,minmax(280px,1fr))`); KPI tiles first,
   then charts, then detail tables.
 
+## Dashboard revisions
+
+When a workspace's folder is a git repo, `git_history(kind="dashboard", name=…)` lists a
+saved dashboard's revisions, newest first (names from `list_dashboards`). You cannot
+restore one: tell the user which revision they want and that they restore it themselves
+on the dashboard page.
+
 A tool the user names wins over this workflow.

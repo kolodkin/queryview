@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from queryview import gitrun, gitsync, hooks, itemfiles, mcp_server, saved_scripts, workspaces, yamlio
+from queryview import gitrun, gitsync, hooks, itemfiles, saved_scripts, workspaces, yamlio
 from queryview.dashboards import (
     DASHBOARD,
     dashboard_from_files,
@@ -577,10 +577,6 @@ def test_restoring_a_broken_revision_is_a_422_and_writes_nothing(local_ws, local
     with pytest.raises(StatusError) as e:
         _run(gitsync.restore(local_ws, "dashboard", "sales"))
     assert e.value.status == 422 and queries.read_text() == good
-    assert _run(mcp_server._git_tool(gitsync.restore(local_ws, "dashboard", "sales"))) == {
-        "ok": False,
-        "message": str(e.value),
-    }
 
 
 # req: gitsync, restore, pick, deleted

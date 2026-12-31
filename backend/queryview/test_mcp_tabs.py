@@ -15,6 +15,7 @@ from starlette.datastructures import URL
 from queryview import mcp_server, remote, sessions
 from queryview.drivers.duckdb import DuckConfig
 from queryview.mcp_server import (
+    new_dashboard,
     new_hook,
     new_script,
     push_script,
@@ -50,6 +51,11 @@ def test_new_script_opens_a_connected_tab_whose_pushes_wait_for_it():
     rec = _run(sessions.get_session_rec(sid))
     assert rec is not None and rec.connection_name == "tabs-duck"
     remote.unregister(sid)
+
+    dash = _run(new_dashboard("d", "<p></p>", {"q": "SELECT 1"}, connection="tabs-duck"))
+    rec = _run(sessions.get_session_rec(dash["session_id"]))
+    assert dash["ok"] and rec is not None and rec.connection_name == "tabs-duck"
+    remote.unregister(dash["session_id"])
 
     before = len(_run(sessions.list_sessions()))
     assert _run(new_script(" ", "SELECT 1", "x", ctx=ctx))["message"] == "session_name required"
