@@ -192,7 +192,8 @@ a control with `<label>`, and mark what should stay lit `data-qv-keep`.
 For a list too long for a dropdown, a `value` param with `search: true` makes
 `<qv-param>` suggest while the user types. Its `options_query` returns the value
 and an optional label, and reads the typed text as `{search_text}`; order it and
-leave out `LIMIT` (the box shows 20). It opens empty; you can pass any value.
+leave out `LIMIT` (the box shows 10; `limit="20"` on the tag changes it, up to
+100). It opens empty; you can pass any value.
 
 ```yaml
 - name: record

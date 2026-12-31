@@ -18,7 +18,7 @@ export type WidgetRequest =
     }
   | { type: 'widget-describe'; id: string; query: string }
   | { type: 'widget-csv'; query: string; limit: number; offset: number; orderBy: OrderCol[] }
-  | { type: 'widget-options'; id: string; param: string; text: string }
+  | { type: 'widget-options'; id: string; param: string; text: string; limit: number }
 
 export type WidgetReply =
   | { type: 'widget-result'; id: string; ok: true; meta: ColumnMeta[]; data: Cell[][] }
@@ -30,9 +30,10 @@ export type WidgetReply =
 // rejecting here keeps a forged message from reaching it at all.
 export const MAX_LIMIT = 1000
 
-// The most matches a searching `<qv-param>` lists. The host asks for one more,
-// which tells whether there are more.
-export const MAX_SUGGESTIONS = 20
+// How many matches a searching `<qv-param>` lists, and the most its `limit` may
+// ask for. The host asks for one more, which tells whether there are more.
+export const DEFAULT_SUGGESTIONS = 10
+export const MAX_SUGGESTIONS = 100
 
 export type Suggestion = {
   value: string
@@ -43,9 +44,12 @@ export type Suggestion = {
 
 // An options_query's rows as matches: column 1 the value, column 2 its label.
 // A NULL or empty value cannot be picked; a missing or empty label is the value.
-export function suggestions(rows: Cell[][]): { options: Suggestion[]; more: boolean } {
+export function suggestions(
+  rows: Cell[][],
+  limit: number,
+): { options: Suggestion[]; more: boolean } {
   const options = rows
-    .slice(0, MAX_SUGGESTIONS)
+    .slice(0, limit)
     .map(([value, label]) => ({
       value: cellText(value ?? null),
       label: cellText(label ?? null) || cellText(value ?? null),
@@ -56,7 +60,7 @@ export function suggestions(rows: Cell[][]): { options: Suggestion[]; more: bool
       ...o,
       repeated: options.filter((other) => other.label === o.label).length > 1,
     })),
-    more: rows.length > MAX_SUGGESTIONS,
+    more: rows.length > limit,
   }
 }
 
@@ -79,12 +83,15 @@ export function parseWidgetRequest(data: unknown): WidgetRequest | null {
   if (typeof data !== 'object' || data === null) return null
   const m = data as Record<string, unknown>
   if (m.type === 'widget-options') {
-    const { id, param, text } = m
+    const { id, param, text, limit } = m
     return typeof id === 'string' &&
       typeof param === 'string' &&
       typeof text === 'string' &&
-      text.length <= MAX_TEXT_PARAM
-      ? { type: m.type, id, param, text }
+      text.length <= MAX_TEXT_PARAM &&
+      Number.isInteger(limit) &&
+      (limit as number) >= 1 &&
+      (limit as number) <= MAX_SUGGESTIONS
+      ? { type: m.type, id, param, text, limit: limit as number }
       : null
   }
   if (typeof m.query !== 'string' || m.query === '') return null

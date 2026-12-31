@@ -404,8 +404,11 @@ params:
 - The first column is an option's value and the second its label, which the box shows; the
   value shows only beside a label that repeats in the list.
   <!-- req: dashboard, search, label -->
-- A search lists the first 20 matches, with a note when there are more.
+- A search lists the first 10 matches, with a note when there are more.
   <!-- req: dashboard, search, top -->
+- `limit` on the tag, 1–100, changes how many, as in `<qv-param name="record" limit="20">`;
+  any other value means 10.
+  <!-- req: dashboard, search, limit -->
 - A click or an arrow key opens the list on the first options, before anything is typed.
   <!-- req: dashboard, search, empty text -->
 - The arrows move through the matches and Enter picks one.
@@ -425,7 +428,7 @@ params:
 - A dashboard whose `search` param has another kind, or no `{search_text}` in its
   `options_query`, is refused. <!-- req: dashboard, search, declared -->
 
-Leave out a `LIMIT 20` of your own: with it the note never shows. Order the
+Leave out a `LIMIT` of your own: it can hide that there are more. Order the
 matches, so the same ones come first each time. `%` and `_` keep their `LIKE`
 meaning in typed text. No param of the dashboard may be named `search_text`.
 

@@ -711,8 +711,8 @@ test("a search box suggests while typing and runs the dashboard once, on a pick"
   await expect(v).toHaveText("—"); // its query waits
 
   await box.click();
-  await expect(options).toHaveCount(20);
-  await expect(note).toHaveText("First 20 shown. Type more to narrow.");
+  await expect(options).toHaveCount(10);
+  await expect(note).toHaveText("First 10 shown. Type more to narrow.");
   await expect(options.first()).toHaveText("Ann100"); // a repeated name shows its id
   await expect(options.nth(2)).toHaveText("Bob 02");
   await shot("search opens on the first options");
@@ -733,6 +733,24 @@ test("a search box suggests while typing and runs the dashboard once, on a pick"
   expect(searches).toEqual(["", "ann"]);
 });
 
+// req: dashboard, search, limit
+test("a search box's limit sets how many matches it lists", async ({ duckPage: page, baseURL }) => {
+  const frame = await openDashboard(page, baseURL, {
+    name: "search-limit",
+    html: ["3", "100", "0", "many"].map((n) => `<div><qv-param name="record" limit="${n}"></qv-param></div>`).join(""),
+    queries: { q: "SELECT {record} AS v" },
+    params: [{ name: "record", search: true, options_query: PEOPLE }],
+  });
+  const note = frame.getByTestId("qv-options-note");
+  // Out of range or not a number: the default.
+  for (const [i, count, text] of [[0, 3, "First 3 shown. Type more to narrow."], [1, 30, ""], [2, 10, "First 10 shown. Type more to narrow."], [3, 10, "First 10 shown. Type more to narrow."]] as const) {
+    await frame.getByRole("combobox").nth(i).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(frame.getByRole("option")).toHaveCount(count);
+    await expect(note).toHaveText(text);
+  }
+});
+
 // req: dashboard, search, keyboard
 // req: dashboard, search, dismissed
 // req: dashboard, search, combobox
@@ -742,7 +760,7 @@ test("a search box works from the keyboard, as a combobox", async ({ duckPage: p
   await box.focus();
   await box.press("ArrowDown");
   await expect(box).toHaveAttribute("aria-expanded", "true");
-  await expect(options).toHaveCount(20);
+  await expect(options).toHaveCount(10);
   await box.press("ArrowDown");
   await box.press("ArrowDown");
   await box.press("ArrowUp");

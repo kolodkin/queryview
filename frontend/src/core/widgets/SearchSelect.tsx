@@ -6,12 +6,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 
 import { MAX_TEXT_PARAM } from '../dashboard/params'
-import {
-  MAX_SUGGESTIONS,
-  suggestions,
-  type Suggestion,
-  type WidgetReply,
-} from '../dashboard/widgetChannel'
+import { suggestions, type Suggestion, type WidgetReply } from '../dashboard/widgetChannel'
 import { onParamsResults, requestHost } from './frameChannel'
 
 const TYPING_PAUSE_MS = 250
@@ -35,10 +30,12 @@ function place(list: HTMLElement, box: HTMLElement) {
 export function SearchSelect({
   name,
   value,
+  limit,
   onPick,
 }: {
   name: string
   value: string
+  limit: number
   onPick: (value: string) => void
 }) {
   // What is being typed; null while the list is closed.
@@ -70,11 +67,12 @@ export function SearchSelect({
         type: 'widget-options',
         param: name,
         text: next,
+        limit,
       })
       if (ticket !== newest.current) return
       setBusy(false)
       setActive(0)
-      setFound(reply.ok ? suggestions(reply.data) : { ...NOTHING, error: reply.message })
+      setFound(reply.ok ? suggestions(reply.data, limit) : { ...NOTHING, error: reply.message })
     }, wait)
   }
 
@@ -148,7 +146,7 @@ export function SearchSelect({
   const note =
     found.error ??
     (found.more
-      ? `First ${MAX_SUGGESTIONS} shown. Type more to narrow.`
+      ? `First ${limit} shown. Type more to narrow.`
       : found.options.length
         ? ''
         : busy

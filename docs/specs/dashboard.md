@@ -208,8 +208,8 @@ param's runs are stacked here:
 A [`search`](../user_guide/dashboard_authoring.md#a-selector-that-searches)
 param's `options_query` is run by its widget, never by a run of the dashboard:
 
-- The frame posts the param's name and the typed text, never SQL, and the page asks for 21
-  rows, one more than it shows. <!-- req: dashboard, search, typing, channel -->
+- The frame posts the param's name, the typed text and its `limit`, never SQL, and the page
+  asks for one row more than that. <!-- req: dashboard, search, typing, channel -->
 - The page sends the param's `options_query` to `/api/db/query` with the text as a `text`
   param named `search_text`, so it is substituted as a string literal.
   <!-- req: dashboard, search, literal, substituted -->
@@ -221,7 +221,7 @@ param's `options_query` is run by its widget, never by a run of the dashboard:
   the dashboard may then be named `search_text`.
   <!-- req: dashboard, search, declared, checked -->
 
-**Why unchecked:** a search lists 20 of many, so a value it does not list may
+**Why unchecked:** a search lists a few of many, so a value it does not list may
 still exist.
 
 ## Workspace parameters

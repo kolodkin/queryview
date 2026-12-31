@@ -1,10 +1,11 @@
-// `<qv-param name multiline?>`: the selector for one dashboard param, so a dashboard
+// `<qv-param name multiline? limit?>`: the selector for one dashboard param, so a dashboard
 // needn't draw its own. Reads `window.params` and asks for a re-run through
 // `window.setParams`, the page's existing channel (see ../dashboard/srcDoc.ts).
 
 import { type FocusEvent, useEffect, useState } from 'react'
 
 import { isKept, MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
+import { DEFAULT_SUGGESTIONS } from '../dashboard/widgetChannel'
 import { timeAgo } from '../timeAgo'
 import { onParamsResults } from './frameChannel'
 import { SearchSelect } from './SearchSelect'
@@ -16,7 +17,15 @@ type FrameWindow = Window & {
 
 const frame = () => window as FrameWindow
 
-export function ParamSelect({ name, multiline }: { name: string; multiline: boolean }) {
+export function ParamSelect({
+  name,
+  multiline,
+  limit = DEFAULT_SUGGESTIONS,
+}: {
+  name: string
+  multiline: boolean
+  limit?: number
+}) {
   const [params, setParams] = useState<ResolvedParam[]>(() => frame().params ?? [])
 
   // The prologue's listener was added first, so window.params is already
@@ -76,7 +85,7 @@ export function ParamSelect({ name, multiline }: { name: string; multiline: bool
           onChange={(e) => choose(e.target.checked)}
         />
       ) : param.search ? (
-        <SearchSelect name={name} value={param.value} onPick={choose} />
+        <SearchSelect name={name} value={param.value} limit={limit} onPick={choose} />
       ) : (
         <select
           data-testid="qv-param"

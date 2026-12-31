@@ -8,7 +8,6 @@ import { parseParamsRequest } from './params'
 import { parseSnapshotResult, type SnapshotResult } from './snapshot'
 import {
   failureReply,
-  MAX_SUGGESTIONS,
   parseWidgetRequest,
   rejectedWidgetReply,
   type WidgetReply,
@@ -25,7 +24,7 @@ export type WidgetPost = (
 // The paging a widget request carries, as the query endpoints take it.
 export function widgetPage(req: WidgetRequest): Record<string, unknown> {
   if (req.type === 'widget-describe') return {}
-  if (req.type === 'widget-options') return { limit: MAX_SUGGESTIONS + 1, offset: 0 }
+  if (req.type === 'widget-options') return { limit: req.limit + 1, offset: 0 }
   const page = { limit: req.limit, offset: req.offset, order_by: req.orderBy }
   return req.type === 'widget-csv' ? { ...page, format: 'csv' } : page
 }

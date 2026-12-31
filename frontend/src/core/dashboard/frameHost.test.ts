@@ -35,8 +35,10 @@ describe('widgetPage', () => {
     })
     expect(widgetPage(CSV)).toEqual({ limit: 50, offset: 0, order_by: [], format: 'csv' })
     expect(widgetPage(DESCRIBE)).toEqual({})
-    expect(widgetPage({ type: 'widget-options', id: 'w', param: 'p', text: '' })).toEqual({
-      limit: 21,
+    expect(
+      widgetPage({ type: 'widget-options', id: 'w', param: 'p', text: '', limit: 10 }),
+    ).toEqual({
+      limit: 11,
       offset: 0,
     })
   })

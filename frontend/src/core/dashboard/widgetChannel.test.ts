@@ -95,13 +95,20 @@ describe('presentation attributes', () => {
 
 // req: dashboard, search, typing, channel
 describe('a search', () => {
-  const ask = { type: 'widget-options', id: 'a', param: 'record', text: "o'k" }
+  const ask = { type: 'widget-options', id: 'a', param: 'record', text: "o'k", limit: 10 }
 
-  it('carries the param name and the text only', () => {
+  it('carries the param name, the text and the limit only', () => {
     expect(parseWidgetRequest({ ...ask, sql: 'select 1' })).toEqual(ask)
   })
 
-  it.each([{ param: 7 }, { text: null }, { text: 'x'.repeat(10_001) }])('rejects %o', (bad) => {
+  it.each([
+    { param: 7 },
+    { text: null },
+    { text: 'x'.repeat(10_001) },
+    { limit: 0 },
+    { limit: 101 },
+    { limit: undefined },
+  ])('rejects %o', (bad) => {
     expect(parseWidgetRequest({ ...ask, ...bad })).toBeNull()
     expect(rejectedWidgetReply({ ...ask, ...bad })).toMatchObject({
       type: 'widget-result',
@@ -113,13 +120,16 @@ describe('a search', () => {
 describe('suggestions', () => {
   it('reads value and label, and marks a repeated label', () => {
     expect(
-      suggestions([
-        [1, 'Ann'],
-        [2, 'Ann'],
-        [3, ''],
-        ['', 'unpickable'],
-        [null, 'gone'],
-      ]),
+      suggestions(
+        [
+          [1, 'Ann'],
+          [2, 'Ann'],
+          [3, ''],
+          ['', 'unpickable'],
+          [null, 'gone'],
+        ],
+        10,
+      ),
     ).toEqual({
       options: [
         { value: '1', label: 'Ann', repeated: true },
@@ -128,14 +138,14 @@ describe('suggestions', () => {
       ],
       more: false,
     })
-    expect(suggestions([['eu']]).options[0]).toMatchObject({ value: 'eu', label: 'eu' })
+    expect(suggestions([['eu']], 10).options[0]).toMatchObject({ value: 'eu', label: 'eu' })
   })
 
-  it('keeps 20 and says when there are more', () => {
-    const rows = Array.from({ length: 21 }, (_, i) => [i])
-    expect(suggestions(rows).options).toHaveLength(20)
-    expect(suggestions(rows).more).toBe(true)
-    expect(suggestions(rows.slice(1)).more).toBe(false)
+  it('keeps the limit and says when there are more', () => {
+    const rows = Array.from({ length: 4 }, (_, i) => [i])
+    expect(suggestions(rows, 3).options).toHaveLength(3)
+    expect(suggestions(rows, 3).more).toBe(true)
+    expect(suggestions(rows.slice(1), 3).more).toBe(false)
   })
 })
 
