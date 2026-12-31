@@ -44,7 +44,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     a reachable DuckDB or SQLite one, in memory only.
     <!-- req: connect, agent, add, kinds -->
   - `add_connection` takes no session: every session resolves the connection by name, so
-    a push naming a `session_name` opens a tab on it. <!-- req: connect, agent, add, any session -->
+    a `new_*` tool opens a tab on it. <!-- req: connect, agent, add, any session -->
   - `add_connection` refuses a taken name, an unknown type and a config the driver
     refuses. <!-- req: connect, agent, add, refused -->
   - `read_only: true` in `config` makes the connection
@@ -56,17 +56,10 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     <!-- req: connect, agent, refresh, message -->
   - An unknown connection name's error lists the available ones.
     <!-- req: connect, open, unknown -->
-- Agent tabs: `push_script`, `push_dashboard`, `push_hook` and `open_explorer`
-  take `session_name` (with `connection` and `database`, except `push_hook`) in place of
-  `session_id`. The agent's connection rules apply.
-  - A call with both `session_id` and `session_name`, with neither, or with a
-    `connection` or `database` and no `session_name`, is refused.
-    <!-- req: mcp, tab, opens, either -->
-  - `push_script` and `open_explorer` refuse a `session_name` with no `connection`.
-    <!-- req: mcp, tab, opens, needs connection -->
-  - A blank one of these arguments counts as left out.
-    <!-- req: mcp, tab, opens, blank -->
-  - A call with `session_name` creates the
+- Agent tabs: `new_script`, `new_dashboard`, `new_hook` and `new_explorer`
+  take `session_name` and otherwise their push tool's arguments. The agent's connection
+  rules apply.
+  - Each of these tools creates the
     [tab](../user_guide/mcp.md#let-the-agent-open-its-own-tabs), opens its `connection`
     and `database` when given, pushes, and returns the link at the origin the agent
     reached the server on. <!-- req: mcp, tab, opens, connection -->
@@ -109,7 +102,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     session. <!-- req: scripts, agent, run, refused -->
   - `run_script` on a `connection` it names leaves the session's own as it is.
     <!-- req: scripts, agent, run, named connection -->
-- `push_script(script, session_id?, run?=false)` replaces the Scripts editor's
+- `push_script(session_id, script, run?=false)` replaces the Scripts editor's
   text and returns `{ok, message, database}`; the browser navigates there and,
   with `run`, runs it all (results stay in the browser).
   - `push_script` puts the script on the armed session's channel, `run` with it.
@@ -117,14 +110,14 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - A push fails for an unknown id, a held lock (`blocked, user editing`), or a session
     whose Scripts page can't open yet (`not connected`, `select a database first`).
     <!-- req: scripts, agent, push, refused -->
-- `open_explorer(session_id?, table?)` —
+- `open_explorer(session_id, table?)` —
   send the browser to the session's [Explorer](../user_guide/explorer.md), on
   `table` when given. Returns `{ok, message, database}`.
   - `open_explorer` on a table the database doesn't list is refused before anything is
     pushed, unless the list was cut at its limit. <!-- req: explorer, agent, missing -->
   - `open_explorer` pushes the table's name, or none, to the armed tab.
     <!-- req: explorer, agent, push -->
-- `push_dashboard(session_id?, html?, queries?, params?, name?, dir?)` — push a
+- `push_dashboard(session_id, html?, queries?, params?, name?, dir?)` — push a
   dashboard **draft**; the browser navigates to it and renders it. Returns
   `{ok, pushed, message, database}`. See
   [dashboard_authoring.md](../user_guide/dashboard_authoring.md).
@@ -179,7 +172,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - With `connection`, `run_dashboard` runs an unfederated draft there, and the session
     is not switched; a federated one is refused.
     <!-- req: dashboard, agent, run, named connection -->
-- `push_hook(session_id?, script?, every?, env?, name?, dir?)` — push a
+- `push_hook(session_id, script?, every?, env?, name?, dir?)` — push a
   [hook](../user_guide/hooks.md) **draft**; the browser navigates to `/hooks`
   and shows it unsaved. Returns `{ok, pushed, message}`.
   - Without `name`, `push_hook` pushes an unnamed draft and needs a `script`.
@@ -281,8 +274,8 @@ connection the user [locked](../user_guide/connect.md#locked-connections) behind
 passphrase:
 
 - `run_query`, `run_script`, an unfederated `run_dashboard`, `push_script`,
-  `push_dashboard` and `open_explorer`, on a session or opening a tab on the locked
-  connection, refuse with `connection is locked`, and name no database.
+  `push_dashboard`, `open_explorer` and a `new_*` tool naming the locked connection
+  refuse with `connection is locked`, and name no database.
   <!-- req: connect, lock, agent, tools -->
 - `session_info` reports only that the connection is locked, with no name, type,
   database or tables. <!-- req: connect, lock, agent, session info -->

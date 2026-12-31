@@ -48,8 +48,7 @@ mcp = MCPServer(
     "queryview",
     description="Local, agent-controlled SQL workbench for ClickHouse, Postgres, MySQL, DuckDB and SQLite.",
     instructions=(
-        "Open your own tab by passing session_name to a push tool or open_explorer unless given a session id; "
-        "never switch the user's session. "
+        "Open your own tab with a new_* tool unless given a session id; never switch the user's session. "
         "Run SQL, reads and writes, with run_script (apply writes once), then push the final SQL with "
         "run=False. Dashboards only when asked. Full workflow: the queryview skill (skill://queryview/SKILL.md)."
     ),
@@ -148,15 +147,7 @@ async def run_script(
 
 
 @mcp.tool()
-async def push_script(
-    script: str,
-    session_id: str | None = None,
-    run: bool = False,
-    session_name: str | None = None,
-    connection: str | None = None,
-    database: str | None = None,
-    ctx: Context | None = None,
-) -> dict[str, Any]:
+async def push_script(session_id: str, script: str, run: bool = False) -> dict[str, Any]:
     """Replace the text of a live session's Scripts editor; with run=True the
     browser also runs it all. Results stay in the browser (use run_script to get
     them). Fails with "blocked, user editing" while the user types, or "not
@@ -164,25 +155,10 @@ async def push_script(
     The text lands on the unnamed scratchpad; a saved script is never changed.
 
     Args:
+        session_id: The session id shown in the QueryView popover, or a new_* tool's.
         script: The script; separate statements with `;`.
-        session_id: The session id shown in the QueryView popover, or an earlier reply's.
         run: Also run it (default False: load only).
-        session_name: Instead of `session_id`: what the work is for. Opens a new
-            tab of your own on `connection` / `database` and pushes into it. The
-            tab lists as "Agent › <session_name>", arms itself on load and is
-            gone once closed; a push waits for it a minute at most. The reply
-            adds "session_id" and "url": open the url in the user's browser
-            (`open` on macOS, `xdg-open` on Linux) or give them the link. A
-            refused connection or push creates no tab.
-        connection: With `session_name`: the connection the new tab opens on.
-        database: With `session_name`: the database of `connection`.
     """
-    tab = await _own_tab(
-        session_id, session_name, connection, database, ctx, _failed, lambda sid: push_script(script, sid, run), True
-    )
-    if isinstance(tab, dict):
-        return tab
-    session_id = tab
     # Otherwise the push would wait in the browser and replay (run included)
     # whenever the user next opens Scripts.
     s, err = await _agent_session(session_id)
@@ -200,7 +176,7 @@ async def session_info(session_id: str) -> dict[str, Any]:
 
     Never switch the user's session: query another connection or database by
     passing `connection` / `database` to run_query, or open a tab of your own on
-    it with a push naming `session_name`. Fully-qualify tables as db.table to reach another one.
+    it with a new_* tool. Fully-qualify tables as db.table to reach another one.
 
     Args:
         session_id: The session id shown in the QueryView popover.
@@ -317,7 +293,7 @@ _FILE_REFUSED = f"the agent may use only {_FILE_KINDS}"
 async def add_connection(name: str, type: str, config: dict[str, Any]) -> dict[str, Any]:
     """Add a connection of your own: kept in memory only, never saved, gone
     when you remove it or QueryView restarts. Checks it connects. It belongs to
-    no session: name it as `connection` with a `session_name` to open a tab on it, or
+    no session: name it as `connection` in a new_* tool to open a tab on it, or
     in a run on any session.
 
     Args:
@@ -475,14 +451,7 @@ async def _named_refusal(session_id: str, queries: Mapping[str, Entry], params: 
 
 
 @mcp.tool()
-async def open_explorer(
-    session_id: str | None = None,
-    table: str | None = None,
-    session_name: str | None = None,
-    connection: str | None = None,
-    database: str | None = None,
-    ctx: Context | None = None,
-) -> dict[str, Any]:
+async def open_explorer(session_id: str, table: str | None = None) -> dict[str, Any]:
     """Open the browser's Explorer page (the table navigator) on the session's
     database; with `table`, browse that table's rows (SELECT * with field and
     order-by pickers). Use push_script instead for custom SQL.
@@ -492,17 +461,9 @@ async def open_explorer(
     the push fails (unknown session, "blocked, user editing").
 
     Args:
-        session_id: The session id shown in the QueryView popover, or an earlier reply's.
+        session_id: The session id shown in the QueryView popover, or a new_* tool's.
         table: Optional table name as session_info's "tables" lists it.
-        session_name, connection, database: Instead of `session_id`, a new tab
-            of your own, as push_script takes them.
     """
-    tab = await _own_tab(
-        session_id, session_name, connection, database, ctx, _failed, lambda sid: open_explorer(sid, table), True
-    )
-    if isinstance(tab, dict):
-        return tab
-    session_id = tab
     s, err = await _agent_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
@@ -550,16 +511,12 @@ async def list_dashboards(session_id: str | None = None) -> dict[str, Any]:
 
 @mcp.tool()
 async def push_dashboard(
-    session_id: str | None = None,
+    session_id: str,
     html: str | None = None,
     queries: Mapping[str, Entry] | None = None,
     params: list[dict[str, Any]] | None = None,
     name: str | None = None,
     dir: str | None = None,
-    session_name: str | None = None,
-    connection: str | None = None,
-    database: str | None = None,
-    ctx: Context | None = None,
 ) -> dict[str, Any]:
     """Push a dashboard to a live QueryView session.
 
@@ -606,26 +563,11 @@ async def push_dashboard(
             `queries.yaml` (a map like `queries`) and optionally `meta.yaml`
             (`params`), instead of `html` and `queries`. Inline `params` win
             over meta.yaml.
-        session_name, connection, database: Instead of `session_id`, a new tab
-            of your own, as push_script takes them; on no `connection` for a
-            federated draft.
 
     Returns {ok, pushed, message, database}; "not connected" if
     the session has no connection and the dashboard is not federated.
     """
-    tab = await _own_tab(
-        session_id,
-        session_name,
-        connection,
-        database,
-        ctx,
-        _push_failed,
-        lambda sid: push_dashboard(sid, html, queries, params, name, dir),
-    )
-    if isinstance(tab, dict):
-        return tab
-    session_id = tab
-    rec = await sessions.get_session_rec(session_id)
+    rec = await sessions.get_session_rec(session_id) if session_id else None
     if rec is None:
         return _push_failed("not connected")
     if dir:
@@ -803,14 +745,12 @@ def _hook_refused(message: str) -> dict[str, Any]:
 
 @mcp.tool()
 async def push_hook(
-    session_id: str | None = None,
+    session_id: str,
     script: str | None = None,
     every: int | None = None,
     env: list[str] | None = None,
     name: str | None = None,
     dir: str | None = None,
-    session_name: str | None = None,
-    ctx: Context | None = None,
 ) -> dict[str, Any]:
     """Push a hook to a live QueryView session's Hooks page (/hooks).
 
@@ -834,23 +774,9 @@ async def push_hook(
         dir: Absolute path of a folder holding `hook.py` and optionally
             `meta.yaml` (`every`, `env`), instead of `script`. Inline values
             win over meta.yaml.
-        session_name: Instead of `session_id`, a new tab of your own, as
-            push_script takes it.
 
     Returns {ok, pushed, message}.
     """
-    tab = await _own_tab(
-        session_id,
-        session_name,
-        None,
-        None,
-        ctx,
-        _hook_refused,
-        lambda sid: push_hook(sid, script, every, env, name, dir),
-    )
-    if isinstance(tab, dict):
-        return tab
-    session_id = tab
     folder: dict[str, Any] = {}
     if dir:
         if script is not None:
@@ -964,7 +890,7 @@ def _push_failed(message: str) -> dict[str, Any]:
     return {**_failed(message), "pushed": False}
 
 
-# --- Agent tabs: a push naming `session_name` opens a tab and fills it --------
+# --- Agent tabs: one call opens a tab and fills it ---------------------------
 # (docs/user_guide/mcp.md, "Let the agent open its own tabs")
 
 
@@ -978,9 +904,12 @@ async def _in_new_tab(
 ) -> dict[str, Any]:
     """Create an agent tab named `session_name`, open `connection` / `database`
     on it, then `fill` it. A refused connection or fill deletes the tab again."""
+    name = session_name.strip()
+    if not name:
+        return fail("session_name required")
     if database is not None and connection is None:
         return fail("`database` needs a `connection`")
-    sid = (await sessions.create_tab(session_name)).id
+    sid = (await sessions.create_tab(name)).id
     remote.open_pending(sid)
     _tab_urls[sid] = f"{_origin(ctx)}/?session={sid}"
     r: dict[str, Any] = {"ok": False}  # a fill that raises leaves no tab either
@@ -995,31 +924,88 @@ async def _in_new_tab(
     return r if r["ok"] else {k: v for k, v in r.items() if k not in ("session_id", "url")}
 
 
-async def _own_tab(
-    session_id: str | None,
-    session_name: str | None,
-    connection: str | None,
-    database: str | None,
-    ctx: Context | None,
-    fail: Callable[[str], dict[str, Any]],
-    fill: Callable[[str], Awaitable[dict[str, Any]]],
-    needs_connection: bool = False,
-) -> dict[str, Any] | str:
-    """Where a push goes: the `session_id` to push to, or the whole reply, when
-    `session_name` opened a tab and `fill` pushed into it, or the call is refused."""
-    # A client may fill the arguments it leaves out with "".
-    session_id, session_name, connection, database = (
-        v.strip() if v and v.strip() else None for v in (session_id, session_name, connection, database)
+@mcp.tool()
+async def new_script(
+    session_name: str,
+    script: str,
+    connection: str,
+    database: str | None = None,
+    run: bool = False,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """push_script into a new tab of your own on `connection` / `database`, in
+    one call. The tab lists as "Agent › <session_name>", arms itself on load
+    and is gone once closed; a push waits for it a minute at most.
+
+    Returns push_script's reply plus "session_id" and "url". A refused
+    connection or push creates no tab.
+    Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
+    """
+    return await _in_new_tab(
+        session_name, connection, database, ctx, _failed, lambda sid: push_script(sid, script, run)
     )
-    if session_name is None:
-        if connection is not None or database is not None:
-            return fail("`connection` / `database` need a `session_name`: no tool switches a session")
-        return session_id or fail("pass `session_id`, or `session_name`")
-    if session_id:
-        return fail("pass either `session_id`, or `session_name`")
-    if needs_connection and connection is None:
-        return fail("`connection` required with `session_name`")
-    return await _in_new_tab(session_name, connection, database, ctx, fail, fill)
+
+
+@mcp.tool()
+async def new_dashboard(
+    session_name: str,
+    html: str | None = None,
+    queries: Mapping[str, Entry] | None = None,
+    params: list[dict[str, Any]] | None = None,
+    name: str | None = None,
+    dir: str | None = None,
+    connection: str | None = None,
+    database: str | None = None,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """push_dashboard into a new tab of your own, in one call: on `connection` /
+    `database`, or on none for a federated draft. Arguments and reply as
+    push_dashboard's, plus "session_id" and "url"; a refused push creates no tab.
+    Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
+    """
+    return await _in_new_tab(
+        session_name,
+        connection,
+        database,
+        ctx,
+        _push_failed,
+        lambda sid: push_dashboard(sid, html, queries, params, name, dir),
+    )
+
+
+@mcp.tool()
+async def new_hook(
+    session_name: str,
+    script: str | None = None,
+    every: int | None = None,
+    env: list[str] | None = None,
+    name: str | None = None,
+    dir: str | None = None,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """push_hook into a new tab of your own, in one call. Arguments and reply as
+    push_hook's, plus "session_id" and "url"; a refused push creates no tab.
+    Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
+    """
+    return await _in_new_tab(
+        session_name, None, None, ctx, _hook_refused, lambda sid: push_hook(sid, script, every, env, name, dir)
+    )
+
+
+@mcp.tool()
+async def new_explorer(
+    session_name: str,
+    connection: str,
+    database: str | None = None,
+    table: str | None = None,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """open_explorer in a new tab of your own on `connection` / `database`, in
+    one call. Reply as open_explorer's, plus "session_id" and "url"; a refusal
+    creates no tab.
+    Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
+    """
+    return await _in_new_tab(session_name, connection, database, ctx, _failed, lambda sid: open_explorer(sid, table))
 
 
 # The link of each tab this process opened, so every reply about it can carry

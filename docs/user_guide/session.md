@@ -170,7 +170,7 @@ stable, so the command you copy stops changing under you. See
 
 ## Tabs
 
-A session an agent opened for itself with a `session_name`
+A session an agent opened for itself with a `new_*` tool
 ([mcp.md](./mcp.md#let-the-agent-open-its-own-tabs)): an unnamed session whose `tab` names the
 work, listed as **Agent › orders** until you pin a name on it. Scratch like
 any unnamed session: swept once its browser tab has been closed for a claim

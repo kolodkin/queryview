@@ -8,15 +8,15 @@ description: Drive a live QueryView browser tab over MCP — open a tab, pick a 
 ## Tabs
 
 Work in a tab of your own unless the user gives you a session id. One call opens a tab
-and fills it: `push_script`, `push_dashboard`, `push_hook` or `open_explorer` with a
-`session_name` (what the tab is for) in place of `session_id`, and a `connection`/`database`. Each returns a
+and fills it: `new_script`, `new_dashboard`, `new_hook` or `new_explorer` with a
+`session_name` (what the tab is for) and a `connection`/`database`. Each returns a
 `session_id` and a `url`; open the url in the user's browser yourself (`open <url>` on
 macOS, `xdg-open <url>` on Linux; otherwise give the user the link). One tab per task:
-revise it with the same tool on its `session_id`.
+revise it with `push_*` on its `session_id`.
 
 ## Connections
 
-A new tab takes any connection `list_connections` shows as `reachable`, or one
+Every `new_*` tool takes any connection `list_connections` shows as `reachable`, or one
 you add: ClickHouse/Postgres/MySQL/Neo4j/GraphQL, or a DuckDB or SQLite file inside its
 `file_paths`. Asked for an unreachable one, tell the user its file is outside the
 operator's AGENT_FILE_PATHS (or that the list is empty). A session you were given may be on one

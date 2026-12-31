@@ -1,4 +1,4 @@
-"""A push naming `session_name` opens a tab of the agent's own and fills it; pushes
+"""The new_* tools open a tab of the agent's own and fill it in one call; pushes
 to it queue until the browser tab arms
 (docs/user_guide/mcp.md#let-the-agent-open-its-own-tabs). Runs naming a
 connection leave every session as it is."""
@@ -15,9 +15,9 @@ from starlette.datastructures import URL
 from queryview import mcp_server, remote, sessions
 from queryview.drivers.duckdb import DuckConfig
 from queryview.mcp_server import (
-    open_explorer,
-    push_dashboard,
-    push_hook,
+    new_dashboard,
+    new_hook,
+    new_script,
     push_script,
     run_dashboard,
     run_query,
@@ -41,35 +41,33 @@ def _agent_duck(name: str) -> None:
 
 # req: mcp, tab, opens, connection
 # req: mcp, tab, opens, refused
-def test_push_script_opens_a_connected_tab_whose_pushes_wait_for_it():
+def test_new_script_opens_a_connected_tab_whose_pushes_wait_for_it():
     ctx = _ctx("http://localhost:5555/mcp/")
     _agent_duck("tabs-duck")
     # The agent's connection is no session's: a new tab opens on it by name.
-    out = _run(push_script(script="SELECT 1", session_name="orders", connection="tabs-duck", ctx=ctx))
+    out = _run(new_script("orders", "SELECT 1", "tabs-duck", ctx=ctx))
     sid = out["session_id"]
     assert (out["ok"], out["url"]) == (True, f"http://localhost:5555/?session={sid}")
     rec = _run(sessions.get_session_rec(sid))
     assert rec is not None and rec.connection_name == "tabs-duck"
     remote.unregister(sid)
 
-    dash = _run(push_dashboard(html="<p></p>", queries={"q": "SELECT 1"}, session_name="d", connection="tabs-duck"))
+    dash = _run(new_dashboard("d", "<p></p>", {"q": "SELECT 1"}, connection="tabs-duck"))
     rec = _run(sessions.get_session_rec(dash["session_id"]))
     assert dash["ok"] and rec is not None and rec.connection_name == "tabs-duck"
     remote.unregister(dash["session_id"])
 
     before = len(_run(sessions.list_sessions()))
-    blank = _run(push_script(script="SELECT 1", session_name=" ", connection="x", ctx=ctx))
-    assert "need a `session_name`" in blank["message"]
-    assert _run(push_script(script="SELECT 1", session_name="orders", connection="absent", ctx=ctx))["ok"] is False
+    assert _run(new_script(" ", "SELECT 1", "x", ctx=ctx))["message"] == "session_name required"
+    assert _run(new_script("orders", "SELECT 1", "absent", ctx=ctx))["ok"] is False
     assert len(_run(sessions.list_sessions())) == before
 
 
 # req: mcp, tab, link, queued
 # req: mcp, tab, named, label
 # req: mcp, tab, opens, refused
-def test_push_hook_queues_into_a_tab_that_arms_later():
-    ctx = _ctx("http://localhost:5555/mcp/")
-    r = _run(push_hook(script="async def hook():\n    return 'x'\n", session_name="watch", ctx=ctx))
+def test_new_hook_queues_into_a_tab_that_arms_later():
+    r = _run(new_hook("watch", "async def hook():\n    return 'x'\n", ctx=_ctx("http://localhost:5555/mcp/")))
     sid = r["session_id"]
     assert (r["ok"], r["message"], r["url"]) == (True, "queued for the tab", f"http://localhost:5555/?session={sid}")
     rec = _run(sessions.get_session_rec(sid))
@@ -78,13 +76,11 @@ def test_push_hook_queues_into_a_tab_that_arms_later():
         remote.register(sid)  # the browser tab arms and finds the hook queued
         msg = _run(remote.next_message(sid, 1.0))
         assert msg is not None and msg["type"] == "hook"
-        assert _run(push_script("SELECT 2", sid))["message"] == "not connected"  # no connection: nothing pushed
+        assert _run(push_script(sid, "SELECT 2"))["message"] == "not connected"  # no connection: nothing pushed
     finally:
         remote.unregister(sid)
     # A refused push creates no tab.
-    assert "session_id" not in _run(
-        push_hook(script="async def hook():\n    return 1\n", every=1, session_name="watch")
-    )
+    assert "session_id" not in _run(new_hook("watch", "async def hook():\n    return 1\n", every=1))
 
 
 # req: query, agent, named connection
@@ -115,31 +111,8 @@ def test_a_fill_that_raises_leaves_no_tab(monkeypatch):
     async def boom(*_a: Any) -> dict[str, Any]:
         raise RuntimeError("boom")
 
+    monkeypatch.setattr(mcp_server, "push_hook", boom)
     before = len(_run(sessions.list_sessions()))
-    monkeypatch.setattr(mcp_server, "push_hook", boom)  # the fill; the call below is the tool itself
     with pytest.raises(RuntimeError):
-        _run(push_hook(script="async def hook():\n    return 'x'\n", session_name="crash"))
+        _run(new_hook("crash", "async def hook():\n    return 'x'\n"))
     assert len(_run(sessions.list_sessions())) == before
-
-
-# req: mcp, tab, opens, either
-# req: mcp, tab, opens, needs connection
-# req: mcp, tab, opens, blank
-def test_a_push_names_one_session_or_one_tab():
-    sid = _connected_session("tabs-either", DuckConfig(":memory:"))
-    before = len(_run(sessions.list_sessions()))
-    pushes = {push_script: {"script": "SELECT 1"}, push_dashboard: {}, push_hook: {}, open_explorer: {}}
-    for push, kw in pushes.items():
-        assert _run(push(**kw))["message"] == "pass `session_id`, or `session_name`"
-        assert (
-            _run(push(session_id=sid, session_name="t", **kw))["message"]
-            == "pass either `session_id`, or `session_name`"
-        )
-        if push is not push_hook:  # no push switches a session
-            assert "need a `session_name`" in _run(push(session_id=sid, connection="tabs-either", **kw))["message"]
-        if push in (push_script, open_explorer):  # these open on a connection only
-            assert _run(push(session_name="t", **kw))["message"] == "`connection` required with `session_name`"
-    assert len(_run(sessions.list_sessions())) == before
-    # Arguments a client fills with "" count as left out.
-    blank = _run(push_script("SELECT 1", sid, session_name="", connection=" "))
-    assert blank == _run(push_script("SELECT 1", sid))  # the push itself answers: no tab is armed here
