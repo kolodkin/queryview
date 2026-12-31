@@ -107,6 +107,7 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, aggregate
 // req: graph, neighbourhood, clear
 // req: graph, zoom, fit
+// req: graph, zoom, speed
 // req: graph, legend
 // req: graph, legend, toggle
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
@@ -151,8 +152,10 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   const zoom = async () => Number(await graph.getAttribute("data-zoom"));
   const placed = await zoom();
   await graph.click({ position: { x: 3, y: 3 } }); // scrolling zooms a focused graph only
-  await page.mouse.wheel(0, -800);
-  await expect.poll(zoom).toBeGreaterThan(placed);
+  await page.mouse.wheel(0, -100); // a mouse notch
+  await expect.poll(zoom).toBeCloseTo(placed * 1.15, 2);
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -10); // as far on a trackpad
+  await expect.poll(zoom).toBeCloseTo(placed * 1.32, 2);
   await page.getByTestId("qv-graph-fit").click();
   await expect.poll(zoom).toBeCloseTo(placed, 2);
 
@@ -561,6 +564,7 @@ test("a large page draws 300 nodes, and a click travels", async ({ neo4jPage: pa
 // req: graph, view, pan
 // req: graph, view, scroll
 // req: graph, view, unfocused
+// req: graph, view, page scroll
 test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openGraph(page, "MATCH (p:QvPerson) RETURN p"); // no relationships to click by mistake
   const graph = frame.getByTestId("qv-graph");
@@ -618,6 +622,14 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
     await graph.click({ position: { x, y: y - 24 } });
     await expect(details).toContainText("Ada", { timeout: 500 });
   }).toPass();
+
+  // While the page scrolls, a focused graph does not zoom.
+  const zoomed = await graph.getAttribute("data-zoom");
+  const scrolling = await graph.evaluate(() => window.setInterval(() => window.dispatchEvent(new Event("scroll")), 20));
+  await page.waitForTimeout(100); // it has begun
+  await page.mouse.wheel(0, 100);
+  await expect(graph).toHaveAttribute("data-zoom", zoomed!);
+  await graph.evaluate((_, id) => window.clearInterval(id), scrolling);
 
   // Clicking outside the widget's frame takes the focus away.
   await page.getByTestId("dashboard-view").click({ position: { x: 3, y: 3 } });

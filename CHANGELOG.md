@@ -20,6 +20,9 @@ version, anything else the patch version.
   affects table picks only; clicking a drawn node always adds to the drawing.
 - Graph: scrolling zooms only after you click the graph; until then it scrolls
   the page. See [graph.md](./docs/user_guide/graph.md#graph-results).
+- Graph: a mouse wheel and a trackpad zoom at the same speed, about 15% a mouse
+  notch. The wheel was slower, and a trackpad swipe ran to the zoom limit. See
+  [graph.md](./docs/user_guide/graph.md#zoom-and-fit).
 
 ### Removed
 
