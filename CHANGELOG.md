@@ -9,10 +9,11 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
-### Changed
+### Removed
 
-- The agent skill covers `git_history` and `git_restore`: a restore only when
-  you ask for it, after you confirm the dashboard and the revision.
+- **Breaking:** the MCP tool `git_restore`. An agent can still list a
+  dashboard's revisions with `git_history`; restore one yourself on the
+  dashboard page.
 
 ## [0.2.0] - 2026-12-30
 

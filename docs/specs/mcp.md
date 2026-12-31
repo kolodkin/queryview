@@ -8,7 +8,7 @@ An MCP server is mounted at `/mcp/` (Streamable HTTP) exposing
 `push_script` (push a script to a session's Scripts editor), `push_dashboard`
 (push a dashboard draft to a session), `run_dashboard` (run a draft's queries for the agent), `session_info`,
 `run_query`, `run_script`, `list_dashboards`
-and `git_history` / `git_restore`. They delegate to the in-process
+and `git_history`. They delegate to the in-process
 hubs the matching REST endpoints call. See [mcp.md](../user_guide/mcp.md) and
 [dashboard_authoring.md](../user_guide/dashboard_authoring.md).
 
@@ -192,14 +192,17 @@ you [armed](../user_guide/mcp.md#arming-a-session).
 - `list_hooks()` — list saved hooks: `{hooks: [{name, every, updated_at}]}`.
   - `list_hooks` lists the session's workspace, without the scripts.
     <!-- req: hooks, agent, listed -->
-- `git_history` / `git_restore` — list and restore a saved dashboard's
-  revisions in the [workspace's repo](../user_guide/gitsync.md); only the user's Save commits.
-  - `git_history` and `git_restore` are the only git tools: none commits.
+- `git_history` — list a saved dashboard's revisions in the
+  [workspace's repo](../user_guide/gitsync.md).
+  - `git_history` is the only git tool: the agent neither restores nor commits.
     <!-- req: gitsync, agent, tools -->
-  - The git tools work in the session's workspace, or the fallback one without a
+  - `git_history` works in the session's workspace, or the fallback one without a
     session. <!-- req: gitsync, agent, workspace -->
-  - The git tools serve dashboards only, and fail with the reason in a workspace whose
+  - `git_history` serves dashboards only, and fails with the reason in a workspace whose
     folder is no repo. <!-- req: gitsync, agent, refused -->
+
+  **Why the agent cannot restore:** a restore overwrites the dashboard's files and
+  drops what the user has not committed, so it stays a click of the user's own.
 
 A pushed dashboard's queries run through the browser's own `/api/runqueries`
 and `/api/db/query` calls; the push layer never talks to a database.
@@ -288,7 +291,7 @@ passphrase:
 REST calls without the tab's unlock token are refused too, so copying a session id
 into `/api/db/query` gets the agent nowhere.
 
-`list_dashboards`, `git_history` and `git_restore` work on the workspace,
+`list_dashboards` and `git_history` work on the workspace,
 never on a connection, so the lock does not reach them.
 
 **Arming is the gate, not the id.**

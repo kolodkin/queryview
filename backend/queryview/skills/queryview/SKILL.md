@@ -228,18 +228,8 @@ body {
 ## Dashboard revisions
 
 When a workspace's folder is a git repo, `git_history(kind="dashboard", name=…)` lists a
-saved dashboard's revisions, newest first (names from `list_dashboards`). Reading is safe.
-
-`git_restore` is not: it overwrites the saved dashboard's files, and anything the user
-has not committed in them is lost for good. So:
-
-- Restore only when the user asks to bring that dashboard back to an earlier revision.
-  Never to undo a push of your own: a push is an unsaved draft, so re-push instead.
-- First show them `git_history` and get their yes on the dashboard's name and the
-  revision, in this conversation.
-- Always pass that revision's sha as `ref`. Never leave `ref` out: the default restores
-  the last commit and drops their uncommitted changes.
-- Afterwards, tell them which revision is now in the files, and that nothing was
-  committed: their next **Save** commits it.
+saved dashboard's revisions, newest first (names from `list_dashboards`). You cannot
+restore one: tell the user which revision they want and that they restore it themselves
+on the dashboard page.
 
 A tool the user names wins over this workflow.
