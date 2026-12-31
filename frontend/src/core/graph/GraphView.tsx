@@ -109,16 +109,62 @@ const Badge = ({ text }: { text: string }) => (
   </span>
 )
 
+// A labelled on/off switch; the font size is the caller's.
+export function Switch({
+  on,
+  onChange,
+  label,
+  title,
+  testid,
+}: {
+  on: boolean
+  onChange: (on: boolean) => void
+  label: string
+  title: string
+  testid: string
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      data-testid={testid}
+      data-qv-chrome
+      title={title}
+      onClick={() => onChange(!on)}
+      className="flex items-center gap-2 font-medium text-slate-200"
+    >
+      <span
+        className={`relative h-5 w-9 rounded-full border border-white/15 shadow-inner transition-colors ${
+          on ? 'bg-[var(--qv-accent)]' : 'bg-white/10'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+            on ? 'translate-x-4' : ''
+          }`}
+        />
+      </span>
+      {label}
+    </button>
+  )
+}
+
 export function GraphView({
   graph,
   picked,
   onPick,
+  legend,
+  onLegend,
 }: {
   graph: Graph
   // The id of the picked node or relationship, wherever it was picked.
   picked: string | null
   // Called with null when the background is tapped.
   onPick: (id: string | null) => void
+  // Whether the legend is shown.
+  legend: boolean
+  onLegend: (on: boolean) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const drawing = useRef<cytoscape.Core | null>(null)
@@ -226,40 +272,61 @@ export function GraphView({
   const used = new Set(graph.nodes.filter((n) => !n.stub).map(colorLabel(graph)))
   const kinds = graph.labels.filter((l) => used.has(l))
   return (
-    <div className="relative w-full shrink-0">
+    <div
+      className="relative w-full shrink-0"
+      // Unless the graph has focus, the wheel never reaches Cytoscape and scrolls the page.
+      onWheelCapture={(e) => {
+        if (!box.current!.matches(':focus')) e.stopPropagation()
+      }}
+    >
       <div
         ref={box}
+        tabIndex={-1}
+        // Cytoscape cancels the browser's own focus on a press.
+        onMouseDown={(e) => e.currentTarget.focus({ preventScroll: true })}
         data-testid="qv-graph"
         data-nodes={graph.nodes.length}
         data-edges={graph.edges.length}
         data-picked={picked ?? undefined}
-        className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop"
+        className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop focus:border-[var(--qv-accent)] focus:outline-none"
       />
-      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
+      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs *:pointer-events-auto">
         <button
           type="button"
           data-testid="qv-graph-fit"
+          data-qv-chrome
           title="Fit the drawing into view"
           onClick={() => fit.current()}
-          className="glass-btn pointer-events-auto px-2 py-0.5 text-xs"
+          className="glass-btn px-2 py-0.5"
         >
           Fit
         </button>
         {kinds.length > 0 && (
-          <ul
-            data-testid="qv-graph-legend"
-            className="pointer-events-auto max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-xs text-slate-200"
-          >
-            {kinds.map((l) => (
-              <li key={l} className="flex items-center gap-1.5">
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ background: shadesOf(graph, l)[1] }}
-                />
-                {l}
-              </li>
-            ))}
-          </ul>
+          <>
+            <Switch
+              on={legend}
+              onChange={onLegend}
+              label="Legend"
+              title="Show the label of each color"
+              testid="qv-legend-toggle"
+            />
+            {legend && (
+              <ul
+                data-testid="qv-graph-legend"
+                className="max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-slate-200"
+              >
+                {kinds.map((l) => (
+                  <li key={l} className="flex items-center gap-1.5">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ background: shadesOf(graph, l)[1] }}
+                    />
+                    {l}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </div>
     </div>

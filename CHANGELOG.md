@@ -14,6 +14,15 @@ version, anything else the patch version.
 - `new_dashboard` shows the agent's dashboard tab inline in chat apps that
   support MCP Apps, such as Claude Desktop. See
   [mcp.md](./docs/specs/mcp.md#dashboard-view).
+- Graph: a **Legend** switch above the legend, on by default, hides and shows
+  it. See [graph.md](./docs/user_guide/graph.md#graph-results).
+
+### Changed
+
+- Explorer graph: the **Aggregate** switch is now **Keep picked rows**, since it
+  affects table picks only; clicking a drawn node always adds to the drawing.
+- Graph: scrolling zooms only after you click the graph; until then it scrolls
+  the page. See [graph.md](./docs/user_guide/graph.md#graph-results).
 
 ### Removed
 
