@@ -134,8 +134,8 @@ graph starts empty and is drawn around the nodes you pick:
   <!-- req: graph, neighbourhood, loading -->
 - Picking another row draws it in place of what was drawn.
   <!-- req: graph, neighbourhood, replace -->
-- Clicking a drawn node always adds that node's relationships to the drawing, with
-  **Keep picked rows** on or off.
+- Clicking a drawn node adds that node's relationships, with **Keep picked rows** on
+  or off.
   <!-- req: graph, neighbourhood, add -->
 - With **Keep picked rows**, beside the view buttons and off by default, picking
   another row adds its relationships instead of replacing the drawing.
