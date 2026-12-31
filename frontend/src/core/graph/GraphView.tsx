@@ -230,7 +230,7 @@ export function GraphView({
       className="relative w-full shrink-0"
       // Unless the graph has focus, the wheel never reaches Cytoscape and scrolls the page.
       onWheelCapture={(e) => {
-        if (!document.hasFocus() || !box.current!.matches(':focus')) e.stopPropagation()
+        if (!box.current!.matches(':focus')) e.stopPropagation()
       }}
     >
       <div

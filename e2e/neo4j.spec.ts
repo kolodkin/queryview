@@ -569,12 +569,19 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
     await expect(details).toHaveCount(0);
   };
 
-  // Scrolling before the first click does not zoom; the click makes sure it was handled.
-  const placed = await graph.getAttribute("data-zoom");
-  await graph.hover({ position: { x: 3, y: 3 } });
-  await page.mouse.wheel(0, -300);
-  await clear();
-  await expect(graph).toHaveAttribute("data-zoom", placed!);
+  // Scrolling an unfocused graph is left to the page: no zoom, default not prevented.
+  const scrollsPage = async () => {
+    const zoom = await graph.getAttribute("data-zoom");
+    await graph.hover({ position: { x: 3, y: 3 } });
+    const prevented = graph.evaluate(
+      () => new Promise((r) => window.addEventListener("wheel", (e) => setTimeout(() => r(e.defaultPrevented)), { capture: true, once: true })),
+    );
+    await graph.evaluate(() => {}); // the listener is on
+    await page.mouse.wheel(0, -300);
+    expect(await prevented).toBe(false);
+    await expect(graph).toHaveAttribute("data-zoom", zoom!);
+  };
+  await scrollsPage(); // not clicked yet
 
   await drag(x, y); // the node
   await clear();
@@ -599,13 +606,9 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
     await expect(details).toContainText("Ada", { timeout: 500 });
   }).toPass();
 
-  // Nor does it after a click outside the widget's frame.
-  const zoomed = await graph.getAttribute("data-zoom");
+  // Clicking outside the widget's frame takes the focus away.
   await page.getByTestId("dashboard-view").click({ position: { x: 3, y: 3 } });
-  await graph.hover({ position: { x: 3, y: 3 } });
-  await page.mouse.wheel(0, -300);
-  await clear();
-  await expect(graph).toHaveAttribute("data-zoom", zoomed!);
+  await scrollsPage();
 });
 
 // req: graph, view, hidden
