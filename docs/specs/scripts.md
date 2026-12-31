@@ -84,6 +84,14 @@ trust the page's, because an agent's `run_script` has no page.
 - A blank script is a `400`; no session or no selected database is a `409`.
   <!-- req: scripts, run, all, refused -->
 
+## DuckDB logging
+
+- With external file access off, a script cannot turn on DuckDB's own logging; other
+  options stay settable. <!-- req: scripts, files, no reach, logging -->
+
+**Why:** DuckDB 2.0.1 accepts a log file it may not open, then aborts the whole
+server when the connection closes.
+
 ## Saved scripts
 
 A [saved script](../user_guide/scripts.md#save-a-script) is scoped like a

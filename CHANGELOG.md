@@ -43,6 +43,9 @@ version, anything else the patch version.
 - A read-only DuckDB folder connection, and `run_query`, no longer write a file
   through `EXPLAIN ANALYZE COPY ... TO`, nor does listing a query's fields through a
   statement after the query.
+- A script on a DuckDB file no longer crashes the server by turning on DuckDB's
+  logging, which is now refused. See
+  [scripts.md](./docs/specs/scripts.md#duckdb-logging).
 
 ### Removed
 
