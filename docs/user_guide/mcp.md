@@ -53,7 +53,7 @@ and `new_explorer` each open one:
   <!-- req: mcp, session, never switched -->
 
 The agent opens the link in your browser (`open` on macOS, `xdg-open` on Linux) or
-gives it to you. A push made before that waits for it, a minute at most, and the tab
+gives it to you, unless a chat app [shows the dashboard inline](../specs/mcp.md#dashboard-view). A push made before that waits for it, a minute at most, and the tab
 is gone once closed. For another connection the agent opens another tab. A
 [connection the agent added](./connect.md#session-connections) works here too.
 

@@ -11,6 +11,9 @@ version, anything else the patch version.
 
 ### Added
 
+- `new_dashboard` shows the agent's dashboard tab inline in chat apps that
+  support MCP Apps, such as Claude Desktop. See
+  [mcp.md](./docs/specs/mcp.md#dashboard-view).
 - Graph: a **Legend** switch above the legend, on by default, hides and shows
   it. See [graph.md](./docs/user_guide/graph.md#graph-results).
 
