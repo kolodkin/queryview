@@ -81,6 +81,11 @@ source = "vcs"
 [tool.hatch.version.raw-options]
 fallback_version = "0.0.0"
 
+# The version comes from git, so a new commit or tag rebuilds the editable install
+# on the next `uv run`; by default uv only rebuilds when pyproject.toml changes.
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+
 [tool.hatch.build.targets.wheel]
 packages = ["backend/queryview"]
 
