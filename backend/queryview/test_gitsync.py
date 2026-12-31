@@ -704,7 +704,6 @@ def test_git_missing_binary_is_gitsync_error(tmp_path, monkeypatch):
         _run(gitsync._git("--version"))
     assert e.value.status == 502
     assert "git is not installed" in str(e.value)
-    assert _run(workspaces._git_top(tmp_path)) == (None, "git is not installed on the server")
 
 
 # req: gitsync, remote, credential

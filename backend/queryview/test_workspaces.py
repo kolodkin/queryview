@@ -269,7 +269,7 @@ def test_remote_and_local_path_refused(local_repo):
 
 
 # req: workspace, folder, path, checked
-def test_local_path_must_exist_and_be_repo_top(local_repo, tmp_path):
+def test_local_path_must_exist_and_be_repo_top(local_repo, tmp_path, monkeypatch):
     _refused(400, "lp-missing", local_path=str(tmp_path / "missing"))
     _refused(400, "lp-inner", local_path=str(local_repo / "notes"))
     plain = tmp_path / "plain"
@@ -277,6 +277,8 @@ def test_local_path_must_exist_and_be_repo_top(local_repo, tmp_path):
     _run(create_workspace("lp-plain", local_path=str(plain)))  # no git: a plain folder
     assert _run(resolve("lp-plain")).local_path == str(plain)
     _run(delete_workspace("lp-plain"))
+    monkeypatch.setenv("PATH", str(plain))  # no `git` executable
+    assert "git is not installed" in _refused(400, "lp-no-git", local_path=str(plain))
 
 
 # req: workspace, folder, path, once

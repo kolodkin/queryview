@@ -61,6 +61,8 @@ keeps its own unless you set one in the manage panel.
 - **Local path** is an existing folder on the machine QueryView runs on, such as
   your project's git repo, and **Subfolder** is where in it `dashboards/`,
   `hooks/` and `scripts/` live. <!-- req: workspace, folder -->
+- In a git repo, **Local path** is the repo's top folder; to use a folder inside it,
+  set **Subfolder**. <!-- req: workspace, folder, path -->
 
 A workspace has a remote or a local path, not both: in a folder of yours,
 pulling and pushing are yours, with git.

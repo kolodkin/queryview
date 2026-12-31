@@ -32,7 +32,8 @@ Scoped endpoints (dashboards, export/import, `/api/git/*`) accept an optional
 - A `remote` together with a `local_path` is a `400`.
   <!-- req: workspace, folder, remote or path -->
 - A `local_path` that is no existing directory, or that is inside a git work tree
-  below its top, is a `400`; one git refuses is a `400` with git's message.
+  below its top, is a `400`; one git refuses, or any path on a server without git, is a
+  `400` with the reason.
   <!-- req: workspace, folder, path, checked -->
 - A `local_path` another workspace uses is a `409`, with or without a trailing `/`.
   <!-- req: workspace, folder, path, once -->
