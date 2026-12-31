@@ -132,7 +132,7 @@ export function Switch({
       data-qv-chrome
       title={title}
       onClick={() => onChange(!on)}
-      className="pointer-events-auto flex items-center gap-2 font-medium text-slate-200"
+      className="flex items-center gap-2 font-medium text-slate-200"
     >
       <span
         className={`relative h-5 w-9 rounded-full border border-white/15 shadow-inner transition-colors ${
@@ -281,41 +281,43 @@ export function GraphView({
         data-picked={picked ?? undefined}
         className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop"
       />
-      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs">
+      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs *:pointer-events-auto">
         <button
           type="button"
           data-testid="qv-graph-fit"
           data-qv-chrome
           title="Fit the drawing into view"
           onClick={() => fit.current()}
-          className="glass-btn pointer-events-auto px-2 py-0.5 text-xs"
+          className="glass-btn px-2 py-0.5"
         >
           Fit
         </button>
         {kinds.length > 0 && (
-          <Switch
-            on={legend}
-            onChange={onLegend}
-            label="Legend"
-            title="Show the label of each color"
-            testid="qv-legend-toggle"
-          />
-        )}
-        {legend && kinds.length > 0 && (
-          <ul
-            data-testid="qv-graph-legend"
-            className="pointer-events-auto max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-xs text-slate-200"
-          >
-            {kinds.map((l) => (
-              <li key={l} className="flex items-center gap-1.5">
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ background: shadesOf(graph, l)[1] }}
-                />
-                {l}
-              </li>
-            ))}
-          </ul>
+          <>
+            <Switch
+              on={legend}
+              onChange={onLegend}
+              label="Legend"
+              title="Show the label of each color"
+              testid="qv-legend-toggle"
+            />
+            {legend && (
+              <ul
+                data-testid="qv-graph-legend"
+                className="max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-slate-200"
+              >
+                {kinds.map((l) => (
+                  <li key={l} className="flex items-center gap-1.5">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ background: shadesOf(graph, l)[1] }}
+                    />
+                    {l}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </div>
     </div>
