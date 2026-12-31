@@ -167,7 +167,7 @@ def _close(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def _locked() -> dict[str, Any]:
-    """connect() options that refuse DuckDB's logging and leave every other option
+    """connect() options that keep DuckDB's log in memory and leave every other option
     settable: a log file it may not open makes DuckDB abort the process on close.
     See docs/specs/scripts.md, "DuckDB logging"."""
     con = duckdb.connect(":memory:")
@@ -175,7 +175,7 @@ def _locked() -> dict[str, Any]:
         names = {n for (n,) in con.execute("SELECT name FROM duckdb_settings()").fetchall()}
     finally:
         con.close()
-    names -= {"enable_logging", "lock_configuration", "allowed_configs"}  # DuckDB refuses the last two here
+    names -= {"logging_sink", "lock_configuration", "allowed_configs"}  # DuckDB refuses the last two here
     return {"allowed_configs": f"[{','.join(sorted(names))}]", "lock_configuration": "true"}
 
 

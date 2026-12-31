@@ -472,22 +472,25 @@ def test_a_script_on_a_limited_folder_cannot_lift_the_limit_and_writes_only_insi
 
 # req: scripts, files, no reach, logging
 @pytest.mark.parametrize("kind", ["file", "memory", "folder"])
-def test_a_script_cannot_turn_logging_on_but_can_still_set_options(limited, duck_path, tmp_path, kind):
+def test_a_script_logs_in_memory_only_and_can_still_set_options(limited, duck_path, tmp_path, kind):
     # Logging to a file it may not open makes DuckDB abort the process on close.
     path, db = {"file": (duck_path, None), "memory": (":memory:", None), "folder": (str(limited), ".")}[kind]
     d, cfg = DuckDBDriver(), DuckConfig(path)
     for sql in (
         f"SELECT * FROM enable_logging(storage='file', storage_path='{tmp_path}/log')",
         f"CALL enable_logging(storage='file', storage_path='{tmp_path}/log')",
-        "SET enable_logging = true",
+        "SET logging_sink = 'stdout'",
         "SET lock_configuration = false",
-        "SET allowed_configs = ['enable_logging']",
+        "SET allowed_configs = ['logging_sink']",
     ):
         (r,) = _run(d.execute_script(cfg, sql, db))
         assert not r.ok and "locked" in r.message, sql
     results = _run(d.execute_script(cfg, "SET threads = 2; SELECT current_setting('threads')", db))
     rows = results[-1].rows
     assert rows is not None and rows.data == [[2]]
+    script = "SET enable_logging = true; SELECT 42; SELECT message FROM duckdb_logs"
+    rows = _run(d.execute_script(cfg, script, db))[-1].rows
+    assert rows is not None and any("SELECT 42" in message for (message,) in rows.data)
 
 
 # req: connect, read only, refused, explain
