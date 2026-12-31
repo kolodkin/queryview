@@ -108,6 +108,7 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, clear
 // req: graph, zoom, fit
 // req: graph, legend
+// req: graph, legend, toggle
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvPerson").click();
@@ -132,8 +133,19 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await page.unroute("**/api/db/query", slow);
   await expect(graph).toHaveAttribute("data-edges", "2");
   await expect(page.getByTestId("qv-details")).toContainText("Ada");
-  await expect(page.getByTestId("qv-graph-legend").locator("li")).toHaveText(["QvCompany", "QvPerson"]);
+  const [legend, legendSwitch] = [page.getByTestId("qv-graph-legend"), page.getByTestId("qv-legend-toggle")];
+  await expect(legend.locator("li")).toHaveText(["QvCompany", "QvPerson"]);
+  await expect(legendSwitch).toHaveAttribute("aria-checked", "true");
   await shot("neo4j explorer: Ada's neighbourhood");
+  await legendSwitch.click();
+  await expect(legend).toHaveCount(0);
+  // It stays hidden after a change of view.
+  await page.getByTestId("qv-view-graph").click();
+  await expect(legendSwitch).toHaveAttribute("aria-checked", "false");
+  await expect(legend).toHaveCount(0);
+  await page.getByTestId("qv-view-both").click();
+  await legendSwitch.click();
+  await expect(legend).toBeVisible();
 
   // Fit brings a zoomed drawing back to where it was placed.
   const zoom = async () => Number(await graph.getAttribute("data-zoom"));
@@ -144,13 +156,14 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await page.getByTestId("qv-graph-fit").click();
   await expect.poll(zoom).toBeCloseTo(placed, 2);
 
-  // Clicking Ben adds his: Chloe and the KNOWS between them.
+  // Clicking Ben adds his, with the switch off: Chloe and the KNOWS between them.
   await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ben'}) RETURN elementId(p)");
   await expect(graph).toHaveAttribute("data-nodes", "4");
   await expect(graph).toHaveAttribute("data-edges", "4");
 
-  // With Aggregate on, picking another row adds that node's: Chloe brings Blue Harbor.
+  // With Keep picked rows on, picking another row adds that node's: Chloe brings Blue Harbor.
   const aggregate = page.getByTestId("qv-aggregate");
+  await expect(aggregate).toHaveText("Keep picked rows");
   await expect(aggregate).toHaveAttribute("aria-checked", "false");
   await aggregate.click();
   await expect(aggregate).toHaveAttribute("aria-checked", "true");
@@ -655,9 +668,12 @@ test("a snapshot keeps the graph as an image", async ({ neo4jPage: page, baseURL
   await expect(drawn.locator("img").first()).toBeVisible();
   await expect(drawn.locator("canvas")).toHaveCount(0);
   expect((await drawn.boundingBox())!.height).toBeGreaterThan(200);
-  // The toggle and the chips are controls; what was picked stays.
+  // The toggles, Fit and the chips are controls; the legend and what was picked stay.
   await expect(still.getByTestId("qv-view-graph")).toBeHidden();
   await expect(still.getByTestId("qv-chips")).toBeHidden();
+  await expect(still.getByTestId("qv-graph-fit")).toBeHidden();
+  await expect(still.getByTestId("qv-legend-toggle")).toBeHidden();
+  await expect(still.getByTestId("qv-graph-legend")).toBeVisible();
   await expect(still.getByTestId("qv-details")).toContainText("Ada");
   await context.close();
 });
