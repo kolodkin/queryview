@@ -18,6 +18,8 @@ version, anything else the patch version.
 
 - Explorer graph: the **Aggregate** switch is now **Keep picked rows**, since it
   affects table picks only; clicking a drawn node always adds to the drawing.
+- Graph: scrolling zooms only after you click the graph; until then it scrolls
+  the page. See [graph.md](./docs/user_guide/graph.md#graph-results).
 
 ### Removed
 

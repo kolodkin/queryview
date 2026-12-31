@@ -42,8 +42,10 @@ same nodes and relationships as a graph, as a table, or as both side by side:
   <!-- req: graph, view, stand-in -->
 - Drag a node to move it. <!-- req: graph, view, move -->
 - Drag the background to pan the graph. <!-- req: graph, view, pan -->
-- Scroll over the graph to zoom (see [Zoom and fit](#zoom-and-fit)).
+- Click the graph, then scroll over it to zoom (see [Zoom and fit](#zoom-and-fit)).
   <!-- req: graph, view, scroll -->
+- Scrolling over a graph you have not clicked, or after a click elsewhere, scrolls the
+  page. <!-- req: graph, view, unfocused -->
 - A widget in a hidden part of the page draws its graph when it is shown.
   <!-- req: graph, view, hidden -->
 - A [snapshot](./dashboard.md#snapshot) keeps the graph as an image, with what was

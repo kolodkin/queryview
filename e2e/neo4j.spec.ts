@@ -150,7 +150,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   // Fit brings a zoomed drawing back to where it was placed.
   const zoom = async () => Number(await graph.getAttribute("data-zoom"));
   const placed = await zoom();
-  await graph.hover();
+  await graph.click({ position: { x: 3, y: 3 } }); // scrolling zooms a focused graph only
   await page.mouse.wheel(0, -800);
   await expect.poll(zoom).toBeGreaterThan(placed);
   await page.getByTestId("qv-graph-fit").click();
@@ -560,6 +560,7 @@ test("a large page draws 300 nodes, and a click travels", async ({ neo4jPage: pa
 // req: graph, view, move
 // req: graph, view, pan
 // req: graph, view, scroll
+// req: graph, view, unfocused
 test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openGraph(page, "MATCH (p:QvPerson) RETURN p"); // no relationships to click by mistake
   const graph = frame.getByTestId("qv-graph");
@@ -580,6 +581,20 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
     await graph.click({ position: { x: 3, y: box.height - 5 } });
     await expect(details).toHaveCount(0);
   };
+
+  // Scrolling an unfocused graph is left to the page: no zoom, default not prevented.
+  const scrollsPage = async () => {
+    const zoom = await graph.getAttribute("data-zoom");
+    await graph.hover({ position: { x: 3, y: 3 } });
+    const prevented = graph.evaluate(
+      () => new Promise((r) => window.addEventListener("wheel", (e) => setTimeout(() => r(e.defaultPrevented)), { capture: true, once: true })),
+    );
+    await graph.evaluate(() => {}); // the listener is on
+    await page.mouse.wheel(0, -300);
+    expect(await prevented).toBe(false);
+    await expect(graph).toHaveAttribute("data-zoom", zoom!);
+  };
+  await scrollsPage(); // not clicked yet
 
   await drag(x, y); // the node
   await clear();
@@ -603,6 +618,10 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
     await graph.click({ position: { x, y: y - 24 } });
     await expect(details).toContainText("Ada", { timeout: 500 });
   }).toPass();
+
+  // Clicking outside the widget's frame takes the focus away.
+  await page.getByTestId("dashboard-view").click({ position: { x: 3, y: 3 } });
+  await scrollsPage();
 });
 
 // req: graph, view, hidden
