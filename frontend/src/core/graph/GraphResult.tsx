@@ -8,7 +8,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { ResultsTable } from '../results/ResultsTable'
 import { columnNames, type QueryRows } from '../results/rows'
-import { GraphDetails, GraphView } from './GraphView'
+import { GraphDetails, GraphView, Switch } from './GraphView'
 import { extractGraph, type ElementTable, type Graph } from './graphData'
 import { chips, chipTables, GRAPH_CAP, openingChip, travel, travelNote, type Chip } from './travel'
 
@@ -159,6 +159,8 @@ export function GraphResult({
   const [picked, setPicked] = useState<Picked | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Expanded | null>(null)
+  // Held here, not in GraphView, which a change of view mounts anew.
+  const [legend, setLegend] = useState(true)
   const pickedId = picked && picked.graph === graph ? picked.id : null
   const clicked = expanded && expanded.graph === graph ? expanded.ids : NONE
 
@@ -223,7 +225,13 @@ export function GraphResult({
           {around.loading ? 'Loading…' : 'Pick a row to draw its node and relationships.'}
         </p>
       ) : (
-        <GraphView graph={around?.graph ?? drawn} picked={pickedId} onPick={pickDrawn} />
+        <GraphView
+          graph={around?.graph ?? drawn}
+          picked={pickedId}
+          onPick={pickDrawn}
+          legend={legend}
+          onLegend={setLegend}
+        />
       )}
       {note && (
         <p
@@ -306,31 +314,16 @@ export function GraphPanel({
   if (!graph) return children
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-2 text-sm">
         <ViewButtons views={PAGE_VIEWS} view={view} onChange={setView} />
         {around && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={aggregate}
-            data-testid="qv-aggregate"
+          <Switch
+            on={aggregate}
+            onChange={setAggregate}
+            label="Keep picked rows"
             title="On: picking a table row adds to the drawing. Off: it replaces the drawing. Clicking a node always adds."
-            onClick={() => setAggregate(!aggregate)}
-            className="flex items-center gap-2 text-sm font-medium text-slate-200"
-          >
-            <span
-              className={`relative h-5 w-9 rounded-full border border-white/15 shadow-inner transition-colors ${
-                aggregate ? 'bg-[var(--qv-accent)]' : 'bg-white/10'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                  aggregate ? 'translate-x-4' : ''
-                }`}
-              />
-            </span>
-            Keep picked rows
-          </button>
+            testid="qv-aggregate"
+          />
         )}
       </span>
       <GraphResult

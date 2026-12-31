@@ -80,6 +80,10 @@ A legend under **Fit**, at the graph's top right, names the label of each color.
 Past eight labels the colors repeat; a node with no label is grey.
 <!-- req: graph, legend -->
 
+**Legend**, a switch above it and on by default, hides and shows the legend; its
+setting lasts between **Table**, **Graph** and **Side by side**.
+<!-- req: graph, legend, toggle -->
+
 ## Zoom and fit
 
 - **Fit**, at the graph's top right, brings the whole drawing back into view, never
