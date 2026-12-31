@@ -39,6 +39,10 @@ test, load the project `vmodel` skill and the `devpowers:vmodel` skill it extend
 it proves, and says which layer a test belongs in, where it lives, and which
 fixtures to reuse.
 
+Don't run a full suite (backend, frontend or browser) locally: run lint, types
+and the test files your change touches, push, and wait for CI to run the rest.
+This overrides the full runs in the `vmodel` skill's "Go up" step.
+
 # Conventions
 
 ## Docs

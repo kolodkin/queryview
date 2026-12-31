@@ -22,6 +22,7 @@ import {
   queriesToRun,
   frameStatus,
   withKeptText,
+  withoutFailed,
   withoutUnchangedWorkspace,
   type DashboardResults,
   type FederatedConnection,
@@ -35,8 +36,10 @@ import ExportImportControls from './controls/ExportImportControls'
 import GitSyncControls from './controls/GitSyncControls'
 import { apiFetch, postJson } from './api'
 import { CopyName } from './controls/CopyName'
+import { SaveButton } from './controls/SaveButton'
 import DashboardSqlPanel from './DashboardSqlPanel'
-import { announceGitSync, gitStatus, onGitSync } from './gitsync'
+import { announceGitSync, onGitSync } from './gitsync'
+import { useUncommitted } from './useUncommitted'
 import { activeWorkspace, patchView, viewState } from './session'
 import { queryViewHtml, sharedPost } from './widgetHost'
 import { fetchConnections } from './savedConnections'
@@ -52,7 +55,7 @@ export type DashboardPush = {
   params?: unknown[]
 }
 
-type DashboardSummary = { name: string; updated_at: number; commit_sha: string | null }
+type DashboardSummary = { name: string; updated_at: number; error: string | null }
 
 // Not connected / no database: say what to do, not what went wrong.
 function runError(data: { reason?: string; message?: string }): string {
@@ -124,10 +127,11 @@ const VIEW = 'dashboard'
 // The draft the session remembers, when the page opens without a dashboard.
 function restoredDraft(params: URLSearchParams): DashboardPush | null {
   if (params.has('name') || params.has('new')) return null
-  const d = viewState(VIEW).draft as { html?: unknown; queries?: unknown } | null | undefined
+  const d = viewState(VIEW).draft as
+    { html?: unknown; queries?: unknown; params?: unknown } | null | undefined
   if (!d || typeof d.html !== 'string' || !d.queries || typeof d.queries !== 'object') return null
   const queries = upgradeQueries(d.queries as Record<string, QueryEntry>)
-  return { name: '', html: d.html, queries, params: [] }
+  return { name: '', html: d.html, queries, params: Array.isArray(d.params) ? d.params : [] }
 }
 
 // A query a <qv-select-view> names is the widget's alone: it runs per widget,
@@ -172,11 +176,12 @@ function DashboardView({
   const name = searchParams.get('name') ?? ''
 
   const [dashboards, setDashboards] = useState<DashboardSummary[]>([])
-  // With a remote, a dashboard no commit holds is marked in the picker (docs/user_guide/gitsync.md#back-up-and-restore-from-the-app).
-  const [gitOn, setGitOn] = useState(false)
-  useEffect(() => {
-    void gitStatus(activeWorkspace()).then(setGitOn)
-  }, [])
+  // In a repo, a dashboard whose files no commit holds is marked in the picker
+  // (docs/user_guide/gitsync.md#restore).
+  const uncommitted = useUncommitted('dashboard')
+  // The files' content as each dashboard was last loaded or saved here: sent
+  // with a Save, which is refused when they changed on disk since.
+  const revs = useRef<Record<string, string | undefined>>({})
   // Captured locally so consuming the shell push doesn't re-trigger resolve.
   const [localPush, setLocalPush] = useState<DashboardPush | null>(() =>
     restoredDraft(searchParams),
@@ -238,8 +243,12 @@ function DashboardView({
   }
 
   // One Save / Rename / Delete request: errors go to the banner; on success
-  // the dropdown refreshes (and the git badge, when it committed), then `done`.
-  async function runAction(request: () => Promise<Response>, failure: string, done: () => void) {
+  // the dropdown and the git marks refresh, then `done`.
+  async function runAction(
+    request: () => Promise<Response>,
+    failure: string,
+    done: (data: { rev?: string }) => void,
+  ) {
     setSaving(true)
     setError(null)
     try {
@@ -249,9 +258,9 @@ function DashboardView({
         setError(data.message ?? failure)
         return
       }
-      if (data.committed) announceGitSync()
+      announceGitSync()
       await loadDashboards()
-      done()
+      done(data)
     } catch {
       setError(failure)
     } finally {
@@ -276,9 +285,11 @@ function DashboardView({
         html: active.html,
         queries: active.queries,
         params: active.params ?? [],
+        rev: active.name ? revs.current[active.name] : undefined,
         workspace: activeWorkspace(),
       })
-    await runAction(request, 'Failed to save dashboard.', () => {
+    await runAction(request, 'Failed to save dashboard.', (data) => {
+      revs.current[saveAs] = data.rev
       if (active.name) {
         savedRef.current = active
         return
@@ -306,6 +317,7 @@ function DashboardView({
         workspace: activeWorkspace(),
       })
     await runAction(request, 'Failed to rename dashboard.', () => {
+      revs.current[newName] = revs.current[active.name]
       const renamed = { ...active, name: newName }
       if (editedRef.current) editedRef.current = renamed
       else savedRef.current = renamed
@@ -334,7 +346,7 @@ function DashboardView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
-  // A git sync may have imported dashboards from the repo.
+  // A sync may have brought dashboards in.
   useEffect(() => onGitSync(() => void loadDashboards()), [])
 
   // Load the dropdown list; refresh on each push so a new dashboard appears.
@@ -377,10 +389,13 @@ function DashboardView({
           `/api/dashboards/${encodeURIComponent(name)}?workspace=${encodeURIComponent(activeWorkspace())}`,
         )
         if (!res.ok) {
-          if (!cancelled) setError(`Dashboard “${name}” not found.`)
+          const why = res.status === 422 ? (await res.json()).message : 'not found'
+          if (!cancelled) setError(`Dashboard “${name}”: ${why}.`)
           return null
         }
-        savedRef.current = (await res.json()) as DashboardPush
+        const loaded = (await res.json()) as DashboardPush & { rev?: string }
+        revs.current[name] = loaded.rev
+        savedRef.current = loaded
         return savedRef.current
       } catch {
         if (!cancelled) setError('Failed to load dashboard.')
@@ -465,33 +480,31 @@ function DashboardView({
   ): Promise<Record<string, unknown> | null> {
     // Fresh selections, with any text the page left out; else the current ones.
     const resolved = resolvedRef.current
-    const only = queriesToRun(limitTo, resolved)
     const sent = withoutUnchangedWorkspace(
       values ? withKeptText(values, resolved) : valuesOf(resolved),
       resolved,
     )
     const executed = executedRef.current
+    const only = queriesToRun(limitTo, resolved, isFederated(executed, dash.params))
     const queries = only ? Object.fromEntries(only.map((n) => [n, executed[n]])) : executed
     const r = await runDashboard(withoutWidgetQueries(queries, dash.html), dash.params, sent)
     // The page was left or the dashboard switched meanwhile (its iframe is gone).
     if (frameRef.current !== frame) return null
-    // A partial run's reply covers only its queries: the pill keeps the last full one.
-    if (!only) report(executed, dash, r)
+    report(executed, dash, r)
     if (r.params) resolvedRef.current = r.params
-    // Replaced whole in the frame: keep what this run left alone, never a
-    // result of a query it ran that is now failed or skipped.
-    const status = frameStatus(r)
-    statusRef.current = only
-      ? { ...status, queryStatus: { ...statusRef.current.queryStatus, ...status.queryStatus } }
-      : status
-    if (!r.ok)
+    statusRef.current = frameStatus(r)
+    if (!r.ok) {
+      shownRef.current = withoutFailed(shownRef.current, statusRef.current.queryStatus)
       return {
         type: 'params-results',
         ok: false,
         message: r.message,
+        results: shownRef.current,
         params: r.params ?? [],
         ...statusRef.current,
       }
+    }
+    // Replaced whole in the frame: keep what this run left alone.
     const kept = only
       ? Object.fromEntries(Object.entries(shownRef.current).filter(([n]) => !only.includes(n)))
       : {}
@@ -520,7 +533,10 @@ function DashboardView({
     editedRef.current = next
     setActive(next)
     // Queued; written when the query popup is left (its edit lock flushes).
-    if (!next.name) patchView(VIEW, { draft: { html: next.html, queries: next.queries } })
+    if (!next.name) {
+      const { html, queries, params } = next
+      patchView(VIEW, { draft: { html, queries, params } })
+    }
   }
 
   // The query popup's connection drop-down.
@@ -646,7 +662,9 @@ function DashboardView({
       if (!query.trim()) return { ok: false, message: 'Enter a query.' }
       // A federated query pages on its own connection.
       const on =
-        typeof entry === 'string' ? {} : { connection: entry.connection, database: entry.database }
+        typeof entry === 'string'
+          ? {}
+          : { connection: entry.connection, database: entry.database, when: entry.when }
       const body = {
         query,
         ...on,
@@ -700,20 +718,18 @@ function DashboardView({
           {dashboards.map((d) => (
             <option key={d.name} value={d.name}>
               {d.name}
-              {gitOn && d.commit_sha === null ? ' · not in git' : ''}
+              {d.error ? ` · ${d.error}` : uncommitted(d.name) ? ' · not committed' : ''}
             </option>
           ))}
         </select>
         {active?.name && <CopyName name={active.name} testid="dashboard-copy" />}
-        <button
-          type="button"
-          data-testid="dashboard-save"
+        <SaveButton
+          testid="dashboard-save"
+          saving={saving}
+          saved={!!active && active === savedRef.current && !uncommitted(active.name)}
+          disabled={!active}
           onClick={() => void save()}
-          disabled={!active || saving || active === savedRef.current}
-          className="glass-btn min-w-[5rem] px-3 py-2 text-center text-sm font-medium"
-        >
-          {saving ? 'Saving…' : active && active === savedRef.current ? 'Saved' : 'Save'}
-        </button>
+        />
         <button
           type="button"
           data-testid="dashboard-rename"
@@ -745,7 +761,7 @@ function DashboardView({
           kind="dashboard"
           name={name}
           disabled={!name}
-          currentSha={dashboards.find((d) => d.name === name)?.commit_sha}
+          changed={uncommitted(name)}
           onRestored={() => {
             void loadDashboards()
             reopen(null)

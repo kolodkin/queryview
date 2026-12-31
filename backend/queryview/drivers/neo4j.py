@@ -1,7 +1,7 @@
-"""Neo4j driver (the official `neo4j` package, over Bolt). A short-lived
-connection per request; the picker lists the server's databases, the Explorer
+"""Neo4j driver (the official `neo4j` package, over Bolt). A session's driver
+is held between its requests (drivers/held.py); the picker lists the server's databases, the Explorer
 lists the selected one's node labels. Queries are Cypher; nodes, relationships
-and paths come back as plain JSON (docs/architecture/neo4j.md)."""
+and paths come back as plain JSON (docs/specs/neo4j.md)."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ from .base import (
     to_csv,
     to_json_value,
 )
+from .held import Held, connections
 
 
 @dataclass(frozen=True)
@@ -202,22 +203,34 @@ def status_text(counters: Any) -> str:
     return ", ".join(f"{n} {one if n == 1 else field.replace('_', ' ')}" for n, field, one in counts if n) or "OK"
 
 
+@dataclass(frozen=True)
+class _BoltHeld(Held):
+    """The driver is what a session holds: it has no access mode, and resets a
+    Bolt connection itself before the next Neo4j session uses it."""
+
+    config: Neo4jConfig
+    timeout: float
+
+    async def open(self) -> Any:
+        return AsyncGraphDatabase.driver(
+            f"bolt://{self.config.host}:{self.config.port}",
+            auth=(self.config.username, self.config.password) if self.config.username else None,
+            connection_timeout=self.timeout,
+            liveness_check_timeout=30,  # a held driver's connection idle this long is tested before use
+        )
+
+
 @asynccontextmanager
 async def _session(config: Neo4jConfig, database: str | None, write: bool = False):
     """A session on `database` (blank: the server's default), read-only unless
     `write`: the server then refuses writes and schema changes."""
-    driver = AsyncGraphDatabase.driver(
-        f"bolt://{config.host}:{config.port}",
-        auth=(config.username, config.password) if config.username else None,
-        connection_timeout=query_timeout.get(),
-    )
-    try:
-        async with driver.session(
+    async with (
+        connections.use(_BoltHeld(config, query_timeout.get())) as driver,
+        driver.session(
             database=database or None, default_access_mode=WRITE_ACCESS if write else READ_ACCESS
-        ) as session:
-            yield session
-    finally:
-        await driver.close()
+        ) as session,
+    ):
+        yield session
 
 
 def _query(text: str, timeout: float) -> Query:
@@ -286,8 +299,8 @@ class Neo4jDriver:
     async def list_tables(
         self, config: Neo4jConfig, database: str | None, union: bool = False, limit: int = DEFAULT_LIST_LIMIT
     ) -> TablesResult | Err:
-        # The "tables" are node labels. A label's count comes from Neo4j's count store: no scan.
-        # The counts go in batches of UNION ALL queries, not one round trip per label.
+        # The "tables" are node labels. `count(n)` stands alone in its WITH so it reads
+        # Neo4j's count store: beside `i` it is grouped, which scans every node.
         try:
             async with _session(config, database) as session:
                 _, labels = await _fetch(session, "CALL db.labels()", query_timeout.get())
@@ -295,7 +308,7 @@ class Neo4jDriver:
                 counts: dict[int, int] = {}
                 for start in range(0, len(names), _COUNT_BATCH):
                     cypher = " UNION ALL ".join(
-                        f"MATCH (n:{_quoted(name)}) RETURN {i} AS i, count(n) AS c"
+                        f"MATCH (n:{_quoted(name)}) WITH count(n) AS c RETURN {i} AS i, c"
                         for i, name in enumerate(names[start : start + _COUNT_BATCH], start)
                     )
                     _, rows = await _fetch(session, cypher, query_timeout.get())

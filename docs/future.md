@@ -22,9 +22,14 @@ no picker and lists only what `SHOW TABLES` returns.
 - **Driver scope.** A dashboard's SQL is written for one driver, yet every
   dashboard lists for every connection. An optional driver on the dashboard
   would hide it from sessions on another.
-- **Script-created widgets.** The widget bundle loads, and a widget's query is
-  kept out of the up-front run, only when the tag is written in the HTML: one
-  a script creates is not seen.
+- **One run per page.** A dashboard loads through one request for its params
+  and own queries, then one or more per table widget, and a widget's request
+  does not check the sent values against the params' options. One call would
+  run everything the page asks for, check the values, and return which params
+  each query uses, so a param change re-runs only what depends on it. It would
+  also cover the query of a widget a script creates, which today runs up front.
+- **Script-created widgets.** The widget bundle loads only when a `<qv-*>`
+  tag is written in the HTML: a widget a script creates never loads.
 - **Snapshots for agents.** An agent building a report from one or more
   dashboards needs their [snapshots](./user_guide/dashboard.md#snapshot) as files. The
   server would render them in a headless browser of its own (the same snapshot
@@ -33,20 +38,8 @@ no picker and lists only what `SHOW TABLES` returns.
   the server image, and which connection a session with no user behind it
   runs on. Asking a user's armed tab for its snapshot was considered and
   dropped: the HTML is too large to return inline, and it needs that tab open.
-- **Tabs that work in a snapshot.** A dashboard's own tabs switch by script,
-  so a snapshot freezes on the tab that was open. A built-in `<qv-tabs>`
-  that switches without script would work in the file; authors can get the
-  same today with radio inputs and `:checked`.
 
 ## Git sync
-
-- **Local vs git status.** Show, per dashboard on the dashboard page, how the
-  local copy stands against the repo: in sync, local changes, behind (the
-  repo's copy changed since they last agreed) or conflict. The
-  [merge-in](./user_guide/gitsync.md#merge-in) already tracks this per entity.
-- **No Save while behind.** Today a Save pushes the local copy over a newer
-  one in the repo. Refuse Save when the dashboard is behind, until the user
-  takes the repo's copy with **Restore**.
 
 - **Format version in committed files.** Stamp each committed item (a
   dashboard folder, a hook, an export document) with the format version that
@@ -57,8 +50,6 @@ no picker and lists only what `SHOW TABLES` returns.
 
 Out of scope by design, not planned yet.
 
-- **Multi-user git sync.** Git sync assumes a single user syncs each
-  workspace; multi-user sync needs git pulling or a webhook first.
 - **MariaDB.** The MySQL driver targets MySQL only. MariaDB speaks the same
   protocol but lacks `max_execution_time` (it has `max_statement_time`, in
   seconds), so the MySQL driver's connect step fails there. Support would set

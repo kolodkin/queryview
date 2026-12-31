@@ -26,6 +26,12 @@ it('editing the text keeps the connection and database', () => {
 it('picking a connection keeps the database only for the same one', () => {
   expect(withConnection(orders, 'warehouse')).toEqual(orders)
   expect(withConnection(orders, 'other')).toEqual({ connection: 'other', query: 'SELECT 1' })
+  const rules = { on_error: 'report' as const, when: { param: 'tenants', has_line: 'northwind' } }
+  expect(withConnection({ ...orders, ...rules }, 'other')).toEqual({
+    connection: 'other',
+    query: 'SELECT 1',
+    ...rules,
+  })
 })
 it('switches a whole dashboard between the two kinds', () => {
   const params = [

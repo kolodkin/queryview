@@ -23,6 +23,8 @@ from .connect import (
     _lock_hash_of,
     _resolve,
     _session_conn,
+    _SessionState,
+    _unlocked_session,
     add_session_connection,
     agent_connections_for,
     execute_script_at,
@@ -37,9 +39,11 @@ from .connect import (
 )
 from .dashboard_entries import Entry
 from .dashboard_params import parse_params
-from .dashboards import _dashboard_event, get_dashboard
+from .dashboards import DASHBOARD_FILES, _dashboard_event, dashboard_exists, dashboard_from_files
 from .drivers import DRIVERS
-from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, agent_file_paths, in_agent_paths, is_inside
+from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, DriverConfig, agent_file_paths, in_agent_paths, is_inside
+from .errors import StatusError
+from .itemfiles import ItemError
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
 
@@ -172,7 +176,7 @@ async def push_script(session_id: str, script: str, run: bool = False) -> dict[s
     """
     # Otherwise the push would wait in the browser and replay (run included)
     # whenever the user next opens Scripts.
-    s, err = await _gated_session(session_id)
+    s, err = await _agent_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
     ok, message = remote.push(session_id, {"type": "script", "script": script, "run": run})
@@ -193,8 +197,9 @@ async def session_info(session_id: str) -> dict[str, Any]:
         session_id: The session id shown in the QueryView popover.
 
     Returns {"ok": True, "connected", "connection", "type", "scope",
-    "created_by", "locked", "read_only", "database", "databases", "workspace",
-    "tables": [{name, ...}]}; a disconnected session
+    "created_by", "locked", "read_only", "reachable", "database", "databases", "workspace",
+    "tables": [{name, ...}]}; one with "reachable": False (see list_connections)
+    refuses every query and push, and names no database or table; a disconnected session
     has "connected": False and no connection fields; "tables" is empty until a
     database is selected. A session on a locked connection, which the agent may
     not query at all, returns only {"ok", "connected", "locked": True,
@@ -210,6 +215,12 @@ async def session_info(session_id: str) -> dict[str, Any]:
     elif info["connected"]:
         info["connection"] = info.pop("name")
         info["read_only"] = await _read_only(session_id, info["connection"])
+        found = await _resolve(session_id, info["connection"])
+        info["reachable"] = not _out_of_reach(info["type"], found)
+        if not info["reachable"]:  # its schema stays with the user, as list_databases keeps it
+            kept = ("ok", "workspace", "connected", "connection", "type", "scope", "created_by", "locked", "read_only")
+            info = {k: info[k] for k in kept} | {"reachable": False, "database": None, "databases": [], "tables": []}
+            return _with_url(session_id, info)
         listed = await list_tables(session_id)  # not ok until a database is picked
         tables: list[dict[str, Any]] = listed.get("tables") or []
         # The browse SELECT is for the Explorer UI; the agent writes its own SQL.
@@ -221,7 +232,8 @@ async def session_info(session_id: str) -> dict[str, Any]:
 async def list_connections(session_id: str) -> dict[str, Any]:
     """List the connections a session can use: its session connections (memory
     only; the user's are this session's only, yours every session's) and the saved ones, each tagged with "scope"
-    ("session" | "saved"), "created_by" ("agent" | "user") and "active".
+    ("session" | "saved"), "created_by" ("agent" | "user" | "env", the last
+    one set by the operator's environment and not removable) and "active".
     Locked saved connections are left out, even while a tab has one unlocked.
 
     You may open tabs on and query each one with "reachable": true. A DuckDB or
@@ -289,7 +301,7 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
 _AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j", "graphql")
 _FILE_DRIVERS = ("duckdb", "sqlite")
 _FILE_KINDS = f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB and SQLite files inside AGENT_FILE_PATHS"
-_FILE_REFUSED = f"the agent may switch only to {_FILE_KINDS}"
+_FILE_REFUSED = f"the agent may use only {_FILE_KINDS}"
 
 
 @mcp.tool()
@@ -351,6 +363,15 @@ async def _open_on(sid: str, connection: str, database: str | None) -> str | Non
     return None if r["ok"] else r["message"]
 
 
+async def _agent_session(session_id: str) -> tuple[_SessionState | None, dict[str, Any] | None]:
+    """`_gated_session` held to the agent's files: arming a session on a file
+    outside them hands the agent nothing."""
+    s, err = await _gated_session(session_id)
+    if s is not None and _out_of_reach(s.type, (s.type, s.config)):
+        return None, {"ok": False, "message": _FILE_REFUSED}
+    return s, err
+
+
 async def _target(
     session_id: str, connection: str | None, database: str | None
 ) -> dashboard_queries.Target | dict[str, Any]:
@@ -359,7 +380,7 @@ async def _target(
     entry's lookup, so the agent's connection rules hold; `database` alone stays
     on the session's connection). A failed reply when refused."""
     if connection is None and database is None:
-        s, err = await _gated_session(session_id)
+        s, err = await _agent_session(session_id)
         return err if s is None else dashboard_queries.Target(DRIVERS[s.type], s.config, s.database)  # type: ignore[return-value]
     rec = await sessions.get_session_rec(session_id) if session_id else None
     if rec is None:
@@ -395,6 +416,11 @@ async def _file_refused(session_id: str, listed: dict[str, Any]) -> bool:
     return listed["type"] not in _AGENT_DRIVERS and _out_of_reach(
         listed["type"], await _resolve(session_id, listed["name"])
     )
+
+
+def _hook_refusal(type: str, config: DriverConfig) -> str | None:
+    """The agent's file rule, for a query() in a hook script it runs."""
+    return _FILE_REFUSED if _out_of_reach(type, (type, config)) else None
 
 
 async def _read_only(session_id: str, name: str) -> bool:
@@ -453,7 +479,7 @@ async def open_explorer(session_id: str, table: str | None = None) -> dict[str, 
         session_id: The session id shown in the QueryView popover, or a new_* tool's.
         table: Optional table name as session_info's "tables" lists it.
     """
-    s, err = await _gated_session(session_id)
+    s, err = await _agent_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
     if table is not None:
@@ -482,7 +508,7 @@ async def list_dashboards(session_id: str | None = None) -> dict[str, Any]:
     """List the saved dashboards (names + metadata, no HTML/queries payload).
 
     Use this to discover dashboard names — e.g. to pick a `name` for
-    git_history/git_restore with kind="dashboard", or to edit one
+    git_history with kind="dashboard", or to edit one
     with push_dashboard.
 
     Args:
@@ -538,6 +564,8 @@ async def push_dashboard(
     a param). A query a `<qv-select-view>` names is not in `window.queries`.
     Any element with `data-qv-query="name"` (and optional `data-qv-column`)
     shows row 1 of that column as text and follows re-runs.
+    `<qv-coverage value total>` (or `query` / `value-column` / `total-column`)
+    draws a coverage bar with its percentage.
 
     Args:
         session_id: The session id shown in the QueryView popover.
@@ -562,7 +590,7 @@ async def push_dashboard(
             return _push_failed("pass either `html` and `queries`, or `dir`")
         try:
             d = await asyncio.to_thread(_read_dashboard_dir, dir)
-        except (ValueError, gitsync.GitSyncError) as e:
+        except ValueError as e:
             return _push_failed(str(e))
         html, queries = d["html"], d["queries"]
         params = d["params"] if params is None else params
@@ -577,9 +605,13 @@ async def push_dashboard(
         return _push_failed(str(e))
     if not federated and rec.connection_name is None:
         return _push_failed("not connected")
+    if not federated:
+        s, _ = await _unlocked_session(session_id)  # a locked one is refused by the push below
+        if s is not None and _out_of_reach(s.type, (s.type, s.config)):
+            return _push_failed(_FILE_REFUSED)
     if federated and (refusal := await _named_refusal(session_id, queries, params)):
         return _push_failed(refusal)
-    if name and await get_dashboard(name, (await _session_workspace_rec(session_id)).id) is None:
+    if name and not await dashboard_exists(name, (await _session_workspace_rec(session_id)).id):
         return _push_failed(_NEW_NAME.format(kind="dashboard", name=name))
     pushed, message = await push(session_id, _dashboard_event(name or "", html, dict(queries), params))
     return _with_url(
@@ -649,7 +681,7 @@ async def run_dashboard(
             return {"ok": False, "message": "pass either `queries`, or `dir`"}
         try:
             d = await asyncio.to_thread(_read_dashboard_dir, dir, False)
-        except (ValueError, gitsync.GitSyncError) as e:
+        except ValueError as e:
             return {"ok": False, "message": str(e)}
         queries = d["queries"]
         params = d["params"] if params is None else params
@@ -668,15 +700,18 @@ async def run_dashboard(
     except ValueError:
         named = None  # mixed: the run below refuses it
     on = None
-    if connection is not None or database is not None:
-        if named is not False:
-            return {"ok": False, "message": "`connection` / `database` are for a draft whose queries name none"}
+    picked = connection is not None or database is not None
+    if picked and named is not False:
+        return {"ok": False, "message": "`connection` / `database` are for a draft whose queries name none"}
+    if named is False:
         on = await _target(session_id, connection, database)
         if isinstance(on, dict):
-            return on
+            return {"ok": False, "message": on["message"]}
     elif named and await sessions.get_session_rec(session_id) is None:
         return {"ok": False, "message": "unknown session"}
     cleaned = dashboard_queries.clean_values(values, params)
+    if named is False and not picked:  # a run on the session takes its workspace's stored values
+        cleaned = await dashboard_queries.with_workspace_values(session_id, params, cleaned, False)
     try:
         async with asyncio.timeout(RUN_DASHBOARD_TIMEOUT_SECONDS):
             if on is not None:
@@ -687,15 +722,16 @@ async def run_dashboard(
                 )
     except TimeoutError:
         return {"ok": False, "message": f"dashboard run timed out after {RUN_DASHBOARD_TIMEOUT_SECONDS}s"}
-    federated = {k: r[k] for k in ("connections", "query_status") if k in r}
+    resolved = dashboard_queries.resolved_part(r)
     if not r["ok"]:
-        return {"ok": False, "message": r["message"], **dashboard_queries.resolved_part(r), **federated}
+        return {"ok": False, "message": r["message"], **resolved}
     return {
         "ok": True,
         # A federated run is on no one database, and names not a locked session's.
-        "database": on.database if on else None if federated else await sessions.database_of(session_id),
-        **{k: r[k] for k in ("results", "meta", "params")},
-        **federated,
+        "database": on.database if on else None if "connections" in r else await sessions.database_of(session_id),
+        "results": r["results"],
+        "meta": r["meta"],
+        **resolved,
     }
 
 
@@ -766,7 +802,10 @@ async def push_hook(
             return _hook_refused(str(e))
     saved: dict[str, Any] = {"script": None, "every": 600, "env": []}
     if name:
-        found = await hooks.get_hook(name, (await _session_workspace_rec(session_id)).id)
+        try:
+            found = await hooks.get_hook(name, (await _session_workspace_rec(session_id)).id)
+        except ItemError as e:
+            return _hook_refused(f"hook {name!r} is broken: {e}")
         if found is None:
             return _hook_refused(_NEW_NAME.format(kind="hook", name=name))
         saved = found
@@ -788,7 +827,8 @@ async def run_hook(
 ) -> dict[str, Any]:
     """Run a hook script once, as the Hooks page's **Run now** does, and return
     what `hook()` returned, or why it failed. Nothing is stored and nothing
-    reaches the browser.
+    reaches the browser. Unlike Run now, its query() is refused on a DuckDB or
+    SQLite file that is not reachable (see list_connections).
 
     Args:
         session_id: The session id shown in the QueryView popover.
@@ -811,7 +851,8 @@ async def run_hook(
     if why := hooks.hook_body_error(script, hooks.MIN_EVERY, env):
         return {"ok": False, "message": why}
     try:
-        return {"ok": True, "value": await hook_run.run_script(script, env, hook_run.make_host())}  # type: ignore[arg-type]  # checked above
+        host = hook_run.make_host(refusal=_hook_refusal)
+        return {"ok": True, "value": await hook_run.run_script(script, env, host)}  # type: ignore[arg-type]  # checked above
     except hook_run.HookError as e:
         return {"ok": False, "message": str(e)}
 
@@ -820,11 +861,11 @@ _DIR_FILE_MAX = 5_000_000  # bytes; far above any real dashboard
 
 
 def _read_dashboard_dir(path: str, html: bool = True) -> dict[str, Any]:
-    """A dashboard (name None when meta.yaml gives none) from a folder in the
-    git-sync layout; without `html`, dashboard.html is not read."""
-    files = tuple(f for f in gitsync.DASHBOARD_FILES if html or f != "dashboard.html")
+    """A dashboard, unnamed, from a folder laid out as a workspace's
+    dashboard folder; without `html`, dashboard.html is not read."""
+    files = tuple(f for f in DASHBOARD_FILES if html or f != "dashboard.html")
     texts = _read_dir(path, files, {"meta.yaml"})
-    return gitsync.dashboard_from_files({"dashboard.html": "", **texts})
+    return dashboard_from_files({"dashboard.html": "", **texts})
 
 
 def _read_dir(path: str, files: tuple[str, ...], optional: set[str]) -> dict[str, str]:
@@ -1006,15 +1047,6 @@ def _origin(ctx: Context | None) -> str:
     return f"{request.url.scheme}://{request.url.netloc}" if request is not None else ""
 
 
-async def _git_tool(coro) -> dict[str, Any]:
-    """Await a gitsync operation, mapping its result (or GitSyncError) to the
-    tool result — the one place the git-tool error contract lives."""
-    try:
-        return {"ok": True, **(await coro)}
-    except gitsync.GitSyncError as e:
-        return {"ok": False, "message": str(e)}
-
-
 @mcp.tool()
 async def git_history(
     kind: str,
@@ -1023,7 +1055,9 @@ async def git_history(
     limit: int = 10,
     session_id: str | None = None,
 ) -> dict[str, Any]:
-    """List an entity's backup revisions (commits touching it), newest first.
+    """List a dashboard's revisions (the commits touching it), newest first.
+
+    Works when the workspace's folder is a git repo.
 
     Args:
         kind: "dashboard" (the only kind).
@@ -1034,34 +1068,10 @@ async def git_history(
             session's workspace (default workspace otherwise).
 
     Returns {ok, revisions: [{sha, date, message}], has_more}; date is unix ms.
-    Pass a sha to git_restore's `ref` to restore that revision.
+    Read-only: the user restores a revision themselves, on the dashboard page.
     """
     ws = await _session_workspace_rec(session_id)
-    return await _git_tool(gitsync.history(ws, kind, name, before, limit))
-
-
-@mcp.tool()
-async def git_restore(
-    kind: str,
-    name: str,
-    ref: str | None = None,
-    session_id: str | None = None,
-) -> dict[str, Any]:
-    """Overwrite the local DB copy of one dashboard with a git revision.
-
-    Reads the entity's files at `ref` (default: the remote branch head) and
-    upserts them into the store. Git history is untouched — HEAD never moves;
-    the user's next Save simply commits on top.
-
-    Args:
-        kind: "dashboard" (the only kind).
-        name: The entity's name.
-        ref: A sha from git_history or a branch name, read as origin/<name>
-            (default: latest backup).
-        session_id: Optional armed-session id; the operation runs in that
-            session's workspace (default workspace otherwise).
-
-    Returns {ok, restored, sha} or {ok: False, message}.
-    """
-    ws = await _session_workspace_rec(session_id)
-    return await _git_tool(gitsync.restore(ws, kind, name, ref))
+    try:
+        return {"ok": True, **(await gitsync.history(ws, kind, name, before, limit))}
+    except StatusError as e:
+        return {"ok": False, "message": str(e)}

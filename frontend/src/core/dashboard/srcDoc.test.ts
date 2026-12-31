@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildSrcDoc, type QvTheme } from './srcDoc'
+import { buildSrcDoc, type QvTheme, withoutFailed } from './srcDoc'
 
 describe('buildSrcDoc', () => {
   test('exposes results and params before the HTML', () => {
@@ -42,6 +42,7 @@ describe('buildSrcDoc', () => {
     expect(doc).toContain("i.type === 'password'") // never written to the file
   })
 
+  // req: dashboard, run, queries, escaped
   test('escapes < in result data so it cannot close the prologue script', () => {
     const doc = buildSrcDoc('', { q: { s: ['</script><img onerror=x>'] } })
     expect(doc).not.toContain('</script><img')
@@ -61,6 +62,7 @@ describe('buildSrcDoc', () => {
     expect(buildSrcDoc('', {}, [], bad)).toMatch(/^<script>/)
   })
 
+  // req: dashboard, widget, only when used
   test('loads the widget bundle only for dashboards that use a tag', () => {
     expect(buildSrcDoc('<qv-param name="r"></qv-param>', {})).toContain(
       '<script defer src="/widgets.js"></script>',
@@ -68,6 +70,7 @@ describe('buildSrcDoc', () => {
     expect(buildSrcDoc('<canvas></canvas>', {})).not.toContain('widgets.js')
   })
 
+  // req: dashboard, status, queries, prologue
   test("exposes a federated run's statuses as window.queryStatus and window.connections", () => {
     const status = {
       queryStatus: { a: { status: 'skipped' as const } },
@@ -77,5 +80,19 @@ describe('buildSrcDoc', () => {
     expect(doc).toContain('window.queryStatus = {"a":{"status":"skipped"}};')
     expect(doc).toContain('window.connections = [{"name":"northwind","status":"skipped"}];')
     expect(buildSrcDoc('', {})).toContain('window.queryStatus = {};\nwindow.connections = [];')
+  })
+
+  test('a failed or skipped query keeps no earlier rows', () => {
+    const rows = { v: [1] }
+    const status = {
+      ok: { status: 'ok' as const },
+      down: { status: 'failed' as const },
+      off: { status: 'skipped' as const },
+    }
+    // `unread`: the run stopped before it, so what the page shows stays.
+    expect(withoutFailed({ ok: rows, down: rows, off: rows, unread: rows }, status)).toEqual({
+      ok: rows,
+      unread: rows,
+    })
   })
 })

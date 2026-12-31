@@ -8,7 +8,7 @@
 // stretching the grid. A value past the cap scrolls inside its own cell and gets
 // a button, at the cell's left edge, opening it in CellDataModal.
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 
 import { CellDataModal } from '../cells/CellDataModal'
 import { detectFormat } from '../cells/structured'
@@ -80,6 +80,7 @@ export function ResultsTable({
   className = 'flex-[1_1_12rem]',
   selectedRow,
   onRowClick,
+  rowMark,
 }: {
   columns: string[]
   rows: Cell[][]
@@ -96,6 +97,8 @@ export function ResultsTable({
   // Rows that can be picked, by click or Enter, and the one that is.
   selectedRow?: number
   onRowClick?: (row: number) => void
+  // A narrow column before the first: what marks row i, if anything.
+  rowMark?: (row: number) => ReactNode
 }) {
   const [open, setOpen] = useState<Opened | null>(null)
   return (
@@ -109,6 +112,7 @@ export function ResultsTable({
       <table className="min-w-full border-collapse text-left font-mono text-sm">
         <thead className="sticky top-0 bg-[rgba(16,20,36,0.62)] backdrop-blur-lg">
           <tr>
+            {rowMark && <td aria-hidden className="border-b border-white/10" />}
             {shownIdx.map((i) => (
               <th
                 key={i}
@@ -138,6 +142,9 @@ export function ResultsTable({
                 onRowClick ? 'cursor-pointer hover:bg-white/10' : ''
               }`}
             >
+              {rowMark && (
+                <td className="border-b border-white/5 pl-2 align-middle">{rowMark(i)}</td>
+              )}
               {shownIdx.map((j) => (
                 <BodyCell
                   key={j}

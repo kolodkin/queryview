@@ -29,7 +29,8 @@ import {
 } from "./fixtures";
 
 
-// req: user_guide/connect/add-connection
+// req: connect, add, form
+// req: connect, add, saved
 for (const c of CASES) {
   test(`a new connection is saved [${c.id}]`, async ({ page, seeds, baseURL }) => {
     const seed = await seeds[c.seed]();
@@ -54,7 +55,16 @@ for (const c of CASES) {
   });
 }
 
-// req: user_guide/connect/open-database
+// req: connect, open, pick
+// req: connect, open, ready
+// req: connect, open, again
+// req: connect, open, active
+// req: connect, open, switch
+// req: connect, open, back
+// req: connect, open, parameter
+// req: connect, add, back
+// req: session, remember, connection
+// req: app, landing, connected
 test("connect, pick a database, find it reconnected after a reload", async ({ page }) => {
   // loads the app and shows the heading
   await openConnect(page);
@@ -139,7 +149,10 @@ test("connect, pick a database, find it reconnected after a reload", async ({ pa
   await expect(page.getByTestId("connection-status")).toContainText("· system");
 });
 
-// req: user_guide/query/run-sql
+// req: query, run
+// req: query, paging, step
+// req: query, columns, pick
+// req: query, csv, page
 test("run SQL, pick columns, page and download CSV", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT id, name FROM items ORDER BY id");
@@ -175,7 +188,10 @@ test("run SQL, pick columns, page and download CSV", async ({ duckPage: page }) 
   expect(csv).not.toContain("alpha");
 });
 
-// req: user_guide/scripts/run-script
+// req: scripts, run, as written
+// req: scripts, errors, stop
+// req: scripts, errors, applied
+// req: scripts, errors, named
 test("a script runs its writes and stops at the first error", async ({ page, seeds }) => {
   const seed = await seeds.duckdb();
   const table = `qv_accept_${uid()}`;
@@ -207,7 +223,12 @@ test("a script runs its writes and stops at the first error", async ({ page, see
   }
 });
 
-// req: user_guide/explorer/browse-tables
+// req: explorer, tables, listed
+// req: explorer, tables, estimates
+// req: explorer, rows, open
+// req: explorer, rows, fields
+// req: explorer, rows, order
+// req: explorer, rows, pages
 for (const c of CASES) {
   test(`explorer browse, order, fields, paginate [${c.id}]`, async ({ page, seeds, shot }) => {
     await connect(page, c, await seeds[c.seed]());
@@ -272,7 +293,7 @@ for (const c of CASES) {
   });
 }
 
-// req: user_guide/dashboard/live-dashboard
+// req: dashboard, open, live
 test("a saved dashboard shows its data as it is now", async ({ page, seeds, baseURL }) => {
   await seeds.testDb();
   const table = `${chDb()}.live_${uid()}`;
@@ -297,11 +318,13 @@ test("a saved dashboard shows its data as it is now", async ({ page, seeds, base
   }
 });
 
-// req: user_guide/gitsync/workspace-git, user_guide/gitsync/restore-ui, user_guide/gitsync/not-in-git
+// req: gitsync, commit, dashboard
+// req: gitsync, restore, list
+// req: gitsync, restore, pick
+// req: gitsync, restore, current
+// req: gitsync, status, not committed
 test("git save and restore dashboard round trip", async ({ page, baseURL, seeds, shot }) => {
-  test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
-  // Unique per attempt: a CI retry shares the remote, which keeps the first
-  // attempt's commit.
+  test.skip(!(await gitConfigured(baseURL!)), "the default workspace is not a git repo on this stack");
   const name = `gs e2e ${uid(6)}`;
   const save = (v: number) =>
     api(`${baseURL}/api/dashboards`, {
@@ -311,7 +334,7 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   // Each Save is one commit; restore v1 from the revision list.
   expect((await save(1)).body.committed).toBe(true);
   await save(2);
-  // A YAML import overwrites the row outside git: the picker marks it until a restore.
+  // A YAML import writes the files and commits nothing: the picker marks the dashboard.
   const doc = `kind: dashboard\nname: ${name}\nhtml: <p>v3</p>\nqueries:\n  q: SELECT 3\n`;
   expect((await fetch(`${baseURL}/api/import`, { method: "POST", body: doc })).ok).toBe(true);
   // Connected, so the dashboard renders instead of asking for a database.
@@ -319,31 +342,37 @@ test("git save and restore dashboard round trip", async ({ page, baseURL, seeds,
   await page.goto(`/dashboard?name=${encodeURIComponent(name)}`);
   await expect(dashboardFrame(page).locator("body")).toContainText("v3");
   const option = page.getByTestId("dashboard-select").locator("option", { hasText: name });
-  await expect(option).toHaveText(`${name} · not in git`);
-  await shot("imported dashboard marked not in git");
+  await expect(option).toHaveText(`${name} · not committed`);
+  await shot("imported dashboard marked not committed");
   page.on("dialog", (d) => d.accept());
   await page.getByTestId("git-restore-toggle").click();
   const rows = page.getByTestId("git-revision-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`store dashboard ${name}`);
-  // No commit holds the imported copy, so no row is marked as the one you have.
+  // No commit holds the imported files, so no row is marked as the one you have.
   await expect(page.locator('[data-testid="git-revision-row"][aria-current]')).toHaveCount(0);
   await rows.last().getByTestId("git-revision-restore").click();
-  // The picker closes on a successful restore; only then check the store.
+  // The picker closes on a successful restore; only then check the files.
   await expect(page.getByTestId("git-revisions")).toBeHidden();
-  await expect(option).toHaveText(name);
   await expect(dashboardFrame(page).locator("body")).toContainText("v1");
-  await shot("restored dashboard no longer marked");
   const { body } = await api(`${baseURL}/api/dashboards/${encodeURIComponent(name)}`);
   expect(body.html).toContain("v1");
   expect(body.queries).toEqual({ q: "SELECT 1" });
-  // The list now marks the restored revision as the one you have.
+  // A restore commits nothing: the mark stays until the next Save.
+  await expect(option).toHaveText(`${name} · not committed`);
+  // Nothing was edited since the restore, yet Save is offered: it commits the files.
+  await page.getByTestId("dashboard-save").click();
+  await expect(option).toHaveText(name);
+  await shot("restored and saved dashboard no longer marked");
+  // The list now marks the newest revision as the one you have.
   await page.getByTestId("git-restore-toggle").click();
-  await expect(rows.last()).toHaveAttribute("aria-current", "true");
-  await expect(rows.first()).not.toHaveAttribute("aria-current");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toHaveAttribute("aria-current", "true");
+  await expect(rows.last()).not.toHaveAttribute("aria-current");
 });
 
-// req: user_guide/export_import/yaml-export-import, user_guide/export_import/ui
+// req: export, dashboard
+// req: export, dashboard, import
 test("dashboard export import round trip", async ({ page, baseURL, shot }, testInfo) => {
   // Download a dashboard as YAML from the UI, drift the stored copy, then
   // import the downloaded file back and verify it overwrote the drift.
@@ -374,7 +403,13 @@ test("dashboard export import round trip", async ({ page, baseURL, shot }, testI
   expect(body.queries).toEqual({ q: "SELECT 1" });
 });
 
-// req: user_guide/mcp/agent-drives, user_guide/mcp/arming, user_guide/mcp/toast, user_guide/scripts/agent-push, user_guide/query/edit-lock
+// req: scripts, agent, push
+// req: scripts, agent, typing
+// req: mcp, arm, prompt
+// req: mcp, arm, disarm
+// req: mcp, toast, gone
+// req: mcp, toast, held
+// req: mcp, toast, close
 test("mcp push_script fills and runs the scripts editor", async ({ page, context, seeds, baseURL, shot }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await connect(page, DUCK, await seeds.duckdb());
@@ -432,7 +467,9 @@ test("mcp push_script fills and runs the scripts editor", async ({ page, context
   expect(lost.ok).toBe(false);
 });
 
-// req: user_guide/dashboard/dashboard-many-connections, user_guide/dashboard_authoring/federated, user_guide/queryview/federated-pill
+// req: dashboard, federated, side by side
+// req: dashboard, federated, pill
+// req: dashboard, federated, leaving
 test("one dashboard shows ClickHouse and Postgres side by side", async ({ page, seeds, baseURL }) => {
   await connect(page, CH, await seeds.testDb());
   const pg = await savePostgresMarks(baseURL, seeds);
@@ -472,7 +509,10 @@ test("one dashboard shows ClickHouse and Postgres side by side", async ({ page, 
   }
 });
 
-// req: user_guide/hooks/write-hook, user_guide/hooks/hook-value
+// req: hooks, write, run now
+// req: hooks, write, save
+// req: hooks, schedule
+// req: hooks, value
 test("a hook written on the page reaches a dashboard", async ({ page, seeds, baseURL }) => {
   const name = `e2e_${uid(6)}`;
   await page.goto("/hooks");

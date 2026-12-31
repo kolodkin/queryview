@@ -23,6 +23,7 @@ from queryview.dashboards import (
 )
 from queryview.drivers.clickhouse import ChConfig
 from queryview.gitsync import save_and_push
+from queryview.itemfiles import ItemError
 from queryview.mcp_server import push_dashboard
 from queryview.workspaces import DEFAULT_WORKSPACE, resolve
 
@@ -78,7 +79,7 @@ def test_rename_dashboard_to_taken_name_raises(default_ws_id):
 
 
 def test_rename_missing_dashboard_raises(default_ws_id):
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(rename_dashboard(f"nope {uuid.uuid4().hex}", "x", workspace_id=default_ws_id))
 
 
@@ -87,7 +88,7 @@ def test_delete_dashboard(default_ws_id):
     _run(upsert_dashboard(name, "<p>o</p>", {}, workspace_id=default_ws_id))
     _run(delete_dashboard(name, workspace_id=default_ws_id))
     assert _run(get_dashboard(name, default_ws_id)) is None
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(delete_dashboard(name, workspace_id=default_ws_id))
 
 
@@ -97,20 +98,22 @@ def test_list_dashboards_orders_by_name_and_omits_payload(default_ws_id):
     names = [d["name"] for d in _run(list_dashboards(default_ws_id))]
     assert names.index("alpha") < names.index("zeta")
     row = next(d for d in _run(list_dashboards(default_ws_id)) if d["name"] == "alpha")
-    assert set(row) == {"name", "updated_at", "commit_sha"}
-    assert row["commit_sha"] is None
+    assert set(row) == {"name", "updated_at", "error"}
+    assert row["error"] is None
 
 
 def _default_ws():
     return _run(resolve(DEFAULT_WORKSPACE))
 
 
+# req: dashboard, save, api, routes
 def test_save_and_push_persists_without_session(default_ws_id):
     pushed, _, _ = _run(save_and_push(_default_ws(), "np", "<p></p>", {"q": "SELECT 1"}, None))
     assert pushed is False
     assert _run(get_dashboard("np", default_ws_id)) is not None
 
 
+# req: dashboard, save, api, push
 def test_save_and_push_delivers_to_registered_session(default_ws_id):
     rid = remote.register(uuid.uuid4().hex)
     try:
@@ -133,6 +136,8 @@ def _post_dash(client, name: str) -> None:
     assert client.post("/api/dashboards", json={"name": name, "html": "<p>x</p>", "queries": {}}).status_code == 200
 
 
+# req: dashboard, save, api, routes
+# req: dashboard, save, api, refused
 def test_dashboards_rename_route():
     client = TestClient(app)
     old, new, taken = (f"{p} {uuid.uuid4().hex}" for p in ("ren", "ren new", "ren taken"))
@@ -147,6 +152,7 @@ def test_dashboards_rename_route():
     assert client.post(f"/api/dashboards/{old}/rename", json={"new_name": "x"}).status_code == 404
 
 
+# req: dashboard, save, name, folder
 def test_save_and_rename_answer_a_name_the_repo_folder_cannot_hold():
     """The server refuses the name and says why: the UI shows `message` as is."""
     client = TestClient(app)
@@ -160,6 +166,8 @@ def test_save_and_rename_answer_a_name_the_repo_folder_cannot_hold():
     assert client.get("/api/dashboards/api other").status_code == 200
 
 
+# req: dashboard, save, api, routes
+# req: dashboard, save, api, refused
 def test_dashboards_delete_route():
     client = TestClient(app)
     name = f"del {uuid.uuid4().hex}"
@@ -176,6 +184,7 @@ def test_runqueries_requires_queries():
     assert client.post("/api/runqueries", json={"queries": {}}).status_code == 400
 
 
+# req: dashboard, run, failed, no session
 def test_runqueries_on_a_disconnected_session_is_409():
     """A dashboard runs on the viewing session's connection; with none there
     is nothing to run on, and the session (not the request) must change."""
@@ -185,6 +194,7 @@ def test_runqueries_on_a_disconnected_session_is_409():
     assert r.json()["ok"] is False and r.json()["reason"] == "no-session"
 
 
+# req: dashboard, run, failed, no session
 def test_runqueries_resolves_static_params_on_a_disconnected_session():
     """Nothing here touches a database, so the page still renders."""
     client = TestClient(app)
@@ -202,12 +212,14 @@ def test_runqueries_resolves_static_params_on_a_disconnected_session():
     assert client.post("/api/runqueries", json={"queries": {}, "params": sql}).status_code == 409
 
 
+# req: dashboard, save, api, refused
 def test_dashboards_upsert_requires_fields():
     client = TestClient(app)
     r = client.post("/api/dashboards", json={"name": "x"})  # no html
     assert r.status_code == 400
 
 
+# req: dashboard, save, api, routes
 def test_dashboards_upsert_persists_and_lists_and_gets():
     client = TestClient(app)
     r = client.post(
@@ -230,11 +242,13 @@ def test_dashboards_upsert_persists_and_lists_and_gets():
     assert got["queries"] == {"q": "SELECT 1"}
 
 
+# req: dashboard, save, api, refused
 def test_dashboards_get_missing_returns_404():
     client = TestClient(app)
     assert client.get("/api/dashboards/missing-one").status_code == 404
 
 
+# req: dashboard, save, api, push
 def test_dashboards_upsert_pushes_to_registered_session():
     rid = remote.register(uuid.uuid4().hex)
     try:
@@ -256,6 +270,9 @@ def test_dashboards_upsert_pushes_to_registered_session():
         remote.unregister(rid)
 
 
+# req: dashboard, agent, push, draft
+# req: dashboard, agent, name, draft
+# req: dashboard, agent, name, saved only
 def test_mcp_upsert_dashboard_pushes_draft_without_persisting(default_ws_id):
     _run(_save_active_connection("c", ChConfig("h", 8123, "u", "p"), "clickhouse"))
     rec = _run(sessions.create_session())
@@ -276,6 +293,9 @@ def test_mcp_upsert_dashboard_pushes_draft_without_persisting(default_ws_id):
         remote.unregister(rid)
 
 
+# req: dashboard, agent, folder, own files, read
+# req: dashboard, agent, folder, own files, refused
+# req: dashboard, agent, folder, params, inline
 def test_mcp_push_dashboard_reads_dir(tmp_path):
     _run(_save_active_connection("c-dir", ChConfig("h", 8123, "u", "p"), "clickhouse"))
     rec = _run(sessions.create_session())
@@ -318,6 +338,7 @@ def test_mcp_push_dashboard_reads_dir(tmp_path):
         remote.unregister(rid)
 
 
+# req: dashboard, save, api, workspace
 def test_dashboard_names_distinct_per_workspace(default_ws_id):
     from queryview.workspaces import create_workspace, resolve
 
@@ -334,6 +355,7 @@ def test_dashboard_names_distinct_per_workspace(default_ws_id):
     assert "iso d" in [d["name"] for d in _run(list_dashboards(other))]
 
 
+# req: dashboard, agent, list
 def test_mcp_list_dashboards_scopes_by_session_workspace(default_ws_id):
     from queryview.mcp_server import list_dashboards as mcp_list
     from queryview.workspaces import create_workspace, resolve
@@ -358,6 +380,7 @@ def test_mcp_list_dashboards_scopes_by_session_workspace(default_ws_id):
         remote.unregister(rec.id)
 
 
+# req: dashboard, save, api, routes
 def test_dashboards_with_a_slash_rename_and_delete():
     client = TestClient(app)
     name = f"ops/latency {uuid.uuid4().hex}"
@@ -372,6 +395,9 @@ def test_save_reports_no_commit_without_a_remote():
     assert r.json()["committed"] is False
 
 
+# req: dashboard, save, api, entries
+# req: dashboard, save, api, malformed
+# req: dashboard, save, api, mixed
 def test_dashboards_save_federated_entries():
     client = TestClient(app)
     name = f"fed-{uuid.uuid4().hex[:8]}"
@@ -383,7 +409,7 @@ def test_dashboards_save_federated_entries():
     assert (r.status_code, r.json()["message"]) == (400, MIXED)
 
 
-# req: architecture/storage/legacy-sql-keys
+# req: storage, upgrade, old keys, read
 def test_a_row_and_a_browser_body_with_the_old_keys_read_as_query(default_ws_id):
     old_entry = {"connection": "warehouse", "sql": "SELECT 1"}
     old_param = {"name": "region", "options_sql": "SELECT r", "connection": "warehouse"}
@@ -399,7 +425,9 @@ def test_a_row_and_a_browser_body_with_the_old_keys_read_as_query(default_ws_id)
     assert saved["queries"] == d["queries"] and saved["params"] == d["params"]
 
 
-# req: architecture/dashboards/skip-when-order
+# req: dashboard, save, api, entries
+# req: dashboard, save, api, mixed
+# req: dashboard, skip, undeclared, refused
 def test_save_keeps_a_when_and_refuses_one_naming_an_undeclared_param():
     client = TestClient(app)
     name = f"when {uuid.uuid4().hex}"
@@ -416,3 +444,59 @@ def test_save_keeps_a_when_and_refuses_one_naming_an_undeclared_param():
     assert client.post("/api/dashboards", json={**body, "params": params}).json()["ok"]
     assert client.get(f"/api/dashboards/{name}").json()["queries"] == {"q": entry}
     client.delete(f"/api/dashboards/{name}")
+
+
+# req: storage, folder, files
+def test_dashboard_is_files_in_the_folder(default_ws_id, clone_base):
+    _run(upsert_dashboard("Sales / EU", "<p>v1</p>", {"q": "SELECT 1"}, workspace_id=default_ws_id))
+    d = clone_base / str(default_ws_id) / "dashboards" / "Sales %2F EU"
+    assert (d / "dashboard.html").read_text() == "<p>v1</p>" and (d / "queries.yaml").exists()
+    assert not (d / "meta.yaml").exists()
+    (d / "dashboard.html").write_text("<p>v2</p>")
+    got = _run(get_dashboard("Sales / EU", default_ws_id)) or {}
+    assert got["html"] == "<p>v2</p>" and got["rev"] and "commit_sha" not in got
+
+
+# req: storage, folder, broken
+def test_broken_dashboard_is_listed_with_its_error(default_ws_id, clone_base):
+    d = clone_base / str(default_ws_id) / "dashboards" / "sales"
+    d.mkdir(parents=True)
+    (d / "dashboard.html").write_text("<p/>")
+    (d / "queries.yaml").write_text("<<<<<<< HEAD\nq: [")
+    row = _run(list_dashboards(default_ws_id))[0]
+    assert row["name"] == "sales" and "malformed dashboard file" in row["error"]
+    with pytest.raises(ItemError):
+        _run(get_dashboard("sales", default_ws_id))
+    (d / "queries.yaml").unlink()
+    assert "queries.yaml is missing" in _run(list_dashboards(default_ws_id))[0]["error"]
+
+
+# req: gitsync, layout, case twin, checked
+def test_dashboard_case_only_twin_refused(default_ws_id):
+    _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
+    with pytest.raises(ValueError, match="letter case"):
+        _run(upsert_dashboard("Sales", "<p/>", {}, workspace_id=default_ws_id))
+    _run(upsert_dashboard("a/b", "<p/>", {}, workspace_id=default_ws_id))
+    with pytest.raises(ValueError, match="'a/b' already exists"):  # the name as typed, not its folder's
+        _run(upsert_dashboard("A/b", "<p/>", {}, workspace_id=default_ws_id))
+
+
+# req: storage, folder, dashboard name
+def test_a_folder_named_by_hand_is_listed_with_the_name_it_needs(default_ws_id, clone_base):
+    folder = clone_base / str(default_ws_id) / "dashboards" / "ventas-año"
+    folder.mkdir(parents=True)
+    (folder / "dashboard.html").write_text("<p/>")
+    (folder / "queries.yaml").write_text("{}")
+    listed = [d for d in _run(list_dashboards(default_ws_id)) if d["name"] == "ventas-año"]
+    assert "ventas-a%C3%B1o" in listed[0]["error"]
+
+
+# req: storage, folder, name
+def test_an_empty_dashboard_name_reaches_nothing(default_ws_id, clone_base):
+    _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
+    assert _run(get_dashboard("", default_ws_id)) is None
+    with pytest.raises(ItemError, match="not found"):
+        _run(delete_dashboard("", workspace_id=default_ws_id))
+    with pytest.raises(ItemError, match="not found"):
+        _run(rename_dashboard("", "other", workspace_id=default_ws_id))
+    assert (clone_base / str(default_ws_id) / "dashboards" / "sales").is_dir()

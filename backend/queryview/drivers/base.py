@@ -4,6 +4,7 @@ backend/storage concerns here."""
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import datetime as dt
 import io
@@ -17,8 +18,11 @@ from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol, TypeAlias, runtime_checkable
+
+import httpx
 
 
 class Column(NamedTuple):
@@ -48,7 +52,7 @@ class Err(Result):
 @dataclass(frozen=True)
 class RowsResult(Result):
     rows: QueryRows
-    # A cursor-paged page (docs/architecture/graphql.md#cursor): the cursor that
+    # A cursor-paged page (docs/specs/graphql.md#cursor): the cursor that
     # fetches the next one, None on the last. False and None for every other driver.
     cursor_paged: bool = False
     next_cursor: str | None = None
@@ -76,6 +80,7 @@ class TablesResult(Result):
     # Each table is {"name": str, "rows": int|None, "bytes": int|None}; rows and
     # bytes are cheap engine estimates, None when the engine doesn't track them.
     # Optional "view": True for a view (materialized ones included); absent = a table.
+    # Optional "key": the primary key's column names, when rows can be graph nodes (Postgres, MySQL, SQLite).
     tables: list[dict[str, Any]]
     truncated: bool = False  # more files than the list limit (DuckDB folder mode)
 
@@ -224,7 +229,7 @@ def _parse_port(raw: Any) -> int | None:
 
 def agent_file_paths() -> list[str]:
     """The `AGENT_FILE_PATHS` entries (os.pathsep-separated), read at each call
-    (docs/architecture/mcp.md, "Agent file paths")."""
+    (docs/specs/mcp.md, "Agent file paths")."""
     return [e.strip() for e in os.environ.get("AGENT_FILE_PATHS", "").split(os.pathsep) if e.strip()]
 
 
@@ -353,7 +358,7 @@ def mask_sql(sql: str, dialect: str = "") -> str:
     a comment, `--` (a relationship) and `$` (a parameter) are code, and `"…"`
     takes backslash escapes. `"graphql"` reads GraphQL: strings, block strings and
     `#` comments. An unterminated quote blanks the rest. Mirrored
-    by maskSql in the frontend (docs/architecture/scripts.md, "One split,
+    by maskSql in the frontend (docs/specs/scripts.md, "One split,
     twice"); split_cases.json checks both."""
     if dialect == "graphql":
         return _GRAPHQL_NOT_CODE.sub(lambda m: " " * len(m.group()), sql)
@@ -445,7 +450,7 @@ async def run_read_only_script(
 ) -> list[StatementResult]:
     """A script on a **Read-only** connection: run_script's policy, each
     statement through the driver's run_sql, so on its own connection, read-only
-    and with that method's refusals (docs/architecture/overview.md)."""
+    and with that method's refusals (docs/specs/connect.md)."""
 
     async def run_one(stmt: str) -> StatementResult:
         r = await driver.run_sql(config, stmt, database, SCRIPT_ROW_CAP + 1)
@@ -516,3 +521,40 @@ def rows_to_columns(rows: QueryRows) -> dict[str, list[Any]]:
         for i, name in enumerate(names):
             cols[name].append(row[i] if i < len(row) else None)
     return cols
+
+
+# One HTTP client (ClickHouse, GraphQL), so requests reuse its open connections:
+# a new connection per request is a round trip each, a second on a slow link. It belongs to the loop that
+# made it; a later loop (a test's asyncio.run) gets its own.
+_shared: tuple[asyncio.AbstractEventLoop, httpx.AsyncClient] | None = None
+
+
+def shared_client() -> httpx.AsyncClient:
+    global _shared
+    loop = asyncio.get_running_loop()
+    if _shared is None or _shared[0] is not loop:
+        # Every session shares it, so it keeps no cookies: one a proxy set for
+        # one user must not ride along with another's query.
+        no_cookies = CookieJar(DefaultCookiePolicy(allowed_domains=[]))
+        _shared = (loop, httpx.AsyncClient(cookies=no_cookies))
+    return _shared[1]
+
+
+async def close_client() -> None:
+    """Close the shared client, at shutdown."""
+    global _shared
+    if _shared is not None and _shared[0] is asyncio.get_running_loop():
+        client, _shared = _shared[1], None
+        await client.aclose()
+
+
+async def resend_once(send: Callable[[], Awaitable[Any]], safe: bool = True) -> Any:
+    """`send()`, once more when the shared client's kept-alive connection was
+    closed by the server as we wrote to it. A read is `safe` to send again; a
+    write may have run, so it is not."""
+    try:
+        return await send()
+    except httpx.RemoteProtocolError:
+        if not safe:
+            raise
+        return await send()

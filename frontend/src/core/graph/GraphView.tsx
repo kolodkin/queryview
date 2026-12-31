@@ -6,60 +6,83 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 
 import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
-import { called, caption, type Graph } from './graphData'
+import { called, caption, colorLabel, type Graph } from './graphData'
 import { GRAPH_CAP } from './travel'
+import { zoomText } from './zoomText'
 
-// One color per label, by the label's place in the page's sorted list: a
-// label keeps its color whichever chip is picked.
+// One color per label (colorLabel's), by the label's place in the page's
+// sorted list: a label keeps its color whichever chip is picked. Each is a
+// highlight, the color and its shade, the stops of the circle's diagonal gradient.
+// Past eight labels the colors repeat; a node with no label is grey, as a stub.
 const PALETTE = [
-  '#60a5fa',
-  '#f472b6',
-  '#34d399',
-  '#fbbf24',
-  '#a78bfa',
-  '#fb923c',
-  '#22d3ee',
-  '#f87171',
+  ['#bfdbfe', '#60a5fa', '#2563eb'],
+  ['#fbcfe8', '#f472b6', '#db2777'],
+  ['#a7f3d0', '#34d399', '#059669'],
+  ['#fde68a', '#fbbf24', '#d97706'],
+  ['#ddd6fe', '#a78bfa', '#7c3aed'],
+  ['#fed7aa', '#fb923c', '#ea580c'],
+  ['#a5f3fc', '#22d3ee', '#0891b2'],
+  ['#fecaca', '#f87171', '#dc2626'],
 ]
-const STUB = '#475569'
+const STUB = ['#94a3b8', '#475569', '#1e293b']
+const shadesOf = (graph: Graph, label: string) => {
+  const i = graph.labels.indexOf(label)
+  return i < 0 ? STUB : PALETTE[i % PALETTE.length]
+}
 
 const STYLE: cytoscape.StylesheetJson = [
   {
     selector: 'node',
     style: {
-      'background-color': 'data(color)',
+      'background-fill': 'linear-gradient',
+      'background-gradient-direction': 'to-bottom-right',
+      'background-gradient-stop-colors': (n) => n.data('stops'),
+      'background-gradient-stop-positions': [0, 55, 100],
+      'border-width': 1,
+      'border-color': 'data(stops.0)',
+      'border-opacity': 0.5,
       width: 'data(size)',
       height: 'data(size)',
       label: 'data(label)',
       color: '#e2e8f0',
-      'font-size': 11,
       'text-valign': 'bottom',
-      'text-margin-y': 4,
       'text-wrap': 'ellipsis',
-      'text-max-width': '120px',
     },
   },
   {
     selector: 'edge',
     style: {
       width: 1.5,
-      'line-color': '#64748b',
-      'target-arrow-color': '#64748b',
+      // Fades from the color of one end to that of the other.
+      'line-fill': 'linear-gradient',
+      'line-gradient-stop-colors': (e) => e.data('stops'),
+      'line-opacity': 0.65,
+      'target-arrow-color': 'data(stops.1)',
       'target-arrow-shape': 'triangle',
       'curve-style': 'bezier',
       label: 'data(label)',
       color: '#94a3b8',
-      'font-size': 9,
       'text-rotation': 'autorotate',
       'text-background-color': '#020617',
-      'text-background-opacity': 1,
-      'text-background-padding': '2px',
     },
   },
-  { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#f8fafc' } },
+  {
+    selector: 'node:selected',
+    style: {
+      'border-width': 3,
+      'border-color': '#f8fafc',
+      'border-opacity': 1,
+    },
+  },
   {
     selector: 'edge:selected',
-    style: { width: 3, 'line-color': '#f8fafc', 'target-arrow-color': '#f8fafc' },
+    style: {
+      width: 3,
+      'line-fill': 'solid',
+      'line-color': '#f8fafc',
+      'line-opacity': 1,
+      'target-arrow-color': '#f8fafc',
+    },
   },
 ]
 
@@ -99,11 +122,16 @@ export function GraphView({
 }) {
   const box = useRef<HTMLDivElement>(null)
   const drawing = useRef<cytoscape.Core | null>(null)
+  // Fits the drawing into the box; set once the drawing exists.
+  const fit = useRef<() => void>(() => {})
   // Not an effect dependency: a new callback does not rebuild the drawing.
   const pick = useEffectEvent(onPick)
 
   useEffect(() => {
     const el = box.current!
+    const kind = colorLabel(graph)
+    // Each node's shades, by its id.
+    const shades = new Map(graph.nodes.map((n) => [n.id, n.stub ? STUB : shadesOf(graph, kind(n))]))
     const cy = (drawing.current = cytoscape({
       container: el,
       style: STYLE,
@@ -114,33 +142,49 @@ export function GraphView({
           data: {
             id: n.id,
             label: n.stub ? '' : caption(n),
-            color: n.stub
-              ? STUB
-              : PALETTE[Math.max(0, graph.labels.indexOf(n.labels[0])) % PALETTE.length],
+            stops: shades.get(n.id)!,
             size: n.stub ? 14 : 32,
           },
         })),
         ...graph.edges.map((e) => ({
-          data: { id: e.id, source: e.start, target: e.end, label: e.type },
+          data: {
+            id: e.id,
+            source: e.start,
+            target: e.end,
+            label: e.type,
+            stops: [e.start, e.end].map((id) => shades.get(id)![1]),
+          },
         })),
       ],
     }))
+    // Text one size on screen whatever the zoom; data-zoom is for browser tests.
+    const sizeText = () => {
+      const s = zoomText(cy.zoom())
+      cy.style().selector('node').style(s.node).selector('edge').style(s.edge).update()
+      el.dataset.zoom = String(cy.zoom())
+    }
+    sizeText()
+    cy.on('zoom', sizeText)
     cy.on('tap', (event) => {
       pick(event.target === cy ? null : event.target.id())
     })
     const place = () => {
-      // Fit, but never blow a small graph up past its natural size.
-      cy.fit(undefined, 30)
-      if (cy.zoom() > 1) {
-        cy.zoom(1)
-        cy.center()
+      // Fit the shapes, never past natural size. Labels are left out: their
+      // size follows the zoom, so counting them would shrink each fit.
+      const bb = cy.elements().boundingBox({ includeLabels: false })
+      const zoom = Math.max(0.1, Math.min(1, (cy.width() - 60) / bb.w, (cy.height() - 60) / bb.h))
+      const pan = {
+        x: (cy.width() - zoom * (bb.x1 + bb.x2)) / 2,
+        y: (cy.height() - zoom * (bb.y1 + bb.y2)) / 2,
       }
+      cy.viewport({ zoom, pan })
       // Where each element was drawn, for browser tests to click through.
       const at: Record<string, { x: number; y: number }> = {}
       cy.nodes().forEach((n) => void (at[n.id()] = n.renderedPosition()))
       cy.edges().forEach((e) => void (at[e.id()] = e.renderedMidpoint()))
       el.dataset.positions = JSON.stringify(at)
     }
+    fit.current = place
     cy.one('layoutstop', place)
     let laidOut = false
     // Laid out once the box has a size (a hidden one has none, and cose throws
@@ -166,6 +210,8 @@ export function GraphView({
     return () => {
       sized.disconnect()
       delete el.dataset.positions
+      delete el.dataset.zoom
+      fit.current = () => {}
       cy.destroy()
     }
   }, [graph])
@@ -177,15 +223,46 @@ export function GraphView({
     if (picked) cy.getElementById(picked).select()
   }, [graph, picked])
 
+  const used = new Set(graph.nodes.filter((n) => !n.stub).map(colorLabel(graph)))
+  const kinds = graph.labels.filter((l) => used.has(l))
   return (
-    <div
-      ref={box}
-      data-testid="qv-graph"
-      data-nodes={graph.nodes.length}
-      data-edges={graph.edges.length}
-      data-picked={picked ?? undefined}
-      className="h-96 w-full shrink-0 rounded-xl border border-white/10"
-    />
+    <div className="relative w-full shrink-0">
+      <div
+        ref={box}
+        data-testid="qv-graph"
+        data-nodes={graph.nodes.length}
+        data-edges={graph.edges.length}
+        data-picked={picked ?? undefined}
+        className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop"
+      />
+      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
+        <button
+          type="button"
+          data-testid="qv-graph-fit"
+          title="Fit the drawing into view"
+          onClick={() => fit.current()}
+          className="glass-btn pointer-events-auto px-2 py-0.5 text-xs"
+        >
+          Fit
+        </button>
+        {kinds.length > 0 && (
+          <ul
+            data-testid="qv-graph-legend"
+            className="pointer-events-auto max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-xs text-slate-200"
+          >
+            {kinds.map((l) => (
+              <li key={l} className="flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ background: shadesOf(graph, l)[1] }}
+                />
+                {l}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   )
 }
 

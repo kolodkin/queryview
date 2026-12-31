@@ -4,6 +4,7 @@ import {
   api,
   armRemote,
   closeQueries,
+  dashboardFrame,
   executeSql,
   expect,
   holdRoute,
@@ -16,7 +17,10 @@ import {
   uid,
 } from "./fixtures";
 
-// req: user_guide/dashboard_authoring/loading-mark
+// req: dashboard, loading, mark
+// req: dashboard, loading, dims
+// req: dashboard, loading, keep
+// req: dashboard, loading, own style
 test("the frame marks itself while a re-run is in flight", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "loading-mark",
@@ -58,7 +62,8 @@ test("the frame marks itself while a re-run is in flight", async ({ duckPage: pa
   await expect(frame.locator("html")).not.toHaveAttribute("data-qv-loading");
 });
 
-// req: user_guide/dashboard_authoring/qv-param
+// req: dashboard, params, typed
+// req: dashboard, params, text
 test("a text param takes what is typed, as a literal", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "typed",
@@ -77,7 +82,37 @@ test("a text param takes what is typed, as a literal", async ({ duckPage: page, 
   await expect(frame.locator("#v")).toHaveText("—");
 });
 
-// req: user_guide/dashboard_authoring/workspace-param, user_guide/dashboard_authoring/workspace-param-behind
+// req: dashboard, params, lines
+test("a text param takes several lines, by its value or with multiline", async ({ duckPage: page, baseURL }) => {
+  const frame = await openDashboard(page, baseURL, {
+    name: `lines ${uid()}`,
+    html:
+      '<qv-param name="list"></qv-param><qv-param name="word" multiline></qv-param>' +
+      '<b id="v" data-qv-query="q" data-qv-column="n"></b>',
+    queries: { q: "SELECT length({list}) || '-' || length({word}) AS n" },
+    params: [
+      { name: "list", kind: "text", default: "a\nb" },
+      { name: "word", kind: "text", default: "a" },
+    ],
+  });
+  await expect(frame.locator("#v")).toHaveText("3-1");
+  const list = frame.getByTestId("qv-param").first();
+  await list.fill("a\nb\nc");
+  await list.blur();
+  await expect(frame.locator("#v")).toHaveText("5-1");
+  await expect(list).toHaveValue("a\nb\nc");
+  const word = frame.getByTestId("qv-param").last();
+  await word.press("End");
+  await word.press("Enter"); // a line, not a send
+  await word.pressSequentially("b");
+  await word.blur();
+  await expect(frame.locator("#v")).toHaveText("5-3");
+  await expect(word).toHaveValue("a\nb");
+});
+
+// req: dashboard, workspace value, shared
+// req: dashboard, workspace value, default
+// req: dashboard, workspace value, behind
 test("a workspace param is typed once and shared by the workspace's dashboards", async ({ duckPage: page, baseURL }) => {
   const shared = `workspace.w_${uid()}`; // the value outlives the test: a name of its own
   const dash = (name: string) => ({
@@ -117,7 +152,8 @@ test("a workspace param is typed once and shared by the workspace's dashboards",
   await expect(box).toHaveValue("newer");
 });
 
-// req: user_guide/dashboard_authoring/workspace-param-push, user_guide/dashboard_authoring/workspace-param-readonly
+// req: dashboard, workspace value, push
+// req: dashboard, workspace value, read only
 test("a pushed workspace value shows in a read-only box", async ({ duckPage: page, baseURL }) => {
   const key = `p_${uid()}`; // the value outlives the test: a name of its own
   await api(`${baseURL}/api/workspaces/default/values/${key}`, { method: "PUT", json: { value: "pushed" } });
@@ -133,7 +169,7 @@ test("a pushed workspace value shows in a read-only box", async ({ duckPage: pag
   await expect(box).not.toBeEditable();
 });
 
-// req: user_guide/dashboard_authoring/qv-param
+// req: dashboard, params, typed
 test("typed text survives another selector changed before its re-run answers", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "typed-then-picked",
@@ -159,7 +195,7 @@ test("typed text survives another selector changed before its re-run answers", a
   await expect(frame.locator("input")).toHaveValue("typed");
 });
 
-// req: user_guide/dashboard_authoring/qv-param
+// req: dashboard, params, selector
 test("qv-param reruns the dashboard", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "param-widget",
@@ -175,7 +211,10 @@ test("qv-param reruns the dashboard", async ({ duckPage: page, baseURL }) => {
   await expect(frame.locator("#out")).toHaveText("beta");
 });
 
-// req: user_guide/dashboard_authoring/bound-values
+// req: dashboard, bound values, column
+// req: dashboard, bound values, follows
+// req: dashboard, bound values, none
+// req: dashboard, bound values, unknown column
 test("data-qv-query binds an element to a value and follows a param", async ({ duckPage: page, baseURL, shot }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "bound-values",
@@ -204,7 +243,8 @@ test("data-qv-query binds an element to a value and follows a param", async ({ d
 const VIEW = '<qv-select-view query="q" limit="2" order-by="id"></qv-select-view>';
 const ITEMS = { q: "SELECT id, name FROM items" };
 
-// req: user_guide/dashboard_authoring/select-view
+// req: dashboard, widget, opens
+// req: dashboard, widget, pages
 test("qv-select-view pages a query", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "paging", html: VIEW, queries: ITEMS });
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
@@ -218,7 +258,7 @@ test("qv-select-view pages a query", async ({ duckPage: page, baseURL }) => {
   await expect(rows.first()).toContainText("alpha");
 });
 
-// req: user_guide/dashboard_authoring/cell-template
+// req: dashboard, widget, cell template
 test("a cell template designs a column", async ({ duckPage: page, baseURL, shot }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "templated",
@@ -234,7 +274,54 @@ test("a cell template designs a column", async ({ duckPage: page, baseURL, shot 
   await shot("select view with a cell template");
 });
 
-// req: user_guide/dashboard_authoring/widget-owns-query
+// req: dashboard, coverage, cell
+// req: dashboard, coverage, follows
+// req: dashboard, coverage, no total
+// req: dashboard, coverage, color
+// req: dashboard, coverage, label
+test("qv-coverage draws the same cell in a column and bound to a query", async ({
+  duckPage: page,
+  baseURL,
+  shot,
+}) => {
+  const frame = await openDashboard(page, baseURL, {
+    name: "coverage",
+    html:
+      '<qv-param name="pick"></qv-param>' +
+      '<qv-select-view query="rows"><template column="filled">' +
+      '<qv-coverage value="{cell}" total="{row.total}"></qv-coverage></template></qv-select-view>' +
+      '<qv-coverage id="bound" query="totals" value-column="filled" total-column="total" color="tomato"></qv-coverage>' +
+      '<qv-coverage id="none" value="3" total="0" empty-text="nothing yet"></qv-coverage>',
+    queries: {
+      rows: "SELECT 311::BIGINT AS filled, 382::BIGINT AS total",
+      totals:
+        "SELECT (CASE WHEN {pick} = 'alpha' THEN 311 ELSE 382 END)::BIGINT AS filled, 382::BIGINT AS total",
+    },
+    params: [{ name: "pick", options_query: "SELECT name FROM items ORDER BY id" }],
+  });
+  const inCell = frame.getByTestId("cell-filled").getByTestId("qv-coverage");
+  const bound = frame.locator("#bound").getByTestId("qv-coverage");
+  const barWidth = (cell: typeof bound) =>
+    cell.getByTestId("qv-coverage-bar").evaluate((el) => el.getBoundingClientRect().width);
+  for (const cell of [inCell, bound]) {
+    await expect(cell).toHaveAttribute("aria-label", "311 of 382 (81.4%), 71 missing");
+    await expect(cell).toHaveAttribute("title", "311 of 382 (81.4%), 71 missing");
+    await expect(cell).toHaveText("81.4%311 of 382");
+    expect(await barWidth(cell)).toBeCloseTo((128 * 311) / 382, 0);
+  }
+  const bar = (cell: typeof bound) => cell.getByTestId("qv-coverage-bar");
+  await expect(bar(inCell)).toHaveCSS("background-color", "rgb(129, 140, 248)");
+  await expect(bar(bound)).toHaveCSS("background-color", "rgb(255, 99, 71)");
+  const none = frame.locator("#none").getByTestId("qv-coverage");
+  await expect(none).toHaveText("nothing yet");
+  await expect(none.getByTestId("qv-coverage-bar")).toHaveCount(0);
+  await shot("coverage in a column and bound");
+
+  await frame.getByTestId("qv-param").selectOption("beta");
+  await expect(bound).toHaveAttribute("aria-label", "382 of 382 (100.0%), 0 missing");
+});
+
+// req: dashboard, widget, own error
 test("a widget query error stays in the widget", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "typo",
@@ -245,7 +332,7 @@ test("a widget query error stays in the widget", async ({ duckPage: page, baseUR
   await expect(page.getByTestId("dashboard-error")).toHaveCount(0);
 });
 
-// req: user_guide/dashboard_authoring/widget-owns-query
+// req: dashboard, widget, unknown query
 // `constructor` is on every object: a lookup must not find it.
 for (const query of ["missing", "constructor"]) {
   test(`an unknown query name runs nothing [${query}]`, async ({ duckPage: page, baseURL }) => {
@@ -258,7 +345,7 @@ for (const query of ["missing", "constructor"]) {
   });
 }
 
-// req: user_guide/dashboard_authoring/select-view
+// req: dashboard, widget, fields
 test("the fields picker stays open on an inside click", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "fields", html: VIEW, queries: ITEMS });
   await expect(frame.getByTestId("qv-results").locator("th")).toHaveCount(2);
@@ -270,7 +357,7 @@ test("the fields picker stays open on an inside click", async ({ duckPage: page,
   await expect(frame.getByTestId("qv-results").locator("th")).toHaveCount(1);
 });
 
-// req: user_guide/dashboard_authoring/widget-owns-query
+// req: dashboard, widget, owns query
 test("a widget query is not in window.queries", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "owned",
@@ -284,7 +371,8 @@ test("a widget query is not in window.queries", async ({ duckPage: page, baseURL
   await expect(frame.getByTestId("qv-results").locator("tbody tr")).toHaveCount(2);
 });
 
-// req: user_guide/dashboard/new-query-draft
+// req: dashboard, new query, draft
+// req: dashboard, new query, save
 test("New query runs ad-hoc SQL and saves as a dashboard", async ({ duckPage: page, shot }) => {
   const frame = await openNewQuery(page);
   await expect(frame.getByTestId("qv-error")).toHaveText("Enter a query.");
@@ -302,7 +390,9 @@ test("New query runs ad-hoc SQL and saves as a dashboard", async ({ duckPage: pa
   await expect(rows).toHaveCount(3);
 });
 
-// req: user_guide/dashboard/execute
+// req: dashboard, sql panel, query
+// req: dashboard, sql panel, execute
+// req: dashboard, sql panel, state
 test("Execute keeps the page state", async ({ duckPage: page, baseURL, shot }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "stateful",
@@ -328,7 +418,29 @@ test("Execute keeps the page state", async ({ duckPage: page, baseURL, shot }) =
   await expect(frame.locator("#keep")).toHaveValue("x");
 });
 
-// req: user_guide/query/edit-lock
+// req: dashboard, new query, remembered
+test("an edited agent draft keeps its params over a reload", async ({ duckPage: page, baseURL }) => {
+  const sid = await armRemote(page);
+  const out = await mcpCall(baseURL!, "push_dashboard", {
+    session_id: sid,
+    html: '<b id="v" data-qv-query="q" data-qv-column="v"></b>',
+    queries: { q: "SELECT {pick} AS v" },
+    params: [{ name: "pick", kind: "text", default: "alpha" }],
+  });
+  expect(out).toMatchObject({ pushed: true });
+  const v = dashboardFrame(page).locator("#v");
+  await expect(v).toHaveText("alpha");
+  await page.getByTestId("dashboard-edit-queries").click();
+  await page.getByTestId("dash-sql").fill("SELECT upper({pick}) AS v");
+  await page.getByTestId("dash-sql-execute").click();
+  await closeQueries(page);
+  await expect(v).toHaveText("ALPHA");
+  await page.reload();
+  await expect(v).toHaveText("ALPHA");
+});
+
+// req: query, edit lock
+// req: query, edit lock released
 test("an agent push is blocked while the SQL panel has focus", async ({ duckPage: page, baseURL }) => {
   const sid = await armRemote(page);
   await openDashboard(page, baseURL, { name: "locked", html: VIEW, queries: ITEMS });
@@ -337,16 +449,17 @@ test("an agent push is blocked while the SQL panel has focus", async ({ duckPage
     page.waitForResponse((r) => r.url().endsWith("/api/remote/lock")), // focus takes the lock
     page.getByTestId("dash-sql").click(),
   ]);
-  const out = await mcpCall(baseURL!, "push_dashboard", {
-    session_id: sid,
-    html: "<p>agent</p>",
-    queries: { q: "SELECT 1" },
-  });
-  expect(out).toMatchObject({ pushed: false, message: "blocked, user editing" });
+  const push = () => mcpCall(baseURL!, "push_dashboard", { session_id: sid, html: "<p>agent</p>", queries: { q: "SELECT 1" } });
+  expect(await push()).toMatchObject({ pushed: false, message: "blocked, user editing" });
   await expect(page.getByTestId("dash-sql")).toHaveValue(ITEMS.q);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/remote/lock") && r.request().postDataJSON().action === "release"),
+    page.getByTestId("dash-sql").blur(),
+  ]);
+  expect((await push()).pushed).toBe(true);
 });
 
-// req: user_guide/dashboard/execute
+// req: dashboard, sql panel, failed
 test("Execute reports a failing chart query", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "chart",
@@ -361,7 +474,7 @@ test("Execute reports a failing chart query", async ({ duckPage: page, baseURL }
   await expect(frame.locator("#out")).toHaveText("alpha"); // the page stays up
 });
 
-// req: user_guide/dashboard_authoring/select-view
+// req: dashboard, widget, pages
 test("limit and offset apply on Enter", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "limits", html: VIEW, queries: ITEMS });
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
@@ -374,7 +487,7 @@ test("limit and offset apply on Enter", async ({ duckPage: page, baseURL }) => {
   await expect(limit).toHaveValue("1");
 });
 
-// req: user_guide/dashboard_authoring/select-view
+// req: dashboard, widget, newest
 test("a slow page does not overwrite a later one", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "slow", html: VIEW, queries: ITEMS });
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
@@ -402,7 +515,7 @@ test("a slow page does not overwrite a later one", async ({ duckPage: page, base
   await expect(rows).toHaveCount(2);
 });
 
-// req: user_guide/dashboard/execute
+// req: dashboard, sql panel, until executed
 test("a widget pages the executed SQL, not a half-typed edit", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, { name: "draft-sql", html: VIEW, queries: ITEMS });
   const rows = frame.getByTestId("qv-results").locator("tbody tr");
@@ -415,7 +528,7 @@ test("a widget pages the executed SQL, not a half-typed edit", async ({ duckPage
   await expect(rows.first()).toContainText("gamma");
 });
 
-// req: user_guide/dashboard/save-edits
+// req: dashboard, save, saved
 test("a saved edit is what reopens, not the draft it was saved from", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT name FROM items WHERE id = 1");
@@ -437,7 +550,7 @@ test("a saved edit is what reopens, not the draft it was saved from", async ({ d
   await expect(frame.getByTestId("qv-results")).toContainText("beta");
 });
 
-// req: user_guide/dashboard/save-edits
+// req: dashboard, save, edits
 test("saving a draft does not run a half-typed edit", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT name FROM items WHERE id = 1");
@@ -453,7 +566,7 @@ test("saving a draft does not run a half-typed edit", async ({ duckPage: page })
   await expect(page.getByTestId("dash-sql")).toHaveValue("SELECT name FROM items WHERE id = 3");
 });
 
-// req: user_guide/dashboard/new-query-draft
+// req: dashboard, new query, back
 test("Back from a draft opened by link leaves the dashboard page", async ({ duckPage: page }) => {
   await page.getByTestId("nav-scripts").click();
   await expect(page.getByTestId("scripts-input")).toBeVisible();
@@ -463,7 +576,8 @@ test("Back from a draft opened by link leaves the dashboard page", async ({ duck
   await expect(page.getByTestId("scripts-input")).toBeVisible();
 });
 
-// req: user_guide/dashboard_authoring/select-view
+// req: dashboard, widget, opens
+// req: dashboard, widget, fields
 test("Fields keeps the columns already picked", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "picked",
@@ -477,7 +591,7 @@ test("Fields keeps the columns already picked", async ({ duckPage: page, baseURL
   await expect(heads).toHaveCount(1);
 });
 
-// req: user_guide/dashboard_authoring/select-view
+// req: dashboard, widget, csv failed
 test("a failed CSV download says why", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "csv-fail",
@@ -489,7 +603,7 @@ test("a failed CSV download says why", async ({ duckPage: page, baseURL }) => {
   await expect(page.getByTestId("dashboard-error")).toContainText("no_such_table");
 });
 
-// req: user_guide/dashboard/new-query-draft
+// req: dashboard, new query, remembered
 test("a New query draft survives leaving the page and a reload", async ({ duckPage: page }) => {
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT name FROM items WHERE id = 2");
@@ -507,7 +621,7 @@ test("a New query draft survives leaving the page and a reload", async ({ duckPa
   await expect(frame.getByTestId("qv-results")).toContainText("beta");
 });
 
-// req: user_guide/dashboard/execute
+// req: dashboard, sql panel, edited only
 test("Execute re-runs only the queries that were edited", async ({ duckPage: page, baseURL }) => {
   const frame = await openDashboard(page, baseURL, {
     name: "partial",

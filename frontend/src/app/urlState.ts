@@ -1,7 +1,7 @@
 // What a page's URL carries of the session (docs/user_guide/session.md,
 // "Links carry the connection"): `connection` and `db` on every page but
-// Connect, and the Explorer's `field` / `order` choices. Pure, so the shell and
-// the Explorer agree on one spelling.
+// Connect, and the Explorer's `field` / `order` / `where` choices. Pure, so
+// the shell and the Explorer agree on one spelling.
 
 import type { OrderCol } from '../core'
 import { DRIVERS } from './drivers'

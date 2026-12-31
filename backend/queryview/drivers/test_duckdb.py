@@ -48,6 +48,7 @@ def test_parse_config_defaults_blank_path_to_memory():
     assert d.parse_config({"path": "/tmp/x.duckdb"})[0] == DuckConfig("/tmp/x.duckdb")
 
 
+# req: explorer, tables, estimates, drivers, duckdb file
 def test_list_tables_names_seeded_table_with_estimates(duck_path):
     d = DuckDBDriver()
     # rows is duckdb_tables()'s estimated_size; bytes is storage blocks × block
@@ -59,6 +60,7 @@ def test_list_tables_names_seeded_table_with_estimates(duck_path):
     assert isinstance(t["bytes"], int) and t["bytes"] > 0
 
 
+# req: scripts, rows, status, duckdb
 def test_execute_script_reports_status_statements_without_rows(duck_path):
     # DuckDB 2 returns a bare Count/Success column for DML and SET; RETURNING
     # and a query that names its column Count still carry rows.
@@ -75,6 +77,7 @@ def test_execute_script_reports_status_statements_without_rows(duck_path):
     assert duckdb.connect(duck_path).execute("SELECT sum(id) FROM items").fetchall() == [(40,)]
 
 
+# req: scripts, errors, stop, lazy
 def test_execute_script_reports_a_runtime_error_as_a_failed_statement(duck_path):
     # A relation binds lazily: the cast only fails when the rows are fetched.
     d = DuckDBDriver()
@@ -83,6 +86,7 @@ def test_execute_script_reports_a_runtime_error_as_a_failed_statement(duck_path)
     assert "abc" in results[1].message
 
 
+# req: scripts, files, duckdb, wait
 def test_a_script_waits_for_a_query_on_the_same_file_instead_of_failing(duck_path):
     # DuckDB refuses a read-write open while a read-only one is open on the
     # same file; the Explorer listing tables while a script starts did just that.
@@ -144,6 +148,7 @@ def folder(tmp_path):
     return str(tmp_path)
 
 
+# req: explorer, folder, menu, one level
 def test_list_databases_in_folder_mode_lists_one_level(folder):
     d = DuckDBDriver()
     r = _ok(d.list_databases(DuckConfig(folder)))
@@ -156,11 +161,13 @@ def test_list_databases_in_folder_mode_lists_one_level(folder):
     assert r.databases == [".", "sub", "sub/deep1", "sub/deep1/deep2"]
 
 
+# req: explorer, folder, reach, checked
 def test_a_current_folder_that_is_gone_resolves_to_its_nearest_parent(folder):
     r = _ok(DuckDBDriver().list_databases(DuckConfig(folder), current="sub/deep1/missing/x"))
     assert r.current == "sub/deep1"
 
 
+# req: explorer, folder, reach, checked
 @pytest.mark.parametrize("bad", ["../x", "/etc", ".hidden", "link", "sub/../..", "sub//deep1", ""])
 def test_a_current_folder_outside_the_rules_resolves_to_the_root(folder, bad):
     assert _ok(DuckDBDriver().list_databases(DuckConfig(folder), current=bad)).current == "."
@@ -170,6 +177,9 @@ def test_test_connection_succeeds_on_a_folder(folder):
     assert _run(DuckDBDriver().test(DuckConfig(folder)))["ok"] is True
 
 
+# req: explorer, folder, files, reader
+# req: explorer, folder, glob, named files
+# req: explorer, tables, estimates, drivers, duckdb folder
 def test_list_tables_in_folder_mode_lists_files_and_globs(folder):
     r = _ok(DuckDBDriver().list_tables(DuckConfig(folder), "."))
     names = [t["name"] for t in r.tables]
@@ -187,6 +197,7 @@ def test_list_tables_in_folder_mode_lists_files_and_globs(folder):
     assert rows.rows.data == [[5, "epsilon"]]
 
 
+# req: explorer, folder, union, globs only
 def test_list_tables_union_flag_only_changes_globs(folder):
     r = _ok(DuckDBDriver().list_tables(DuckConfig(folder), ".", union=True))
     assert (
@@ -196,6 +207,8 @@ def test_list_tables_union_flag_only_changes_globs(folder):
     assert r.tables[0]["query"] == "SELECT * FROM read_csv('extra.csv')"
 
 
+# req: explorer, folder, files, reader
+# req: explorer, folder, files, from root
 def test_list_tables_recognizes_compressed_files_in_a_subfolder(folder):
     r = _ok(DuckDBDriver().list_tables(DuckConfig(folder), "sub"))
     assert [t["name"] for t in r.tables] == ["nested.csv.gz"]
@@ -204,6 +217,7 @@ def test_list_tables_recognizes_compressed_files_in_a_subfolder(folder):
     assert r.tables[0]["query"] == "SELECT * FROM read_csv('sub/nested.csv.gz', compression = 'gzip')"
 
 
+# req: explorer, folder, files, from root
 def test_folder_queries_resolve_relative_to_the_root(folder):
     d = DuckDBDriver()
     cfg = DuckConfig(folder)
@@ -216,6 +230,8 @@ def test_folder_queries_resolve_relative_to_the_root(folder):
     assert r.rows.data == [[5]]
 
 
+# req: explorer, folder, files, skipped
+# req: explorer, folder, glob, named files
 def test_glob_entries_read_only_the_listed_files(tmp_path):
     """Hidden, symlinked and glob-named files are skipped by the listing, so the
     glob entry names its files explicitly rather than letting DuckDB expand a
@@ -265,6 +281,7 @@ def test_a_comma_is_refused_only_in_the_root(tmp_path):
     assert isinstance(r, Err) and "comma" in r.message
 
 
+# req: explorer, folder, root gone, no file
 def test_a_vanished_folder_root_is_an_error_not_a_new_database_file(tmp_path):
     # A folder session passes its selected folder; if the root is gone, opening
     # it as a file would create a .duckdb file where the folder was.
@@ -274,6 +291,7 @@ def test_a_vanished_folder_root_is_an_error_not_a_new_database_file(tmp_path):
     assert not root.exists()
 
 
+# req: explorer, folder, max entries, level
 def test_folder_listing_cuts_one_level_at_the_limit(tmp_path):
     for d in ("a/x", "b", "c"):
         (tmp_path / d).mkdir(parents=True)
@@ -285,6 +303,8 @@ def test_folder_listing_cuts_one_level_at_the_limit(tmp_path):
     assert r.databases == [".", "c"] and r.current == "c" and r.truncated is False
 
 
+# req: explorer, folder, max entries, level
+# req: explorer, folder, glob, named files
 def test_file_listing_stops_at_the_limit(tmp_path):
     for n in ("a.csv", "b.csv", "c.csv"):
         (tmp_path / n).write_text("id\n1\n")
@@ -295,6 +315,7 @@ def test_file_listing_stops_at_the_limit(tmp_path):
     assert r.truncated is False
 
 
+# req: connect, folder, comma
 def test_test_and_connect_agree_on_a_comma_root(tmp_path):
     # Test used to pass a root that connecting then refused.
     comma = tmp_path / "a,b"
@@ -327,3 +348,27 @@ def test_a_query_cannot_leave_its_wrapper_to_run_more_statements(folder, tmp_pat
     r = _run(DuckDBDriver().run_query(DuckConfig(folder), escape, ".", 10, 0, None))
     assert isinstance(r, Err) and "one read-only query" in r.message
     assert not leak.exists()
+
+
+# req: scripts, files, duckdb, busy
+def test_a_script_fails_when_a_query_keeps_the_file_past_the_wait(duck_path, monkeypatch):
+    monkeypatch.setattr(duckdb_mod, "_GATE_WAIT_SECONDS", 0.1)
+    reader = duckdb_mod._open(duck_path, None)
+    try:
+        (r,) = _run(DuckDBDriver().execute_script(DuckConfig(duck_path), "SELECT 1", None))
+        assert r.ok is False and "database file busy" in r.message
+    finally:
+        duckdb_mod._close(reader)
+
+
+# req: scripts, files, duckdb, busy
+def test_a_query_fails_when_a_script_keeps_the_file_past_the_wait(duck_path, monkeypatch):
+    monkeypatch.setattr(duckdb_mod, "_GATE_WAIT_SECONDS", 0.1)
+    query = "SELECT id FROM items"
+    script = duckdb_mod._open(duck_path, None, read_only=False)
+    try:
+        r = _run(DuckDBDriver().run_query(DuckConfig(duck_path), query, None, 10, 0, None))
+        assert isinstance(r, Err) and "database file busy" in r.message
+    finally:
+        duckdb_mod._close(script)
+    _ok(DuckDBDriver().run_query(DuckConfig(duck_path), query, None, 10, 0, None))

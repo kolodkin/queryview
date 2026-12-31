@@ -24,7 +24,15 @@ async function pickFolder(page: Page, name: string): Promise<void> {
 // The table names, not their sizes.
 const names = (page: Page) => page.locator('[data-testid="explorer-table"] > span:first-child');
 
-// req: user_guide/explorer/folder-navigation
+// req: explorer, folder, root
+// req: explorer, folder, pill
+// req: explorer, folder, menu
+// req: explorer, folder, enter
+// req: explorer, folder, files
+// req: explorer, folder, path
+// req: explorer, folder, glob
+// req: explorer, folder, sidebar
+// req: explorer, folder, sidebar, enter
 test("folder connection navigates folders and browses files", async ({ page, seeds, shot }) => {
   const folder = await seeds.folder();
   await connectFolder(page, folder);
@@ -59,6 +67,16 @@ test("folder connection navigates folders and browses files", async ({ page, see
   await pickFolder(page, "..");
   await expect(names(page)).toHaveText(["extra.csv", "items.csv", "*.csv"]);
 
+  // The sidebar walks the same folders: subfolders at the root, `..` below it.
+  const sideFolders = page.getByTestId("explorer-folder");
+  await expect(sideFolders).toHaveText(["sub/"]);
+  await sideFolders.click();
+  await expect(names(page)).toHaveText(["nested.csv.gz"]);
+  await expect(sideFolders).toHaveText([".."]);
+  await shot("sidebar folders in a subfolder: parent entry");
+  await sideFolders.click();
+  await expect(names(page)).toHaveText(["extra.csv", "items.csv", "*.csv"]);
+
   // Union by name: the glob entry still browses, now across both files.
   await page.getByTestId("explorer-union").check();
   await tables.last().click();
@@ -68,7 +86,7 @@ test("folder connection navigates folders and browses files", async ({ page, see
   await shot("union by name: glob entry across both files");
 });
 
-// req: user_guide/explorer/folder-union-by-name
+// req: explorer, folder, union
 test("union by name adds columns only some files have", async ({ page, seeds, shot }) => {
   await connectFolder(page, await seeds.mixedFolder());
   await tableRow(page, "*.csv").click();
@@ -87,7 +105,12 @@ test("union by name adds columns only some files have", async ({ page, seeds, sh
   await shot("glob with union by name: shared columns aligned, city added");
 });
 
-// req: user_guide/explorer/folder-max-entries
+// req: explorer, folder, max entries
+// req: explorer, folder, cut list
+// req: explorer, folder, max entries, remembered
+// req: explorer, folder, sidebar, scroll
+// req: explorer, folder, sidebar, filter
+// req: explorer, folder, files, wording
 test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   const nums = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
   const files = nums.map((n) => `f${n}.csv`);
@@ -98,6 +121,19 @@ test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   // The default 1000 lists all twelve of each.
   await expect(names(page)).toHaveText([...files, "*.csv"]);
   await expect(page.getByTestId("explorer-truncated")).toHaveCount(0);
+  // Twelve folders overflow the sidebar's folder list, which scrolls by itself.
+  await expect(page.getByTestId("explorer-folder")).toHaveCount(12);
+  const foldersBox = page.getByTestId("explorer-folders");
+  expect(await foldersBox.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  await expect(page.getByTestId("explorer-tables").getByRole("heading", { name: "Files" })).toBeVisible();
+  // One filter narrows folders and files together.
+  const filter = page.getByTestId("explorer-table-filter");
+  await expect(filter).toHaveAttribute("placeholder", "Filter 12 folders, 13 files…");
+  await filter.fill("07");
+  await expect(page.getByTestId("explorer-folder")).toHaveText(["d07/"]);
+  await expect(names(page)).toHaveText(["f07.csv"]);
+  await shot("sidebar filter: one folder and one file match");
+  await filter.fill("");
 
   // Max entries 10: the first ten files (and a glob over just those), ten folders.
   const limit = page.getByTestId("explorer-max-entries");
@@ -111,6 +147,7 @@ test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   await status.click();
   await expect(options).toHaveText(folders.slice(0, 10));
   await expect(page.getByTestId("db-select-truncated")).toContainText("More than 10 folders");
+  await expect(page.getByTestId("explorer-folders-truncated")).toContainText("More than 10 folders");
   await shot("max entries 10: folder list cut, with notice");
   await status.click();
 
@@ -129,7 +166,7 @@ test("max entries cuts lists and says so", async ({ page, seeds, shot }) => {
   await expect(page.getByTestId("db-select-truncated")).toHaveCount(0);
 });
 
-// req: user_guide/session/last-visited
+// req: session, remember, last visited
 test("reopening a connection goes back to its last folder and file", async ({ page, seeds, shot }) => {
   await connectFolder(page, await seeds.folder(), "lv-folder");
   const status = page.getByTestId("connection-status");

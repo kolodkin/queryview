@@ -329,30 +329,39 @@ export async function armRemote(page: Page): Promise<string> {
 
 export const tableRow = (page: Page, name: string) =>
   page.locator(`[data-testid="explorer-table"][data-table="${name}"]`);
-/** The one folder the suite's own backends list in AGENT_FILE_PATHS. */
+/** The one folder the suite's own backends list in AGENT_FILE_PATHS; the seeded files are in it. */
 export const AGENT_DIR = join(tmpdir(), "qv-e2e-agent");
 /** A random hex string for a unique test name (a table, a dashboard, a workspace). */
 export const uid = (n = 8) => crypto.randomUUID().replace(/-/g, "").slice(0, n);
 export const connCard = (page: Page, name: string) => page.locator(`[data-testid="conn-card"][data-conn="${name}"]`);
 
-/** Whether git sync is configured: the backend fixture points the default
- * workspace at E2E_GIT_REMOTE when it is set. */
-export const gitConfigured = async (baseURL: string) =>
-  Boolean((await api(`${baseURL}/api/git/status`)).body.configured);
+/** Whether the default workspace's folder is a git repo: the backend fixture
+ * points it at E2E_GIT_REMOTE when that is set, which makes it one. */
+export const gitConfigured = async (baseURL: string) => Boolean((await api(`${baseURL}/api/git/status`)).body.repo);
 
-/** The text of `path` on the default workspace's git branch, or null without it. */
-export async function remoteText(baseURL: string, path: string): Promise<string | null> {
-  const { workspaces } = (await api(`${baseURL}/api/workspaces`)).body as { workspaces: { name: string; branch: string }[] };
-  const branch = workspaces.find((w) => w.name === "default")!.branch;
-  const dir = mkdtempSync(join(tmpdir(), "qv-remote-"));
+const git = (cwd: string, ...args: string[]) => promisify(execFile)("git", args, { cwd });
+
+/** The text of `path` at the last commit of the default workspace's folder, or null without it. */
+export async function committedText(baseURL: string, path: string): Promise<string | null> {
+  const { path: folder } = (await api(`${baseURL}/api/git/status`)).body as { path: string };
   try {
-    await promisify(execFile)("git", ["clone", "-q", "--depth", "1", "--branch", branch, process.env.E2E_GIT_REMOTE!, dir]);
-    return readFileSync(join(dir, path), "utf8");
+    return (await git(folder, "show", `HEAD:${path}`)).stdout;
   } catch {
     return null;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** A new folder under the system temp folder: a git repo with one commit, or
+ * with `bare` a bare one to use as a remote. The caller removes it. */
+export async function tempRepo(bare = false): Promise<string> {
+  const dir = mkdtempSync(join(tmpdir(), "qv-repo-"));
+  await git(dir, "init", "-q", "-b", "main", ...(bare ? ["--bare"] : []));
+  if (!bare) {
+    writeFileSync(join(dir, "README.md"), "notes\n");
+    await git(dir, "add", "README.md");
+    await git(dir, "-c", "user.name=dev", "-c", "user.email=dev@example.internal", "commit", "-qm", "start");
+  }
+  return dir;
 }
 
 export async function switchWorkspace(page: Page, ws: string): Promise<void> {
@@ -422,9 +431,10 @@ export async function connect(page: Page, c: DriverCase, seed: string, readOnly 
 export const connectNeo4j = (page: Page): Promise<void> =>
   connectSession(page, { type: "neo4j", ...SERVERS.neo4j }, "neo4j");
 
-/** Connect to the mock GraphQL API at `url` (`seeds.graphql()`). */
-export const connectGraphql = (page: Page, url: string): Promise<void> =>
-  connectSession(page, { type: "graphql", url: `${url}/graphql` });
+/** Connect to the mock GraphQL API at `url` (`seeds.graphql()`), on one of its
+ * `paths` (`graphql_mock`). */
+export const connectGraphql = (page: Page, url: string, path = "/graphql"): Promise<void> =>
+  connectSession(page, { type: "graphql", url: `${url}${path}` });
 
 /** Start the mock GraphQL server the backend tests use
  * (`queryview.drivers.graphql_mock`) on a free port. */
@@ -446,11 +456,13 @@ async function startGraphqlMock(): Promise<{ url: string; stop: () => void }> {
   return { url: `http://127.0.0.1:${port}`, stop: () => void proc.kill() };
 }
 
-/** Start a server (`queryview`, `queryview-server`) on a free port and
- * a throwaway DATA_DIR, with `env(dataDir)` added to its environment. */
+/** Start a server (`queryview`) on a free port and
+ * a throwaway DATA_DIR, with `env(dataDir)` added to its environment. A
+ * `keptDataDir` is used instead and outlives the server: a restart on it. */
 async function startServer(
   name: string,
   env: (dataDir: string) => Promise<Record<string, string>> | Record<string, string> = () => ({}),
+  keptDataDir?: string,
 ): Promise<{ url: string; dataDir: string; stop: () => Promise<void> }> {
   const bin = join(VENV_BIN, name);
   if (!existsSync(bin)) throw new Error(`${bin} not found: run \`uv sync\` first`);
@@ -460,7 +472,7 @@ async function startServer(
       srv.close(() => ok(p));
     });
   });
-  const dataDir = mkdtempSync(join(tmpdir(), "qv-e2e-data-"));
+  const dataDir = keptDataDir ?? mkdtempSync(join(tmpdir(), "qv-e2e-data-"));
   const logPath = join(dataDir, "backend.log");
   const log = createWriteStream(logPath);
   const proc = spawn(bin, [], {
@@ -477,7 +489,7 @@ async function startServer(
       if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
     }
     log.end();
-    rmSync(dataDir, { recursive: true, force: true });
+    if (!keptDataDir) rmSync(dataDir, { recursive: true, force: true });
   };
   const url = `http://localhost:${port}`;
   const deadline = Date.now() + 60_000;
@@ -496,62 +508,9 @@ async function startServer(
   }
 }
 
-// --- The viewer server (docs/user_guide/viewer_server.md) ------------------------------------
-
-const git = (cwd: string, ...args: string[]) => promisify(execFile)("git", args, { cwd });
-
-export type Viewer = {
-  url: string;
-  /** Commit and push dashboards to the repo the server shows (`remove`: names to delete). */
-  push(dashboards: Dash[], remove?: string[]): Promise<void>;
-  stop(): Promise<void>;
-};
-
-/** Start `queryview-server` showing a fresh local repo holding `dashboards`,
- * on two SQLite connections: `local` (the `items` table) and `other` (the
- * same table, one row). It fetches every second. */
-export async function startViewer(dashboards: Dash[]): Promise<Viewer> {
-  let author = "";
-  const push = async (changed: Dash[], remove: string[] = []) => {
-    for (const d of changed) {
-      const dir = join(author, "dashboards", d.name);
-      mkdirSync(dir, { recursive: true });
-      // JSON is YAML: no dumper needed.
-      writeFileSync(join(dir, "meta.yaml"), JSON.stringify({ params: d.params ?? [] }));
-      writeFileSync(join(dir, "dashboard.html"), d.html);
-      writeFileSync(join(dir, "queries.yaml"), JSON.stringify(d.queries));
-    }
-    for (const name of remove) rmSync(join(author, "dashboards", name), { recursive: true });
-    await git(author, "add", "-A");
-    await git(author, "-c", "user.name=author", "-c", "user.email=author@example.internal", "commit", "-m", "dashboards");
-    await git(author, "push", "origin", "HEAD:main");
-  };
-  const server = await startServer("queryview-server", async (dataDir) => {
-    const remote = join(dataDir, "remote.git");
-    author = join(dataDir, "author");
-    await git(dataDir, "init", "--bare", "-b", "main", remote);
-    await git(dataDir, "init", "-b", "main", author);
-    await git(author, "remote", "add", "origin", remote);
-    await push(dashboards);
-    const local = join(dataDir, "local.sqlite");
-    const other = join(dataDir, "other.sqlite");
-    await dbExec("sqlite", local, ITEMS_DDL("items"), ITEMS_ROWS("items"));
-    await dbExec("sqlite", other, ITEMS_DDL("items"), "INSERT INTO items VALUES (9,'omega')");
-    const config = join(dataDir, "server.yaml");
-    writeFileSync(
-      config,
-      JSON.stringify({
-        git: { remote, sync_interval: 1 },
-        connections: [
-          { name: "local", type: "sqlite", path: local },
-          { name: "other", type: "sqlite", path: other },
-        ],
-      }),
-    );
-    return { QV_CONFIG: config };
-  });
-  return { url: server.url, push, stop: server.stop };
-}
+/** An app of the test's own, started with `env`: for what only a start reads. */
+export const startApp = (env: Record<string, string>, keptDataDir?: string) =>
+  startServer("queryview", () => ({ AGENT_FILE_PATHS: AGENT_DIR, ...env }), keptDataDir);
 
 // --- Fixtures --------------------------------------------------------------
 
@@ -626,7 +585,8 @@ export const test = base.extend<
    * crashed worker never leaks rows into this one. */
   seeds: [
     async ({}, use, workerInfo) => {
-      const tmp = mkdtempSync(join(tmpdir(), "qv-e2e-seed-"));
+      mkdirSync(AGENT_DIR, { recursive: true });
+      const tmp = mkdtempSync(join(AGENT_DIR, "seed-"));
       const db = dbName(workerInfo.parallelIndex);
       const memo = new Map<string, Promise<string>>();
       const once = (key: string, make: () => Promise<string> | string) => () => {

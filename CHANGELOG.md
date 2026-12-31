@@ -11,44 +11,75 @@ version, anything else the patch version.
 
 ### Added
 
-- A `/connect?new=<type>&name=…` link opens the new-connection form filled
-  in, leaving **Host** and **Password** for you to type; the agent's skill
-  tells it to open one when asked.
+- `new_dashboard` shows the agent's dashboard tab inline in chat apps that
+  support MCP Apps, such as Claude Desktop. See
+  [mcp.md](./docs/specs/mcp.md#dashboard-view).
+
+### Removed
+
+- **Breaking:** the MCP tool `git_restore`. An agent can still list a
+  dashboard's revisions with `git_history`; restore one yourself on the
+  dashboard page.
+
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- Workspaces: **Local path** and **Subfolder** keep a workspace's dashboards,
+  hooks and scripts in a folder of yours, such as your project's git repo.
+- Connections from environment variables, `QV_CONNECTION_<n>_<FIELD>`, read at
+  startup and kept in memory only. See
+  [connect.md](./docs/user_guide/connect.md#environment-connections).
+- `queryview export-env <file>` writes the saved, unlocked connections as
+  `QV_CONNECTION_` variables, passwords in plain text. See
+  [creds.md](./docs/user_guide/creds.md#exporting-connections).
 - GraphQL connections: an API's URL with a header secret or OAuth client
-  credentials. The Explorer lists root query fields, queries page by their
-  declared variables, and mutations run from Scripts. See
-  [graphql.md](./docs/architecture/graphql.md).
-- `/api/health` reports the running `version`, on the app and the viewer
-  server.
-- **Save** (💾) on a session connection's card, an agent's included, keeps it
-  as a saved connection under the same name and config
-  (`POST /api/db/connections/save`).
-- A federated query entry takes `on_error: report`: its failed query or
-  connection fails it alone, and the run goes on. It also takes `when: {param,
-  has_line}`, which skips it, with no connection opened, unless a line of that
-  param's value is the text. The page reads each query's and connection's
-  status from `window.queryStatus` and `window.connections`. See
-  [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#one-tenant-failing).
-  An older QueryView refuses a dashboard using them (`unknown key 'when'`):
-  upgrade every QueryView sharing a git-sync repo first.
+  credentials. See [specs/graphql.md](./docs/specs/graphql.md).
+- Explorer: a Postgres, MySQL or SQLite table linked by foreign keys shows its
+  rows as a graph, in **Table**, **Graph** and **Side by side** views. See
+  [explorer.md](./docs/user_guide/explorer.md#rows-as-a-graph).
+- Explorer: a **Where** box filters a table's rows by a condition you type; the
+  URL carries it. See
+  [explorer.md](./docs/user_guide/explorer.md#browsing-behavior).
+- Graph: a legend under **Fit** names the label of each color. See
+  [graph.md](./docs/user_guide/graph.md#graph-results).
 
 ### Changed
 
-- A new connection under a name already saved asks before replacing it.
+- **Breaking:** dashboards, hooks and saved scripts are files in the
+  workspace's folder, no longer rows in the database. Export each workspace
+  before upgrading and import it after: the upgrade drops the rows. See
+  `docs/user_guide/export_import.md`, "Upgrading to 0.2.0".
+- **Breaking:** **Save**, **Rename** and **Delete** commit in a workspace whose
+  folder is a git repo and no longer push. A save of an item changed on disk
+  since the page loaded it is refused with `changed on disk, reload`.
+- **Breaking:** **Sync** fetches, merges and pushes the whole workspace. A
+  conflict leaves the git merge open in the folder, to resolve there or end
+  with **Cancel sync**; the per-dashboard conflict list is gone.
 - **Breaking:** a connection the agent adds over MCP belongs to no session:
-  every tab lists it, and `new_script`, `new_explorer` and `new_dashboard`
-  open a tab on it by name. `add_connection` and
-  `remove_connection` take no `session_id`.
+  every tab lists it, and `add_connection` and `remove_connection` take no
+  `session_id`.
+- **Restore** writes the chosen revision into the dashboard's files and makes
+  no commit; the next **Save** commits it.
 
 ### Removed
 
 - **Breaking:** the `new_connection` MCP tool. Call `add_connection`, then a
   `new_*` tool naming the connection.
 
+### Security
+
+- **Breaking:** the agent is held to `AGENT_FILE_PATHS` on an armed session's
+  own connection too. On a DuckDB or SQLite file outside the list, its query,
+  script, dashboard and explorer tools are refused. See
+  [connect.md](./docs/user_guide/connect.md#agent-file-paths).
+- The agent's `run_hook` no longer reads DuckDB and SQLite files outside
+  `AGENT_FILE_PATHS`. See [specs/mcp.md](./docs/specs/mcp.md#agent-file-paths).
+
 ### Fixed
 
-- A Neo4j graph with many labels lists them in the Explorer in one round trip
-  per 500 labels, not one per label.
+- ClickHouse: a query that runs past **Timeout** says `query timed out after
+  <n>s`, no longer `connection timed out`.
 
 ## [0.1.0] - 2026-12-21
 
@@ -62,7 +93,7 @@ run `statement`.
   QueryView stopped, that rewrites stored dashboards under the new keys and,
   in a synced workspace, commits and pushes them as one commit. It skips a dashboard
   edited locally or behind the remote; that one gets the new keys on its next
-  Save. See [storage.md](./docs/architecture/storage.md#renamed-keys).
+  Save. See [specs/storage.md](./docs/specs/storage.md#renamed-keys).
 
 ### Changed
 
@@ -87,9 +118,10 @@ run `statement`.
   as `unknown key 'theme'`. A `name` in a `meta.yaml` and a dashboard
   document's top-level `connection`, ignored before, are refused: remove
   them. A param with an unknown key is refused on **Save** and in an
-  agent's push too. See [storage.md](./docs/architecture/storage.md#strict-yaml).
+  agent's push too. See [specs/storage.md](./docs/specs/storage.md#strict-yaml).
 - Upgrade every QueryView sharing a git-sync repo before rewriting it: an
   older one refuses a dashboard with the new keys.
 
-[unreleased]: https://github.com/kolodkin/queryview/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/kolodkin/queryview/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kolodkin/queryview/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kolodkin/queryview/compare/v0.0.9...v0.1.0

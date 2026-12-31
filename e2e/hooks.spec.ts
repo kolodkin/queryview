@@ -1,9 +1,10 @@
 // The Hooks page (docs/user_guide/hooks.md): scripts that set a workspace
 // parameter on a schedule. The schedule ticks every 5 s, inside expect's 15 s.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 
-import { DUCK, api, armRemote, connect, expect, gitConfigured, mcpCall, openDashboard, remoteText, test, uid } from "./fixtures";
+import { DUCK, api, armRemote, connect, expect, gitConfigured, mcpCall, openDashboard, committedText, test, uid } from "./fixtures";
 
 const OK = 'async def hook():\n    return "alpha,beta"\n';
 const BAD = 'async def hook():\n    raise ValueError("bad feed")\n';
@@ -39,7 +40,8 @@ const dash = (name: string) => ({
   params: [{ name: `workspace.${name}`, kind: "text", readonly: true }],
 });
 
-// req: user_guide/hooks/hook-failure
+// req: hooks, failure
+// req: hooks, failure, stale
 test("a failing hook says why and keeps the value", async ({ page, seeds, baseURL, shot }) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
@@ -63,7 +65,7 @@ test("a failing hook says why and keeps the value", async ({ page, seeds, baseUR
   }
 });
 
-// req: user_guide/hooks/rename-delete
+// req: hooks, delete
 test("rename and delete", async ({ page, baseURL }) => {
   const name = `e2e_${uid(6)}`;
   const renamed = `${name}_2`;
@@ -84,7 +86,33 @@ test("rename and delete", async ({ page, baseURL }) => {
   }
 });
 
-// req: user_guide/hooks/hook-url
+// req: hooks, rename
+// req: hooks, rename old value
+test("a renamed hook sets its new parameter and leaves the old one", async ({ page, seeds, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  const renamed = `${name}_2`;
+  await writeHook(page, name, OK);
+  try {
+    await expect(page.getByTestId("hook-last-run")).toContainText("alpha,beta");
+    page.once("dialog", (d) => d.accept(renamed));
+    await page.getByTestId("hook-rename").click();
+    await expect(page.getByTestId("hook-select")).toHaveValue(renamed);
+    await page.getByTestId("hook-script").fill(OK.replace("alpha,beta", "gamma"));
+    await page.getByTestId("hook-save").click();
+    await expect(page.getByTestId("hook-last-run")).toContainText("gamma");
+    await connect(page, DUCK, await seeds.duckdb());
+    const params = [name, renamed].map((n) => ({ name: `workspace.${n}`, kind: "text", readonly: true }));
+    const html = params.map((p) => `<qv-param name="${p.name}"></qv-param>`).join("");
+    const frame = await openDashboard(page, baseURL, { name: `renamed ${name}`, html, queries: {}, params });
+    await expect(frame.getByTestId("qv-param").first()).toHaveValue("alpha,beta");
+    await expect(frame.getByTestId("qv-param").last()).toHaveValue("gamma");
+  } finally {
+    await dropHook(baseURL, name);
+    await dropHook(baseURL, renamed);
+  }
+});
+
+// req: hooks, page, url
 test("the hook shown is in the URL", async ({ page, baseURL }) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
@@ -100,7 +128,7 @@ test("the hook shown is in the URL", async ({ page, baseURL }) => {
   }
 });
 
-// req: user_guide/hooks/copy-name
+// req: hooks, page, copy name
 test("a saved hook's name can be copied", async ({ page, context, baseURL }) => {
   await openHooks(page);
   await expect(page.getByTestId("hook-copy")).toHaveCount(0); // a new hook has no name yet
@@ -115,7 +143,7 @@ test("a saved hook's name can be copied", async ({ page, context, baseURL }) => 
   }
 });
 
-// req: user_guide/hooks/write-hook
+// req: hooks, write, save interval
 test("a bad interval is refused before saving", async ({ page }) => {
   await openHooks(page);
   await page.getByTestId("hook-every").fill("30");
@@ -124,7 +152,36 @@ test("a bad interval is refused before saving", async ({ page }) => {
   await expect(page.getByTestId("hook-save")).toBeEnabled();
 });
 
-// req: user_guide/hooks/write-hook
+// req: hooks, write, save unchanged
+// req: hooks, write, run failed
+// req: hooks, write, run not stored
+test("Run now tries an edit without storing it, and Save waits for one", async ({ page, seeds, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    const save = page.getByTestId("hook-save");
+    await expect(save).toBeDisabled(); // it reads Saved: writeHook checked
+    await expect(page.getByTestId("hook-last-run")).toContainText("alpha,beta");
+    await page.getByTestId("hook-script").fill(OK.replace("alpha,beta", "draft"));
+    await expect(save).toBeEnabled();
+    const result = page.getByTestId("hook-run-result");
+    await page.getByTestId("hook-run").click();
+    await expect(result).toHaveText("draft");
+    await page.getByTestId("hook-script").fill(BAD);
+    await page.getByTestId("hook-run").click();
+    await expect(result).toHaveAttribute("data-ok", "false");
+    await expect(result).toContainText("ValueError: bad feed");
+    // Neither run touched the saved hook or its value.
+    expect((await api(`${baseURL}/api/hooks/${name}`)).body.script).toBe(OK);
+    await connect(page, DUCK, await seeds.duckdb());
+    const frame = await openDashboard(page, baseURL, dash(name));
+    await expect(frame.getByTestId("qv-param")).toHaveValue("alpha,beta");
+  } finally {
+    await dropHook(baseURL, name);
+  }
+});
+
+// req: hooks, write, run now
 test("Run now shows a value's lines as lines", async ({ page }) => {
   await openHooks(page);
   await page.getByTestId("hook-script").fill('async def hook():\n    return "alpha\\nbeta"\n');
@@ -135,7 +192,8 @@ test("Run now shows a value's lines as lines", async ({ page }) => {
   expect(await result.innerText()).toBe("alpha\nbeta");
 });
 
-// req: user_guide/hooks/agent-push
+// req: hooks, agent, new
+// req: hooks, agent, change
 test("an agent's push lands on the page as a draft", async ({ duckPage: page, baseURL, shot }) => {
   const name = `e2e_${uid(6)}`;
   // The agent toggle shows once a connection is open.
@@ -162,24 +220,52 @@ test("an agent's push lands on the page as a draft", async ({ duckPage: page, ba
   }
 });
 
-// req: user_guide/gitsync/hooks-in-git
-test("a synced workspace commits its hooks", async ({ page, baseURL }) => {
-  test.skip(!(await gitConfigured(baseURL!)), "git sync is not configured for this stack");
+// req: gitsync, hooks, commit
+test("a workspace in a repo commits its hooks", async ({ page, baseURL }) => {
+  test.skip(!(await gitConfigured(baseURL!)), "the default workspace is not a git repo on this stack");
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);
   try {
-    expect(await remoteText(baseURL!, `hooks/${name}/hook.py`)).toBe(OK);
-    expect(await remoteText(baseURL!, `hooks/${name}/meta.yaml`)).toContain("every: 60");
+    expect(await committedText(baseURL!, `hooks/${name}/hook.py`)).toBe(OK);
+    expect(await committedText(baseURL!, `hooks/${name}/meta.yaml`)).toContain("every: 60");
     page.once("dialog", (d) => d.accept());
     await page.getByTestId("hook-delete").click();
     await expect(page.getByTestId("hook-select")).toHaveValue("");
-    expect(await remoteText(baseURL!, `hooks/${name}/hook.py`)).toBeNull();
+    expect(await committedText(baseURL!, `hooks/${name}/hook.py`)).toBeNull();
   } finally {
     await dropHook(baseURL, name);
   }
 });
 
-// req: user_guide/export_import/hook-yaml
+// req: gitsync, commit, changed on disk
+// req: workspace, broken item
+test("a hook changed on disk is not saved over, and a broken one says why", async ({ page, baseURL }) => {
+  const name = `e2e_${uid(6)}`;
+  await writeHook(page, name, OK);
+  try {
+    const { path } = (await api(`${baseURL}/api/git/status`)).body;
+    // Another writer, an agent or an editor, changes the file under the open page.
+    writeFileSync(join(path, "hooks", name, "hook.py"), BAD);
+    await page.getByTestId("hook-every").fill("120");
+    await page.getByTestId("hook-save").click();
+    await expect(page.getByTestId("hook-error")).toHaveText("changed on disk, reload");
+    await page.reload();
+    await expect(page.getByTestId("hook-script")).toHaveValue(BAD);
+    await expect(page.getByTestId("hook-every")).toHaveValue("60");
+
+    // A file QueryView cannot read: the hook stays listed, with the reason, and does not open.
+    writeFileSync(join(path, "hooks", name, "meta.yaml"), "every: [");
+    await page.reload();
+    await expect(page.getByTestId("hook-select").locator("option", { hasText: name })).toContainText("meta.yaml");
+    await expect(page.getByTestId("hook-error")).toContainText("meta.yaml");
+    await expect(page.getByTestId("hook-script")).not.toHaveValue(BAD);
+  } finally {
+    writeFileSync(join((await api(`${baseURL}/api/git/status`)).body.path, "hooks", name, "meta.yaml"), "every: 60\n");
+    await dropHook(baseURL, name);
+  }
+});
+
+// req: export, hook
 test("a hook exports and imports as YAML", async ({ page, baseURL, shot }, testInfo) => {
   const name = `e2e_${uid(6)}`;
   await writeHook(page, name, OK);

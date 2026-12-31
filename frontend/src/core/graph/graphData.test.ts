@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Cell, QueryRows } from '../results/rows'
-import { caption, edgeTable, extractGraph, nodeTable } from './graphData'
+import { caption, colorLabel, edgeTable, extractGraph, nodeTable, rowsGraph } from './graphData'
 import { chipTables } from './travel'
 
 const ada = { id: 'n1', labels: ['Person'], properties: { name: 'Ada', age: 34 } }
@@ -19,6 +19,7 @@ const whole = () =>
   )!
 
 describe('extractGraph', () => {
+  // req: graph, view, once, columns
   test('finds nodes and edges in cells, lists and paths, each once', () => {
     const path = { nodes: [ada, ben], relationships: [knows] }
     const g = extractGraph(
@@ -40,6 +41,7 @@ describe('extractGraph', () => {
     expect(extractGraph(rows({ a: 'Node' }, [ada], [later]))!.nodes).toEqual([ada])
   })
 
+  // req: graph, view, once, columns
   test('ignores a node-shaped value in a column of another type', () => {
     expect(extractGraph(rows({ doc: 'jsonb' }, [ada]))).toBeNull()
   })
@@ -155,6 +157,7 @@ describe('edgeTable', () => {
 })
 
 describe('caption', () => {
+  // req: graph, view, caption, order
   test('captions by name, title, first property, then label', () => {
     expect(caption(ada)).toBe('Ada')
     expect(
@@ -165,7 +168,59 @@ describe('caption', () => {
     expect(caption({ id: 'x', labels: [], properties: {}, stub: true })).toBe('')
   })
 
+  // req: graph, view, caption, order
   test('skips a null name', () => {
     expect(caption({ id: 'x', labels: ['P'], properties: { name: null, title: 'T' } })).toBe('T')
+  })
+})
+
+describe('rowsGraph', () => {
+  const page = rows(
+    { order_id: 'int8', line_no: 'int4', sku: 'text' },
+    [42, 1, 'A-1'],
+    [42, 2, 'B-7'],
+  )
+
+  test('makes a node of each row, identified by table and key', () => {
+    const g = rowsGraph(page, 'order_lines', ['order_id', 'line_no'])!
+    expect(g.nodes.map((n) => n.id)).toEqual([
+      '["order_lines","42","1"]',
+      '["order_lines","42","2"]',
+    ])
+    expect(g.nodes[0]).toMatchObject({
+      labels: ['order_lines'],
+      properties: { order_id: 42, line_no: 1, sku: 'A-1' },
+    })
+    expect(g.edges).toEqual([])
+    expect(g.labels).toEqual(['order_lines'])
+  })
+
+  test('is null without a key, or when the page lacks a key column', () => {
+    expect(rowsGraph(page, 'order_lines', [])).toBeNull()
+    expect(rowsGraph(page, 'order_lines', ['id'])).toBeNull()
+  })
+})
+
+describe('colorLabel', () => {
+  const node = (id: string, labels: string[], stub?: true) => ({ id, labels, properties: {}, stub })
+  const graph = (...nodes: ReturnType<typeof node>[]) => ({ nodes, edges: [], labels: [] })
+
+  test('skips a label every drawn node shares', () => {
+    const color = colorLabel(
+      graph(node('a', ['Node', 'account']), node('b', ['Node', 'component'])),
+    )
+    expect(color(node('a', ['Node', 'account']))).toBe('account')
+    expect(color(node('b', ['Node', 'component']))).toBe('component')
+  })
+
+  test('falls back to the first label when all a node has is shared', () => {
+    const color = colorLabel(graph(node('a', ['Node']), node('b', ['Node', 'component'])))
+    expect(color(node('a', ['Node']))).toBe('Node')
+    expect(color(node('b', ['Node', 'component']))).toBe('component')
+  })
+
+  test('a single label is kept, and stubs do not count', () => {
+    const color = colorLabel(graph(node('a', ['QvPerson']), node('s', [], true)))
+    expect(color(node('a', ['QvPerson']))).toBe('QvPerson')
   })
 })

@@ -1,7 +1,7 @@
 """Run saved hooks on their schedule. One task, started in the app's lifespan,
-ticks every TICK_SECONDS; each tick reads every workspace's hooks and runs the
-due ones one after another. How each last ended is kept in memory only. See
-docs/architecture/hooks.md, "The schedule"."""
+ticks every TICK_SECONDS; each tick reads the hooks in every workspace's folder
+and runs the due ones one after another. How each last ended is kept in memory only. See
+docs/specs/hooks.md, "The schedule"."""
 
 from __future__ import annotations
 
@@ -56,7 +56,10 @@ async def tick(now: float | None = None) -> None:
     for h in saved:
         key = (h["workspace_id"], h["name"])
         last = _last.get(key)
-        if _due(h, last, now):
+        if h.get("error"):  # broken or in conflict: it does not run
+            good_at = last.good_at if last else None
+            _last[key] = _Last(h["updated_at"], now, h["workspace"], error=h["error"], good_at=good_at)
+        elif _due(h, last, now):
             _last[key] = await _run_one(h, now, last)
         elif last is not None:
             last.workspace = h["workspace"]  # follows a renamed workspace

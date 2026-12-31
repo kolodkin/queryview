@@ -21,7 +21,9 @@ from queryview.drivers.base import (
     RowsResult,
     TablesResult,
     TextResult,
+    close_client,
     query_timeout,
+    shared_client,
 )
 from queryview.drivers.clickhouse import (
     JSON_COMPACT_SETTINGS,
@@ -30,9 +32,7 @@ from queryview.drivers.clickhouse import (
     ChRows,
     ChText,
     ClickHouseDriver,
-    _client,
     ch_fetch,
-    close_client,
 )
 
 JSON_COMPACT = (
@@ -129,6 +129,7 @@ def test_list_databases_reads_json_compact_rows(monkeypatch):
     assert seen["settings"] == JSON_COMPACT_SETTINGS
 
 
+# req: connect, add, named database, only
 def test_list_databases_lists_only_a_configured_database(monkeypatch):
     seen = {}
     _capture(monkeypatch, seen, _json_compact(["1"], [["1"]]))
@@ -138,6 +139,7 @@ def test_list_databases_lists_only_a_configured_database(monkeypatch):
     assert seen["database"] == "sales_reporting"
 
 
+# req: explorer, tables, estimates, drivers, clickhouse
 def test_list_tables_parses_rows_and_bytes_with_nulls(monkeypatch):
     d = ClickHouseDriver()
     seen = {}
@@ -216,6 +218,9 @@ def test_ch_rows_from_text_decodes_and_rejects():
     assert ChCsv.clause == "CSVWithNames" and ChRows.clause == "JSONCompact" and ChText.clause is None
 
 
+# req: scripts, clickhouse, post
+# req: scripts, run, one connection, clickhouse
+# req: scripts, run, time limit, drivers
 def test_execute_script_posts_each_statement_as_written(monkeypatch):
     """The Scripts page: no pagination wrapper, a write (HTTP POST — a GET is
     read-only in ClickHouse), JSONCompact via default_format so a statement
@@ -253,6 +258,7 @@ def test_execute_script_posts_each_statement_as_written(monkeypatch):
     assert results[1].rows.data == [["1", ["a", "b"]]]
 
 
+# req: scripts, errors, stop, drivers
 def test_execute_script_stops_at_the_first_error(monkeypatch):
     d = ClickHouseDriver()
     calls = []
@@ -268,6 +274,7 @@ def test_execute_script_stops_at_the_first_error(monkeypatch):
     assert "no table" in results[1].message
 
 
+# req: scripts, clickhouse, post
 def test_execute_script_shows_non_json_output_as_status(monkeypatch):
     """A statement with its own FORMAT clause bypasses default_format; its text
     is shown rather than failing on the JSON parse."""
@@ -281,6 +288,7 @@ def test_execute_script_shows_non_json_output_as_status(monkeypatch):
     assert results[0].ok and results[0].rows is None and results[0].status == "1,a\n2,b"
 
 
+# req: query, agent, time limit
 def test_run_sql_sends_statement_as_written_with_server_limits(monkeypatch):
     seen = {}
     _capture(monkeypatch, seen, _json_compact(["name"], [["a"]]))
@@ -296,9 +304,10 @@ def test_run_sql_sends_statement_as_written_with_server_limits(monkeypatch):
 def _transport(monkeypatch, handler) -> None:
     """Answer the driver's HTTP requests with `handler`."""
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr("queryview.drivers.clickhouse._client", lambda: client)
+    monkeypatch.setattr("queryview.drivers.clickhouse.shared_client", lambda: client)
 
 
+# req: query, agent, query id
 def test_ch_fetch_sends_query_id_and_names_it_in_errors(monkeypatch):
     seen = {}
 
@@ -312,6 +321,7 @@ def test_ch_fetch_sends_query_id_and_names_it_in_errors(monkeypatch):
     assert isinstance(r, Err) and f"query_id {seen['query_id']}" in r.message
 
 
+# req: query, timeout, applies, drivers
 def test_requests_connect_within_the_query_timeout(monkeypatch):
     """A probe's whole request, and the connect of a run_sql (whose read then
     gets its own limit), take the session's query timeout."""
@@ -330,6 +340,27 @@ def test_requests_connect_within_the_query_timeout(monkeypatch):
         query_timeout.reset(token)
     assert seen[0]["connect"] == 45 and seen[0]["read"] == 45
     assert seen[1]["connect"] == 45 and seen[1]["read"] == RUN_SQL_TIMEOUT_SECONDS + 45
+
+
+# req: query, timeout, message, clickhouse
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (httpx.ReadTimeout, "query timed out after 45s"),
+        (httpx.ConnectTimeout, "connection timed out"),
+    ],
+)
+def test_a_timeout_names_what_ran_out(monkeypatch, error, message):
+    def handler(req):
+        raise error("slow", request=req)
+
+    _transport(monkeypatch, handler)
+    token = query_timeout.set(45)
+    try:
+        r = asyncio.run(ch_fetch(CFG, "SELECT 1"))
+    finally:
+        query_timeout.reset(token)
+    assert isinstance(r, Err) and r.message.startswith(message + " (query_id ")
 
 
 def test_a_read_is_sent_again_when_its_kept_connection_was_closed(monkeypatch):
@@ -367,7 +398,7 @@ def test_queries_share_one_connection_and_no_cookies():
         cfg = ChConfig("127.0.0.1", server.sockets[0].getsockname()[1], "u", "p")
         try:
             out = [await ch_fetch(cfg, "SELECT 1"), await ch_fetch(cfg, "SELECT 1")]
-            assert not _client().cookies.jar
+            assert not shared_client().cookies.jar
             return out
         finally:
             await close_client()

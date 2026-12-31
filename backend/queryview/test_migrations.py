@@ -13,7 +13,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-# req: architecture/storage/alembic-schema
+# req: storage, schema, head
 def test_fresh_db_is_migrated_to_head():
     _run(_ensure_schema())
 
@@ -24,13 +24,13 @@ def test_fresh_db_is_migrated_to_head():
         # application tables.
         assert {
             "connections",
-            "dashboards",
             "workspaces",
             "workspace_values",
-            "hooks",
-            "scripts",
             "alembic_version",
         } <= names, f"missing tables, got {sorted(names)}"
+
+        # Dashboards, hooks and scripts are files in the workspace's folder.
+        assert not {"dashboards", "hooks", "scripts"} & names
 
         versions = [r[0] for r in con.execute("SELECT version_num FROM alembic_version")]
     finally:
@@ -47,7 +47,7 @@ def test_fresh_db_is_migrated_to_head():
     assert versions[0] == head, f"stamped {versions[0]} != head {head}"
 
 
-# req: architecture/storage/alembic-schema
+# req: storage, schema, data kept
 def test_config_blob_migration_backfills_existing_clickhouse_row(tmp_path, monkeypatch):
     """A row written at the pre-blob revision is rewrapped into an encrypted
     JSON config that decrypts back to the original host/port/user/password.
@@ -91,7 +91,7 @@ def test_config_blob_migration_backfills_existing_clickhouse_row(tmp_path, monke
     assert data == {"host": "h", "port": 8123, "username": "u", "password": "pw"}
 
 
-# req: architecture/storage/alembic-schema
+# req: storage, schema, dropped
 def test_predefined_queries_table_is_dropped_and_downgrade_restores_it(tmp_path, monkeypatch):
     """Head has no predefined_queries; one step down recreates it with its
     final schema. Runs on a private DB so the shared one stays at head."""
@@ -129,7 +129,7 @@ def test_predefined_queries_table_is_dropped_and_downgrade_restores_it(tmp_path,
     assert len(restored[1]) == len(before[1])
 
 
-# req: architecture/storage/alembic-schema
+# req: storage, schema, dropped
 def test_workspaces_autosave_column_is_dropped():
     _run(_ensure_schema())
     con = sqlite3.connect(_db_path())
@@ -140,7 +140,7 @@ def test_workspaces_autosave_column_is_dropped():
     assert "autosave" not in cols
 
 
-# req: architecture/storage/alembic-schema
+# req: storage, schema, data kept
 def test_sessions_queries_to_scripts_migration(tmp_path, monkeypatch):
     """A session saved before the Queries -> Scripts rename keeps its script
     text under `scripts`; a newer `scripts` key wins, and an unreadable ui
@@ -184,3 +184,14 @@ def test_sessions_queries_to_scripts_migration(tmp_path, monkeypatch):
     assert json.loads(got["old"]) == {"scripts": {"sql": "SELECT 1"}}
     assert json.loads(got["both"]) == {"scripts": {"sql": "new"}}
     assert got["broken"] == uis["broken"] and got["list"] == uis["list"]
+
+
+# req: storage, workspaces, folder columns
+def test_workspaces_has_folder_columns():
+    _run(_ensure_schema())
+    con = sqlite3.connect(_db_path())
+    try:
+        cols = {r[1]: r[3] for r in con.execute("PRAGMA table_info(workspaces)")}  # name -> notnull
+    finally:
+        con.close()
+    assert cols["local_path"] == 0 and cols["subfolder"] == 0

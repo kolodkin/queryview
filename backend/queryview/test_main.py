@@ -8,7 +8,7 @@ import os
 import pytest
 import uvicorn
 
-from queryview import serving
+from queryview import export_env, serving
 from queryview.__main__ import run
 
 
@@ -74,3 +74,22 @@ def test_reads_a_dotenv_in_the_working_folder_without_overriding(started, tmp_pa
     run([])
     assert os.environ.pop("QV_TEST_FROM_FILE") == "file"
     assert os.environ["QV_TEST_ALREADY_SET"] == "shell"
+
+
+def test_a_bad_connection_in_dotenv_stops_before_serving(started, tmp_path, monkeypatch, capsys):
+    (tmp_path / ".env").write_text("QV_CONNECTION_0_NAME=warehouse\nQV_CONNECTION_0_TYPE=oracle\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(os, "environ", dict(os.environ))  # what the file adds goes with the test
+    with pytest.raises(SystemExit) as e:
+        run([])
+    assert e.value.code == 2 and started == []
+    assert "QV_CONNECTION_0_TYPE: unknown connection type" in capsys.readouterr().err
+
+
+def test_export_env_runs_the_export_and_serves_nothing(started, tmp_path, monkeypatch):
+    asked: list[list[str]] = []
+    monkeypatch.setattr(export_env, "main", lambda argv: asked.append(argv) or 3)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as e:
+        run(["export-env", "c.env"])
+    assert (e.value.code, asked, started) == (3, [["c.env"]], [])

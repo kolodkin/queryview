@@ -38,6 +38,7 @@ def test_select_all_sql_quotes_and_doubles_embedded_quotes():
     assert select_all_sql("a`b", "`") == "SELECT * FROM `a``b`"
 
 
+# req: query, order, quoted
 def test_build_order_by_quotes_and_whitelists_direction():
     assert build_order_by([{"name": "a", "dir": "desc"}], "`") == "ORDER BY `a` DESC"
     # Unknown direction falls back to ASC.
@@ -47,6 +48,7 @@ def test_build_order_by_quotes_and_whitelists_direction():
     assert build_order_by([{"bad": 1}], "`") == ""
 
 
+# req: query, order, refused
 def test_order_by_refuses_a_name_with_the_quote_character():
     with pytest.raises(ValueError, match="cannot sort by"):
         build_order_by([{"name": 'a"b'}, {"name": "c"}], '"')
@@ -54,6 +56,7 @@ def test_order_by_refuses_a_name_with_the_quote_character():
         build_order_by([{"name": "a`, (SELECT 1) -- "}], "`")
 
 
+# req: query, order, refused
 def test_order_by_refuses_a_backslash_only_where_the_dialect_escapes():
     with pytest.raises(ValueError, match="cannot sort by"):
         build_order_by([{"name": "a\\"}], "`", backslash_escapes=True)
@@ -181,6 +184,7 @@ class _ReadStub:
         return RowsResult(QueryRows([Column("n", "int")], [[i] for i in range(max_rows)]))
 
 
+# req: connect, read only, run sql
 def test_a_read_only_script_runs_each_statement_through_run_sql_and_stops_at_a_refusal():
     stub = _ReadStub()
     out = asyncio.run(run_read_only_script(cast(Driver, stub), None, "SELECT 1; COPY t TO 'f'; SELECT 2", "shop"))
@@ -199,6 +203,8 @@ def test_a_read_only_statement_without_columns_reports_ok_not_an_empty_table():
     assert (r.ok, r.rows, r.status) == (True, None, "OK")
 
 
+# req: connect, files, paths, resolved
+# req: connect, files, paths, folder
 def test_in_agent_paths_covers_listed_files_and_folders_only(tmp_path, monkeypatch):
     inside, other = tmp_path / "analytics", tmp_path / "elsewhere"
     inside.mkdir()

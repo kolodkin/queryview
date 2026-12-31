@@ -31,7 +31,7 @@ class Strict(BaseModel):
 
 def refusal(model: type[Strict], data: dict[Any, Any]) -> str | None:
     """Why the mapping `data` is not a `model`, or None: a renamed key first,
-    then an unknown one, then the first field that is not a non-empty string,
+    then an unknown one, then the first field of the wrong shape,
     then what the model's own validator raised."""
     try:
         model.model_validate(data)
@@ -43,7 +43,11 @@ def refusal(model: type[Strict], data: dict[Any, Any]) -> str | None:
                 return f"{key} is now {model.renamed[key]}"
         if unknown:
             return f"unknown key {unknown[0]!r}"
-        if not errors[0]["loc"]:
-            return str(errors[0].get("ctx", {}).get("error"))
-        return f"{errors[0]['loc'][0]} must be a non-empty string"
+        first = errors[0]
+        if not first["loc"]:
+            return str(first.get("ctx", {}).get("error"))
+        where = ".".join(str(part) for part in first["loc"])
+        if first["type"] == "literal_error":
+            return f"{where} must be {first.get('ctx', {}).get('expected')}"
+        return f"{where} must be a {'map' if first['type'] == 'model_type' else 'non-empty string'}"
     return None

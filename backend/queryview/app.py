@@ -19,9 +19,21 @@ from fastapi.responses import (
     StreamingResponse,
 )
 
-from . import gitsync, hook_run, hook_schedule, hooks, remote, saved_scripts, sessions, workspaces, yamlio
+from . import (
+    env_connections,
+    gitsync,
+    hook_run,
+    hook_schedule,
+    hooks,
+    remote,
+    saved_scripts,
+    sessions,
+    workspaces,
+    yamlio,
+)
 from .connect import (
     _ensure_schema,
+    around,
     connect_new,
     delete_connection,
     describe_query,
@@ -29,6 +41,7 @@ from .connect import (
     execute_script,
     export_csv,
     get_session,
+    linked,
     list_connections_for,
     list_tables,
     lock_connection,
@@ -45,9 +58,10 @@ from .connect import (
     session_settings,
     unlock_connection,
 )
-from .dashboard_entries import MIXED, clean_queries, is_federated, upgrade, when_error
+from .dashboard_entries import MIXED, When, clean_queries, is_federated, upgrade, when_error, when_holds
 from .dashboard_params import WORKSPACE_PREFIX, workspace_name_error
 from .dashboard_queries import (
+    SKIPPED,
     LookupError_,
     Target,
     clean_values,
@@ -61,13 +75,15 @@ from .dashboard_queries import (
     value_error,
     with_workspace_values,
 )
-from .dashboards import get_dashboard, list_dashboards
+from .dashboards import DASHBOARD, get_dashboard, list_dashboards
 from .drivers import DRIVERS
-from .drivers.base import Err, page_cursor
-from .drivers.clickhouse import close_client
+from .drivers.base import Err, close_client, page_cursor
+from .drivers.held import connections
+from .errors import StatusError
 from .mcp_server import mcp
 from .serving import serve_static
-from .validation import dashboard_params_dropped, dashboard_params_error, page_bounds
+from .strict import refusal
+from .validation import PAGE_MAX, dashboard_params_dropped, dashboard_params_error, page_bounds
 
 
 async def _read_json(request: Request) -> Any:
@@ -81,17 +97,16 @@ def _clean_str(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _status_error(
-    e: workspaces.WorkspaceError | gitsync.GitSyncError | yamlio.YamlIOError | sessions.ReservedLabelError,
-) -> JSONResponse:
-    """The `{ok: false, message}` response for a domain error carrying its HTTP status."""
-    return JSONResponse({"ok": False, "message": str(e)}, status_code=e.status)
+async def _status_error(request: Request, e: Exception) -> JSONResponse:
+    """The `{ok: false, message}` response for an error carrying its HTTP status."""
+    return JSONResponse({"ok": False, "message": str(e)}, status_code=getattr(e, "status", 500))
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Schema to head before serving any request (single-process, no lock needed).
     await _ensure_schema()
+    await env_connections.register(os.environ)
     # A mounted sub-app's lifespan isn't run by the parent, so run the MCP session
     # manager here. streamable_http_app() (at mount, in create_app) initializes
     # mcp.session_manager before this runs.
@@ -104,6 +119,7 @@ async def lifespan(app: FastAPI):
             with suppress(asyncio.CancelledError):
                 await schedule
             await close_client()
+            await connections.close_all()
 
 
 # Every route, registered once at import; create_app() puts them on an app.
@@ -188,7 +204,9 @@ async def sessions_attach(request: Request):
         return JSONResponse({"ok": False, "message": "tab is required"}, status_code=400)
     raw_id = _clean_str(b.get("session_id"))
     try:
-        rec, created = await sessions.attach(tab, raw_id or None, keep=b.get("keep") is True)
+        rec, created = await sessions.attach(
+            tab, raw_id or None, keep=b.get("keep") is True, page=_clean_str(b.get("page"))
+        )
     except sessions.SessionTaken:
         return _session_error("taken")
     return {"ok": True, "created": created, "session": _session_payload(rec)}
@@ -217,17 +235,14 @@ async def sessions_list() -> dict[str, Any]:
 async def sessions_patch(sid: str, request: Request):
     b = await _read_json(request) or {}
     ui = b.get("ui")
-    try:
-        rec = await sessions.patch_session(
-            sid,
-            url=_str_or_none(b, "url"),
-            ui=ui if isinstance(ui, dict) else None,
-            label=_str_or_none(b, "label"),
-            workspace=_str_or_none(b, "workspace"),
-            table=_str_or_none(b, "table"),
-        )
-    except sessions.ReservedLabelError as e:
-        return _status_error(e)
+    rec = await sessions.patch_session(
+        sid,
+        url=_str_or_none(b, "url"),
+        ui=ui if isinstance(ui, dict) else None,
+        label=_str_or_none(b, "label"),
+        workspace=_str_or_none(b, "workspace"),
+        table=_str_or_none(b, "table"),
+    )
     if rec is None:
         return JSONResponse({"ok": False, "message": "unknown session"}, status_code=404)
     return {"ok": True, "session": _session_payload(rec)}
@@ -260,7 +275,7 @@ async def sessions_release(request: Request):
             ui=ui if isinstance(ui, dict) else None,
             workspace=_str_or_none(b, "workspace"),
         )
-    await sessions.release(tab)
+    await sessions.release(tab, _clean_str(b.get("page")))
     return {"ok": True}
 
 
@@ -362,7 +377,7 @@ async def db_unlock(request: Request):
     return r if r["ok"] else _gate_error(r, (), default=400)
 
 
-# Save this session's session connection as a saved one.
+# Save this session's session connection, or the agent's, as a saved one.
 @router.post("/api/db/connections/save")
 async def db_connection_save(request: Request):
     body = await _read_json(request)
@@ -437,15 +452,23 @@ async def _with_params(
 
 async def _on_connection(request: Request, b: dict[str, Any], sql: str) -> tuple[Target, str] | JSONResponse:
     """A federated widget's query: the target its `connection` and `database`
-    name (docs/architecture/dashboards.md — "Which connection, which database")
-    and the SQL with any `values` substituted, or the failed response."""
+    name (docs/specs/dashboard.md — "Which connection, which database")
+    and the SQL with any `values` substituted, or the failed response. A false
+    `when` fails it before the connection is looked up."""
+    values = await _widget_values(request, b) if "params" in b else {}
+    if (when := b.get("when")) is not None:
+        why = refusal(When, when) if isinstance(when, dict) else "must be a map"
+        if why is not None:
+            return JSONResponse({"ok": False, "message": f"when: {why}"}, status_code=400)
+        if not when_holds(when, values):
+            return JSONResponse({"ok": False, "message": SKIPPED, "reason": "params"}, status_code=400)
     database = b.get("database")
     t = await session_lookup(request.state.sid)(b["connection"], database if isinstance(database, str) else None)
     if isinstance(t, LookupError_):
         return JSONResponse({"ok": False, "reason": "query", "message": t.message}, status_code=400)
     if "params" not in b:
         return t, sql
-    ready, why = ready_sql(sql, b["params"], await _widget_values(request, b), dialect_of(t.driver))
+    ready, why = ready_sql(sql, b["params"], values, dialect_of(t.driver))
     if ready is None:
         return JSONResponse({"ok": False, "message": why, "reason": "params"}, status_code=400)
     return t, ready
@@ -496,6 +519,39 @@ def _page_reply(r: dict[str, Any]) -> dict[str, Any]:
     return {k: r[k] for k in ("ok", "meta", "data", "cursor_paged", "next_cursor") if k in r}
 
 
+# The most relationships one /api/db/around call returns (docs/user_guide/graph.md).
+AROUND_LIMIT = 300
+
+
+# A row and the rows one foreign key away (the Explorer's graph).
+@router.post("/api/db/around")
+async def db_around(request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    node_id = b.get("id")
+    if not isinstance(node_id, str) or not node_id:
+        return JSONResponse({"ok": False, "message": "id required"}, status_code=400)
+    raw = b.get("limit")
+    limit = max(1, min(raw, AROUND_LIMIT)) if isinstance(raw, int) and not isinstance(raw, bool) else AROUND_LIMIT
+    r = await around(request.state.sid, node_id, limit)
+    if not r["ok"]:
+        return _gate_error(r, ("no-session", "no-database"))
+    return {"ok": True, "meta": r["meta"], "data": r["data"]}
+
+
+# Which of a page's rows have linked rows (the Explorer's graph mark).
+@router.post("/api/db/linked")
+async def db_linked(request: Request):
+    body = await _read_json(request)
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        return JSONResponse({"ok": False, "message": "ids required"}, status_code=400)
+    r = await linked(request.state.sid, ids[:PAGE_MAX])
+    if not r["ok"]:
+        return _gate_error(r, ("no-session", "no-database"))
+    return r
+
+
 # Run a script as written, one result per statement (the Scripts page).
 @router.post("/api/db/execute")
 async def db_execute(request: Request):
@@ -544,14 +600,11 @@ async def db_describe(request: Request):
     return {"ok": True, "fields": r["fields"]}
 
 
-async def _resolve_workspace(raw: Any) -> workspaces.WorkspaceRec | JSONResponse:
-    """The workspace for a request's optional `workspace` field (empty/missing
-    means the fallback workspace), or the error response to return."""
+async def _resolve_workspace(raw: Any) -> workspaces.WorkspaceRec:
+    """The workspace for a request's optional `workspace` field: empty or
+    missing means the fallback workspace, an unknown one raises."""
     name = _clean_str(raw)
-    try:
-        return await (workspaces.resolve(name) if name else workspaces.fallback())
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
+    return await (workspaces.resolve(name) if name else workspaces.fallback())
 
 
 # --- Remote control (MCP push -> live browser session) --------------------
@@ -676,7 +729,7 @@ async def _mark_hook_errors(sid: str, params: list[dict[str, Any]]) -> None:
                 p["hook_value_at"] = failed["value_at"]
 
 
-# The user's Save: upsert a dashboard (in a synced workspace also one commit,
+# The user's Save: upsert a dashboard (in a repo also one commit,
 # docs/user_guide/gitsync.md) and, with a session_id, push it to a live browser session.
 @router.post("/api/dashboards")
 async def dashboards_upsert(request: Request):
@@ -697,36 +750,29 @@ async def dashboards_upsert(request: Request):
     except ValueError:
         return JSONResponse({"ok": False, "message": MIXED}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     session_id = _clean_str(b.get("session_id"))
-    try:
-        pushed, committed, message = await gitsync.save_and_push(ws, name, html, queries, session_id or None, params)
-    except gitsync.GitSyncError as e:
-        return _status_error(e)
-    return {"ok": True, "persisted": True, "pushed": pushed, "committed": committed, "message": message}
+    pushed, saved, message = await gitsync.save_and_push(
+        ws, name, html, queries, session_id or None, params, b.get("rev", gitsync.ANY_REV)
+    )
+    return {"ok": True, "persisted": True, "pushed": pushed, **saved, "message": message}
 
 
 @router.get("/api/dashboards")
 async def dashboards_list(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     return {"dashboards": await list_dashboards(ws.id)}
 
 
 @router.get("/api/dashboards/{name:path}")
 async def dashboards_get(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     d = await get_dashboard(name, ws.id)
     if d is None:
         return JSONResponse({"error": "not found"}, status_code=404)
     return d
 
 
-# Rename / Delete: a user action, one commit in a synced workspace (docs/user_guide/gitsync.md).
+# Rename / Delete: a user action, one commit in a repo (docs/user_guide/gitsync.md).
 # `:path`: a name may contain "/", which arrives decoded.
 @router.post("/api/dashboards/{name:path}/rename")
 async def dashboards_rename(name: str, request: Request):
@@ -736,20 +782,16 @@ async def dashboards_rename(name: str, request: Request):
     if not new_name:
         return JSONResponse({"ok": False, "message": "new_name is required"}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.rename(ws, name, new_name))
+    return {"ok": True, **(await gitsync.rename(ws, DASHBOARD, name, new_name))}
 
 
 @router.delete("/api/dashboards/{name:path}")
 async def dashboards_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.delete(ws, name))
+    return {"ok": True, **(await gitsync.delete(ws, DASHBOARD, name))}
 
 
-# --- Hooks (docs/architecture/hooks.md) ----------------------------------------------
+# --- Hooks (docs/specs/hooks.md) ----------------------------------------------
 
 
 def _with_last_run(h: dict[str, Any], workspace_id: int) -> dict[str, Any]:
@@ -760,8 +802,6 @@ def _with_last_run(h: dict[str, Any], workspace_id: int) -> dict[str, Any]:
 @router.get("/api/hooks")
 async def hooks_list(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     return {"hooks": [_with_last_run(h, ws.id) for h in await hooks.list_hooks(ws.id)]}
 
 
@@ -784,8 +824,6 @@ async def hooks_run(request: Request):
 @router.get("/api/hooks/{name}")
 async def hooks_get(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     h = await hooks.get_hook(name, ws.id)
     if h is None:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -800,9 +838,17 @@ async def hooks_upsert(request: Request):
     if why := hooks.hook_fields_error(name, script, every, env):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.save_hook(ws, {"name": name, "script": script, "every": every, "env": env}))
+    return {
+        "ok": True,
+        **(
+            await gitsync.save(
+                ws,
+                hooks.HOOK,
+                {"name": name, "script": script, "every": every, "env": env},
+                b.get("rev", gitsync.ANY_REV),
+            )
+        ),
+    }
 
 
 @router.post("/api/hooks/{name}/rename")
@@ -813,35 +859,27 @@ async def hooks_rename(name: str, request: Request):
     if why := hooks.hook_name_error(new_name):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.rename_hook(ws, name, new_name))  # type: ignore[arg-type]  # checked above
+    return {"ok": True, **(await gitsync.rename(ws, hooks.HOOK, name, new_name))}  # type: ignore[arg-type]  # checked above
 
 
 @router.delete("/api/hooks/{name}")
 async def hooks_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.delete_hook(ws, name))
+    return {"ok": True, **(await gitsync.delete(ws, hooks.HOOK, name))}
 
 
-# --- Saved scripts (docs/architecture/api.md#saved-scripts) ---------------------------
+# --- Saved scripts (docs/specs/scripts.md#saved-scripts) ---------------------------
 
 
 @router.get("/api/scripts")
 async def scripts_list(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     return {"scripts": await saved_scripts.list_scripts(ws.id)}
 
 
 @router.get("/api/scripts/{name}")
 async def scripts_get(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     s = await saved_scripts.get_script(name, ws.id)
     if s is None:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -856,9 +894,10 @@ async def scripts_upsert(request: Request):
     if why := saved_scripts.script_fields_error(name, sql):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "script": sql}))
+    return {
+        "ok": True,
+        **(await gitsync.save(ws, saved_scripts.SCRIPT, {"name": name, "script": sql}, b.get("rev", gitsync.ANY_REV))),
+    }
 
 
 @router.post("/api/scripts/{name}/rename")
@@ -869,17 +908,13 @@ async def scripts_rename(name: str, request: Request):
     if why := saved_scripts.script_name_error(new_name):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.rename_script(ws, name, new_name))  # type: ignore[arg-type]  # checked above
+    return {"ok": True, **(await gitsync.rename(ws, saved_scripts.SCRIPT, name, new_name))}  # type: ignore[arg-type]  # checked above
 
 
 @router.delete("/api/scripts/{name}")
 async def scripts_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.delete_script(ws, name))
+    return {"ok": True, **(await gitsync.delete(ws, saved_scripts.SCRIPT, name))}
 
 
 # --- Git sync: per-entity backup/restore (see docs/user_guide/gitsync.md) -------------
@@ -895,41 +930,40 @@ def _gitsync_args(kind: Any, name: Any) -> tuple[str, str] | JSONResponse:
     return kind, name
 
 
-async def _gitsync_json(coro):
-    """Await a gitsync operation, mapping its result (or GitSyncError) to the
-    endpoint response — the one place the /api/git error contract lives."""
-    try:
-        r = await coro
-    except gitsync.GitSyncError as e:
-        return _status_error(e)
-    return {"ok": True, **r}
-
-
 @router.get("/api/git/status")
 async def git_status(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return {"configured": gitsync.configured(ws), "conflicts": gitsync.conflicts(ws)}
+    return {"ok": True, **(await gitsync.status(ws))}
 
 
-# The workspace panel's Sync: merge in what was committed elsewhere.
+# The workspace panel's Sync: merge in what was committed elsewhere, then push.
 @router.post("/api/git/sync")
 async def git_sync(request: Request):
     b = await _read_json(request)
     b = b if isinstance(b, dict) else {}
     ws = await _resolve_workspace(_clean_str(b.get("workspace")) or None)
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.sync(ws))
+    return {"ok": True, **(await gitsync.sync(ws))}
 
 
-async def _sync_attached(name: str) -> dict[str, Any]:
+# The conflict notice's Cancel sync: abort the open merge.
+@router.post("/api/git/cancel")
+async def git_cancel(request: Request):
+    b = await _read_json(request)
+    b = b if isinstance(b, dict) else {}
+    ws = await _resolve_workspace(_clean_str(b.get("workspace")) or None)
+    await gitsync.cancel_sync(ws)
+    return {"ok": True}
+
+
+async def _sync_attached(name: str, join: bool = False) -> dict[str, Any]:
     """Merge a just-attached remote in. The workspace is saved either way, so a
-    sync failure (unreachable remote) is reported, not raised."""
+    sync failure (unreachable remote) is reported, not raised; UnrelatedRemote
+    is the caller's to handle."""
     try:
-        return {"sync": await gitsync.sync(await workspaces.resolve(name))}
-    except (gitsync.GitSyncError, workspaces.WorkspaceError) as e:
+        return {"sync": await gitsync.attach_remote(await workspaces.resolve(name), join=join)}
+    except gitsync.UnrelatedRemote:
+        raise
+    except StatusError as e:
         return {"sync_error": str(e)}
 
 
@@ -945,9 +979,7 @@ async def git_history(request: Request):
     except ValueError:
         limit = 10
     ws = await _resolve_workspace(q.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.history(ws, kind, name, q.get("before") or None, limit))
+    return {"ok": True, **(await gitsync.history(ws, kind, name, q.get("before") or None, limit))}
 
 
 @router.post("/api/git/restore")
@@ -959,9 +991,7 @@ async def git_restore(request: Request):
         return args
     kind, name = args
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.restore(ws, kind, name, _clean_str(b.get("ref")) or None))
+    return {"ok": True, **(await gitsync.restore(ws, kind, name, _clean_str(b.get("ref")) or None))}
 
 
 # --- YAML export / import (see docs/user_guide/export_import.md) ----------------------
@@ -974,12 +1004,7 @@ async def git_restore(request: Request):
 async def export_yaml(request: Request):
     q = request.query_params
     ws = await _resolve_workspace(q.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    try:
-        filename, text = await yamlio.export(_clean_str(q.get("kind")), _clean_str(q.get("name")), ws)
-    except yamlio.YamlIOError as e:
-        return _status_error(e)
+    filename, text = await yamlio.export(_clean_str(q.get("kind")), _clean_str(q.get("name")), ws)
     return PlainTextResponse(
         text,
         media_type="application/x-yaml",
@@ -992,15 +1017,10 @@ async def export_yaml(request: Request):
 @router.post("/api/import")
 async def import_yaml(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     text = (await request.body()).decode("utf-8", "replace")
     if not text.strip():
         return JSONResponse({"ok": False, "message": "YAML body required"}, status_code=400)
-    try:
-        r = await yamlio.import_text(text, ws.id)
-    except yamlio.YamlIOError as e:
-        return _status_error(e)
+    r = await gitsync.import_text(ws, text)
     return {"ok": True, **r}
 
 
@@ -1023,11 +1043,11 @@ async def workspaces_create(request: Request):
         return JSONResponse({"ok": False, "message": "name is required"}, status_code=400)
     remote_url = _clean_str(b.get("remote")) or None
     branch = _clean_str(b.get("branch")) or "main"
+    await workspaces.create_workspace(name, remote_url, branch, b.get("local_path"), b.get("subfolder"))
     try:
-        await workspaces.create_workspace(name, remote_url, branch)
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
-    return {"ok": True, **(await _sync_attached(name) if remote_url else {})}
+        return {"ok": True, **(await _sync_attached(name) if remote_url else {})}
+    except gitsync.UnrelatedRemote as e:  # a local path is never synced, so a new workspace has no commits
+        return {"ok": True, "sync_error": str(e)}
 
 
 @router.patch("/api/workspaces/{name}")
@@ -1041,20 +1061,22 @@ async def workspaces_update(name: str, request: Request):
         kwargs["remote"] = _clean_str(b.get("remote")) or None
     if "branch" in b:
         kwargs["branch"] = _clean_str(b.get("branch")) or None
-    try:
-        before = await workspaces.resolve(name)
-        await workspaces.update_workspace(name, **kwargs)
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
+    for key in ("local_path", "subfolder"):  # present-but-null clears; absent leaves as-is
+        if key in b:
+            kwargs[key] = b[key]
+    before = await workspaces.resolve(name)
+    await workspaces.update_workspace(name, **kwargs)
     current = kwargs.get("new_name") or name
     after = await workspaces.resolve(current)
     changed = (after.remote, after.branch) != (before.remote, before.branch)
-    if changed:
-        # A different repo: the old clone and sync state no longer apply.
-        gitsync.forget(before.id)
     # Entering a remote (even the same one again) merges whatever it holds.
     if after.remote and (changed or kwargs.get("remote")):
-        return {"ok": True, **(await _sync_attached(current))}
+        try:
+            return {"ok": True, **(await _sync_attached(current, join=b.get("join") is True))}
+        except gitsync.UnrelatedRemote as e:
+            # Not joined without a yes: the remote is as it was before this request.
+            await workspaces.update_workspace(current, remote=before.remote, branch=before.branch)
+            return JSONResponse({"ok": False, "join": True, "message": str(e)}, status_code=409)
     return {"ok": True}
 
 
@@ -1067,21 +1089,15 @@ async def workspaces_put_value(name: str, param: str, request: Request):
     value = b.get("value") if isinstance(b, dict) else None
     if (message := value_error(value)) or not isinstance(value, str):
         return JSONResponse({"ok": False, "message": message}, status_code=400)
-    try:
-        await workspaces.resolve(name)
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
+    await workspaces.resolve(name)
     await workspaces.store_value(name, param, value)
     return {"ok": True}
 
 
 @router.delete("/api/workspaces/{name}")
 async def workspaces_delete(name: str):
-    try:
-        ws = await workspaces.resolve(name)
-        moved_to = await workspaces.delete_workspace(name)
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
+    ws = await workspaces.resolve(name)
+    moved_to = await workspaces.delete_workspace(name)
     gitsync.forget(ws.id)
     # Sessions that were on it now are on this one.
     return {"ok": True, "workspace": moved_to}
@@ -1105,6 +1121,7 @@ def create_app(frontend: bool = True) -> FastAPI:
     app.mount("/mcp", mcp.streamable_http_app(streamable_http_path="/", stateless_http=True))
     app.middleware("http")(session_header)
     app.include_router(router)
+    app.add_exception_handler(StatusError, _status_error)
     if frontend:
         # Last: it matches every path the routes above did not.
         app.add_api_route("/{full_path:path}", spa, methods=["GET"])

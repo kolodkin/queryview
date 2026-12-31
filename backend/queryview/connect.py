@@ -44,6 +44,8 @@ from .drivers.base import (
     query_timeout,
     select_all_sql,
 )
+from .drivers.held import connections
+from .drivers.held import owner as held_for
 
 # --- Storage (SQLite, lazily opened) --------------------------------------
 
@@ -231,6 +233,26 @@ async def list_connections() -> list[dict[str, Any]]:
         ]
 
 
+async def exportable_connections() -> tuple[list[StoredConnection], list[str], list[str]]:
+    """For `queryview export-env`: the saved connections that are neither locked
+    nor unreadable, then the names of the locked and of the unreadable ones,
+    each most-recently-active first."""
+    await _ensure_schema()
+    stored: list[StoredConnection] = []
+    locked: list[str] = []
+    unreadable: list[str] = []
+    async with AsyncSession(_engine_for_db()) as s:
+        rows = await s.exec(select(Connection).order_by(col(Connection.last_active_at).desc()))
+        for row in rows.all():
+            if row.lock_hash is not None:
+                locked.append(row.name)
+            elif (conn := _row_to_stored(row)) is None:
+                unreadable.append(row.name)
+            else:
+                stored.append(conn)
+    return stored, locked, unreadable
+
+
 async def list_connection_names() -> list[str]:
     """All saved connection names, most-recently-active first."""
     return [c["name"] for c in await list_connections()]
@@ -414,11 +436,15 @@ class _SessionConn:
 
 # Session connections: sid -> name -> connection. Memory only — never written to
 # the connections table, invisible to other sessions, gone on restart or when
-# the session is deleted. The agent's sit under AGENT_CONNS, no session's id:
-# every session resolves them, and only a remove or a restart drops them.
+# the session is deleted. The agent's and the environment's sit under
+# AGENT_CONNS, no session's id: every session resolves them. A remove or a
+# restart drops the agent's; the environment's stay as long as their variables.
 # See docs/user_guide/connect.md#session-connections.
 _session_conns: dict[str, dict[str, _SessionConn]] = {}
 AGENT_CONNS = ""
+# Saved connection name -> the `QV_CONNECTION_<n>_NAME` it kept an environment
+# connection from registering under (docs/specs/connect.md, "Environment connections").
+env_skipped: dict[str, str] = {}
 
 
 def _conns_of(sid: str) -> dict[str, _SessionConn]:
@@ -428,6 +454,29 @@ def _conns_of(sid: str) -> dict[str, _SessionConn]:
 
 def _session_conn(sid: str, name: str) -> _SessionConn | None:
     return _conns_of(sid).get(name)
+
+
+def _env_conn(name: str) -> _SessionConn | None:
+    """The environment connection `name`, if it is one."""
+    sc = _session_conn(AGENT_CONNS, name)
+    return sc if sc is not None and sc.created_by == "env" else None
+
+
+def _env_refusal(name: str) -> dict[str, Any] | None:
+    """Why an environment connection is neither removed nor saved, or None for any other."""
+    if _env_conn(name) is None:
+        return None
+    return {"ok": False, "message": f'"{name}" comes from environment variables; unset them and restart to remove it'}
+
+
+async def add_env_connection(name: str, conn_type: str, config: DriverConfig, variable: str) -> bool:
+    """Register an environment connection, unconnected. False when a saved
+    connection has the name: that one keeps it, and its card names `variable`."""
+    if name in await list_connection_names():
+        env_skipped[name] = variable
+        return False
+    _session_conns.setdefault(AGENT_CONNS, {})[name] = _SessionConn(conn_type, config, "env", _now_ms())
+    return True
 
 
 async def _resolve(sid: str, name: str) -> tuple[str, DriverConfig] | None:
@@ -446,7 +495,7 @@ async def connection_target(
     `(type, config, database)`, or `(status, message)`. The database is
     `database`, else the session's selected one when `name` is its active
     connection, else the stored one, else the one its config pins (the only
-    one it opens). See docs/architecture/dashboards.md —
+    one it opens). See docs/specs/dashboard.md —
     "Which connection, which database"."""
     await _ensure_session(sid)  # also applies the session's settings, its query timeout among them
     found = await _resolve(sid, name)
@@ -469,17 +518,23 @@ async def connection_target(
 
 
 async def saved_target(name: str, database: str | None) -> tuple[str, DriverConfig, str | None] | tuple[str, str]:
-    """`connection_target` for a saved connection with no session, as a hook
-    runs it: a locked connection is refused, since no tab can unlock it here."""
-    stored = await _connection_by_name(name)
-    if stored is None:
-        return "unknown", f'unknown connection "{name}"'
-    if await _lock_hash_of(name) is not None:
-        return "locked", f'connection "{name}" is locked'
-    database = database or stored.database or getattr(stored.config, "database", None) or None
-    if DRIVERS[stored.type].requires_database and not database:
+    """`connection_target` for a saved or environment connection with no
+    session, as a hook runs it: a locked connection is refused, since no tab
+    can unlock it here."""
+    env = _env_conn(name)
+    if env is not None:
+        conn_type, config, picked = env.type, env.config, None
+    else:
+        stored = await _connection_by_name(name)
+        if stored is None:
+            return "unknown", f'unknown connection "{name}"'
+        if await _lock_hash_of(name) is not None:
+            return "locked", f'connection "{name}" is locked'
+        conn_type, config, picked = stored.type, stored.config, stored.database
+    database = database or picked or getattr(config, "database", None) or None
+    if DRIVERS[conn_type].requires_database and not database:
         return "failed", f'no database selected on "{name}"'
-    return stored.type, stored.config, database
+    return conn_type, config, database
 
 
 def parse_driver_config(body: dict[str, Any]) -> tuple[str, DriverConfig | None, str | None]:
@@ -510,14 +565,20 @@ def _get_session_entry(sid: str) -> _SessionState | None:
 def _drop_cached(name: str) -> None:
     """Forget every session's cached state of the saved connection `name`."""
     for sid in [k for k, state in _sessions.items() if state.name == name]:
-        _sessions.pop(sid)
+        _evict(sid)
+
+
+def _evict(sid: str) -> None:
+    """Forget a session's cached state, its held connections with it."""
+    _sessions.pop(sid, None)
+    connections.drop(sid)
 
 
 def _set_session_entry(sid: str, state: _SessionState) -> None:
     _sessions[sid] = state
     _sessions.move_to_end(sid)
     while len(_sessions) > MAX_SESSIONS:
-        _sessions.popitem(last=False)
+        _evict(next(iter(_sessions)))
 
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -549,6 +610,7 @@ def _apply_settings(rec: SessionRec | None) -> int:
     """Set the drivers' per-request timeout to the session's **Query timeout**
     (docs/user_guide/queryview.md) and return its Explorer **Max entries** (docs/user_guide/explorer.md):
     the two settings a driver call needs, read from one row."""
+    held_for.set(rec.id if rec else None)  # whose held connections a driver call uses
     ui = rec.ui if rec else {}
     app, explorer = ui.get("app"), ui.get("explorer")
     timeout = app.get("queryTimeout") if isinstance(app, dict) else None
@@ -765,7 +827,7 @@ async def open_saved(sid: str, name: str, database: str | None = None) -> dict[s
 async def disconnect(sid: str) -> dict[str, Any]:
     """Drop this session's active connection. Saved connections are left intact
     — the Connect page still reopens them."""
-    _sessions.pop(sid, None)
+    _evict(sid)
     await sessions.set_connection(sid, None)
     return {"ok": True}
 
@@ -821,8 +883,8 @@ async def delete_connection(sid: str, name: str, passphrase: str) -> dict[str, A
 
 
 async def list_connections_for(sid: str) -> list[dict[str, Any]]:
-    """This session's connections and the agent's, then the saved ones, each
-    tagged with its scope and creator."""
+    """This session's connections, the agent's and the environment's, then the
+    saved ones, each tagged with its scope and creator."""
     own = [
         {
             "name": n,
@@ -835,7 +897,15 @@ async def list_connections_for(sid: str) -> list[dict[str, Any]]:
         }
         for n, c in _conns_of(sid).items()
     ]
-    return own + [{**c, "scope": "saved", "created_by": "user"} for c in await list_connections()]
+    return own + [
+        {
+            **c,
+            "scope": "saved",
+            "created_by": "user",
+            **({"env_skipped": env_skipped[c["name"]]} if c["name"] in env_skipped else {}),
+        }
+        for c in await list_connections()
+    ]
 
 
 async def agent_connections_for(sid: str) -> list[dict[str, Any]]:
@@ -891,14 +961,20 @@ async def save_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Make this session's session connection, or the agent's, a saved one, same
     name and config; the tabs on it keep working, as the name now resolves to the row."""
     owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
-    sc = _session_conns.get(owner, {}).get(name)
+    if (refused := _env_refusal(name)) is not None:
+        return refused
+    # Taken out before the write: a second save or a removal at once finds none.
+    sc = _session_conns.get(owner, {}).pop(name, None)
     if sc is None:
         return {"ok": False, "not_found": True, "message": f'no session connection named "{name}"'}
-    await _save_active_connection(name, sc.config, sc.type)
+    try:
+        await _save_active_connection(name, sc.config, sc.type)
+    except BaseException:
+        _session_conns.setdefault(owner, {})[name] = sc
+        raise
     s = _sessions.get(sid)
     if s is not None and s.name == name and s.database:
         await _save_selected_database(name, s.database)
-    del _session_conns[owner][name]
     remote.notify_all({"type": "connections"})
     return {"ok": True}
 
@@ -907,6 +983,8 @@ async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
     """Drop the session's connection `name`, or the agent's, disconnecting
     every session on it."""
     owner = sid if name in _session_conns.get(sid, {}) else AGENT_CONNS
+    if (refused := _env_refusal(name)) is not None:
+        return refused
     if _session_conns.get(owner, {}).pop(name, None) is None:
         return {"ok": False, "message": f'no session connection named "{name}"'}
     remote.notify_all({"type": "connections"})
@@ -918,7 +996,7 @@ async def remove_session_connection(sid: str, name: str) -> dict[str, Any]:
 def forget_session(sid: str) -> None:
     """Drop a deleted session's in-memory state, its session connections too."""
     _session_conns.pop(sid, None)
-    _sessions.pop(sid, None)
+    _evict(sid)
     _unlocked.pop(sid, None)
     _tokens.pop(sid, None)
 
@@ -983,6 +1061,8 @@ async def select_database(sid: str, database: str) -> dict[str, Any]:
         _keep(s, listed)
         if database not in s.databases:
             return unknown
+    if s.database and s.database != database:
+        connections.drop(sid, s.database)  # an idle connection may keep the one just left from being dropped
     s.database = database
     if _session_conn(sid, s.name) is None:
         await _save_selected_database(s.name, database)
@@ -1063,6 +1143,31 @@ async def run_query(
     return rows_reply(s.database, r)
 
 
+async def around(sid: str, node_id: str, limit: int) -> dict[str, Any]:
+    """The row `node_id` names and the rows one foreign key away, on this
+    session's selected database (docs/specs/explorer.md, "Rows as a graph").
+    Only a driver with an `around` method has one."""
+    s, err = await _gated_session(sid)
+    if s is None:
+        return err  # type: ignore[return-value]
+    fetch = getattr(DRIVERS[s.type], "around", None)
+    if fetch is None:
+        return {"ok": False, "message": "this connection has no row graph"}
+    return rows_reply(s.database, await fetch(s.config, s.database, node_id, limit))
+
+
+async def linked(sid: str, node_ids: list[str]) -> dict[str, Any]:
+    """Those of a page's rows that have a row one foreign key away: `{ok, ids}`."""
+    s, err = await _gated_session(sid)
+    if s is None:
+        return err  # type: ignore[return-value]
+    ask = getattr(DRIVERS[s.type], "linked", None)
+    if ask is None:
+        return {"ok": False, "message": "this connection has no row graph"}
+    r = await ask(s.config, s.database, node_ids)
+    return {"ok": False, "message": r.message} if isinstance(r, Err) else {"ok": True, "ids": r}
+
+
 async def run_sql_at(
     driver: Driver, config: DriverConfig, database: str | None, sql: str, max_rows: int
 ) -> dict[str, Any]:
@@ -1075,13 +1180,13 @@ def rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
     if isinstance(r, Err):
         return {"ok": False, "message": r.message}
     reply = {"ok": True, "database": database, "meta": [c._asdict() for c in r.rows.meta], "data": r.rows.data}
-    # A cursor-paged page (docs/architecture/api.md, "Cursor paging") adds where the next one starts.
+    # A cursor-paged page (docs/specs/query.md, "Cursor paging") adds where the next one starts.
     return reply | {"cursor_paged": True, "next_cursor": r.next_cursor} if r.cursor_paged else reply
 
 
 async def execute_script(sid: str, sql: str) -> dict[str, Any]:
     """Run a script as written on this session's selected database (the Scripts
-    page): `{ok, results}`, one entry per statement run — see docs/architecture/api.md."""
+    page): `{ok, results}`, one entry per statement run — see docs/specs/scripts.md."""
     s, err = await _gated_session(sid)
     if s is None:
         return err  # type: ignore[return-value]

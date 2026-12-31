@@ -1,45 +1,122 @@
-# Git sync — backup & restore
+# Git sync
 
-Back your dashboards up to a git repository (e.g. GitHub) and restore any past
-revision, from the dashboard page (`/dashboard`) and the workspace manage
-panel. Each [workspace](./workspace.md) has its own remote; to copy dashboards
-as a file instead, see [export_import.md](./export_import.md). Connections are
-never written to the repo (their config holds credentials).
+A [workspace](./workspace.md) is a folder of files. When that folder is a git repo,
+each **Save** of a dashboard, [hook](./hooks.md) or [script](./scripts.md) is a
+commit, and you can restore any past revision of a dashboard, from the dashboard page
+(`/dashboard`) and the workspace manage panel. To copy dashboards as one file instead,
+see [export_import.md](./export_import.md). Connections are never written to the
+folder (their config holds credentials). The rules behind this page are in
+[specs/gitsync.md](../specs/gitsync.md).
 
-## Back up a workspace to git
+## What each action does
 
-<!-- req: workspace-git -->
-You can back a workspace up to a git remote and restore a dashboard from it.
+| Action | Result |
+| --- | --- |
+| A file edited on disk, **Import**, **Restore**, an agent's push | A local change: the item is `not committed` |
+| **Save**, **Rename**, **Delete** | [A commit](#committing) |
+| **Sync**; saving the workspace's [remote URL](./workspace.md#set-a-git-remote) commits what is uncommitted, then runs one | [Fetch, merge and push](#sync) |
+| **Cancel sync** | The open merge is undone |
 
-- Each save of a dashboard is a commit on the workspace's remote.
-- A dashboard changed outside git is marked as such.
-- The dashboard's revisions are listed; restoring one brings that version back
-  and clears the mark.
+Nothing else changes the folder or reaches the remote. **Save** commits a local change,
+and **Sync** waits for that.
 
 ## Configuration
 
-Each workspace (see [workspace.md](./workspace.md)) carries its own remote URL
-and branch, managed in the UI/API and encrypted at rest. There is no
-environment-variable fallback: without a remote, git sync is disabled. New
-workspaces start on branch `main`.
+A workspace's folder is a repo in one of two ways:
 
-Clones live at `{data dir}/gitsync/{workspace id}/`; the layout inside each
-clone is unchanged by workspaces.
+- **A remote.** Set a remote URL and branch in the workspace's
+  [manage panel](./workspace.md#set-a-git-remote): QueryView makes its own folder a
+  repo and [syncs](#sync) it with that remote. New workspaces start on branch `main`.
+- **A folder of yours.** Point the workspace at a
+  [local path](./workspace.md#keep-a-workspace-in-a-folder-of-yours) that is a git
+  repo. QueryView commits there and never fetches or pushes: you do, with git.
 
-## Credentials
+- Without a remote **Sync** is not offered. <!-- req: gitsync, remote, none -->
 
-A remote URL may embed a credential (`https://x-access-token:<token>@host/...`).
-Git would copy it verbatim into the clone's `.git/config`, so it is split off
-before any URL reaches git: the clone records the credential-free URL, and each
-network call gets the credential through its environment — out of both the repo
-and our argv. Only `http(s)` userinfo counts; the `git@` in `git@host:path` is
-an SSH login, not a secret.
+A remote URL may embed a credential (`https://x-access-token:<token>@host/...`). Git
+never asks for one: a missing credential, a key passphrase or an unknown host fails
+instead, which is why a container wants a token rather than a key it cannot unlock.
+Mounting for that case is in [docker.md](./docker.md#git-sync).
 
-Git never runs interactively: stdin is closed, prompts are disabled, SSH runs in
-batch mode, and each invocation is capped at two minutes. A missing credential,
-a key passphrase or an unknown host fails instead of blocking a request — which
-is why a container wants a token rather than a key it cannot unlock. Mounting
-for that case is in [docker.md](./docker.md#git-sync).
+## Committing
+
+Your **Save**, **Rename** and **Delete** on the
+[dashboard](./dashboard.md#the-page-dashboard), [Hooks](./hooks.md) and
+[Scripts](./scripts.md#save-a-script) pages write the item's files. In a repo each is
+also one commit, on whatever branch is checked out. Nothing is pushed until you
+[sync](#sync).
+
+| Action | Commit |
+| --- | --- |
+| **Save** | `store dashboard <name>`: the dashboard as saved |
+| **Rename** | `rename dashboard <old> → <new>`: its folder moved |
+| **Delete** | `delete dashboard <name>`: its folder removed |
+
+A hook's or a script's commits read `store hook <name>`, `store script <name>` and so
+on.
+
+- In a folder that is no repo, a save writes the files and commits nothing.
+  <!-- req: gitsync, repo -->
+- Each **Save** of a changed dashboard is one commit.
+  <!-- req: gitsync, commit, dashboard -->
+- **Rename** moves the dashboard's folder in one commit.
+  <!-- req: gitsync, commit, rename -->
+- **Save** and **Delete** on the Hooks page commit the hook the same way.
+  <!-- req: gitsync, hooks, commit -->
+- **Save** and **Delete** on the Scripts page commit the script the same way.
+  <!-- req: gitsync, scripts, commit -->
+
+A commit holds the item's own files and nothing else: in a
+[folder of yours](./workspace.md#keep-a-workspace-in-a-folder-of-yours), what you
+staged and what you are editing stay as they are.
+
+- When the item's files changed on disk after you opened it, by an agent, an editor or
+  a `git pull`, **Save** is refused with `changed on disk, reload`.
+  <!-- req: gitsync, commit, changed on disk -->
+
+Reload the page to see the files' version; your draft is lost unless you copy it
+first.
+
+## Restore
+
+**Restore**, next to the dashboard page's **Save**, opens the dashboard's
+revision list (10 at a time, scroll for more), in any workspace whose folder is a
+repo. Hooks and scripts have none.
+
+- The revision list holds the dashboard's commits, newest first.
+  <!-- req: gitsync, restore, list -->
+- Picking a revision asks, then overwrites the dashboard's files with it. No commit is
+  made: the next **Save** commits it.
+  <!-- req: gitsync, restore, pick -->
+- An arrow marks the newest revision while the dashboard's files are as committed; none
+  is marked while it is `not committed`. <!-- req: gitsync, restore, current -->
+- In a repo, the dashboard picker marks a dashboard whose files no commit holds as
+  `<name> · not committed`, after an Import, an agent's write or a **Restore**, until
+  a **Save**. <!-- req: gitsync, status, not committed -->
+
+In a folder that is no repo, **Restore** is not shown.
+
+## Sync
+
+**Sync**, in the workspace panel (header dropdown → *Manage workspaces…*), fetches
+the remote's branch, merges it into the workspace's folder and pushes your commits.
+
+- A sync brings in what was committed elsewhere and pushes what was committed here,
+  for the whole workspace at once. <!-- req: gitsync, sync -->
+- An item changed both here and on the remote is a conflict: the merge stays open in
+  the folder, and the workspace takes no save until it is closed.
+  <!-- req: gitsync, sync, conflict -->
+
+While a conflict is open, a **⚠** next to the workspace switcher opens a notice with the
+items in conflict, the folder's path and `Ask your agent to resolve the git conflict in
+this folder.`; you can also resolve it yourself with git. **Cancel sync** in the notice
+aborts the merge and puts the files back as they were before the sync. An item in
+conflict is listed as `in conflict` and is not opened or run.
+
+Next to the switcher, `↑3` counts the commits a **Sync** has yet to push.
+
+**Sync** is refused while an item has changes no commit holds: **Save** the item first. When the push fails, your commits
+stay in the folder and the next **Sync** pushes them.
 
 ## Repository layout
 
@@ -47,141 +124,29 @@ for that case is in [docker.md](./docker.md#git-sync).
 dashboards/{name}/dashboard.html   # the HTML, verbatim
 dashboards/{name}/queries.yaml     # {query_name: SQL or {connection, query, database?}}
 dashboards/{name}/meta.yaml        # params, only when declared
+hooks/{name}/hook.py               # the script, verbatim
+hooks/{name}/meta.yaml             # every, env
+scripts/{name}/script.sql          # the text, verbatim
 ```
 
-The folder is the dashboard's name, percent-encoded where needed. A file
-with a key QueryView does not use is
-[refused](../architecture/storage.md#strict-yaml). A dashboard needs
-`dashboard.html` and
-`queries.yaml` (either may be empty): a dir missing one is a hand edit, so
-**Restore** returns 404 naming the file and a sync skips it. A sync also
-skips a folder the encoding would not write, such as `a%41` for `aA`, with a
-warning in the server log.
+`queries.yaml` holds each entry as written, a SQL string or a
+[federated](./dashboard_authoring.md#federated-dashboards) map, so an untouched repo
+produces no diff. A folder mixing the two is refused.
 
-`queries.yaml` holds each entry as written: a SQL string, or a
-[federated](./dashboard_authoring.md#federated-dashboards) map, so an untouched
-repo produces no diff. A folder mixing the two is refused with
-`malformed dashboard file: every query and options_query names a connection, or none does`.
+- A folder is the dashboard's, hook's or script's name, percent-encoded where needed,
+  and names what it holds. <!-- req: gitsync, layout, folder name -->
+- A new name over 255 bytes once encoded is refused.
+  <!-- req: gitsync, layout, too long -->
+- A new name differing only by letter case from another dashboard's is refused: the two
+  would share a folder on a case-insensitive disk.
+  <!-- req: gitsync, layout, case twin -->
 
-<!-- req: hooks-in-git -->
-[Hooks](./hooks.md) sit beside dashboards, one folder each, named as the hook:
+Both refusals hold with or without a remote.
 
-```
-hooks/{name}/hook.py     # the script, verbatim
-hooks/{name}/meta.yaml   # every, env
-```
-
-**Save**, **Rename** and **Delete** on the Hooks page commit as they do for a
-dashboard. A sync imports a hook the workspace lacks, and skips a folder
-missing either file or breaking a hook's rules. A hook you have is never
-overwritten and never listed as a conflict; it has no revision list or
-**Restore**.
-
-<!-- req: scripts-in-git -->
-[Saved scripts](./scripts.md) sit beside them, one folder each, named as the script:
-
-```
-scripts/{name}/script.sql   # the text, verbatim
-```
-
-**Save**, **Rename** and **Delete** on the Scripts page commit as they do for a
-hook. A sync imports a script the workspace lacks; one you have is never
-overwritten or listed as a conflict. A script the repo lacks reaches it on its
-next **Save**.
-
-Every QueryView on one repo, [viewer servers](./viewer_server.md)
-included, must read this layout: one that expects the name in `meta.yaml`
-skips dashboard folders. An older QueryView, or a viewer server, ignores
-`scripts/`.
-
-A name new to the workspace must fit that folder, with or without a remote:
-
-- over 255 bytes once encoded, it is refused as too long;
-- differing only by letter case from another dashboard's name, or from a
-  folder the repo holds, it is refused: the two would share a folder on a
-  case-insensitive disk.
-
-## Merge-in
-
-A sync fetches the repo and merges its head into the workspace. It runs:
-
-- when a remote is saved (re-entering the same URL counts);
-- on **Save**, **Rename**, **Delete**, **Restore**, and opening an entity's revision list;
-- on **Sync** in the workspace panel (header dropdown → *Manage workspaces…*),
-  to pick up what was committed elsewhere.
-
-Opening or refreshing the app never syncs.
-
-The merge only adds, never overwrites:
-
-- in the repo, not here → **imported**, unless it was removed here since the
-  last agreement and the repo's copy hasn't changed since;
-- the same on both sides → nothing to do;
-- different, and the repo's copy changed since this workspace last agreed with
-  it → a **conflict**: the local copy is kept and the entity is listed under a
-  ⚠ next to the workspace switcher until you **Save** (push yours) or
-  **Restore** (take the repo's);
-- different, but only because you edited it locally → just an uncommitted
-  change, not a conflict.
-
-A sync never removes a row, and ignores anything in the repo outside
-`dashboards/`, `hooks/` and `scripts/`. "Last agreed" is the repo object id each entity had when it
-was imported, committed, restored or found identical, kept with the conflict
-list in `{data dir}/gitsync/{workspace id}.sync.json`.
-Changing a workspace's remote or branch drops its clone and that file.
-
-## Versioning
-
-Git commits are the versions — each [action of yours](#committing) makes exactly one commit touching
-one entity, so an entity's history is `git log -- <its path>`. Restore reads
-files at a chosen commit (`git show`) and overwrites the local DB row; HEAD
-never moves and history is append-only.
-
-Each dashboard row records `commit_sha`: the last commit that touched its
-folder and holds exactly the row's content. **Save**, **Rename**, **Restore**
-and a merge-in import or match set it. It is `NULL` in a workspace without a
-remote, and a YAML import clears it, since no commit holds that content.
-
-## Committing
-
-Only your actions on the [dashboard](./dashboard.md#the-page-dashboard),
-[Hooks](./hooks.md) and [Scripts](./scripts.md#save-a-script) pages commit;
-agent pushes, Import and Restore never do. In a workspace with a
-remote, each is one commit and push:
-
-| Action | Commit |
-| --- | --- |
-| **Save** | `store dashboard <name>`: the dashboard as saved |
-| **Rename** | `rename dashboard <old> → <new>`: `git mv` of its folder |
-| **Delete** | `delete dashboard <name>`: `git rm` of its folder |
-| **Save** a script | `store script <name>`: its `script.sql` |
-| **Rename** a script | `rename script <old> → <new>`: `git mv` of its folder |
-| **Delete** a script | `delete script <name>`: `git rm` of its folder |
-
-The local change happens only once the push succeeds. An unreachable remote,
-or a failed commit or push, leaves the workspace as it was and shows the error:
-nothing is saved locally until the remote takes the commit. A push rejected because
-another instance pushed first is retried from the new head, up to five times.
-Rename and Delete of a dashboard the repo doesn't hold make no commit; a
-Rename onto a name the repo already holds is refused. Without a remote, the
-three only change the workspace.
+Every QueryView on one repo must read this layout: one that expects the name
+in `meta.yaml` skips dashboard folders. An older QueryView ignores `scripts/`.
 
 Dashboards saved before query text was renamed from `sql` to `query` still
-load; to rewrite them in the repo too, run
+load; to rewrite their files, run
 `python -m queryview.migrations.upgrade_query_keys` once
-([storage.md](../architecture/storage.md#renamed-keys)).
-
-## Back up and restore from the app
-
-<!-- req: restore-ui -->
-**Restore**, next to the dashboard page's **Save**, opens the entity's
-revision list (newest first, 10 at a time, scroll for more) and overwrites the
-local copy with the picked revision after confirmation. An arrow marks the
-revision the local copy holds; none is marked while it is `not in git`. It is
-disabled when the active workspace has no remote configured.
-
-<!-- req: not-in-git -->
-With a remote, the dashboard picker marks a dashboard no commit holds
-(`commit_sha` is `NULL`) as `<name> · not in git`. A row whose content
-matches the repo but has no `commit_sha` recorded yet gets one on the next
-[merge-in](#merge-in), e.g. **Sync**.
+([specs/storage.md](../specs/storage.md#renamed-keys)).

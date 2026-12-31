@@ -11,7 +11,7 @@ docker run -d --name queryview \
   ghcr.io/kolodkin/queryview:latest
 ```
 
-- **State:** everything (`db.sqlite`, `encryption.key`, `gitsync/` clones)
+- **State:** everything (`db.sqlite`, `encryption.key`, the workspaces' folders under `gitsync/`)
   lives in `/var/lib/queryview`, so the mount keeps it across restarts and
   upgrades. Without `-v` it is lost when the container is removed.
 - **Shared with `uvx`:** `~/.queryview` is also where a local `uvx queryview`
@@ -52,6 +52,21 @@ docker run -d --name queryview \
   -v ~/.ssh/known_hosts:/home/queryview/.ssh/known_hosts:ro \
   ghcr.io/kolodkin/queryview:latest
 ```
+
+## Connections from the environment
+
+Pass [environment connections](./connect.md#environment-connections) like any other
+variable. A database on your machine is `host.docker.internal`, as above:
+
+```bash
+docker run ... \
+  -e QV_CONNECTION_0_NAME=warehouse -e QV_CONNECTION_0_TYPE=clickhouse \
+  -e QV_CONNECTION_0_HOST=host.docker.internal -e QV_CONNECTION_0_PORT=8123 \
+  -e QV_CONNECTION_0_USERNAME=reader -e QV_CONNECTION_0_PASSWORD=... ...
+```
+
+A file written by [`queryview export-env`](./creds.md#exporting-connections) is not a
+`--env-file`: its values are quoted.
 
 ## Hooks
 

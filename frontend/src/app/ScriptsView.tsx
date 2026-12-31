@@ -23,6 +23,9 @@ import {
   type StatementResult,
 } from './scriptRun'
 import TextareaSizes from './controls/TextareaSizes'
+import { SaveButton } from './controls/SaveButton'
+import { announceGitSync } from './gitsync'
+import { useUncommitted } from './useUncommitted'
 import { textareaSizeClass } from './textareaSizes'
 
 // A script the agent pushed (MCP push_script).
@@ -63,6 +66,8 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   const [results, setResults] = useState<StatementResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false) // the Save in flight, for its label
+  const uncommitted = useUncommitted('script')
   const [rows, setRows] = useState(8)
   // The failing statement of the last run, marked red in the textbox until it
   // is clicked into. Kept with the script it was found in: an edit moves the
@@ -143,13 +148,18 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     setFailed(null)
   }
 
-  async function act(request: () => Promise<ScriptResult>, then: () => Promise<void>) {
+  async function act(
+    request: () => Promise<ScriptResult>,
+    then: (r: ScriptResult) => Promise<void>,
+  ) {
     setActing(true)
     setScriptError(null)
     try {
       const r = await request()
-      if (r.ok) await then()
-      else setScriptError(r.message ?? 'request failed')
+      if (r.ok) {
+        await then(r)
+        announceGitSync() // the unsynced and not-committed marks
+      } else setScriptError(r.message ?? 'request failed')
     } catch (e) {
       loadError(e)
     } finally {
@@ -160,17 +170,19 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   async function save() {
     const saveAs = name || window.prompt('Save script as (name):')?.trim()
     if (!saveAs) return
-    const script = { name: saveAs, script: sql }
+    const script = { name: saveAs, script: sql, rev: name ? stored?.rev : undefined }
+    setSaving(true)
     await act(
       async () =>
         !name && (await listScripts(workspace)).includes(saveAs)
           ? { ok: false, message: `A script named “${saveAs}” already exists.` }
           : saveScript(workspace, script),
-      async () => {
-        showName(script)
+      async (r) => {
+        showName({ ...script, rev: r.rev })
         await refreshList()
       },
     )
+    setSaving(false)
   }
 
   async function rename() {
@@ -199,7 +211,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   // An import may overwrite the script shown: re-read it, leaving the textbox.
   async function imported() {
     await refreshList()
-    if (name) setStored(await getScript(workspace, name))
+    if (name) setStored(await getScript(workspace, name).catch(() => null))
   }
 
   // The selection when there is one, else the statement under the cursor.
@@ -316,15 +328,13 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          data-testid="script-save"
+        <SaveButton
+          testid="script-save"
+          saving={saving}
+          saved={saved && !uncommitted(name)}
+          disabled={acting || !sql.trim()}
           onClick={() => void save()}
-          disabled={acting || saved || !sql.trim()}
-          className="glass-btn min-w-[5rem] px-3 py-2 text-center text-sm font-medium"
-        >
-          {saved ? 'Saved' : 'Save'}
-        </button>
+        />
         <button
           type="button"
           data-testid="script-rename"

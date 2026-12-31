@@ -17,6 +17,10 @@ deleted once that tab has closed or switched away from it.
 
 ## What a session remembers
 
+- A refresh, a restart of QueryView or a return to the session brings back its
+  connection and selected database. <!-- req: session, remember, connection -->
+- A refresh keeps the page you were on. <!-- req: session, remember, page -->
+
 | | |
 | --- | --- |
 | Route and URL | `/explorer?table=events`, `/dashboard?name=sales` |
@@ -39,11 +43,11 @@ progress, fetched rows.
 
 ## Last visited
 
-<!-- req: last-visited -->
-Each connection the session has been on keeps the database and table it was
-last on. Reopening that connection in the same session — its card on the
-Connect page, the pill menu, `?connection=` —
-goes straight back to them, skipping the picker:
+- Reopening a connection in the same session goes straight back to the database (or
+  DuckDB folder) and table it was last on there, skipping the picker.
+  <!-- req: session, remember, last visited -->
+
+That holds for its card on the Connect page, the pill menu and `?connection=`:
 
 - **Database** — restored if still listed. A DuckDB folder is checked by path
   and falls back to its nearest parent (see
@@ -61,35 +65,46 @@ anywhere highlighted.
 
 ## Links carry the connection
 
-<!-- req: url-connection -->
-Every page but Connect keeps the session's connection and database in its URL,
-`?connection=<name>&db=<database>`, updated on every switch. `db` is there
-only when you pick the database: a connection with **Show all** checked, or a
-DuckDB folder. One with a [**Database**](./connect.md) set always opens on it,
-and a file connection has none to pick: no `db`. The Explorer adds the table, the shown columns as one
-`field=<column>` each (none while all are shown), and the sort as
-`order=<column>:asc|desc`, in order:
+- Every page but Connect keeps the session's connection and database in its URL,
+  `?connection=<name>&db=<database>`, updated on every switch.
+  <!-- req: session, link, url -->
+- `db` is there only when you pick the database: a connection with a
+  [**Database**](./connect.md) set, or a file, has none.
+  <!-- req: session, link, no db -->
+- The Explorer adds the table, one `field=<column>` per shown column (none while all are
+  shown), the sort as `order=<column>:asc|desc`, in order, and the
+  [**Where**](./explorer.md#browsing-behavior) condition as `where=<condition>`.
+  <!-- req: session, link, explorer -->
 
 ```
-/explorer?table=orders&field=id&field=total&order=total:desc&connection=sales&db=reporting
+/explorer?table=orders&field=id&field=total&order=total:desc&where=total+%3E+100&connection=sales&db=reporting
 ```
 
-<!-- req: url-open -->
-Opening such a link — in a new tab, or after a reload — opens that connection
-and database on that page, with those columns and sort; `/?connection=` lands
-on the Explorer. A connection that fails to open lands on Connect with a toast;
-a database that fails to open toasts and keeps the connection's own; an unknown
-column in `order` shows the query error.
+- Opening a link to a page opens that connection and database on that page, with those
+  columns and sort. <!-- req: session, link, open -->
+- `/?connection=<name>` lands on the Explorer. <!-- req: session, link, bare -->
+- A connection that fails to open lands on Connect with a toast.
+  <!-- req: session, link, failed -->
+- A database that fails to open shows a toast and keeps the connection's own.
+  <!-- req: session, link, failed database -->
+
+An unknown column in `order` shows the query error.
+
+- A link's `where` fills the box and waits for **Enter**, the rows unfiltered until
+  then. <!-- req: session, link, where -->
+- A reload of the tab that ran the condition applies it at once.
+  <!-- req: session, link, where ran -->
+
+**Why:** a condition can do more than filter (Cypher's `LOAD CSV` sends data to any
+address), so a link someone else made must not run one unseen.
 
 ## Refresh, new tabs, and the claim
 
-<!-- req: refresh-new-tab -->
-What you get:
-
-- **Refresh** → the same session, same page, same everything.
-- **New tab** → your last session comes back: the most recently active named
-  session. If another tab holds it, or there is none, the tab starts a new
-  `Session <n>`.
+- A refresh keeps the tab on its session. <!-- req: session, refresh, same -->
+- A new tab opens on the most recently active named session.
+  <!-- req: session, refresh, new tab -->
+- When another tab holds the most recently active named session, or there is none, the
+  new tab starts a new `Session <n>`. <!-- req: session, refresh, own -->
 
 A session is **held** while its tab has been heard from within 90 seconds; a
 crashed tab simply stops being heard and frees its session.
@@ -98,39 +113,48 @@ An unnamed session is swept 90 seconds after it is both unheld and idle. A
 session whose tab still holds its claim but stopped heartbeating (a crash, a
 sleeping laptop) is kept — it may wake.
 
-<!-- req: taken-greys-out -->
 A running tab is never moved silently. A sleeping laptop or a frozen tab can
-still let a claim lapse and another tab take its session: the tab greys out and
-stops writing until you pick **Use it here** (the other tab then greys out) or
-**New session**. Any session change re-syncs the whole shell.
+still let a claim lapse and another tab take its session.
 
-<!-- req: switch-elsewhere -->
-A switch of connection or database made elsewhere (another tab, an API caller)
-reaches the tab within a beat, and every view follows — the explorer reloads
-its tables, the dashboard and the query panel re-run what is on screen.
+- A tab whose session was taken greys out and stops writing.
+  <!-- req: session, claim, greyed out -->
+- **Use it here** takes the session back; the other tab then greys out.
+  <!-- req: session, claim, take back -->
+- **New session** moves the greyed-out tab to a new one.
+  <!-- req: session, claim, new session -->
+- A switch of connection or database made elsewhere (another tab, an API caller) reaches
+  the tab within a beat, and every view follows.
+  <!-- req: session, switch, elsewhere -->
 
 How tabs claim, heartbeat and release a session is in
-[sessions.md](../architecture/sessions.md#claims-and-the-heartbeat).
+[specs/session.md](../specs/session.md#claims-and-the-heartbeat).
 
 ## The session dropdown
 
-The top-right dropdown lists every session, most recently active first. This
-tab's session is highlighted with a ✓ and **this tab**. A session held by
-another live tab is shown but not selectable: two tabs on one session would
-overwrite each other's state.
+The top-right dropdown shows this tab's session highlighted, with a ✓ and **this
+tab**.
 
-<!-- req: new-session -->
-- **New session** starts a fresh one in this tab.
-  <!-- req: rename -->
-- The pencil on this tab's row edits its name in place: Enter or focus-out
-  saves, Escape cancels. A name pins the session, so it survives its tab;
-  clearing it unpins. `Session <n>` names are refused: they belong to unnamed
-  sessions.
-- **×** deletes a session; a session a live tab holds (this one included) has none.
+- The session dropdown lists every session, most recently active first, each with its
+  connection and database. <!-- req: session, switch, listed -->
+- A session held by another live tab is shown but not selectable: two tabs on one
+  session would overwrite each other's state. <!-- req: session, switch, held -->
+- Picking a session moves this tab to it, on its connection.
+  <!-- req: session, switch, pick -->
+- **New session** starts a fresh one in this tab. <!-- req: session, switch, new -->
+- **×** deletes a session; one a live tab holds, this tab's included, has none.
+  <!-- req: session, switch, delete -->
+- The pencil on this tab's row edits its name in place: Enter or leaving the box saves,
+  Escape cancels. <!-- req: session, name, rename -->
+- A name stays over a refresh. <!-- req: session, name, pinned -->
+- Leaving the box unchanged does not pin the automatic name.
+  <!-- req: session, name, unchanged -->
+- A `Session <n>` name is refused: they belong to unnamed sessions.
+  <!-- req: session, name, reserved -->
+
+A name pins the session, so it survives its tab; clearing it unpins.
 
 An unpinned label is `Session <n>`, with `n` a stable ordinal, so a name never
-changes under you when you switch databases. Each row shows the session's
-connection and database beside its name.
+changes under you when you switch databases.
 
 Named sessions never expire, so the list grows until you prune it — the cost of
 sessions being durable and nameable rather than a capped history.
