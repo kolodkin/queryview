@@ -9,6 +9,11 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Changed
+
+- The agent skill covers `git_history` and `git_restore`: a restore only when
+  you ask for it, after you confirm the dashboard and the revision.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added
