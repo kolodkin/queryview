@@ -9,6 +9,11 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Changed
+
+- Explorer graph: the **Aggregate** switch is now **Keep picked rows**, since it
+  affects table picks only; clicking a drawn node always adds to the drawing.
+
 ### Removed
 
 - **Breaking:** the MCP tool `git_restore`. An agent can still list a
