@@ -471,6 +471,7 @@ def test_a_script_on_a_limited_folder_cannot_lift_the_limit_and_writes_only_insi
 
 
 # req: scripts, files, no reach, logging
+# req: scripts, files, no reach, logging, off
 @pytest.mark.parametrize("kind", ["file", "memory", "folder"])
 def test_a_script_logs_in_memory_only_and_can_still_set_options(limited, duck_path, tmp_path, kind):
     # Logging to a file it may not open makes DuckDB abort the process on close.
@@ -488,6 +489,8 @@ def test_a_script_logs_in_memory_only_and_can_still_set_options(limited, duck_pa
     results = _run(d.execute_script(cfg, "SET threads = 2; SELECT current_setting('threads')", db))
     rows = results[-1].rows
     assert rows is not None and rows.data == [[2]]
+    rows = _run(d.execute_script(cfg, "SELECT current_setting('enable_logging')", db))[-1].rows
+    assert rows is not None and rows.data == [[False]]
     script = "SET enable_logging = true; SELECT 42; SELECT message FROM duckdb_logs"
     rows = _run(d.execute_script(cfg, script, db))[-1].rows
     assert rows is not None and any("SELECT 42" in message for (message,) in rows.data)

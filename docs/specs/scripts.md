@@ -86,6 +86,8 @@ trust the page's, because an agent's `run_script` has no page.
 
 ## DuckDB logging
 
+- DuckDB's logging is off until a script turns it on.
+  <!-- req: scripts, files, no reach, logging, off -->
 - With external file access off, a script logs in memory only: `SET enable_logging = true`,
   then read `duckdb_logs`. Any other destination, and `CALL enable_logging()`, which always
   sets one, is refused; other options stay settable.
