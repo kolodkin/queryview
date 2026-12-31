@@ -107,6 +107,7 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, aggregate
 // req: graph, neighbourhood, clear
 // req: graph, zoom, fit
+// req: graph, zoom, speed
 // req: graph, legend
 // req: graph, legend, toggle
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
@@ -151,7 +152,11 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   const zoom = async () => Number(await graph.getAttribute("data-zoom"));
   const placed = await zoom();
   await graph.click({ position: { x: 3, y: 3 } }); // scrolling zooms a focused graph only
-  await page.mouse.wheel(0, -800);
+  await page.mouse.wheel(0, -100); // a mouse notch
+  await expect.poll(zoom).toBeCloseTo(placed * 1.15, 2);
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 10); // a trackpad swipe back
+  await expect.poll(zoom).toBeCloseTo(placed, 2);
+  await page.mouse.wheel(0, -100);
   await expect.poll(zoom).toBeGreaterThan(placed);
   await page.getByTestId("qv-graph-fit").click();
   await expect.poll(zoom).toBeCloseTo(placed, 2);

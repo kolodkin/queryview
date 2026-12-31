@@ -8,6 +8,7 @@ import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
 import { called, caption, colorLabel, type Graph } from './graphData'
 import { GRAPH_CAP } from './travel'
+import { wheelZoom } from './wheelZoom'
 import { zoomText } from './zoomText'
 
 // One color per label (colorLabel's), by the label's place in the page's
@@ -178,6 +179,22 @@ export function GraphView({
     const kind = colorLabel(graph)
     // Each node's shades, by its id.
     const shades = new Map(graph.nodes.map((n) => [n.id, n.stub ? STUB : shadesOf(graph, kind(n))]))
+    // Added before Cytoscape's own wheel listener, so that one never runs.
+    const onWheel = (e: WheelEvent) => {
+      e.stopImmediatePropagation()
+      if (!el.matches(':focus')) return // the page scrolls
+      e.preventDefault()
+      if (e.buttons) return // mid-drag
+      const { left, top } = el.getBoundingClientRect()
+      cy.zoom({
+        level: cy.zoom() * wheelZoom(e),
+        renderedPosition: {
+          x: e.clientX - left - el.clientLeft,
+          y: e.clientY - top - el.clientTop,
+        },
+      })
+    }
+    el.addEventListener('wheel', onWheel, { capture: true, passive: false })
     const cy = (drawing.current = cytoscape({
       container: el,
       style: STYLE,
@@ -255,6 +272,7 @@ export function GraphView({
     sized.observe(el)
     return () => {
       sized.disconnect()
+      el.removeEventListener('wheel', onWheel, { capture: true })
       delete el.dataset.positions
       delete el.dataset.zoom
       fit.current = () => {}
@@ -272,13 +290,7 @@ export function GraphView({
   const used = new Set(graph.nodes.filter((n) => !n.stub).map(colorLabel(graph)))
   const kinds = graph.labels.filter((l) => used.has(l))
   return (
-    <div
-      className="relative w-full shrink-0"
-      // Unless the graph has focus, the wheel never reaches Cytoscape and scrolls the page.
-      onWheelCapture={(e) => {
-        if (!box.current!.matches(':focus')) e.stopPropagation()
-      }}
-    >
+    <div className="relative w-full shrink-0">
       <div
         ref={box}
         tabIndex={-1}

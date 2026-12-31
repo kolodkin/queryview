@@ -90,6 +90,8 @@ setting lasts between **Table**, **Graph** and **Side by side**.
 
 - **Fit**, at the graph's top right, brings the whole drawing back into view, never
   larger than its natural size. <!-- req: graph, zoom, fit -->
+- Scrolling zooms by the distance scrolled, about 15% a mouse notch, the same on a
+  trackpad. <!-- req: graph, zoom, speed -->
 
 Captions keep their size on screen at any zoom. Relationship labels hide below 60%
 zoom, where they would cover each other.
