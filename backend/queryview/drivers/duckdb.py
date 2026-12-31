@@ -63,12 +63,6 @@ def _is_folder(path: str) -> bool:
     return path != ":memory:" and os.path.isdir(path)
 
 
-def _is_limited(path: str) -> bool:
-    """A folder inside AGENT_FILE_PATHS reaches only its own files, whoever
-    uses it. DuckDB then refuses a relative path, so its queries name full ones."""
-    return in_agent_paths(path)
-
-
 def _folder_error(path: str) -> str | None:
     """Why a folder-mode root cannot be used, or None. Shared by Test and
     connect so the two never disagree."""
@@ -177,8 +171,10 @@ def _open(path: str, database: str | None, read_only: bool = True):
     if _is_folder(path):
         con = duckdb.connect(":memory:")
         try:
-            if _is_limited(path):
-                # Order matters: SQL can change none of this once external access is off.
+            if in_agent_paths(path):
+                # Limited to itself, whoever uses it. DuckDB then refuses a relative
+                # path, so its queries name full ones. In this order: SQL can change
+                # none of it once external access is off.
                 con.execute("SET temp_directory = ''")  # else DuckDB allows its spill folder too
                 con.execute(f"SET allowed_directories = [{_sql_str(os.path.realpath(path))}]")
                 con.execute("SET enable_external_access = false")
@@ -266,7 +262,7 @@ def _list_files(root: str, folder: str, union: bool, limit: int) -> TablesResult
     is limited to itself. rows is never estimated; bytes is
     the file size, stat'ed only for the files kept."""
     prefix = "" if folder == "." else folder + "/"
-    base = os.path.join(os.path.abspath(root), "") if _is_limited(root) else ""
+    base = os.path.join(os.path.abspath(root), "") if in_agent_paths(root) else ""
     with os.scandir(os.path.join(root, folder)) as it:
         matched = sorted(
             (

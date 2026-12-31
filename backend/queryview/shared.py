@@ -41,12 +41,12 @@ def share(value: Any) -> tuple[Any, list[Any]]:
             return {REF: at} if at is not None else {k: swap(x) for k, x in v.items()}
         return [swap(x) for x in v] if isinstance(v, list) else v
 
-    if not isinstance(value, (dict, list)) or not scan(value) or not shared:
+    if not scan(value) or not shared:
         return value, []
     return swap(value), shared
 
 
 def share_part(reply: dict[str, Any], key: str) -> dict[str, Any]:
     """`reply` with `reply[key]` shared, and `shared` added when anything repeats."""
-    value, shared = share(reply.get(key))
+    value, shared = share(reply[key])
     return {**reply, key: value, "shared": shared} if shared else reply

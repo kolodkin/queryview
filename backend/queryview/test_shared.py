@@ -26,7 +26,6 @@ def test_a_value_holding_a_ref_key_is_left_alone():
 def test_share_part_adds_the_list_only_when_something_repeats():
     ada = {"name": "Ada"}
     assert share_part({"ok": True, "data": [[ada]]}, "data") == {"ok": True, "data": [[ada]]}
-    assert share_part({"ok": False}, "data") == {"ok": False}
     assert share_part({"ok": True, "data": [[ada], [ada]]}, "data") == {
         "ok": True,
         "data": [[{"$ref": 0}], [{"$ref": 0}]],

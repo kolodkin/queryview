@@ -45,8 +45,8 @@ instead, then turns external access off.
   <!-- req: explorer, folder, files, reader -->
 - Queries name a file by its path from the root, so SQL reads the same file whichever
   folder is selected. <!-- req: explorer, folder, files, from root -->
-- In a folder inside `AGENT_FILE_PATHS` queries name a file by its full path, and a
-  relative one is refused. <!-- req: explorer, folder, files, full path -->
+- In a folder inside `AGENT_FILE_PATHS` they name it by its full path.
+  <!-- req: explorer, folder, files, full path -->
 - Hidden files, symlinks and names with `*`, `?` or `[` are not listed.
   <!-- req: explorer, folder, files, skipped -->
 - A `*.<ext>` entry's query names the listed files one by one, so it never reads a
