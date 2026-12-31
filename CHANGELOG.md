@@ -16,6 +16,8 @@ version, anything else the patch version.
 
 ### Changed
 
+- Explorer: while rows or a picked node's graph reload, what is on screen is
+  grayed out and not clickable, under a centered spinner.
 - Explorer graph: the **Aggregate** switch is now **Keep picked rows**, since it
   affects table picks only; clicking a drawn node always adds to the drawing.
 - Graph: scrolling zooms only after you click the graph; until then it scrolls

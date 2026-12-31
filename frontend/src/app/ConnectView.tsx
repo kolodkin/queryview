@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import { filterNames, useDismiss } from '../core'
+import { Loading, Spinner, filterNames, useDismiss } from '../core'
 import {
   isReady,
   deleteConnection,
@@ -19,7 +19,6 @@ import {
   type LockResult,
 } from './connection'
 import { DRIVERS, type DriverMeta } from './drivers'
-import { Loading, Spinner } from './controls/Spinner'
 import { AgentBadge } from './controls/AgentBadge'
 import { CopyName } from './controls/CopyName'
 import { PassphrasePrompt } from './controls/PassphrasePrompt'

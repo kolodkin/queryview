@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { ResultsTable } from '../results/ResultsTable'
 import { columnNames, type QueryRows } from '../results/rows'
+import { Loading, LoadingOver } from '../Spinner'
 import { GraphDetails, GraphView, Switch } from './GraphView'
 import { extractGraph, type ElementTable, type Graph } from './graphData'
 import { chips, chipTables, GRAPH_CAP, openingChip, travel, travelNote, type Chip } from './travel'
@@ -209,29 +210,31 @@ export function GraphResult({
     setExpanded(null)
   }
 
-  // With nothing drawn yet, the empty pane itself says Loading….
-  const note = around
-    ? around.graph || !around.loading
-      ? around.note
-      : null
-    : { text: travelNote(chip, shown), error: false }
+  const note = around ? around.note : { text: travelNote(chip, shown), error: false }
   const graphPane = (
     <div className="flex flex-col gap-1">
       {around && !around.graph ? (
-        <p
+        <div
           data-testid="qv-graph-empty"
           className="qv-graph-backdrop flex h-96 w-full items-center justify-center rounded-xl border border-white/10 text-sm text-slate-400"
         >
-          {around.loading ? 'Loading…' : 'Pick a row to draw its node and relationships.'}
-        </p>
+          {around.loading ? (
+            <Loading label="Loading…" />
+          ) : (
+            'Pick a row to draw its node and relationships.'
+          )}
+        </div>
       ) : (
-        <GraphView
-          graph={around?.graph ?? drawn}
-          picked={pickedId}
-          onPick={pickDrawn}
-          legend={legend}
-          onLegend={setLegend}
-        />
+        <div className="relative">
+          <GraphView
+            graph={around?.graph ?? drawn}
+            picked={pickedId}
+            onPick={pickDrawn}
+            legend={legend}
+            onLegend={setLegend}
+          />
+          {around?.loading && <LoadingOver label="Loading" testid="qv-graph-busy" />}
+        </div>
       )}
       {note && (
         <p
@@ -290,7 +293,7 @@ const PAGE_VIEWS = ['table', 'graph', 'both'] as const
 // opens as a graph beside its table; any other page shows `children`.
 export function GraphPanel({
   rows,
-  dimmed,
+  dimmed = false,
   around,
   graph: given,
   opens = 'both',
@@ -298,7 +301,7 @@ export function GraphPanel({
   children,
 }: {
   rows: QueryRows
-  dimmed: boolean
+  dimmed?: boolean
   around?: Around
   // The page's graph when its rows are not graph values (a SQL table's rows).
   graph?: Graph | null
