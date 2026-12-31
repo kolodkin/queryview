@@ -5,19 +5,23 @@ session query timeout, and parameter substitution."""
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 
 import pytest
 from fastapi.testclient import TestClient
+from neo4j.graph import Graph, Node, Path
 
 from queryview import connect, sessions
 from queryview.conftest import app
+from queryview.connect import run_sql_at
 from queryview.dashboard_entries import MIXED
 from queryview.dashboard_queries import SKIPPED
 from queryview.drivers import DRIVERS
-from queryview.drivers.base import Column, QueryRows, RowsResult
+from queryview.drivers.base import Column, QueryRows, RowsResult, StatementResult
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.held import owner
+from queryview.drivers.neo4j import to_cell, to_rows
 
 
 def _row(sid: str) -> sessions.SessionRec:
@@ -667,3 +671,60 @@ def test_a_cursor_paged_query_hands_back_the_next_cursor_and_takes_it(gql):
     assert last.json()["cursor_paged"] is True and last.json()["next_cursor"] is None
     plain = c.post("/api/db/query", json={"query": "{ items { id } }"}).json()
     assert plain["ok"] and "cursor_paged" not in plain and "next_cursor" not in plain
+
+
+def _paths_page() -> tuple[QueryRows, list]:
+    """88 rows of one path each over 44 nodes of about 18 KB, and those nodes."""
+    g = Graph()
+    nodes = [Node(g, f"4:x:{i}", i, ["Doc"], {"name": f"n{i}", "text": f"{i:02d}" * 9000}) for i in range(44)]
+    records = []
+    for i in range(88):
+        rels = []
+        for j in range(7):
+            rel = g.relationship_type("LINKS")(g, f"5:x:{i}-{j}", i * 7 + j, {})
+            rel._start_node, rel._end_node = nodes[(i + j) % 44], nodes[(i + j + 1) % 44]
+            rels.append(rel)
+        records.append([Path(nodes[i % 44], *rels)])
+    return to_rows(["p"], records), nodes
+
+
+def _expanded(v, shared):
+    """What the browser's expandShared makes of a reply's value."""
+    if isinstance(v, dict):
+        return shared[v["$ref"]] if "$ref" in v else {k: _expanded(x, shared) for k, x in v.items()}
+    return [_expanded(x, shared) for x in v] if isinstance(v, list) else v
+
+
+# req: query, cypher, values, once
+# req: query, cypher, values, once, mcp
+def test_a_page_of_paths_costs_about_its_distinct_nodes(monkeypatch, tmp_path):
+    page, nodes = _paths_page()
+
+    async def rows(*_args, **_kwargs):
+        return RowsResult(page)
+
+    async def script(*_args):
+        return [StatementResult("MATCH", True, rows=page)]
+
+    for method, answer in (("run_query", rows), ("run_sql", rows), ("around", rows), ("execute_script", script)):
+        monkeypatch.setattr(DRIVERS["duckdb"], method, answer, raising=False)
+    c = _duck_session(tmp_path, "paths-duck")
+    before = len(json.dumps(page.data))
+    distinct = len(json.dumps([to_cell(n) for n in nodes]))
+    assert before > 15 * distinct  # every node again for each path
+
+    calls = {
+        "/api/db/query": ({"query": "MATCH"}, lambda b: b["data"], page.data),
+        "/api/db/around": ({"id": "x"}, lambda b: b["data"], page.data),
+        "/api/db/execute": ({"script": "MATCH"}, lambda b: b["results"][0]["data"], page.data),
+        "/api/runqueries": ({"queries": {"q": "MATCH"}}, lambda b: b["results"]["q"]["p"], [r[0] for r in page.data]),
+    }
+    for path, (body, read, whole) in calls.items():
+        r = c.post(path, json=body)
+        assert len(r.content) < 1.2 * distinct, (path, len(r.content), distinct)
+        reply = r.json()
+        assert len(reply["shared"]) == 44 and _expanded(read(reply), reply["shared"]) == whole, path
+
+    # The agent's result still holds every node in full.
+    reply = asyncio.run(run_sql_at(DRIVERS["duckdb"], None, None, "MATCH", 1000))
+    assert reply["data"] == page.data and "shared" not in reply and len(json.dumps(reply)) > before

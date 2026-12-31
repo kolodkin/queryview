@@ -372,3 +372,170 @@ def test_a_query_fails_when_a_script_keeps_the_file_past_the_wait(duck_path, mon
     finally:
         duckdb_mod._close(script)
     _ok(DuckDBDriver().run_query(DuckConfig(duck_path), query, None, 10, 0, None))
+
+
+# --- a folder inside AGENT_FILE_PATHS ----------------------------------------
+
+
+@pytest.fixture
+def limited(tmp_path, monkeypatch):
+    """A folder in AGENT_FILE_PATHS, with symlinks out of it, beside a secret and
+    a sibling whose name it starts."""
+    root = tmp_path / "notes"
+    (root / "sub").mkdir(parents=True)
+    (root / "STATUS.md").write_text("# On track")
+    (root / "items.csv").write_text("id,name\n1,alpha\n")
+    (root / "more.csv").write_text("id,name\n2,beta\n")
+    (root / "sub" / "deep.csv").write_text("id\n7\n")
+    (tmp_path / "secret.md").write_text("TOP SECRET")
+    (tmp_path / "notes-old").mkdir()
+    (tmp_path / "notes-old" / "x.md").write_text("TOP SECRET")
+    (root / "link.md").symlink_to(tmp_path / "secret.md")
+    (root / "up").symlink_to(tmp_path, target_is_directory=True)
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(root))
+    return root
+
+
+def _read(root, path) -> RowsResult | Err:
+    return _run(DuckDBDriver().run_sql(DuckConfig(str(root)), f"SELECT content FROM read_text('{path}')", ".", 10))
+
+
+def test_a_limited_folder_reads_its_own_files_and_nothing_outside(limited, tmp_path, monkeypatch):
+    r = _read(limited, limited / "STATUS.md")
+    assert isinstance(r, RowsResult) and r.rows.data == [["# On track"]]
+    for path in (
+        tmp_path / "secret.md",
+        f"{limited}/../secret.md",
+        limited / "link.md",
+        limited / "up" / "secret.md",
+        tmp_path / "notes-old" / "x.md",
+        tmp_path / "*",
+        limited / "*.md",  # matches the symlink
+        limited / "up" / "*",
+    ):
+        r = _read(limited, path)
+        assert isinstance(r, Err) and "Permission" in r.message, path
+    # DuckDB's own spill folder, `.tmp` in the working folder, is no way out.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".tmp").mkdir()
+    (tmp_path / ".tmp" / "x.md").write_text("TOP SECRET")
+    assert isinstance(_read(limited, tmp_path / ".tmp" / "x.md"), Err)
+
+
+def test_a_folder_named_through_a_symlink_is_limited_to_where_it_leads(limited, tmp_path):
+    (tmp_path / "alias").symlink_to(limited, target_is_directory=True)
+    r = _read(tmp_path / "alias", tmp_path / "alias" / "STATUS.md")
+    assert isinstance(r, RowsResult)
+    assert isinstance(_read(tmp_path / "alias", tmp_path / "secret.md"), Err)
+
+
+# req: explorer, folder, files, full path
+def test_a_limited_folder_takes_full_paths_and_lists_its_files_by_them(limited, tmp_path, monkeypatch):
+    d, cfg = DuckDBDriver(), DuckConfig(str(limited))
+    assert isinstance(_read(limited, "STATUS.md"), Err)
+    # Nor is a relative path read from the server's working folder.
+    monkeypatch.chdir(tmp_path)
+    assert isinstance(_read(limited, "secret.md"), Err)
+    tables = _ok(d.list_tables(cfg, ".")).tables
+    assert [(t["name"], t["path"]) for t in tables] == [
+        ("items.csv", "items.csv"),
+        ("more.csv", "more.csv"),
+        ("*.csv", None),
+    ]
+    assert tables[0]["query"] == f"SELECT * FROM read_csv('{limited}/items.csv')"
+    assert len(_ok(d.run_query(cfg, tables[2]["query"], ".", 10, 0, None)).rows.data) == 2
+    (deep,) = _ok(d.list_tables(cfg, "sub")).tables
+    assert _ok(d.run_query(cfg, deep["query"], "sub", 10, 0, None)).rows.data == [[7]]
+
+
+def test_a_script_on_a_limited_folder_cannot_lift_the_limit_and_writes_only_inside(limited, tmp_path):
+    d, cfg = DuckDBDriver(), DuckConfig(str(limited))
+    for sql in (
+        "SET enable_external_access = true",
+        "SET allowed_directories = ['/']",
+        "RESET allowed_directories",
+        f"SET temp_directory = '{tmp_path}'",
+        f"COPY (SELECT 1) TO '{tmp_path}/out.csv'",
+        f"ATTACH '{tmp_path}/out.duckdb'",
+    ):
+        (r,) = _run(d.execute_script(cfg, sql, "."))
+        assert r.ok is False, sql
+    # A moved search path opens nothing either.
+    results = _run(
+        d.execute_script(cfg, f"SET file_search_path = '{tmp_path}'; SELECT * FROM read_text('secret.md')", ".")
+    )
+    assert results[-1].ok is False
+    assert not list(tmp_path.glob("out.*"))
+    (r,) = _run(d.execute_script(cfg, f"COPY (SELECT 1) TO '{limited}/out.csv'", "."))
+    assert r.ok and (limited / "out.csv").exists()
+
+
+# req: scripts, files, no reach, logging
+# req: scripts, files, no reach, logging, off
+@pytest.mark.parametrize("kind", ["file", "memory", "folder"])
+def test_a_script_logs_in_memory_only_and_can_still_set_options(limited, duck_path, tmp_path, kind):
+    # Logging to a file it may not open makes DuckDB abort the process on close.
+    path, db = {"file": (duck_path, None), "memory": (":memory:", None), "folder": (str(limited), ".")}[kind]
+    d, cfg = DuckDBDriver(), DuckConfig(path)
+    for sql in (
+        f"SELECT * FROM enable_logging(storage='file', storage_path='{tmp_path}/log')",
+        f"CALL enable_logging(storage='file', storage_path='{tmp_path}/log')",
+        "SET logging_sink = 'stdout'",
+        "SET lock_configuration = false",
+        "SET allowed_configs = ['logging_sink']",
+    ):
+        (r,) = _run(d.execute_script(cfg, sql, db))
+        assert not r.ok and "locked" in r.message, sql
+    results = _run(d.execute_script(cfg, "SET threads = 2; SELECT current_setting('threads')", db))
+    rows = results[-1].rows
+    assert rows is not None and rows.data == [[2]]
+    rows = _run(d.execute_script(cfg, "SELECT current_setting('enable_logging')", db))[-1].rows
+    assert rows is not None and rows.data == [[False]]
+    script = "SET enable_logging = true; SELECT 42; SELECT message FROM duckdb_logs"
+    rows = _run(d.execute_script(cfg, script, db))[-1].rows
+    assert rows is not None and any("SELECT 42" in message for (message,) in rows.data)
+
+
+# req: connect, read only, refused, explain
+@pytest.mark.parametrize(
+    "head",
+    [
+        "",
+        "EXPLAIN ",
+        "EXPLAIN ANALYZE ",
+        "explain /* x */ analyze ",
+        "EXPLAIN (ANALYZE, FORMAT json) ",
+        "-- c\nEXPLAIN ANALYZE ",
+    ],
+)
+def test_no_read_runs_a_copy_not_even_explained(folder, tmp_path, head):
+    leak = tmp_path / "leak.csv"
+    sql = f"{head}COPY (SELECT 42 AS n) TO '{leak}'"
+    d, cfg = DuckDBDriver(), DuckConfig(folder, read_only=True)
+    assert isinstance(_run(d.run_sql(cfg, sql, ".", 10)), Err)
+    (r,) = _run(d.execute_script(cfg, sql, "."))
+    assert r.ok is False
+    assert not leak.exists()
+
+
+# req: connect, read only, refused, describe
+def test_listing_a_querys_fields_runs_nothing_after_it(folder, tmp_path):
+    leak = tmp_path / "leak.csv"
+    d, cfg = DuckDBDriver(), DuckConfig(folder, read_only=True)
+    assert isinstance(_run(d.describe_query(cfg, f"SELECT 1; COPY (SELECT 42) TO '{leak}'", ".")), Err)
+    assert not leak.exists()
+
+
+# req: connect, read only, refused, explain
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "EXPLAIN SELECT 1",
+        "EXPLAIN ANALYZE SELECT 1",
+        "EXPLAIN (FORMAT json) SELECT 1",
+        "EXPLAIN (SELECT 1)",
+        "EXPLAIN WITH a AS (SELECT 1) SELECT * FROM a",
+    ],
+)
+def test_a_query_can_still_be_explained(sql):
+    assert isinstance(_run(DuckDBDriver().run_sql(DuckConfig(":memory:"), sql, None, 10)), RowsResult)

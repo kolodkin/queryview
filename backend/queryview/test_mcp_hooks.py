@@ -146,7 +146,7 @@ def _query(conn):
 @pytest.fixture
 def files(tmp_path, monkeypatch):
     """Saved connections: a DuckDB and a SQLite file in and out of AGENT_FILE_PATHS
-    ("rh-<kind>-in", "rh-<kind>-out"), a DuckDB folder in them, and `:memory:`."""
+    ("rh-<kind>-in", "rh-<kind>-out"), a DuckDB folder out of them, and `:memory:`."""
     allowed, outside = tmp_path / "analytics", tmp_path / "hr"
     for where, folder in (("in", allowed), ("out", outside)):
         folder.mkdir()
@@ -158,7 +158,7 @@ def files(tmp_path, monkeypatch):
         con.close()
         _run(_save_active_connection(f"rh-duck-{where}", DuckConfig(str(duck)), "duckdb"))
         _run(_save_active_connection(f"rh-lite-{where}", SqliteConfig(str(lite)), "sqlite"))
-    _run(_save_active_connection("rh-folder", DuckConfig(str(allowed)), "duckdb"))
+    _run(_save_active_connection("rh-folder", DuckConfig(str(outside)), "duckdb"))
     _run(_save_active_connection("rh-memory", DuckConfig(":memory:"), "duckdb"))
     monkeypatch.setenv("AGENT_FILE_PATHS", str(allowed))
 

@@ -213,7 +213,7 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
     refused = f"the agent may add only {_FILE_KINDS}"
     for name, kind, path in (
         ("af-out", "duckdb", outside),
-        ("af-folder", "duckdb", allowed),
+        ("af-folder", "duckdb", tmp_path),  # holds the listed folder
         ("af-mem", "duckdb", ":memory:"),
     ):
         assert _run(add_connection(name, kind, {"path": str(path)})) == {"ok": False, "message": refused}
@@ -222,6 +222,13 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
     monkeypatch.setenv("AGENT_FILE_PATHS", f"{allowed}{os.pathsep}{os.environ['DATA_DIR']}")
     own = {"path": str(connect._db_path())}
     assert _run(add_connection("af-own", "sqlite", own)) == {"ok": False, "message": refused}
+    # So does a folder that is it, sits in it or holds it.
+    data = Path(os.environ["DATA_DIR"]).resolve()
+    (data / "inner").mkdir(exist_ok=True)
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(data.parent))
+    for folder in (data, data / "inner", data.parent):
+        out = _run(add_connection("af-own", "duckdb", {"path": str(folder)}))
+        assert out == {"ok": False, "message": refused}, folder
     # The agent's own is checked at every use: once out of the paths, it is refused too.
     monkeypatch.setenv("AGENT_FILE_PATHS", str(tmp_path / "elsewhere"))
     assert _run(run_query(sid, "SELECT 1", connection="af-lite"))["message"] == _FILE_REFUSED
@@ -234,6 +241,35 @@ def test_agent_reaches_duckdb_and_sqlite_files_only_inside_agent_file_paths(tmp_
     assert _run(new_explorer("sales", "af-saved", table="orders"))["ok"] is True
     assert _run(run_query(sid, "SELECT 1", connection="af-saved-out"))["message"] == _FILE_REFUSED
     assert _run(new_script("hr", "SELECT 1", "af-saved-out"))["message"] == _FILE_REFUSED
+
+
+# req: connect, files, paths, folder
+def test_the_agent_reads_a_markdown_file_live_from_a_folder_it_adds(tmp_path, monkeypatch):
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "STATUS.md").write_text("# Monday")
+    (tmp_path / "secret.md").write_text("TOP SECRET")
+    # QueryView's data folder, when the folder links to it.
+    (notes / "own").symlink_to(os.environ["DATA_DIR"], target_is_directory=True)
+    monkeypatch.setenv("AGENT_FILE_PATHS", str(notes))
+    sid = _run(sessions.create_session()).id
+    assert _run(add_connection("af-notes", "duckdb", {"path": str(notes)}))["ok"] is True
+    assert _names(_run(list_connections(sid)))["af-notes"]["reachable"] is True
+
+    status = {
+        "connection": "af-notes",
+        "query": f"SELECT content FROM read_text('{notes}/STATUS.md')",
+    }
+    for text in ("# Monday", "# Tuesday"):  # read at each run, never copied
+        (notes / "STATUS.md").write_text(text)
+        out = _run(run_dashboard(sid, {"status": status}))
+        assert out["ok"] is True and text in str(out["results"]), out
+    for path in (tmp_path / "secret.md", notes / "own" / "db.sqlite"):
+        out = _run(run_query(sid, f"SELECT * FROM read_blob('{path}')", connection="af-notes"))
+        assert out["ok"] is False and "Permission" in out["message"]
+    written = notes / "new.md"
+    out = _run(run_script(sid, f"COPY (SELECT 1) TO '{written}'", connection="af-notes"))
+    assert out["results"][0]["ok"] is False and not written.exists()
 
 
 # req: connect, files, paths, session
@@ -313,7 +349,7 @@ def test_agent_connection_lifecycle():
 
     sid = _run(sessions.create_session()).id
     other = _run(sessions.create_session()).id
-    duck = connect.DRIVERS["duckdb"].config_to_dict(_agent_duck_config("ag-mem"))
+    duck = {"path": _agent_duck_config("ag-mem").path}
     assert _run(add_connection("ag-mem", "duckdb", duck))["ok"] is True
     assert "ag-mem" not in _run(connect.list_connection_names())
     assert _names(_run(list_connections(other)))["ag-mem"]["created_by"] == "agent"
@@ -582,8 +618,11 @@ def test_a_read_only_connection_the_agent_adds_runs_scripts_through_run_sql(monk
     monkeypatch.setattr(DRIVERS["clickhouse"], "list_databases", one_db)
     monkeypatch.setattr(DRIVERS["clickhouse"], "run_sql", refuse)
     sid = _run(sessions.create_session()).id
-    cfg = {"host": "db.example.internal", "port": 8123, "username": "u", "password": "p", "read_only": True}
-    assert _run(add_connection("ag-ro", "clickhouse", cfg))["ok"]
+    cfg = {"host": "db.example.internal", "port": 8123, "username": "u", "password": "p"}
+    refused = _run(add_connection("ag-ro", "clickhouse", {**cfg, "read_only": False}))
+    assert refused["ok"] is False and "read-only" in refused["message"]
+    assert _run(add_connection("ag-ro", "clickhouse", cfg))["ok"]  # read-only without asking
+    assert _names(_run(list_connections(sid)))["ag-ro"]["read_only"] is True
     out = _run(run_script(sid, "INSERT INTO t VALUES (1); SELECT 1", connection="ag-ro", database="a"))
     assert seen == [("INSERT INTO t VALUES (1)", "a", True)]
     assert [(r["ok"], r["message"]) for r in out["results"]] == [(False, "Cannot execute query in readonly mode")]

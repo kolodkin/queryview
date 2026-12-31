@@ -82,6 +82,7 @@ from .drivers.held import connections
 from .errors import StatusError
 from .mcp_server import mcp
 from .serving import serve_static
+from .shared import share_part
 from .strict import refusal
 from .validation import PAGE_MAX, dashboard_params_dropped, dashboard_params_error, page_bounds
 
@@ -516,7 +517,7 @@ async def db_query(request: Request):
 
 def _page_reply(r: dict[str, Any]) -> dict[str, Any]:
     """A page of rows as `/api/db/query` answers it: no `database`, the cursor fields only when cursor-paged."""
-    return {k: r[k] for k in ("ok", "meta", "data", "cursor_paged", "next_cursor") if k in r}
+    return share_part({k: r[k] for k in ("ok", "meta", "data", "cursor_paged", "next_cursor") if k in r}, "data")
 
 
 # The most relationships one /api/db/around call returns (docs/user_guide/graph.md).
@@ -536,7 +537,7 @@ async def db_around(request: Request):
     r = await around(request.state.sid, node_id, limit)
     if not r["ok"]:
         return _gate_error(r, ("no-session", "no-database"))
-    return {"ok": True, "meta": r["meta"], "data": r["data"]}
+    return share_part({"ok": True, "meta": r["meta"], "data": r["data"]}, "data")
 
 
 # Which of a page's rows have linked rows (the Explorer's graph mark).
@@ -563,7 +564,7 @@ async def db_execute(request: Request):
     r = await execute_script(request.state.sid, sql)
     if not r["ok"]:
         return _gate_error(r, ("no-session", "no-database"))
-    return r
+    return share_part(r, "results")
 
 
 # Tables of this session's selected database (the Explorer page's sidebar).
@@ -712,7 +713,7 @@ async def run_queries(request: Request):
         return JSONResponse(
             {"ok": False, "message": r["message"], "reason": r.get("reason"), **resolved}, status_code=status
         )
-    return {"ok": True, "results": r["results"], **resolved}
+    return share_part({"ok": True, "results": r["results"], **resolved}, "results")
 
 
 async def _mark_hook_errors(sid: str, params: list[dict[str, Any]]) -> None:

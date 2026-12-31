@@ -2,7 +2,7 @@
 // <qv-select-view> makes for the query it named, on the session's connection
 // (answered through core's answerWidget), and the page that shows one query.
 
-import { escapeHtml } from '../core'
+import { escapeHtml, expandShared } from '../core'
 import { postJson } from './api'
 
 // Requests on their way, by connection, path and body: two tables asking for
@@ -20,7 +20,7 @@ export function sharedPost(
   let pending = inFlight.get(key)
   if (!pending) {
     pending = postJson(path, body)
-      .then((res) => res.json() as Promise<Record<string, unknown>>)
+      .then(async (res) => expandShared(await res.json()) as Promise<Record<string, unknown>>)
       .catch(() => ({ ok: false, message: 'request failed' }))
       .finally(() => inFlight.delete(key))
     inFlight.set(key, pending)

@@ -239,9 +239,9 @@ def is_inside(path: str, root: str) -> bool:
 
 
 def in_agent_paths(path: str) -> bool:
-    """Whether `path` is a file inside one of `agent_file_paths()` (a folder
-    covers everything under it)."""
-    if path == ":memory:" or os.path.isdir(path):
+    """Whether `path` is a file or folder inside one of `agent_file_paths()` (a
+    listed folder covers itself and everything under it)."""
+    if path == ":memory:":
         return False
     return any(is_inside(path, root) for root in agent_file_paths())
 

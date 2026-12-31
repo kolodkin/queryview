@@ -6,6 +6,7 @@ import {
   Spinner,
   columnNames,
   columnTypes,
+  expandShared,
   type QueryRows,
 } from '../core'
 import { postJson } from './api'
@@ -242,7 +243,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     setFailed(null)
     try {
       const res = await postJson('/api/db/execute', { script: text })
-      const data = await res.json()
+      const data = expandShared(await res.json())
       if (ticket !== runSeq.current) return
       if (data.ok) {
         const results = (data.results ?? []) as StatementResult[]

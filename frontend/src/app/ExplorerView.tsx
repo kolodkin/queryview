@@ -6,6 +6,7 @@ import {
   GraphIcon,
   GraphPanel,
   ResultsTable,
+  expandShared,
   extractGraph,
   rowsGraph,
   type Around,
@@ -138,7 +139,7 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
               params: [{ name: 'id', kind: 'text' }],
               values: { id },
             })
-        const data = await res.json()
+        const data = expandShared(await res.json())
         if (!data.ok) return fail(data.message ?? 'query failed')
         const more: unknown[][] = data.data ?? []
         land((p) => {
@@ -334,7 +335,7 @@ function ExplorerView({
           order_by: ord,
           cursor: cur ?? undefined,
         })
-        const data = await res.json()
+        const data = expandShared(await res.json())
         if (ticket !== runSeq.current) return
         if (data.ok) {
           setResult({ meta: data.meta ?? [], data: data.data ?? [] })

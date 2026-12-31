@@ -203,6 +203,8 @@ A cooperating agent stays in a lane of its own
 
 - A connection the agent adds is never saved: every tab lists it until it is removed or
   the backend restarts. <!-- req: connect, agent, add -->
+- A connection the agent adds is always [read-only](#read-only-connections); to write,
+  the agent uses one of yours that is not. <!-- req: connect, agent, add, read only -->
 - A connection the agent added has an `agent` badge on its card; yours have none.
   <!-- req: connect, agent, badge -->
 - The agent opens tabs on, and queries, any unlocked connection it can
@@ -253,9 +255,11 @@ QV_CONNECTION_0_PASSWORD=...
 DuckDB and SQLite read local files. The agent uses one only inside the
 folders and files you list in `AGENT_FILE_PATHS`.
 
-- The agent adds, opens and queries a DuckDB or SQLite file inside the listed paths like
-  any other connection, and is refused one outside them; unset, it is refused all.
-  <!-- req: connect, files, paths -->
+- The agent adds, opens and queries a DuckDB or SQLite file, or a DuckDB folder, inside
+  the listed paths like any other connection, and is refused one outside them; unset, it
+  is refused all. <!-- req: connect, files, paths -->
+- A DuckDB folder inside the listed paths reaches only its own files, in your queries and
+  scripts too, and takes full paths only. <!-- req: connect, files, folder -->
 - A SQLite file inside the listed paths refuses `ATTACH` in your scripts too.
   <!-- req: connect, files, attach -->
 
@@ -263,7 +267,12 @@ Arming a session does not widen the list: on a file outside it, or an in-memory 
 the agent can neither query nor push to your tab.
 
 Separate entries with `:` (`;` on Windows).
-[MCP tools](../specs/mcp.md#agent-file-paths) states what counts.
+[MCP tools](../specs/mcp.md#agent-file-paths) states what counts. A dashboard then
+shows a text or Markdown file as it is at each run:
+
+```sql
+SELECT content FROM read_text('/home/user/analytics/STATUS.md')
+```
 
 ```sh
 AGENT_FILE_PATHS=/home/user/analytics:/data/sales_reporting.duckdb queryview

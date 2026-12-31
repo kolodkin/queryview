@@ -17,8 +17,8 @@ revise it with `push_*` on its `session_id`.
 ## Connections
 
 Every `new_*` tool takes any connection `list_connections` shows as `reachable`, or one
-you add: ClickHouse/Postgres/MySQL/Neo4j/GraphQL, or a DuckDB or SQLite file inside its
-`file_paths`. Asked for an unreachable one, tell the user its file is outside the
+you add: ClickHouse/Postgres/MySQL/Neo4j/GraphQL, or a DuckDB or SQLite file, or a DuckDB folder, inside its
+`file_paths`. One you add is always read-only. Asked for an unreachable one, tell the user its file or folder is outside the
 operator's AGENT_FILE_PATHS (or that the list is empty). A session you were given may be on one
 too (`session_info` shows `reachable: false`): it refuses every query and push. A `query` or `script` argument is SQL,
 Cypher on a Neo4j connection, or a GraphQL query on a GraphQL one; a `<qv-select-view>` over a query that returns nodes, relationships or paths opens as a graph. No tool switches a session's connection: for another
@@ -39,8 +39,7 @@ connect it is saved; use it by name.
 
 `run_script` is the default for any SQL, reads and writes alike, and returns each
 statement's result to you (`run_query` is the read-only alternative). On a
-connection the user marked read-only, `run_script` refuses writes; add your
-own with `read_only: true` in `config` when you only mean to read. Where
+connection the user marked read-only, or one you added, `run_script` refuses writes. Where
 `list_connections` or `session_info` shows `read_only: true`, plan reads only,
 and tell the user a write needs a connection without it.
 
@@ -114,6 +113,9 @@ only names in `env` that the operator also lists in `HOOK_ENV_VARS`. Try it with
 page. To edit a saved hook, pass its `name` to `push_hook`.
 
 ## Dashboards
+
+To show a text or Markdown file live, add its folder as a DuckDB connection and name
+the file by its full path: `SELECT content FROM read_text('/data/notes/STATUS.md')`.
 
 `push_dashboard` renders HTML fed by named queries as an unsaved draft; re-push to revise
 it. See the tool's description for the `window.queries` and `params` contract.

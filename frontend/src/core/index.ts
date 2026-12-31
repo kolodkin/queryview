@@ -15,6 +15,7 @@ export {
   type QueryRows,
 } from './results/rows'
 export { ResultsTable } from './results/ResultsTable'
+export { expandShared } from './results/shared'
 export { GraphPanel, type Around } from './graph/GraphResult'
 export { GraphIcon } from './graph/GraphIcon'
 export { extractGraph, rowsGraph } from './graph/graphData'

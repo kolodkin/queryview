@@ -47,9 +47,9 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     a `new_*` tool opens a tab on it. <!-- req: connect, agent, add, any session -->
   - `add_connection` refuses a taken name, an unknown type and a config the driver
     refuses. <!-- req: connect, agent, add, refused -->
-  - `read_only: true` in `config` makes the connection
-    [read-only](../user_guide/connect.md#read-only-connections).
-    <!-- req: connect, read only, agent, script -->
+  - `add_connection` makes the connection
+    [read-only](../user_guide/connect.md#read-only-connections), and refuses
+    `read_only: false` in `config`. <!-- req: connect, read only, agent, script -->
   - `remove_connection` works only on the agent's own connections, and disconnects every
     session on it. <!-- req: connect, agent, remove, own -->
   - An add or remove tells every armed tab to refresh its connection lists.
@@ -235,8 +235,8 @@ may have unlocked what the agent may not reach.
 
 ## Agent file paths
 
-A DuckDB or SQLite connection is **reachable** by the agent only when its file
-lies inside an entry of
+A DuckDB or SQLite connection is **reachable** by the agent only when its file or
+folder lies inside an entry of
 [`AGENT_FILE_PATHS`](../user_guide/connect.md#agent-file-paths). An unreachable one is
 refused with `the agent may use only …`:
 
@@ -254,9 +254,10 @@ refused with `the agent may use only …`:
   symlinks resolved; an unset variable has no entries.
   <!-- req: connect, files, paths, resolved -->
 - A file in QueryView's data folder is never reachable, since its `db.sqlite` holds the
-  connections and their locks. <!-- req: connect, files, paths, own data -->
-- A DuckDB folder and `:memory:` are never reachable; every other driver always is.
-  <!-- req: connect, files, paths, folder -->
+  connections and their locks; nor is a folder that is the data folder, is inside it or
+  holds it. <!-- req: connect, files, paths, own data -->
+- A DuckDB folder is reachable when it is a listed folder or inside one; `:memory:` never
+  is, and every other driver always is. <!-- req: connect, files, paths, folder -->
 - The listings show an unreachable connection, marked `reachable: false`, without
   opening it. <!-- req: connect, files, paths, listed -->
 - The path check runs at each use, the agent's own connections included, so a file moved
@@ -264,11 +265,12 @@ refused with `the agent may use only …`:
 - A SQLite file inside the paths refuses `ATTACH` and `VACUUM INTO` in every script.
   <!-- req: connect, files, attach, vacuum -->
 
-Nothing reaches past the file: a DuckDB file connection runs with external access
-off ([creds.md](../user_guide/creds.md#duckdb)).
+Nothing reaches past the file or folder: a DuckDB connection inside the paths runs
+with external access off, but for its own folder
+([creds.md](../user_guide/creds.md#duckdb)).
 
-**Why a DuckDB folder stays out:** its data files need external file access,
-and DuckDB cannot scope that access to the folder.
+**Why the limit follows the path, not the caller:** what the agent pushes runs in the
+user's tab, so a limit on the agent's own calls alone would not hold.
 
 ## Security
 

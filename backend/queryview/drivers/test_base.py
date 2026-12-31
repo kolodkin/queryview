@@ -221,5 +221,8 @@ def test_in_agent_paths_covers_listed_files_and_folders_only(tmp_path, monkeypat
     assert not in_agent_paths(str(other / "hr.duckdb"))
     assert not in_agent_paths(str(inside / "escape.db"))  # a symlink resolves out
     assert not in_agent_paths(str(tmp_path / "analytics-old" / "x.duckdb"))  # a sibling sharing the prefix
-    assert not in_agent_paths(str(inside))  # a folder (DuckDB folder mode)
+    assert in_agent_paths(str(inside))  # a folder (DuckDB folder mode): a listed one, or one under it
+    (inside / "sub").mkdir()
+    assert in_agent_paths(str(inside / "sub"))
+    assert not in_agent_paths(str(tmp_path)) and not in_agent_paths(str(other))  # one above, one beside
     assert not in_agent_paths(":memory:")

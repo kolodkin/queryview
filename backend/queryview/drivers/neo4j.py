@@ -73,32 +73,46 @@ def _message(e: BaseException) -> str:
     return error_message(e)
 
 
-def to_cell(v: Any) -> Any:
+def to_cell(v: Any, seen: dict[int, Any] | None = None) -> Any:
     """A Bolt value as JSON: a node, relationship or path as an object the page
-    can draw, dates and durations as ISO text, the rest as to_json_value."""
-    if isinstance(v, Node):
-        return {"id": v.element_id, "labels": sorted(v.labels), "properties": to_cell(dict(v.items()))}
-    if isinstance(v, Relationship):
-        return {
-            "id": v.element_id,
-            "type": v.type,
-            # A relationship read from a result always has both ends.
-            "start": v.start_node.element_id,  # pyright: ignore[reportOptionalMemberAccess]
-            "end": v.end_node.element_id,  # pyright: ignore[reportOptionalMemberAccess]
-            "properties": to_cell(dict(v.items())),
-        }
+    can draw, dates and durations as ISO text, the rest as to_json_value.
+    `seen` holds the nodes and relationships converted so far: the package gives
+    a result one object for each, so each becomes one dict, which the API
+    sends once (shared.py)."""
+    if seen is None:
+        seen = {}
+    if isinstance(v, (Node, Relationship)):
+        if id(v) not in seen:
+            seen[id(v)] = _element(v)
+        return seen[id(v)]
     if isinstance(v, Path):
-        return {"nodes": [to_cell(n) for n in v.nodes], "relationships": [to_cell(r) for r in v.relationships]}
+        return {
+            "nodes": [to_cell(n, seen) for n in v.nodes],
+            "relationships": [to_cell(r, seen) for r in v.relationships],
+        }
     if isinstance(v, (Date, Time, DateTime, Duration)):
         return v.iso_format()
     if isinstance(v, Point):
         return str(v)
     # After Duration and Point: both are tuples underneath.
     if isinstance(v, (list, tuple)):
-        return [to_cell(x) for x in v]
+        return [to_cell(x, seen) for x in v]
     if isinstance(v, dict):
-        return {str(k): to_cell(x) for k, x in v.items()}
+        return {str(k): to_cell(x, seen) for k, x in v.items()}
     return to_json_value(v)
+
+
+def _element(v: Node | Relationship) -> dict[str, Any]:
+    if isinstance(v, Node):
+        return {"id": v.element_id, "labels": sorted(v.labels), "properties": to_cell(dict(v.items()))}
+    return {
+        "id": v.element_id,
+        "type": v.type,
+        # A relationship read from a result always has both ends.
+        "start": v.start_node.element_id,  # pyright: ignore[reportOptionalMemberAccess]
+        "end": v.end_node.element_id,  # pyright: ignore[reportOptionalMemberAccess]
+        "properties": to_cell(dict(v.items())),
+    }
 
 
 _TYPE_NAMES = {str: "String", bool: "Boolean", int: "Integer", float: "Float", list: "List", dict: "Map"}
@@ -120,9 +134,10 @@ def to_rows(keys: list[str], records: list[Any]) -> QueryRows:
     is named after its first non-null value in the page."""
     rows = [list(r) for r in records]
     types = [next((type_name(r[i]) for r in rows if r[i] is not None), "") for i in range(len(keys))]
+    seen: dict[int, Any] = {}
     return QueryRows(
         [Column(k, t) for k, t in zip(keys, types, strict=True)],
-        [[to_cell(v) for v in r] for r in rows],
+        [[to_cell(v, seen) for v in r] for r in rows],
     )
 
 
