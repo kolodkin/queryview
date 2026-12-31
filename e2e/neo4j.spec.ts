@@ -103,6 +103,7 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, empty
 // req: graph, neighbourhood, pick
 // req: graph, neighbourhood, loading
+// req: graph, neighbourhood, reload
 // req: graph, neighbourhood, add
 // req: graph, neighbourhood, aggregate
 // req: graph, neighbourhood, clear
@@ -170,8 +171,16 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await expect(aggregate).toHaveAttribute("aria-checked", "false");
   await aggregate.click();
   await expect(aggregate).toHaveAttribute("aria-checked", "true");
+  await page.route("**/api/db/query", slow);
   await nodes.locator("tbody tr", { hasText: "Chloe" }).click();
+  // The drawing stays meanwhile, and the cover takes its clicks.
+  await expect(page.getByTestId("qv-graph-busy")).toBeVisible();
+  await expect(graph).toHaveAttribute("data-nodes", "4");
+  await expect(graph.click({ trial: true, timeout: 200 })).rejects.toThrow("qv-graph-busy");
+  await shot("neo4j explorer: a later pick loading");
   await expect(graph).toHaveAttribute("data-nodes", "5");
+  await expect(page.getByTestId("qv-graph-busy")).toHaveCount(0);
+  await page.unroute("**/api/db/query", slow);
   await shot("neo4j explorer: walked out from Ada");
 
   // The views still switch.

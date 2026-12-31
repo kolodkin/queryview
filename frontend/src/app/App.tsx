@@ -9,7 +9,7 @@ import {
   useNavigate,
 } from 'react-router-dom'
 
-import { FederatedPill, SearchPanel, useDismiss, type FederatedConnection } from '../core'
+import { FederatedPill, Loading, SearchPanel, useDismiss, type FederatedConnection } from '../core'
 import { PARENT, childFolders, folderLabel, fullPath, isFolderNav, parentFolder } from './folderNav'
 import { MAX_ENTRIES } from './explorerSettings'
 import { loadNumber } from './numberSetting'
@@ -34,7 +34,6 @@ import type { HookPush } from './hooks'
 import ExplorerView from './ExplorerView'
 import { Toast } from './controls/Toast'
 import { PassphrasePrompt } from './controls/PassphrasePrompt'
-import { Loading } from './controls/Spinner'
 import { CopyName } from './controls/CopyName'
 import WorkspaceSwitcher from './controls/WorkspaceSwitcher'
 import SessionSwitcher from './controls/SessionSwitcher'

@@ -60,6 +60,7 @@ test("explorer stale run does not overwrite the newest", async ({ duckPage: page
 });
 
 // req: explorer, refresh
+// req: explorer, rows, reload
 test("refresh reloads the rows from the database", async ({ page, seeds }) => {
   // The refresh button next to the table name re-runs the browse query: a row
   // inserted since the last load appears, and the loader shows while the
@@ -77,9 +78,12 @@ test("refresh reloads the rows from the database", async ({ page, seeds }) => {
     await expect(output).not.toContainText("second");
 
     await chExec(`INSERT INTO ${table} VALUES (2, 'second')`);
-    await page.route("**/api/db/query", hold(500));
+    await page.route("**/api/db/query", hold(1000));
     await page.getByTestId("explorer-refresh").click();
     await expect(page.getByTestId("explorer-busy")).toBeVisible();
+    // The old rows stay, and the cover takes their clicks.
+    await expect(output).toContainText("first");
+    await expect(output.click({ trial: true, timeout: 200 })).rejects.toThrow("explorer-busy");
     await expect(output).toContainText("second");
     await expect(page.getByTestId("explorer-busy")).toHaveCount(0);
   } finally {

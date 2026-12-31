@@ -140,8 +140,10 @@ graph starts empty and is drawn around the nodes you pick:
   <!-- req: graph, neighbourhood, empty -->
 - Picking a row draws that node, its relationships and the nodes at their other end.
   <!-- req: graph, neighbourhood, pick -->
-- While the fetch runs, the graph says **Loading…**.
+- While the first fetch runs, the empty graph shows a spinner and **Loading…**.
   <!-- req: graph, neighbourhood, loading -->
+- While a later one runs, the drawing stays, grayed out and not clickable, under a
+  spinner. <!-- req: graph, neighbourhood, reload -->
 - Picking another row draws it in place of what was drawn.
   <!-- req: graph, neighbourhood, replace -->
 - Clicking a drawn node adds that node's relationships, with **Keep picked rows** on

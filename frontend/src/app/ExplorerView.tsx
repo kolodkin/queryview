@@ -17,12 +17,13 @@ import {
   type Field,
   type OrderCol,
   type QueryRows,
+  Loading,
+  LoadingOver,
 } from '../core'
 import { withWhere } from './browseWhere'
 import { connectionKey, isReady, type Connection } from './connection'
 import { formatBytes, formatCompact } from './compactNumber'
 import { WhereBox } from './WhereBox'
-import { Loading, Spinner } from './controls/Spinner'
 import { CopyName } from './controls/CopyName'
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -158,7 +159,7 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
   )
   const loading = !!waiting && waiting.of === page && waiting.n > 0
   const note = loading
-    ? { text: 'Loading…', error: false }
+    ? null
     : current?.error
       ? { text: current.error, error: true }
       : current?.capped
@@ -516,7 +517,7 @@ function ExplorerView({
     () => shownColumnIndices(columns, fields, visibleCols),
     [columns, fields, visibleCols],
   )
-  const tableProps = { columns, rows, types, shownIdx, testid: 'explorer-output', dimmed: busy }
+  const tableProps = { columns, rows, types, shownIdx, testid: 'explorer-output' }
 
   // DuckDB folder mode: `..` and the subfolders, as in the pill menu.
   const folder = connection && isFolderNav(connection) ? (connection.database ?? '.') : null
@@ -781,11 +782,6 @@ function ExplorerView({
               >
                 ↻
               </button>
-              {busy && result !== null && (
-                <span data-testid="explorer-busy" role="status" aria-label="Loading rows">
-                  <Spinner />
-                </span>
-              )}
               <label className="text-sm text-slate-300">
                 Limit
                 <input
@@ -856,34 +852,38 @@ function ExplorerView({
             )}
 
             {result === null && busy && (
-              <Loading label="Loading rows…" testid="explorer-rows-loading" />
+              <div className="flex flex-1 items-center justify-center">
+                <Loading label="Loading rows…" testid="explorer-rows-loading" />
+              </div>
             )}
             {result !== null && (
-              <GraphPanel
-                rows={result}
-                dimmed={busy}
-                around={around}
-                graph={pageGraph}
-                opens={pageGraph ? 'table' : 'both'}
-                table={
-                  pageGraph
-                    ? ({ picked, onPick }) => (
-                        <ResultsTable
-                          {...tableProps}
-                          selectedRow={picked === null ? -1 : rowIds.indexOf(picked)}
-                          onRowClick={(i) => onPick(rowIds[i])}
-                          rowMark={(i) =>
-                            marked?.has(rowIds[i]) && (
-                              <GraphIcon label="Has linked rows" testid="qv-row-linked" />
-                            )
-                          }
-                        />
-                      )
-                    : undefined
-                }
-              >
-                <ResultsTable {...tableProps} />
-              </GraphPanel>
+              <div className="relative flex min-h-0 flex-col">
+                <GraphPanel
+                  rows={result}
+                  around={around}
+                  graph={pageGraph}
+                  opens={pageGraph ? 'table' : 'both'}
+                  table={
+                    pageGraph
+                      ? ({ picked, onPick }) => (
+                          <ResultsTable
+                            {...tableProps}
+                            selectedRow={picked === null ? -1 : rowIds.indexOf(picked)}
+                            onRowClick={(i) => onPick(rowIds[i])}
+                            rowMark={(i) =>
+                              marked?.has(rowIds[i]) && (
+                                <GraphIcon label="Has linked rows" testid="qv-row-linked" />
+                              )
+                            }
+                          />
+                        )
+                      : undefined
+                  }
+                >
+                  <ResultsTable {...tableProps} />
+                </GraphPanel>
+                {busy && <LoadingOver label="Loading rows" testid="explorer-busy" />}
+              </div>
             )}
             {error && (
               <p data-testid="explorer-error" className="text-sm text-red-300">
