@@ -1,12 +1,14 @@
-// `<qv-param name multiline?>`: the selector for one dashboard param, so a dashboard
+// `<qv-param name multiline? limit?>`: the selector for one dashboard param, so a dashboard
 // needn't draw its own. Reads `window.params` and asks for a re-run through
 // `window.setParams`, the page's existing channel (see ../dashboard/srcDoc.ts).
 
 import { type FocusEvent, useEffect, useState } from 'react'
 
-import { MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
+import { isKept, MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
+import { DEFAULT_SUGGESTIONS } from '../dashboard/widgetChannel'
 import { timeAgo } from '../timeAgo'
 import { onParamsResults } from './frameChannel'
+import { SearchSelect } from './SearchSelect'
 
 type FrameWindow = Window & {
   params?: ResolvedParam[]
@@ -15,7 +17,15 @@ type FrameWindow = Window & {
 
 const frame = () => window as FrameWindow
 
-export function ParamSelect({ name, multiline }: { name: string; multiline: boolean }) {
+export function ParamSelect({
+  name,
+  multiline,
+  limit = DEFAULT_SUGGESTIONS,
+}: {
+  name: string
+  multiline: boolean
+  limit?: number
+}) {
   const [params, setParams] = useState<ResolvedParam[]>(() => frame().params ?? [])
 
   // The prologue's listener was added first, so window.params is already
@@ -27,11 +37,11 @@ export function ParamSelect({ name, multiline }: { name: string; multiline: bool
   if (!param || param.kind === 'each') return null
 
   // Every selector's value goes along: the host re-defaults any it isn't sent.
-  // Not a text's: the host keeps what was typed, which this copy may predate.
+  // Not a text's or a search's: the host keeps those, which this copy may predate.
   function choose(value: string | boolean) {
     const values: Record<string, string | boolean> = {}
     for (const p of params) {
-      if (p.kind !== 'text' && p.kind !== 'each')
+      if (!isKept(p) && p.kind !== 'each')
         values[p.name] = p.kind === 'dimension' ? p.value !== '' : p.value
     }
     values[name] = value
@@ -74,6 +84,8 @@ export function ParamSelect({ name, multiline }: { name: string; multiline: bool
           checked={param.value !== ''}
           onChange={(e) => choose(e.target.checked)}
         />
+      ) : param.search ? (
+        <SearchSelect name={name} value={param.value} limit={limit} onPick={choose} />
       ) : (
         <select
           data-testid="qv-param"

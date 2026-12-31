@@ -15,11 +15,16 @@ export type ResolvedParam = {
   value: string
   // A workspace param set only from outside: its box takes no typing.
   readonly?: boolean
+  // Its box searches: `options` is empty and the value was not checked.
+  search?: boolean
   // Why the last scheduled run of the workspace's hook of this name failed.
   hook_error?: string
   // When that hook's last good run stored the value (unix ms), if known.
   hook_value_at?: number
 }
+
+// What a search param's options_query calls the typed text.
+export const SEARCH_TEXT = 'search_text'
 
 // The longest text a page may send into a query.
 export const MAX_TEXT_PARAM = 10_000
@@ -29,14 +34,16 @@ export function valuesOf(resolved: ResolvedParam[]): Record<string, string> {
   return Object.fromEntries(resolved.map((p) => [p.name, p.value]))
 }
 
-// A page's set-params values, plus each text it left out: what was typed
-// survives a change to another selector. A selector left out is not kept — it
+// Typed text and a searched pick survive a change to another selector.
+export const isKept = (p: ResolvedParam) => p.kind === 'text' || !!p.search
+
+// A page's set-params values, plus each kept one it left out. Any other selector left out is not kept — it
 // falls back to its default, as an option list may have changed under it.
 export function withKeptText(
   values: Record<string, string>,
   resolved: ResolvedParam[],
 ): Record<string, string> {
-  const kept = resolved.filter((p) => p.kind === 'text' && !(p.name in values))
+  const kept = resolved.filter((p) => isKept(p) && !(p.name in values))
   return { ...values, ...valuesOf(kept) }
 }
 

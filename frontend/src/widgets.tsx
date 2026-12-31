@@ -2,11 +2,22 @@
 // the <qv-*> tags an agent may use in dashboard HTML. Runs inside the
 // sandboxed dashboard frame, never in the app. See docs/user_guide/dashboard_authoring.md.
 
-import { MAX_LIMIT, parseFieldsAttr, parseOrderByAttr } from './core/dashboard/widgetChannel'
+import {
+  MAX_LIMIT,
+  MAX_SUGGESTIONS,
+  parseFieldsAttr,
+  parseOrderByAttr,
+} from './core/dashboard/widgetChannel'
 import { Coverage } from './core/widgets/Coverage'
 import { ParamSelect } from './core/widgets/ParamSelect'
 import { SelectView } from './core/widgets/SelectView'
 import { defineWidget } from './core/widgets/mount'
+
+// The tag's `limit`; undefined, so the widget's default, when missing or out of range.
+function limitAttr(host: HTMLElement, max: number): number | undefined {
+  const limit = Number(host.getAttribute('limit'))
+  return Number.isInteger(limit) && limit >= 1 && limit <= max ? limit : undefined
+}
 
 defineWidget(
   'qv-param',
@@ -14,6 +25,7 @@ defineWidget(
     <ParamSelect
       name={host.getAttribute('name') ?? ''}
       multiline={host.hasAttribute('multiline')}
+      limit={limitAttr(host, MAX_SUGGESTIONS)}
     />
   ),
   'inline-block',
@@ -24,11 +36,10 @@ defineWidget('qv-select-view', (host) => {
   for (const t of host.querySelectorAll<HTMLTemplateElement>(':scope > template[column]')) {
     templates[t.getAttribute('column')!] = t.innerHTML
   }
-  const limit = Number(host.getAttribute('limit'))
   return (
     <SelectView
       query={host.getAttribute('query') ?? ''}
-      limit={Number.isInteger(limit) && limit >= 1 && limit <= MAX_LIMIT ? limit : undefined}
+      limit={limitAttr(host, MAX_LIMIT)}
       orderBy={parseOrderByAttr(host.getAttribute('order-by'))}
       fields={parseFieldsAttr(host.getAttribute('fields'))}
       templates={templates}

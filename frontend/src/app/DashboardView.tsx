@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 
 import {
   DashboardFrame,
+  SEARCH_TEXT,
   answerSnapshot,
   entryQuery,
   upgradeQueries,
@@ -655,6 +656,19 @@ function DashboardView({
     const params = active.params ?? []
     // Run or describe one of this dashboard's queries with the current selections.
     const post: WidgetPost = async (kind, req) => {
+      if (req.type === 'widget-options') {
+        // A search param's own options_query, the typed text one more text param.
+        const p = (params as Record<string, unknown>[]).find((o) => o?.name === req.param)
+        if (!p?.search) return { ok: false, message: `Unknown search param “${req.param}”` }
+        return sharedPost(runOn ?? '', '/api/db/query', {
+          query: p.options_query,
+          connection: p.connection,
+          database: p.database,
+          params: [...params, { name: SEARCH_TEXT, kind: 'text' }],
+          values: { ...valuesOf(resolvedRef.current), [SEARCH_TEXT]: req.text },
+          ...widgetPage(req),
+        })
+      }
       // hasOwn: a name like `constructor` must not find Object's own.
       if (!Object.hasOwn(executedRef.current, req.query))
         return { ok: false, message: `Unknown query “${req.query}”` }

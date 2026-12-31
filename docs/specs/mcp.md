@@ -347,6 +347,8 @@ id.
 
 ## Why a param value is matched as the page's text
 
+A [`search`](./dashboard.md#searching-parameters) param's value is not matched at all. For the rest:
+
 A request's param value (`run_dashboard` above, [api.md](./api.md)) is compared with the options
 as the text the page shows for them. A number or boolean becomes that text
 (`2`, `true`), and a value no option offers takes the param's default without

@@ -347,6 +347,17 @@ def test_each_entry_runs_on_its_own_connection():
     assert [c["database"] for c in out["connections"]] == ["main", "reporting"]
 
 
+# req: dashboard, search, own error, connection
+def test_a_run_never_looks_up_a_search_params_connection():
+    here, _, looked, lookup = _targets()
+    q = {"sales": {"connection": "analytics", "query": "SELECT 1"}}
+    sql = "SELECT id FROM t WHERE name LIKE {search_text}"
+    params = [{"name": "record", "search": True, "connection": "gone", "options_query": sql}]
+    out = asyncio.run(run_dashboard_on(None, lookup, q, params, {}))
+    assert out["ok"] and here.seen == ["SELECT 1"]
+    assert looked == [("analytics", None)]
+
+
 # req: dashboard, federated, lookup, once
 def test_a_connection_is_looked_up_once_per_run():
     _, there, looked, lookup = _targets()

@@ -13,6 +13,10 @@ A text named `workspace.<identifier>` is a workspace parameter: the same
 grammar here, its value kept per workspace by the caller. Only a workspace
 parameter may say `readonly: true`; the caller then takes no value from a run.
 
+A value saying `search: true` lists nothing here: its options_query reads what
+is being typed, `{search_text}`, and only its widget runs it. Its value is
+used as sent.
+
 Pure: no session, request or driver. The caller passes a dialect per query and
 per param, and a runner for `options_query` that is given the param, so each
 `options_query` can run on its param's own connection (`connection`/`database`,
@@ -39,6 +43,8 @@ CASTS = ("literal", "identifier")
 # placeholder: in Cypher it is a map.
 _IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
 WORKSPACE_PREFIX = "workspace."
+# What a `search` param's options_query calls the text being typed.
+SEARCH_TEXT = "search_text"
 _PLACEHOLDER = re.compile(rf"\{{((?:workspace\.)?{_IDENT})(?::({'|'.join(CASTS)}))?\}}")
 
 
@@ -73,6 +79,13 @@ class Param:
     database: str | None = None
     # A workspace param set only from outside: a run's value for it is ignored.
     readonly: bool = False
+    # Its widget runs the options_query per typed text; a run never does.
+    search: bool = False
+
+    @property
+    def runs_options_query(self) -> bool:
+        """Whether a dashboard run executes its options_query."""
+        return bool(self.options_query) and not self.search
 
 
 # A param and its options_query, substituted -> its first column's values. Raises ParamError on failure.
@@ -109,6 +122,16 @@ def readonly_error(name: str, readonly: object) -> str | None:
     return "only a workspace param can be readonly" if readonly and not name.startswith(WORKSPACE_PREFIX) else None
 
 
+def search_error(kind: object, search: object, options_query: object) -> str | None:
+    """What is wrong with a param's `search`, if anything."""
+    if not isinstance(search, bool):
+        return "search must be true or false"
+    sql = options_query if isinstance(options_query, str) else ""
+    if search and (kind != "value" or SEARCH_TEXT not in placeholders_in(sql)):
+        return f"search needs kind value and an options_query with {{{SEARCH_TEXT}}}"
+    return None
+
+
 def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
     """One declaration as a Param, or None when it is malformed."""
     kind = "value" if o.get("kind") is None else o["kind"]
@@ -118,6 +141,9 @@ def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
         return None
     readonly = o.get("readonly", False)
     if readonly_error(name, readonly):
+        return None
+    search = o.get("search", False)
+    if search_error(kind, search, o.get("options_query")):
         return None
     default = o.get("default")
     auto_select = default != "none"
@@ -140,6 +166,7 @@ def _parse_entry(o: dict[str, Any], name: str) -> Param | None:
             auto_select=auto_select,
             connection=conn if isinstance(conn, str) and conn else None,
             database=db if isinstance(db, str) and db else None,
+            search=search,
         )
     if has_options:
         texts = tuple(option_text(v) for v in options if v is not None and not isinstance(v, (dict, list)))
@@ -298,19 +325,23 @@ async def resolve(
     still offer it. A param whose options_query depends on one not chosen yet
     resolves to no options and no value — with `default: none` that is the
     normal opening state, not a failure. A text left out opens on its default.
+    A `search` param's value is kept unchecked and its options_query is not run.
     `dialects[p.name]` quotes param `p`'s options_query; only params with one are looked up."""
     resolved: list[dict[str, Any]] = []
     chosen: dict[str, str] = {}
 
     def settle(p: Param, options: list[str], value: str) -> None:
         chosen[p.name] = value
-        ro = {"readonly": True} if p.readonly else {}
-        resolved.append({"name": p.name, "kind": p.kind, "options": options, "value": value, **ro})
+        flags = {k: True for k in ("readonly", "search") if getattr(p, k)}
+        resolved.append({"name": p.name, "kind": p.kind, "options": options, "value": value, **flags})
 
     for p in resolve_order(params):
         want = values.get(p.name)
         if p.kind == "text":
             settle(p, [], (p.text or "" if want is None else want)[:MAX_TEXT_PARAM])
+            continue
+        if p.search:
+            settle(p, [], want or "")
             continue
         options = list(p.options or ())
         if p.options_query:

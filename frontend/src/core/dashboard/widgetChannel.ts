@@ -1,9 +1,11 @@
 // The widget half of the dashboard frame channel (docs/user_guide/dashboard_authoring.md, "Widgets").
 // A `<qv-select-view>` in the frame names one of the dashboard's queries and
-// sends values only; the host substitutes and runs the dashboard's own SQL.
+// sends values only; the host substitutes and runs the dashboard's own SQL. A
+// searching `<qv-param>` names its param and sends the typed text.
 
 import type { Field, OrderCol } from '../presentation/FieldPickers'
-import type { Cell, ColumnMeta } from '../results/rows'
+import { cellText, type Cell, type ColumnMeta } from '../results/rows'
+import { MAX_TEXT_PARAM } from './params'
 
 export type WidgetRequest =
   | {
@@ -16,6 +18,7 @@ export type WidgetRequest =
     }
   | { type: 'widget-describe'; id: string; query: string }
   | { type: 'widget-csv'; query: string; limit: number; offset: number; orderBy: OrderCol[] }
+  | { type: 'widget-options'; id: string; param: string; text: string; limit: number }
 
 export type WidgetReply =
   | { type: 'widget-result'; id: string; ok: true; meta: ColumnMeta[]; data: Cell[][] }
@@ -26,6 +29,40 @@ export type WidgetReply =
 // The largest page a widget asks for. The backend clamps to this too;
 // rejecting here keeps a forged message from reaching it at all.
 export const MAX_LIMIT = 1000
+
+// How many matches a searching `<qv-param>` lists, and the most its `limit` may
+// ask for. The host asks for one more, which tells whether there are more.
+export const DEFAULT_SUGGESTIONS = 10
+export const MAX_SUGGESTIONS = 100
+
+export type Suggestion = {
+  value: string
+  label: string
+  // Another match has the same label, so the value is shown beside it.
+  repeated: boolean
+}
+
+// An options_query's rows as matches: column 1 the value, column 2 its label.
+// A NULL or empty value cannot be picked; a missing or empty label is the value.
+export function suggestions(
+  rows: Cell[][],
+  limit: number,
+): { options: Suggestion[]; more: boolean } {
+  const options = rows
+    .slice(0, limit)
+    .map(([value, label]) => ({
+      value: cellText(value ?? null),
+      label: cellText(label ?? null) || cellText(value ?? null),
+    }))
+    .filter((o) => o.value !== '')
+  return {
+    options: options.map((o) => ({
+      ...o,
+      repeated: options.filter((other) => other.label === o.label).length > 1,
+    })),
+    more: rows.length > limit,
+  }
+}
 
 function parseOrderBy(raw: unknown): OrderCol[] | null {
   if (!Array.isArray(raw)) return null
@@ -41,10 +78,22 @@ function parseOrderBy(raw: unknown): OrderCol[] | null {
 }
 
 // A widget message from the frame, or null for anything else or anything
-// malformed. Never carries SQL: `query` is a name the host looks up.
+// malformed. Never carries SQL: `query` and `param` are names the host looks up.
 export function parseWidgetRequest(data: unknown): WidgetRequest | null {
   if (typeof data !== 'object' || data === null) return null
   const m = data as Record<string, unknown>
+  if (m.type === 'widget-options') {
+    const { id, param, text, limit } = m
+    return typeof id === 'string' &&
+      typeof param === 'string' &&
+      typeof text === 'string' &&
+      text.length <= MAX_TEXT_PARAM &&
+      Number.isInteger(limit) &&
+      (limit as number) >= 1 &&
+      (limit as number) <= MAX_SUGGESTIONS
+      ? { type: m.type, id, param, text, limit: limit as number }
+      : null
+  }
   if (typeof m.query !== 'string' || m.query === '') return null
   if (m.type === 'widget-describe') {
     return typeof m.id === 'string' ? { type: m.type, id: m.id, query: m.query } : null
@@ -68,18 +117,19 @@ export function rejectedWidgetReply(data: unknown): WidgetReply | null {
   if (typeof data !== 'object' || data === null) return null
   const { type, id } = data as Record<string, unknown>
   if (typeof id !== 'string') return null
-  if (type !== 'widget-query' && type !== 'widget-describe') return null
+  if (type !== 'widget-query' && type !== 'widget-describe' && type !== 'widget-options')
+    return null
   return failureReply(type, id, 'Bad request')
 }
 
 // The failed answer to a widget request that expects one.
 export function failureReply(
-  type: 'widget-query' | 'widget-describe',
+  type: 'widget-query' | 'widget-describe' | 'widget-options',
   id: string,
   message: string,
 ): WidgetReply {
   return {
-    type: type === 'widget-query' ? 'widget-result' : 'widget-fields',
+    type: type === 'widget-describe' ? 'widget-fields' : 'widget-result',
     id,
     ok: false,
     message,

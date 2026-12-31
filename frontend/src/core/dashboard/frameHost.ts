@@ -14,8 +14,8 @@ import {
   type WidgetRequest,
 } from './widgetChannel'
 
-// Run (`query`, also a CSV) or describe the query a widget named, returning the
-// backend's JSON reply; `{ok: false, message}` says why it can't.
+// Run (`query`, also a CSV or a param's options_query) or describe the query a
+// widget named, returning the backend's JSON reply; `{ok: false, message}` says why it can't.
 export type WidgetPost = (
   kind: 'query' | 'describe',
   req: WidgetRequest,
@@ -24,6 +24,7 @@ export type WidgetPost = (
 // The paging a widget request carries, as the query endpoints take it.
 export function widgetPage(req: WidgetRequest): Record<string, unknown> {
   if (req.type === 'widget-describe') return {}
+  if (req.type === 'widget-options') return { limit: req.limit + 1, offset: 0 }
   const page = { limit: req.limit, offset: req.offset, order_by: req.orderBy }
   return req.type === 'widget-csv' ? { ...page, format: 'csv' } : page
 }

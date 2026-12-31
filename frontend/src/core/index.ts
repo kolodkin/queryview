@@ -72,6 +72,7 @@ export {
   type QvToken,
 } from './dashboard/srcDoc'
 export {
+  SEARCH_TEXT,
   parseParamsRequest,
   queriesToRun,
   valuesOf,
