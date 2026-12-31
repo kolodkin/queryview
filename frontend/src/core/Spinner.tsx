@@ -35,14 +35,15 @@ export function Loading({ label, testid }: { label: string; testid?: string }) {
 }
 
 // Grays out its `relative` parent and takes its clicks at once; it fades in
-// late (qv-loading-over), so a quick load does not flicker.
+// late (qv-loading-over), so a quick load does not flicker. No z-index: an open
+// menu (z-10) stays above it.
 export function LoadingOver({ label, testid }: { label: string; testid: string }) {
   return (
     <div
       data-testid={testid}
       role="status"
       aria-label={label}
-      className="qv-loading-over absolute inset-0 z-10 flex cursor-wait items-center justify-center rounded-xl bg-slate-950/50"
+      className="qv-loading-over absolute inset-0 flex cursor-wait items-center justify-center rounded-xl bg-slate-950/50"
     >
       <Spinner className="h-8 w-8" />
     </div>

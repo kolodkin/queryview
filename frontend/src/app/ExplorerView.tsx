@@ -83,6 +83,7 @@ const AROUND_QUERY =
 // What has been fetched around the page `of`: a new page forgets it. `capped`
 // stays once any node hit the limit; `error` is the last fetch's failure.
 type Fetched = { of: QueryRows; rows: QueryRows | null; capped: boolean; error: string | null }
+type Drawing = { of: QueryRows | null; ids: Set<string> }
 
 const size = (g: ReturnType<typeof extractGraph> | null) =>
   g ? g.nodes.length + g.edges.length : 0
@@ -94,12 +95,16 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
   const rows = current?.rows ?? null
   const graph = useMemo(() => (rows ? extractGraph(rows) : null), [rows])
   const latest = useRef(page)
-  const asked = useRef<{ of: QueryRows | null; ids: Set<string> }>({ of: null, ids: new Set() })
-  // Bumped by a fetch that replaces the drawing: an answer to an older one is dropped.
-  const drawingNo = useRef(0)
-  const [waiting, setWaiting] = useState<{ of: QueryRows; n: number } | null>(null)
-  const wait = (of: QueryRows, step: number) =>
-    setWaiting((w) => ({ of, n: (w?.of === of ? w.n : 0) + step }))
+  // The drawing being fetched, and the nodes asked for it. A pick that replaces
+  // the drawing starts a new one: an answer to an older one is dropped.
+  const asked = useRef<Drawing>({ of: null, ids: new Set() })
+  // The fetches running for the newest drawing; one it replaced no longer counts.
+  const [waiting, setWaiting] = useState<{ drawing: Drawing; n: number } | null>(null)
+  const wait = (drawing: Drawing, step: 1 | -1) =>
+    setWaiting((w) => {
+      if (w?.drawing === drawing) return { drawing, n: w.n + step }
+      return step > 0 ? { drawing, n: 1 } : w
+    })
   useEffect(() => {
     latest.current = page
   }, [page])
@@ -110,20 +115,19 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
       const of = page
       if (!of) return
       if (asked.current.of !== of || !add) asked.current = { of, ids: new Set() }
-      if (asked.current.ids.has(id)) return
-      asked.current.ids.add(id)
-      if (!add) drawingNo.current++
-      const mine = drawingNo.current
+      const mine = asked.current
+      if (mine.ids.has(id)) return
+      mine.ids.add(id)
       const empty: Fetched = { of, rows: null, capped: false, error: null }
       const land = (f: (prev: Fetched) => Fetched) =>
         latest.current === of &&
-        mine === drawingNo.current &&
+        mine === asked.current &&
         setFetched((prev) => f(add && prev && prev.of === of ? prev : empty))
       const fail = (message: string) => {
-        asked.current.ids.delete(id)
+        mine.ids.delete(id)
         land((p) => ({ ...p, error: message }))
       }
-      wait(of, 1)
+      wait(mine, 1)
       try {
         const res = sql
           ? await postJson('/api/db/around', { id, limit: AROUND_LIMIT })
@@ -152,12 +156,12 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
       } catch (err) {
         fail(err instanceof Error ? err.message : 'request failed')
       } finally {
-        wait(of, -1)
+        wait(mine, -1)
       }
     },
     [page, sql],
   )
-  const loading = !!waiting && waiting.of === page && waiting.n > 0
+  const loading = !!waiting && waiting.drawing.of === page && waiting.n > 0
   const note = loading
     ? null
     : current?.error

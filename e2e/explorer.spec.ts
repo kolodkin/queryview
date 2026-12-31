@@ -2,7 +2,7 @@
 // stale runs, refresh, views, the sidebar and loaders (same seeds as
 // drivers.spec.ts).
 import type { Route } from "@playwright/test";
-import { CASES, CH, DUCK, chDb, chExec, connect, dbExec, expect, tableRow, test } from "./fixtures";
+import { CASES, CH, DUCK, chDb, chExec, connect, dbExec, expect, holdRoute, tableRow, test } from "./fixtures";
 
 const PG = CASES.find((c) => c.id === "postgres")!;
 const MY = CASES.find((c) => c.id === "mysql")!;
@@ -20,6 +20,7 @@ const hold = (ms: number) => async (route: Route) => {
 };
 
 // req: explorer, rows, newest
+// req: explorer, rows, reload, menu
 test("explorer stale run does not overwrite the newest", async ({ duckPage: page }) => {
   // Adding an order-by column and flipping its direction fire two browse runs
   // back to back. The two are held at the network and released in reverse,
@@ -44,6 +45,9 @@ test("explorer stale run does not overwrite the newest", async ({ duckPage: page
     page.waitForRequest("**/api/db/query"),
     page.locator('[data-testid="orderby-add"][data-col="id"]').click(), // id ASC
   ]);
+  // The rows are covered meanwhile, the open menu over them is not.
+  await expect(page.getByTestId("explorer-busy")).toBeVisible();
+  await page.locator('[data-testid="orderby-add"][data-col="name"]').click({ trial: true });
   await Promise.all([page.waitForRequest("**/api/db/query"), chip.getByTestId("orderby-dir").click()]); // id DESC
   // The request fires before its route handler runs.
   await expect.poll(() => held.length).toBe(2);
@@ -61,7 +65,7 @@ test("explorer stale run does not overwrite the newest", async ({ duckPage: page
 
 // req: explorer, refresh
 // req: explorer, rows, reload
-test("refresh reloads the rows from the database", async ({ page, seeds }) => {
+test("refresh reloads the rows from the database", async ({ page, seeds, shot }) => {
   // The refresh button next to the table name re-runs the browse query: a row
   // inserted since the last load appears, and the loader shows while the
   // request is in flight.
@@ -78,12 +82,15 @@ test("refresh reloads the rows from the database", async ({ page, seeds }) => {
     await expect(output).not.toContainText("second");
 
     await chExec(`INSERT INTO ${table} VALUES (2, 'second')`);
-    await page.route("**/api/db/query", hold(1000));
+    const release = await holdRoute(page, "**/api/db/query");
     await page.getByTestId("explorer-refresh").click();
     await expect(page.getByTestId("explorer-busy")).toBeVisible();
     // The old rows stay, and the cover takes their clicks.
     await expect(output).toContainText("first");
     await expect(output.click({ trial: true, timeout: 200 })).rejects.toThrow("explorer-busy");
+    await expect(page.getByTestId("explorer-busy")).toHaveCSS("opacity", "1"); // faded in
+    await shot("explorer rows reloading");
+    release();
     await expect(output).toContainText("second");
     await expect(page.getByTestId("explorer-busy")).toHaveCount(0);
   } finally {

@@ -11,6 +11,7 @@ import {
   NEO_USER,
   executeSql,
   expect,
+  holdRoute,
   mcpCall,
   openConnect,
   openDashboard,
@@ -171,16 +172,17 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await expect(aggregate).toHaveAttribute("aria-checked", "false");
   await aggregate.click();
   await expect(aggregate).toHaveAttribute("aria-checked", "true");
-  await page.route("**/api/db/query", slow);
+  const release = await holdRoute(page, "**/api/db/query");
   await nodes.locator("tbody tr", { hasText: "Chloe" }).click();
   // The drawing stays meanwhile, and the cover takes its clicks.
   await expect(page.getByTestId("qv-graph-busy")).toBeVisible();
   await expect(graph).toHaveAttribute("data-nodes", "4");
   await expect(graph.click({ trial: true, timeout: 200 })).rejects.toThrow("qv-graph-busy");
+  await expect(page.getByTestId("qv-graph-busy")).toHaveCSS("opacity", "1"); // faded in
   await shot("neo4j explorer: a later pick loading");
+  release();
   await expect(graph).toHaveAttribute("data-nodes", "5");
   await expect(page.getByTestId("qv-graph-busy")).toHaveCount(0);
-  await page.unroute("**/api/db/query", slow);
   await shot("neo4j explorer: walked out from Ada");
 
   // The views still switch.
@@ -192,6 +194,26 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   // Another label clears it.
   await tableRow(page, "QvCompany").click();
   await expect(empty).toBeVisible();
+});
+
+// req: graph, neighbourhood, newest
+// req: graph, neighbourhood, replace
+test("the graph is ready once the newest pick is drawn", async ({ neo4jPage: page }) => {
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "QvPerson").click();
+  const [graph, rows] = [page.getByTestId("qv-graph"), page.getByTestId("qv-nodes").locator("tbody tr")];
+  await expect(rows).toHaveCount(3); // the page's own query is done
+  // The first pick's answer is held; the second's is not.
+  const held: Route[] = [];
+  await page.route("**/api/db/query", (route) => (held.length ? route.continue() : void held.push(route)));
+  await rows.filter({ hasText: "Ben" }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await rows.filter({ hasText: "Ada" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "3"); // Ada, Ben, Northwind Labs
+  await expect(page.getByTestId("qv-graph-busy")).toHaveCount(0);
+  // The older answer changes nothing.
+  await Promise.all([page.waitForResponse("**/api/db/query"), held[0].continue()]);
+  await expect(graph).toHaveAttribute("data-nodes", "3");
 });
 
 // req: graph, neighbourhood, aggregate
