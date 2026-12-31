@@ -9,6 +9,11 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Added
+
+- Graph: a **Legend** switch above the legend, on by default, hides and shows
+  it. See [graph.md](./docs/user_guide/graph.md#graph-results).
+
 ### Removed
 
 - **Breaking:** the MCP tool `git_restore`. An agent can still list a

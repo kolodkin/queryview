@@ -108,6 +108,7 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, clear
 // req: graph, zoom, fit
 // req: graph, legend
+// req: graph, legend, toggle
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvPerson").click();
@@ -132,8 +133,14 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await page.unroute("**/api/db/query", slow);
   await expect(graph).toHaveAttribute("data-edges", "2");
   await expect(page.getByTestId("qv-details")).toContainText("Ada");
-  await expect(page.getByTestId("qv-graph-legend").locator("li")).toHaveText(["QvCompany", "QvPerson"]);
+  const [legend, legendSwitch] = [page.getByTestId("qv-graph-legend"), page.getByTestId("qv-legend-toggle")];
+  await expect(legend.locator("li")).toHaveText(["QvCompany", "QvPerson"]);
+  await expect(legendSwitch).toHaveAttribute("aria-checked", "true");
   await shot("neo4j explorer: Ada's neighbourhood");
+  await legendSwitch.click();
+  await expect(legend).toHaveCount(0);
+  await legendSwitch.click();
+  await expect(legend).toBeVisible();
 
   // Fit brings a zoomed drawing back to where it was placed.
   const zoom = async () => Number(await graph.getAttribute("data-zoom"));

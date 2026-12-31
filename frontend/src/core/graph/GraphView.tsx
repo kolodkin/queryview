@@ -2,7 +2,7 @@
 // picked in it. See docs/user_guide/graph.md, "Graph results".
 
 import cytoscape from 'cytoscape'
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
@@ -109,6 +109,46 @@ const Badge = ({ text }: { text: string }) => (
   </span>
 )
 
+// A labelled on/off switch; the font size is the caller's.
+export function Switch({
+  on,
+  onChange,
+  label,
+  title,
+  testid,
+}: {
+  on: boolean
+  onChange: (on: boolean) => void
+  label: string
+  title: string
+  testid: string
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      data-testid={testid}
+      title={title}
+      onClick={() => onChange(!on)}
+      className="pointer-events-auto flex items-center gap-2 font-medium text-slate-200"
+    >
+      <span
+        className={`relative h-5 w-9 rounded-full border border-white/15 shadow-inner transition-colors ${
+          on ? 'bg-[var(--qv-accent)]' : 'bg-white/10'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+            on ? 'translate-x-4' : ''
+          }`}
+        />
+      </span>
+      {label}
+    </button>
+  )
+}
+
 export function GraphView({
   graph,
   picked,
@@ -126,6 +166,7 @@ export function GraphView({
   const fit = useRef<() => void>(() => {})
   // Not an effect dependency: a new callback does not rebuild the drawing.
   const pick = useEffectEvent(onPick)
+  const [legend, setLegend] = useState(true)
 
   useEffect(() => {
     const el = box.current!
@@ -235,7 +276,7 @@ export function GraphView({
         data-picked={picked ?? undefined}
         className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop"
       />
-      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
+      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs">
         <button
           type="button"
           data-testid="qv-graph-fit"
@@ -246,6 +287,15 @@ export function GraphView({
           Fit
         </button>
         {kinds.length > 0 && (
+          <Switch
+            on={legend}
+            onChange={setLegend}
+            label="Legend"
+            title="Show the label of each color"
+            testid="qv-legend-toggle"
+          />
+        )}
+        {legend && kinds.length > 0 && (
           <ul
             data-testid="qv-graph-legend"
             className="pointer-events-auto max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-xs text-slate-200"
