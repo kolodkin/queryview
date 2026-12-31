@@ -79,7 +79,7 @@ def test_rename_dashboard_to_taken_name_raises(default_ws_id):
 
 
 def test_rename_missing_dashboard_raises(default_ws_id):
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(rename_dashboard(f"nope {uuid.uuid4().hex}", "x", workspace_id=default_ws_id))
 
 
@@ -88,7 +88,7 @@ def test_delete_dashboard(default_ws_id):
     _run(upsert_dashboard(name, "<p>o</p>", {}, workspace_id=default_ws_id))
     _run(delete_dashboard(name, workspace_id=default_ws_id))
     assert _run(get_dashboard(name, default_ws_id)) is None
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(delete_dashboard(name, workspace_id=default_ws_id))
 
 
@@ -476,6 +476,9 @@ def test_dashboard_case_only_twin_refused(default_ws_id):
     _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
     with pytest.raises(ValueError, match="letter case"):
         _run(upsert_dashboard("Sales", "<p/>", {}, workspace_id=default_ws_id))
+    _run(upsert_dashboard("a/b", "<p/>", {}, workspace_id=default_ws_id))
+    with pytest.raises(ValueError, match="'a/b' already exists"):  # the name as typed, not its folder's
+        _run(upsert_dashboard("A/b", "<p/>", {}, workspace_id=default_ws_id))
 
 
 # req: storage, folder, dashboard name
@@ -492,8 +495,8 @@ def test_a_folder_named_by_hand_is_listed_with_the_name_it_needs(default_ws_id, 
 def test_an_empty_dashboard_name_reaches_nothing(default_ws_id, clone_base):
     _run(upsert_dashboard("sales", "<p/>", {}, workspace_id=default_ws_id))
     assert _run(get_dashboard("", default_ws_id)) is None
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(delete_dashboard("", workspace_id=default_ws_id))
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(rename_dashboard("", "other", workspace_id=default_ws_id))
     assert (clone_base / str(default_ws_id) / "dashboards" / "sales").is_dir()

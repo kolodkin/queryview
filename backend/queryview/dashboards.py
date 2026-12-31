@@ -12,7 +12,7 @@ import yaml
 
 from . import itemfiles, workspaces
 from .dashboard_entries import Entry, is_federated, queries_error, upgrade
-from .itemfiles import ItemError, dump_yaml, slug, unslug
+from .itemfiles import ItemError, dump_yaml, slug
 from .strict import Strict, refusal
 from .validation import dashboard_params_error
 
@@ -90,24 +90,6 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
     return {**d, "rev": itemfiles.rev_of_texts(files, DASHBOARD_FILES)}
 
 
-async def upsert_dashboards(items: list[dict[str, Any]], *, workspace_id: int) -> None:
-    """Write many dashboards, each a dict with `name`, `html`, a `queries`
-    dict and an optional `params` list. ValueError for a name that differs
-    from another dashboard's only by letter case."""
-    parent = await _base(workspace_id, write=True) / "dashboards"
-    for d in items:
-        folder = slug(d["name"])
-        if not itemfiles.is_folder_name(folder):
-            raise ValueError("a dashboard needs a name")
-        # By listing: on a disk that ignores case `is_dir` would take the twin for this name.
-        if (other := itemfiles.twin(parent, folder)) is not None and folder not in itemfiles.folders(parent):
-            taken = unslug(other) or other
-            raise ValueError(f"dashboard {taken!r} already exists: names must differ by more than letter case")
-    for d in items:
-        files = dashboard_to_files({"html": d["html"], "queries": d["queries"], "params": d.get("params") or []})
-        itemfiles.write(parent / slug(d["name"]), files, DASHBOARD_FILES)
-
-
 async def upsert_dashboard(
     name: str,
     html: str,
@@ -116,31 +98,34 @@ async def upsert_dashboard(
     *,
     workspace_id: int,
 ) -> None:
-    await upsert_dashboards(
-        [{"name": name, "html": html, "queries": queries, "params": params or []}], workspace_id=workspace_id
-    )
+    """Write a dashboard's files. ItemError for a name its folder
+    can't hold, or files that can't be written."""
+    parent = await _base(workspace_id, write=True) / "dashboards"
+    itemfiles.check_name(parent, slug(name), "dashboard")
+    files = dashboard_to_files({"html": html, "queries": queries, "params": params or []})
+    itemfiles.write(parent / slug(name), files, DASHBOARD_FILES, "dashboard")
 
 
 async def rename_dashboard(old: str, new: str, *, workspace_id: int) -> None:
-    """Rename a dashboard; KeyError when `old` is missing, ValueError when `new` is taken."""
+    """Rename a dashboard; ItemError when `old` is missing or `new` is taken."""
     parent = await _base(workspace_id) / "dashboards"
-    src, dst = parent / slug(old), parent / slug(new)
-    if not itemfiles.is_folder_name(slug(old)) or not itemfiles.is_item(src, DASHBOARD_FILES):
-        raise KeyError(old)
-    if not itemfiles.is_folder_name(slug(new)):
-        raise ValueError("a dashboard needs a name")
-    case_only = slug(old).lower() == slug(new).lower()
-    if (dst.is_dir() and not case_only) or (not case_only and itemfiles.twin(parent, slug(new)) is not None):
-        raise ValueError(f"dashboard {new!r} already exists")
-    itemfiles.move(src, dst)
+    itemfiles.rename(parent, slug(old), slug(new), DASHBOARD_FILES, "dashboard")
 
 
 async def delete_dashboard(name: str, *, workspace_id: int) -> None:
-    """Delete a dashboard; KeyError when it doesn't exist."""
-    try:
-        itemfiles.delete(await _base(workspace_id) / "dashboards", slug(name), DASHBOARD_FILES)
-    except KeyError:
-        raise KeyError(name) from None  # by its name, not its folder's
+    """Delete a dashboard; ItemError when it doesn't exist."""
+    itemfiles.delete(await _base(workspace_id) / "dashboards", slug(name), DASHBOARD_FILES, "dashboard")
+
+
+DASHBOARD = itemfiles.Kind(
+    "dashboard",
+    DASHBOARD_FILES,
+    dashboard_reldir,
+    dashboard_to_files,
+    lambda d, ws_id: upsert_dashboard(d["name"], d["html"], d["queries"], d.get("params"), workspace_id=ws_id),
+    rename_dashboard,
+    delete_dashboard,
+)
 
 
 async def get_dashboard(name: str, workspace_id: int) -> dict[str, Any] | None:
@@ -159,13 +144,8 @@ async def dashboard_exists(name: str, workspace_id: int) -> bool:
 def _names(parent: Path) -> list[tuple[str, Path]]:
     """Every dashboard folder's (name, path), ordered by name. A folder name
     QueryView does not write is listed by that name."""
-    found = [(unslug(f) or f, parent / f) for f in itemfiles.items(parent, DASHBOARD_FILES)]
+    found = [(itemfiles.typed(f), parent / f) for f in itemfiles.items(parent, DASHBOARD_FILES)]
     return sorted(found)
-
-
-async def dashboard_names(workspace_id: int) -> list[str]:
-    """One workspace's dashboard names, broken ones included: nothing is parsed."""
-    return [name for name, _ in _names(await _base(workspace_id) / "dashboards")]
 
 
 async def list_dashboards(workspace_id: int) -> list[dict[str, Any]]:
@@ -185,8 +165,13 @@ async def list_dashboards(workspace_id: int) -> list[dict[str, Any]]:
 
 async def list_dashboards_full(workspace_id: int) -> list[dict[str, Any]]:
     """One workspace's dashboards ordered by name, each in get_dashboard's
-    shape: the whole-workspace YAML export. ItemError for a broken one."""
-    found = [_load(folder, name) for name, folder in _names(await _base(workspace_id) / "dashboards")]
+    shape: the whole-workspace YAML export. ItemError naming a broken one."""
+    found = []
+    for name, folder in _names(await _base(workspace_id) / "dashboards"):
+        try:
+            found.append(_load(folder, name))
+        except ItemError as e:
+            raise ItemError(f"{name}: {e}") from e
     return [d for d in found if d is not None]
 
 

@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from . import hooks, itemfiles
+from .itemfiles import ItemError
 from .workspaces import WorkspaceError, create_workspace, delete_workspace, resolve, update_workspace
 
 
@@ -49,14 +50,14 @@ def test_rename_and_delete(default_ws_id, wipe_workspace_entities):
     wipe_workspace_entities(default_ws_id)
     _run(hooks.upsert_hook("watchlist", OK, 600, [], workspace_id=default_ws_id))
     _run(hooks.upsert_hook("regions", OK, 600, [], workspace_id=default_ws_id))
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(hooks.rename_hook("missing", "other", workspace_id=default_ws_id))
     with pytest.raises(ValueError):
         _run(hooks.rename_hook("watchlist", "regions", workspace_id=default_ws_id))
     _run(hooks.rename_hook("watchlist", "watched", workspace_id=default_ws_id))
     assert [h["name"] for h in _run(hooks.list_hooks(default_ws_id))] == ["regions", "watched"]
     _run(hooks.delete_hook("watched", workspace_id=default_ws_id))
-    with pytest.raises(KeyError):
+    with pytest.raises(ItemError, match="not found"):
         _run(hooks.delete_hook("watched", workspace_id=default_ws_id))
     assert [h["name"] for h in _run(hooks.list_hooks(default_ws_id))] == ["regions"]
 
@@ -165,9 +166,9 @@ def test_a_name_that_is_no_folder_name_reaches_nothing(default_ws_id, clone_base
     _run(hooks.upsert_hook("stock", _SCRIPT, 60, [], workspace_id=default_ws_id))
     for bad in ("..", ".", "", "../hooks/stock", "stock/.."):
         assert _run(hooks.get_hook(bad, default_ws_id)) is None, bad
-        with pytest.raises(KeyError):
+        with pytest.raises(ItemError, match="not found"):
             _run(hooks.delete_hook(bad, workspace_id=default_ws_id))
-        with pytest.raises(KeyError):
+        with pytest.raises(ItemError, match="not found"):
             _run(hooks.rename_hook(bad, "other", workspace_id=default_ws_id))
     with pytest.raises(ValueError):
         _run(hooks.rename_hook("stock", "../out", workspace_id=default_ws_id))

@@ -1,9 +1,10 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from . import itemfiles, sessions
+from . import sessions
 from .conftest import app
 
 
@@ -78,6 +79,10 @@ def test_a_write_the_disk_refuses_is_a_409_with_the_reason(client, monkeypatch):
     def refuse(*_a, **_k):
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(itemfiles, "write", refuse)
-    got = client.post("/api/scripts", json={"name": "load", "script": "SELECT 1"})
-    assert got.status_code == 409 and "Permission denied" in got.json()["message"]
+    monkeypatch.setattr(Path, "write_bytes", refuse)
+    for path, body in (
+        ("/api/scripts", {"json": {"name": "load", "script": "SELECT 1"}}),
+        ("/api/import", {"content": "kind: script\nname: load\nscript: SELECT 1\n"}),
+    ):
+        got = client.post(path, **body)
+        assert got.status_code == 409 and "Permission denied" in got.json()["message"], path

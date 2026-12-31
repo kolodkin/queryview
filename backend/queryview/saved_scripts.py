@@ -70,11 +70,11 @@ def _listed(parent: Path) -> list[dict[str, Any]]:
 
 
 async def upsert_script(name: str, sql: str, *, workspace_id: int) -> None:
-    """Write a script's file. ValueError for a name that differs from another
-    script's only by letter case."""
+    """Write a script's file. ItemError for a name its folder
+    can't hold, or a file that can't be written."""
     parent = await _parent(workspace_id, write=True)
-    itemfiles.check_twin(parent, name, "script")
-    itemfiles.write(parent / name, {"script.sql": sql}, SCRIPT_FILES)
+    itemfiles.check_name(parent, name, "script")
+    itemfiles.write(parent / name, {"script.sql": sql}, SCRIPT_FILES, "script")
 
 
 async def get_script(name: str, workspace_id: int) -> dict[str, Any] | None:
@@ -97,10 +97,21 @@ async def scripts_full(workspace_id: int) -> list[dict[str, Any]]:
 
 
 async def rename_script(old: str, new: str, *, workspace_id: int) -> None:
-    """Rename a script; KeyError when `old` is missing, ValueError when `new` is taken."""
+    """Rename a script; ItemError when `old` is missing or `new` is taken."""
     itemfiles.rename(await _parent(workspace_id), old, new, SCRIPT_FILES, "script")
 
 
 async def delete_script(name: str, *, workspace_id: int) -> None:
-    """Delete a script; KeyError when it doesn't exist."""
-    itemfiles.delete(await _parent(workspace_id), name, SCRIPT_FILES)
+    """Delete a script; ItemError when it doesn't exist."""
+    itemfiles.delete(await _parent(workspace_id), name, SCRIPT_FILES, "script")
+
+
+SCRIPT = itemfiles.Kind(
+    "script",
+    SCRIPT_FILES,
+    script_reldir,
+    lambda s: {"script.sql": s["script"]},
+    lambda s, ws_id: upsert_script(s["name"], s["script"], workspace_id=ws_id),
+    rename_script,
+    delete_script,
+)

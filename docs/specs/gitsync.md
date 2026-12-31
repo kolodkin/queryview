@@ -124,6 +124,8 @@ too. Nothing is fetched.
   <!-- req: gitsync, restore, pick, deleted -->
 - A dashboard or `ref` that isn't there, or a folder missing a required file, is a
   `404` naming it, and nothing is written. <!-- req: gitsync, restore, pick, missing -->
+- Restoring a revision whose files cannot be read as a dashboard is a `422` with the
+  reason, and nothing is written. <!-- req: gitsync, restore, pick, broken -->
 - Bringing back a case twin of a saved dashboard is refused.
   <!-- req: gitsync, restore, pick, twin -->
 - History and restore in a folder that is no repo are a `409`, as is a restore while a

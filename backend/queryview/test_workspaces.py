@@ -269,7 +269,7 @@ def test_remote_and_local_path_refused(local_repo):
 
 
 # req: workspace, folder, path, checked
-def test_local_path_must_exist_and_be_repo_top(local_repo, tmp_path):
+def test_local_path_must_exist_and_be_repo_top(local_repo, tmp_path, monkeypatch):
     _refused(400, "lp-missing", local_path=str(tmp_path / "missing"))
     _refused(400, "lp-inner", local_path=str(local_repo / "notes"))
     plain = tmp_path / "plain"
@@ -277,6 +277,8 @@ def test_local_path_must_exist_and_be_repo_top(local_repo, tmp_path):
     _run(create_workspace("lp-plain", local_path=str(plain)))  # no git: a plain folder
     assert _run(resolve("lp-plain")).local_path == str(plain)
     _run(delete_workspace("lp-plain"))
+    monkeypatch.setenv("PATH", str(plain))  # no `git` executable
+    assert "git is not installed" in _refused(400, "lp-no-git", local_path=str(plain))
 
 
 # req: workspace, folder, path, once
@@ -324,6 +326,12 @@ def test_folder_settings_do_not_change_while_the_folder_holds_items(local_repo, 
     _run(workspaces.delete_workspace("ws-held"))
 
 
+def test_a_workspace_deleted_mid_request_is_a_404():
+    with pytest.raises(workspaces.WorkspaceError, match="workspace 999999 no longer exists") as e:
+        _run(saved_scripts.delete_script("top", workspace_id=999999))
+    assert e.value.status == 404
+
+
 # req: workspace, folder, gone
 def test_a_local_path_that_is_gone_is_not_written_to(tmp_path):
     gone = tmp_path / "gone"
@@ -332,9 +340,9 @@ def test_a_local_path_that_is_gone_is_not_written_to(tmp_path):
     ws = _run(workspaces.resolve("ws-gone"))
     gone.rmdir()
     try:
-        with pytest.raises(ValueError, match="gone"):
+        with pytest.raises(workspaces.WorkspaceError, match="gone") as e:
             _run(saved_scripts.upsert_script("top", "SELECT 1", workspace_id=ws.id))
-        assert not gone.exists()
+        assert e.value.status == 409 and not gone.exists()
         assert "gone" in _run(gitsync.status(ws))["error"]
     finally:
         _run(workspaces.delete_workspace("ws-gone"))

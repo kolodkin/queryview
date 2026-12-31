@@ -11,7 +11,7 @@ import yaml
 from queryview import hooks, saved_scripts
 from queryview.dashboard_entries import MIXED
 from queryview.dashboards import get_dashboard, upsert_dashboard
-from queryview.itemfiles import name_error, slug, unslug
+from queryview.itemfiles import ItemError, slug, unslug
 from queryview.workspaces import DEFAULT_WORKSPACE
 from queryview.workspaces import resolve as resolve_ws
 from queryview.yamlio import (
@@ -46,20 +46,6 @@ def test_unslug_inverts_slug_and_refuses_other_spellings():
     assert unslug("a%41") is None  # slug writes "aA"
     assert unslug("%zz") is None and unslug("%FF") is None and unslug("a%2f") is None
     assert unslug(" ") is None  # a blank name can't be saved or opened by name
-
-
-# req: gitsync, layout, case twin, checked
-# req: gitsync, layout, too long, checked
-def test_name_error():
-    assert name_error("x" * 255, []) is None
-    too_long = name_error("x" * 256, [])
-    assert too_long is not None and too_long[0] == 400
-    non_ascii = name_error("é" * 43, [])  # 258 bytes encoded
-    assert non_ascii is not None and non_ascii[0] == 400
-    twin = name_error("Sales", ["sales"])
-    assert twin is not None and twin[0] == 409 and "'sales'" in twin[1]
-    assert name_error("sales", ["sales", "Sales"]) is None  # not new
-    assert name_error("É", ["é"]) is None  # folders differ on any filesystem
 
 
 # --- parse_document validation ---------------------------------------------
@@ -194,7 +180,7 @@ def test_import_validates_before_writing(default_ws_id):
 def test_import_refuses_a_case_twin(default_ws_id):
     _run(upsert_dashboard("imp sales", "<p>s</p>", {}, workspace_id=default_ws_id))
     doc = yaml.safe_dump({"kind": "dashboard", "name": "Imp sales", "html": "<p>x</p>", "queries": {}})
-    with pytest.raises(YamlIOError) as e:
+    with pytest.raises(ItemError) as e:
         _run(import_text(doc, default_ws_id))
     assert e.value.status == 409
     assert _run(get_dashboard("Imp sales", default_ws_id)) is None
@@ -203,7 +189,7 @@ def test_import_refuses_a_case_twin(default_ws_id):
 # req: export, format, new name, checked
 def test_import_refuses_twins_inside_one_bundle(default_ws_id):
     entries = [{"name": n, "html": "<p>x</p>", "queries": {}} for n in ("imp A", "imp a")]
-    with pytest.raises(YamlIOError) as e:
+    with pytest.raises(ItemError) as e:
         _run(import_text(yaml.safe_dump({"kind": "workspace", "dashboards": entries}), default_ws_id))
     assert e.value.status == 409
     assert _run(get_dashboard("imp A", default_ws_id)) is None and _run(get_dashboard("imp a", default_ws_id)) is None
@@ -396,9 +382,16 @@ def test_export_of_a_broken_item_is_refused(clone_base):
     d.mkdir(parents=True)
     (d / "script.sql").write_text(" ")
     for kind, name in (("script", "bad"), ("workspace", "")):
-        with pytest.raises(YamlIOError) as e:
+        with pytest.raises(ItemError) as e:
             _run(export(kind, name, ws))
-        assert e.value.status == 409 and "script is required" in str(e.value)
+        assert e.value.status == 422 and "script is required" in str(e.value)
+    board = clone_base / str(ws.id) / "dashboards" / "sales"
+    board.mkdir(parents=True)
+    (board / "dashboard.html").write_text("<p>x</p>")
+    (board / "queries.yaml").write_text("a: [")
+    with pytest.raises(ItemError, match="^sales: ") as e:
+        _run(export("workspace", "", ws))
+    assert e.value.status == 422
 
 
 # req: export, format, all or nothing
@@ -411,7 +404,7 @@ def test_import_with_a_hook_twin_writes_nothing(default_ws_id):
         "scripts": [],
     }
     try:
-        with pytest.raises(YamlIOError) as e:
+        with pytest.raises(ItemError) as e:
             _run(import_text(yaml.safe_dump(doc), default_ws_id))
         assert e.value.status == 409 and _run(get_dashboard("imp partial", default_ws_id)) is None
     finally:
