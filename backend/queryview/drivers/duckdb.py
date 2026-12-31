@@ -166,12 +166,30 @@ def _close(con: duckdb.DuckDBPyConnection) -> None:
             _leave(path)
 
 
+def _locked() -> dict[str, Any]:
+    """connect() options that refuse DuckDB's logging and leave every other option
+    settable: a log file it may not open makes DuckDB abort the process on close.
+    See docs/specs/scripts.md, "DuckDB logging"."""
+    con = duckdb.connect(":memory:")
+    try:
+        names = {n for (n,) in con.execute("SELECT name FROM duckdb_settings()").fetchall()}
+    finally:
+        con.close()
+    names -= {"enable_logging", "lock_configuration", "allowed_configs"}  # DuckDB refuses the last two here
+    return {"allowed_configs": f"[{','.join(sorted(names))}]", "lock_configuration": "true"}
+
+
+# Given to connect(), not SET after it: connections to one file share their options.
+_LOCKED = _locked()
+
+
 def _open(path: str, database: str | None, read_only: bool = True):
     # Folder mode has no database file: an in-memory connection.
     if _is_folder(path):
-        con = duckdb.connect(":memory:")
+        limited = in_agent_paths(path)
+        con = duckdb.connect(":memory:", config=_LOCKED if limited else {})
         try:
-            if in_agent_paths(path):
+            if limited:
                 # Limited to itself, whoever uses it. DuckDB then refuses a relative
                 # path, so its queries name full ones. In this order: SQL can change
                 # none of it once external access is off.
@@ -190,12 +208,12 @@ def _open(path: str, database: str | None, read_only: bool = True):
         raise FileNotFoundError(f"folder not found: {path}")
     # read_only avoids lock contention between concurrent describe/query opens.
     if path == ":memory:":
-        con = duckdb.connect(path)  # :memory: cannot be read_only, and no file is shared
+        con = duckdb.connect(path, config=_LOCKED)  # :memory: cannot be read_only, and no file is shared
     else:
         key = os.path.realpath(path)
         _enter(key, read_only)
         try:
-            con = duckdb.connect(path, read_only=read_only)
+            con = duckdb.connect(path, read_only=read_only, config=_LOCKED)
         except BaseException:
             _leave(key)
             raise
@@ -204,7 +222,7 @@ def _open(path: str, database: str | None, read_only: bool = True):
     # files, so block them — no read_text/read_csv/ATTACH of the host (e.g.
     # QueryView's encryption.key) through unwrapped SQL. Writes to the open DB
     # still work. DuckDB refuses to re-enable external access at runtime, so SQL
-    # cannot undo this; no config lock is needed (that would also block SET).
+    # cannot undo this.
     try:
         con.execute("SET enable_external_access = false")
     except BaseException:
