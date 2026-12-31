@@ -10,11 +10,13 @@ from pydantic import Field, model_validator
 from .dashboard_params import (
     KINDS,
     MAX_EACH,
+    SEARCH_TEXT,
     ParamError,
     parse_params,
     parse_params_dropping,
     readonly_error,
     resolve_order,
+    search_error,
     workspace_name_error,
 )
 from .strict import Strict, refusal
@@ -31,6 +33,7 @@ class ParamSpec(Strict):
     name: Annotated[str, Field(strict=True, min_length=1)]
     kind: Any = "value"
     readonly: Any = False
+    search: Any = False
     options: Any = None
     options_query: Any = None
     default: Any = None
@@ -68,7 +71,7 @@ class ParamSpec(Strict):
             return f"kind must be one of {', '.join(KINDS)}"
         if why := workspace_name_error(self.name, kind) or readonly_error(self.name, self.readonly):
             return why
-        if why := self._connection_error():
+        if why := self._connection_error() or search_error(kind, self.search, self.options_query):
             return why
         if kind == "text":
             # Free input: an optional opening text, no list to pick from.
@@ -143,6 +146,8 @@ def dashboard_params_error(raw: object) -> str | None:
             return err
         if name is not None:
             names.add(name)
+    if SEARCH_TEXT in names and any(entry.get("search") for entry in raw):
+        return f"invalid params: {SEARCH_TEXT} is the text typed in a search param, so no param can have that name"
     try:
         resolve_order(parse_params(raw))  # a cycle, or an options_query using an each
     except ParamError as e:

@@ -541,7 +541,8 @@ async def push_dashboard(
     `params` declares selectors substituted into the queries' `{name}`
     placeholders (kinds value / identifier / dimension / text / each, `options`
     or `options_query`, `default: none`; a query naming an `each` runs once per
-    option, rows stacked); the page gets them as `window.params` and
+    option, rows stacked; a `value` with `search: true` suggests as the user
+    types, its `options_query` reading `{search_text}`); the page gets them as `window.params` and
     re-runs with `window.setParams({...})`. See docs/user_guide/dashboard_authoring.md.
 
     The HTML may use `<qv-select-view query="name">` (a paged results table

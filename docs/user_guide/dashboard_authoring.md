@@ -255,7 +255,8 @@ itself, since its `://` is encoded too; build the link around an id instead.
 
 **`<qv-param name>`** is the selector for one
 [dashboard parameter](#dashboard-parameters): a dropdown, or a checkbox for a
-`dimension`, a text box for a `text`.
+`dimension`, a text box for a `text`, a [search box](#a-selector-that-searches)
+with `search: true`.
 
 - Choosing a value re-runs the dashboard with it.
   <!-- req: dashboard, params, selector -->
@@ -380,6 +381,55 @@ options yet. A `text` is only ever a string: `{note:identifier}` is an error. An
 `options_query` may reference it, so typed text can pick a scope computed in
 SQL. Write option values as they are stored (`CORP\alice`); never pre-escape
 them. Saving refuses a malformed declaration.
+
+## A selector that searches
+
+A dropdown must hold every option. For a list of thousands, `search: true` turns
+a `value` param's `<qv-param>` into a box that suggests while you type:
+
+```yaml
+params:
+  - name: record
+    search: true
+    options_query: >-
+      SELECT id, name FROM t WHERE name ILIKE '%' || {search_text} || '%' ORDER BY name, id
+```
+
+- Typing in a search box runs only the param's `options_query`, 250 ms after the last
+  key. <!-- req: dashboard, search, typing -->
+- Picking a match runs the dashboard's queries once, with its value.
+  <!-- req: dashboard, search, pick -->
+- An answer to an older text never replaces a newer one's.
+  <!-- req: dashboard, search, newest -->
+- The first column is an option's value and the second its label, which the box shows; the
+  value shows only beside a label that repeats in the list.
+  <!-- req: dashboard, search, label -->
+- A search lists the first 20 matches, with a note when there are more.
+  <!-- req: dashboard, search, top -->
+- A click or an arrow key opens the list on the first options, before anything is typed.
+  <!-- req: dashboard, search, empty text -->
+- The arrows move through the matches, Enter picks one, and Escape or leaving the box
+  brings back the last pick. <!-- req: dashboard, search, keyboard -->
+- A screen reader meets a search box as a combobox with its list of options.
+  <!-- req: dashboard, search, combobox -->
+- A search box opens empty, and the queries that need it wait for a pick.
+  <!-- req: dashboard, search, opens empty -->
+- `setParams` and `run_dashboard` set a search param's value directly, whether or not a
+  search would list it. <!-- req: dashboard, search, set -->
+- A failed search says why in the list, leaving the dashboard up.
+  <!-- req: dashboard, search, own error -->
+- The typed text reaches the `options_query` as one string, never as SQL.
+  <!-- req: dashboard, search, literal -->
+- A dashboard whose `search` param has another kind, or no `{search_text}` in its
+  `options_query`, is refused. <!-- req: dashboard, search, declared -->
+
+Leave out a `LIMIT 20` of your own: with it the note never shows. Order the
+matches, so the same ones come first each time. `%` and `_` keep their `LIKE`
+meaning in typed text. No param of the dashboard may be named `search_text`.
+
+A value set from outside shows as is, having no label, and one that does not
+exist gives empty results. A pick stays when another selector changes, even one
+its `options_query` reads.
 
 ## A query run once per value
 

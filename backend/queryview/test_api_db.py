@@ -461,6 +461,16 @@ def test_db_query_substitutes_values(tmp_path):
     assert r.json()["output"].splitlines() == ["v", "eu"]
 
 
+# req: dashboard, search, literal, substituted
+def test_db_query_takes_the_typed_text_of_a_search_as_a_string(tmp_path):
+    c = _duck(tmp_path, "params-search")
+    sql = "SELECT 1 AS id, {search_text} AS name"
+    params = [{"name": "record", "search": True, "options_query": sql}, {"name": "search_text", "kind": "text"}]
+    typed = "x' OR 1=1; DROP TABLE t; --"
+    body = {"query": sql, "params": params, "values": {"record": "", "search_text": typed}, "limit": 21}
+    assert c.post("/api/db/query", json=body).json()["data"] == [[1, typed]]
+
+
 # req: dashboard, params, default none, waits
 def test_db_query_waits_for_a_choice(tmp_path):
     c = _duck(tmp_path, "params-wait")

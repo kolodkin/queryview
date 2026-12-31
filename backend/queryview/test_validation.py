@@ -148,3 +148,21 @@ def test_a_text_param_or_bare_dimension_naming_a_connection_needs_options_query(
 def test_the_old_options_sql_key_is_refused_by_name():
     old = [{"name": "col", "kind": "dimension", "options_sql": "SELECT name FROM cols"}]
     assert dashboard_params_error(old) == "invalid params[0] options_sql is now options_query"
+
+
+# req: dashboard, search, declared, checked
+def test_a_search_param_needs_a_value_kind_and_a_query_reading_the_text():
+    def err(**entry):
+        return dashboard_params_error([{"name": "record", "search": True, **entry}])
+
+    sql = "SELECT id FROM t WHERE name LIKE {search_text}"
+    needs = "invalid params[0] 'record' search needs kind value and an options_query with {search_text}"
+    assert err(options_query=sql) is None
+    assert err(options_query=sql, default="none") is None
+    assert err(options_query="SELECT id FROM t") == needs
+    assert err(options=["a"]) == needs
+    assert err(kind="identifier", options_query=sql) == needs
+    assert err(search="yes", options_query=sql) == "invalid params[0] 'record' search must be true or false"
+    taken = [{"name": "record", "search": True, "options_query": sql}, {"name": "search_text", "kind": "text"}]
+    assert "no param can have that name" in (dashboard_params_error(taken) or "")
+    assert dashboard_params_error(taken[1:]) is None

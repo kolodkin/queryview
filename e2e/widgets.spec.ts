@@ -1,5 +1,7 @@
 // Dashboard widgets: the <qv-*> tags an agent drops into dashboard HTML. Once
 // on DuckDB (no service); drivers.spec.ts runs the widget's query path per driver.
+import type { Page } from "@playwright/test";
+
 import {
   api,
   armRemote,
@@ -671,4 +673,125 @@ test("Execute re-runs only the queries that were edited", async ({ duckPage: pag
   await expect(frame.locator("#chart")).toHaveText("beta");
   await expect(popup).toContainText("beta");
   expect(sent.sort()).toEqual([two, "chart"]); // the edited page query and the popup's table; neither widget
+});
+
+// A dashboard with one search box over `sql`, counting the searches and runs it posts.
+async function openSearch(page: Page, baseURL: string | undefined, name: string, sql: string) {
+  const frame = await openDashboard(page, baseURL, {
+    name,
+    html: '<qv-param name="record"></qv-param><b id="v" data-qv-query="q"></b>',
+    queries: { q: "SELECT 'picked ' || {record} AS v" },
+    params: [{ name: "record", kind: "value", search: true, options_query: sql }],
+  });
+  const box = frame.getByRole("combobox", { name: "record" });
+  await expect(box).toBeVisible();
+  const searches: string[] = [];
+  const runs: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/db/query")) searches.push(r.postDataJSON().values.search_text);
+    if (r.url().endsWith("/api/runqueries")) runs.push(r.postDataJSON().values.record);
+  });
+  return { frame, box, options: frame.getByRole("option"), note: frame.getByTestId("qv-options-note"), v: frame.locator("#v"), searches, runs };
+}
+
+// 30 names, "Ann" twice: the value is not the label.
+const PEOPLE =
+  "SELECT * FROM (SELECT range + 100 AS id, CASE WHEN range < 2 THEN 'Ann' ELSE 'Bob ' || lpad(range::VARCHAR, 2, '0') END AS name FROM range(30)) " +
+  "WHERE name ILIKE '%' || {search_text} || '%' ORDER BY name, id";
+
+// req: dashboard, search, typing
+// req: dashboard, search, pick
+// req: dashboard, search, label
+// req: dashboard, search, top
+// req: dashboard, search, empty text
+// req: dashboard, search, opens empty
+test("a search box suggests while typing and runs the dashboard once, on a pick", async ({ duckPage: page, baseURL }) => {
+  const { frame, box, options, note, v, searches, runs } = await openSearch(page, baseURL, "search-pick", PEOPLE);
+  await expect(box).toHaveValue("");
+  await expect(v).toHaveText("—"); // its query waits
+
+  await box.click();
+  await expect(options).toHaveCount(20);
+  await expect(note).toHaveText("First 20 shown. Type more to narrow.");
+  await expect(options.first()).toHaveText("Ann100"); // a repeated name shows its id
+  await expect(options.nth(2)).toHaveText("Bob 02");
+
+  await box.pressSequentially("ann", { delay: 30 });
+  await expect(options).toHaveText(["Ann100", "Ann101"]);
+  await expect(note).toHaveText("");
+  expect(searches).toEqual(["", "ann"]); // one search for the three keys
+  expect(runs).toEqual([]);
+
+  await options.nth(1).click();
+  await expect(v).toHaveText("picked 101");
+  await expect(box).toHaveValue("Ann");
+  await expect(frame.getByTestId("qv-options")).toHaveCount(0); // the click did not open it again
+  expect(runs).toEqual(["101"]);
+  expect(searches).toEqual(["", "ann"]);
+});
+
+// req: dashboard, search, keyboard
+// req: dashboard, search, combobox
+test("a search box works from the keyboard, as a combobox", async ({ duckPage: page, baseURL }) => {
+  const { frame, box, options, v, runs } = await openSearch(page, baseURL, "search-keys", PEOPLE);
+  await expect(box).toHaveAttribute("aria-expanded", "false");
+  await box.focus();
+  await box.press("ArrowDown");
+  await expect(box).toHaveAttribute("aria-expanded", "true");
+  await expect(options).toHaveCount(20);
+  await box.press("ArrowDown");
+  await box.press("ArrowDown");
+  await box.press("ArrowUp");
+  const highlighted = frame.getByRole("option", { selected: true });
+  await expect(highlighted).toHaveText("Ann101");
+  await expect(box).toHaveAttribute("aria-activedescendant", (await highlighted.getAttribute("id"))!);
+  await expect(box).toHaveAttribute("aria-controls", (await frame.getByRole("listbox").getAttribute("id"))!);
+  await box.press("Enter");
+  await expect(v).toHaveText("picked 101");
+  await expect(box).toHaveValue("Ann");
+
+  // Typing over a pick starts a new search; Escape and leaving the box undo it.
+  for (const leave of [() => box.press("Escape"), () => box.blur()]) {
+    await box.focus();
+    await box.pressSequentially("bob 07");
+    await expect(options).toHaveText(["Bob 07"]);
+    await leave();
+    await expect(options).toHaveCount(0);
+    await expect(box).toHaveValue("Ann");
+  }
+  expect(runs).toEqual(["101"]);
+});
+
+// req: dashboard, search, newest
+test("a late answer to an older search is ignored", async ({ duckPage: page, baseURL }) => {
+  const { box, options, v } = await openSearch(page, baseURL, "search-late", PEOPLE);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/db/query", async (route) => {
+    if (route.request().postDataJSON().values.search_text === "ann") await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest((r) => r.url().endsWith("/api/db/query") && r.postDataJSON().values.search_text === "ann");
+  await box.fill("ann");
+  await asked;
+  await box.fill("bob 07");
+  await expect(options).toHaveText(["Bob 07"]);
+  const late = page.waitForResponse((r) => r.request().postDataJSON()?.values?.search_text === "ann");
+  release();
+  await (await late).finished();
+  // Enter picks what is listed: still the newer text's match.
+  await box.press("Enter");
+  await expect(v).toHaveText("picked 107");
+});
+
+// req: dashboard, search, set
+// req: dashboard, search, own error
+test("setParams sets a searched value, and a failed search stays in its list", async ({ duckPage: page, baseURL }) => {
+  const { frame, box, note, v } = await openSearch(page, baseURL, "search-set", "SELECT nope FROM items WHERE name = {search_text}");
+  await frame.locator("html").evaluate(() => (window as never as { setParams(v: object): void }).setParams({ record: "zz-9" }));
+  await expect(v).toHaveText("picked zz-9");
+  await expect(box).toHaveValue("zz-9");
+  await box.click();
+  await expect(note).toContainText("nope");
+  await expect(v).toHaveText("picked zz-9");
 });

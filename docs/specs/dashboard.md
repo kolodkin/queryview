@@ -161,7 +161,7 @@ The backend resolves each selector's options and value, then substitutes them.
 - A placeholder that names no param, or no known cast, is left as written.
   <!-- req: dashboard, params, not a placeholder, unknown -->
 - A sent value the options don't offer gives way to the default, the first option unless
-  the param opts out. <!-- req: dashboard, params, options, offered -->
+  the param opts out; a [`search`](#searching-parameters) param's is not compared. <!-- req: dashboard, params, options, offered -->
 - A failing `options_query` fails the run with `reason: params`.
   <!-- req: dashboard, params, options, failed -->
 - A query waiting on a choice is left out of the results, and a widget's request for one
@@ -202,6 +202,25 @@ param's runs are stacked here:
   <!-- req: dashboard, each, waits, list -->
 - A widget's request for a query with an `each` param fails with `a widget cannot page a
   query run per value`. <!-- req: dashboard, each, no widget, refused -->
+
+## Searching parameters
+
+A [`search`](../user_guide/dashboard_authoring.md#a-selector-that-searches)
+param's `options_query` is run by its widget, never by a run of the dashboard:
+
+- The frame posts the param's name and the typed text, never SQL, and the page asks for 21
+  rows, one more than it shows. <!-- req: dashboard, search, typing, channel -->
+- The page sends the param's `options_query` to `/api/db/query` with the text as a `text`
+  param named `search_text`, so it is substituted as a string literal.
+  <!-- req: dashboard, search, literal, substituted -->
+- A run takes a `search` param's value as sent, and its reply marks the param `search:
+  true` with no `options`. <!-- req: dashboard, search, set, unchecked -->
+- `search` needs kind `value` and an `options_query` with `{search_text}`, and no param of
+  the dashboard may then be named `search_text`.
+  <!-- req: dashboard, search, declared, checked -->
+
+**Why unchecked:** a search lists 20 of many, so a value it does not list may
+still exist.
 
 ## Workspace parameters
 

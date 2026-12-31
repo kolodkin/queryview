@@ -15,11 +15,16 @@ export type ResolvedParam = {
   value: string
   // A workspace param set only from outside: its box takes no typing.
   readonly?: boolean
+  // Its box searches: `options` is empty and the value was not checked.
+  search?: boolean
   // Why the last scheduled run of the workspace's hook of this name failed.
   hook_error?: string
   // When that hook's last good run stored the value (unix ms), if known.
   hook_value_at?: number
 }
+
+// What a search param's options_query calls the typed text.
+export const SEARCH_TEXT = 'search_text'
 
 // The longest text a page may send into a query.
 export const MAX_TEXT_PARAM = 10_000

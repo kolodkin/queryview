@@ -532,3 +532,23 @@ def test_resolve_marks_only_a_readonly_param():
         {"name": "workspace.w", "kind": "text", "options": [], "value": "d", "readonly": True},
         {"name": "workspace.v", "kind": "text", "options": [], "value": "e"},
     ]
+
+
+SEARCH = {"name": "record", "search": True, "options_query": "SELECT id FROM t WHERE name LIKE {search_text}"}
+
+
+# req: dashboard, search, set, unchecked
+def test_a_search_param_keeps_what_was_sent_and_runs_no_options_query():
+    async def run(sql):
+        raise AssertionError("a run never searches")
+
+    params = parse_params([SEARCH])
+    reply = {"name": "record", "kind": "value", "options": [], "search": True}
+    assert _resolve(params, {"record": "1042"}, run) == [{**reply, "value": "1042"}]
+    assert _resolve(params, {}, run) == [{**reply, "value": ""}]
+    assert missing("SELECT {record}", params, {"record": ""}) == ["record"]
+
+
+def test_a_malformed_search_param_is_dropped():
+    assert parse_params([{**SEARCH, "options_query": "SELECT 1"}]) == []
+    assert parse_params([{**SEARCH, "kind": "identifier"}]) == []

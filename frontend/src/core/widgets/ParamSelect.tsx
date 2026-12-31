@@ -7,6 +7,7 @@ import { type FocusEvent, useEffect, useState } from 'react'
 import { MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
 import { timeAgo } from '../timeAgo'
 import { onParamsResults } from './frameChannel'
+import { SearchSelect } from './SearchSelect'
 
 type FrameWindow = Window & {
   params?: ResolvedParam[]
@@ -74,6 +75,8 @@ export function ParamSelect({ name, multiline }: { name: string; multiline: bool
           checked={param.value !== ''}
           onChange={(e) => choose(e.target.checked)}
         />
+      ) : param.search ? (
+        <SearchSelect name={name} value={param.value} onPick={choose} />
       ) : (
         <select
           data-testid="qv-param"

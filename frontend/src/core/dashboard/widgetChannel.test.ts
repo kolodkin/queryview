@@ -5,6 +5,7 @@ import {
   parseOrderByAttr,
   parseWidgetRequest,
   rejectedWidgetReply,
+  suggestions,
   widgetQueryNames,
 } from './widgetChannel'
 
@@ -89,6 +90,51 @@ describe('presentation attributes', () => {
     expect(parseOrderByAttr(null)).toEqual([])
     expect(parseFieldsAttr(' day, revenue ')).toEqual(['day', 'revenue'])
     expect(parseFieldsAttr('')).toEqual([])
+  })
+})
+
+// req: dashboard, search, typing, channel
+describe('a search', () => {
+  const ask = { type: 'widget-options', id: 'a', param: 'record', text: "o'k" }
+
+  it('carries the param name and the text only', () => {
+    expect(parseWidgetRequest({ ...ask, sql: 'select 1' })).toEqual(ask)
+  })
+
+  it.each([{ param: 7 }, { text: null }, { text: 'x'.repeat(10_001) }])('rejects %o', (bad) => {
+    expect(parseWidgetRequest({ ...ask, ...bad })).toBeNull()
+    expect(rejectedWidgetReply({ ...ask, ...bad })).toMatchObject({
+      type: 'widget-result',
+      message: 'Bad request',
+    })
+  })
+})
+
+describe('suggestions', () => {
+  it('reads value and label, and marks a repeated label', () => {
+    expect(
+      suggestions([
+        [1, 'Ann'],
+        [2, 'Ann'],
+        [3, null],
+        [null, 'gone'],
+      ]),
+    ).toEqual({
+      options: [
+        { value: '1', label: 'Ann', repeated: true },
+        { value: '2', label: 'Ann', repeated: true },
+        { value: '3', label: '3', repeated: false },
+      ],
+      more: false,
+    })
+    expect(suggestions([['eu']]).options[0]).toMatchObject({ value: 'eu', label: 'eu' })
+  })
+
+  it('keeps 20 and says when there are more', () => {
+    const rows = Array.from({ length: 21 }, (_, i) => [i])
+    expect(suggestions(rows).options).toHaveLength(20)
+    expect(suggestions(rows).more).toBe(true)
+    expect(suggestions(rows.slice(1)).more).toBe(false)
   })
 })
 

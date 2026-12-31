@@ -189,6 +189,17 @@ For a KPI, bind any element to row 1 of a column; it updates on every re-run:
 While a re-run is in flight, top-level blocks that hold no control fade. Caption
 a control with `<label>`, and mark what should stay lit `data-qv-keep`.
 
+For a list too long for a dropdown, a `value` param with `search: true` makes
+`<qv-param>` suggest while the user types. Its `options_query` returns the value
+and an optional label, and reads the typed text as `{search_text}`; order it and
+leave out `LIMIT` (the box shows 20). It opens empty; you can pass any value.
+
+```yaml
+- name: record
+  search: true
+  options_query: SELECT id, name FROM t WHERE name ILIKE '%' || {search_text} || '%' ORDER BY name, id
+```
+
 A `text` param named `workspace.<name>` holds one value for the whole workspace,
 read as `{workspace.<name>}`. Your `run_dashboard` reads it and stores nothing.
 One with `readonly: true` is set from outside QueryView: don't pass a value for it.
