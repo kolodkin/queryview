@@ -80,8 +80,8 @@ A legend under **Fit**, at the graph's top right, names the label of each color.
 Past eight labels the colors repeat; a node with no label is grey.
 <!-- req: graph, legend -->
 
-**Legend**, a switch above it and on by default, hides and shows the legend.
-<!-- req: graph, legend, toggle -->
+**Legend**, a switch above it and on by default, hides and shows the legend, also
+after a change of view. <!-- req: graph, legend, toggle -->
 
 ## Zoom and fit
 
@@ -137,10 +137,12 @@ graph starts empty and is drawn around the nodes you pick:
   <!-- req: graph, neighbourhood, loading -->
 - Picking another row draws it in place of what was drawn.
   <!-- req: graph, neighbourhood, replace -->
-- Clicking a drawn node adds that node's relationships the same way.
+- Clicking a drawn node adds that node's relationships, with **Keep picked rows** on
+  or off.
   <!-- req: graph, neighbourhood, add -->
-- **Aggregate**, beside the view buttons and off by default, keeps what is drawn: each
-  picked row adds its relationships. <!-- req: graph, neighbourhood, aggregate -->
+- With **Keep picked rows**, beside the view buttons and off by default, picking
+  another row adds its relationships instead of replacing the drawing.
+  <!-- req: graph, neighbourhood, aggregate -->
 - A pick fetches up to 300 relationships, and with 300 the note says there may be more.
   <!-- req: graph, neighbourhood, cap -->
 - The drawing clears when another label opens. <!-- req: graph, neighbourhood, clear -->

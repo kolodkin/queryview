@@ -14,6 +14,11 @@ version, anything else the patch version.
 - Graph: a **Legend** switch above the legend, on by default, hides and shows
   it. See [graph.md](./docs/user_guide/graph.md#graph-results).
 
+### Changed
+
+- Explorer graph: the **Aggregate** switch is now **Keep picked rows**, since it
+  affects table picks only; clicking a drawn node always adds to the drawing.
+
 ### Removed
 
 - **Breaking:** the MCP tool `git_restore`. An agent can still list a

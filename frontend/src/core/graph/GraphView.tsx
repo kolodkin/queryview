@@ -2,7 +2,7 @@
 // picked in it. See docs/user_guide/graph.md, "Graph results".
 
 import cytoscape from 'cytoscape'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 
 import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
@@ -129,6 +129,7 @@ export function Switch({
       role="switch"
       aria-checked={on}
       data-testid={testid}
+      data-qv-chrome
       title={title}
       onClick={() => onChange(!on)}
       className="pointer-events-auto flex items-center gap-2 font-medium text-slate-200"
@@ -153,12 +154,17 @@ export function GraphView({
   graph,
   picked,
   onPick,
+  legend,
+  onLegend,
 }: {
   graph: Graph
   // The id of the picked node or relationship, wherever it was picked.
   picked: string | null
   // Called with null when the background is tapped.
   onPick: (id: string | null) => void
+  // Whether the legend is shown.
+  legend: boolean
+  onLegend: (on: boolean) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const drawing = useRef<cytoscape.Core | null>(null)
@@ -166,7 +172,6 @@ export function GraphView({
   const fit = useRef<() => void>(() => {})
   // Not an effect dependency: a new callback does not rebuild the drawing.
   const pick = useEffectEvent(onPick)
-  const [legend, setLegend] = useState(true)
 
   useEffect(() => {
     const el = box.current!
@@ -280,6 +285,7 @@ export function GraphView({
         <button
           type="button"
           data-testid="qv-graph-fit"
+          data-qv-chrome
           title="Fit the drawing into view"
           onClick={() => fit.current()}
           className="glass-btn pointer-events-auto px-2 py-0.5 text-xs"
@@ -289,7 +295,7 @@ export function GraphView({
         {kinds.length > 0 && (
           <Switch
             on={legend}
-            onChange={setLegend}
+            onChange={onLegend}
             label="Legend"
             title="Show the label of each color"
             testid="qv-legend-toggle"

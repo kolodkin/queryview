@@ -159,6 +159,8 @@ export function GraphResult({
   const [picked, setPicked] = useState<Picked | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Expanded | null>(null)
+  // Held here, not in GraphView, which a change of view mounts anew.
+  const [legend, setLegend] = useState(true)
   const pickedId = picked && picked.graph === graph ? picked.id : null
   const clicked = expanded && expanded.graph === graph ? expanded.ids : NONE
 
@@ -223,7 +225,13 @@ export function GraphResult({
           {around.loading ? 'Loading…' : 'Pick a row to draw its node and relationships.'}
         </p>
       ) : (
-        <GraphView graph={around?.graph ?? drawn} picked={pickedId} onPick={pickDrawn} />
+        <GraphView
+          graph={around?.graph ?? drawn}
+          picked={pickedId}
+          onPick={pickDrawn}
+          legend={legend}
+          onLegend={setLegend}
+        />
       )}
       {note && (
         <p
@@ -312,8 +320,8 @@ export function GraphPanel({
           <Switch
             on={aggregate}
             onChange={setAggregate}
-            label="Aggregate"
-            title="Keep what is drawn: each picked row adds its relationships"
+            label="Keep picked rows"
+            title="On: picking a table row adds to the drawing. Off: it replaces the drawing. Clicking a node always adds."
             testid="qv-aggregate"
           />
         )}
