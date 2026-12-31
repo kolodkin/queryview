@@ -203,6 +203,9 @@ agent's own. Focus in the page holds the
   among them. <!-- req: scripts, files, attach -->
 - A script on a DuckDB folder can write any path too, with `COPY ... TO`.
   <!-- req: scripts, files, folder -->
+- On a DuckDB folder inside [`AGENT_FILE_PATHS`](./connect.md#agent-file-paths) a script
+  writes only inside that folder, and cannot lift the limit.
+  <!-- req: scripts, files, folder, limited -->
 - A script on a DuckDB file or `:memory:` database reaches no other file
   ([creds.md](./creds.md#duckdb)). <!-- req: scripts, files, no reach -->
 

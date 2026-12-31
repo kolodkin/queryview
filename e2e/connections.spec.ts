@@ -21,6 +21,7 @@ import {
   chExec,
   connCard as card,
   connect,
+  dashboardFrame,
   expect,
   mcpCall,
   openConnect,
@@ -249,6 +250,64 @@ test("the agent opens a DuckDB file inside AGENT_FILE_PATHS, and only there", as
     expect(await mcpCall(baseURL!, "run_script", { session_id, script: "DROP TABLE items" })).toEqual(refused);
   } finally {
     rmSync(inside, { force: true });
+  }
+});
+
+// req: connect, files, folder
+// req: connect, agent, add, read only
+// req: query, files, duckdb, folder
+// req: scripts, files, folder, limited
+test("the agent shows a Markdown file live from a folder it adds, and nothing past it", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(Boolean(process.env.BASE_URL), "needs a backend this suite starts, which sets AGENT_FILE_PATHS");
+  const folder = mkdtempSync(join(AGENT_DIR, "notes-"));
+  const secret = testInfo.outputPath("secret.md");
+  writeFileSync(secret, "TOP SECRET");
+  writeFileSync(join(folder, "STATUS.md"), "On track");
+  const name = `agent-notes-${uid()}`;
+  const mcp = (tool: string, args: Record<string, unknown>) => mcpCall(baseURL!, tool, args);
+  const read = (path: string) => `SELECT content FROM read_text('${path}')`;
+  try {
+    const copy = (path: string) => `COPY (SELECT 1 AS n) TO '${path}'`;
+    const inside = join(folder, "out.csv");
+    const outside = testInfo.outputPath("out.csv");
+    // The user's own, not read-only, writes in the folder and nowhere else.
+    await connect(page, DUCK, folder);
+    const mine = await armRemote(page);
+    await mcp("run_script", { session_id: mine, script: copy(outside) });
+    expect(existsSync(outside)).toBe(false);
+    await mcp("run_script", { session_id: mine, script: copy(inside) });
+    expect(existsSync(inside)).toBe(true);
+    rmSync(inside);
+
+    expect(await mcp("add_connection", { name, type: "duckdb", config: { path: folder } })).toMatchObject({ ok: true });
+    const made = await mcp("new_dashboard", {
+      session_name: "status",
+      connection: name,
+      html: '<p data-qv-query="status" data-qv-column="content"></p>',
+      queries: { status: read(join(folder, "STATUS.md")) },
+    });
+    expect(made).toMatchObject({ ok: true });
+    const tab = await context.newPage();
+    await tab.goto(made.url as string);
+    await expect(dashboardFrame(tab).locator("p")).toHaveText("On track");
+    // Saved, so that a reload runs it again.
+    tab.once("dialog", (d) => d.accept(name));
+    await tab.getByTestId("dashboard-save").click();
+    await expect(tab.getByTestId("dashboard-select")).toHaveValue(name);
+    writeFileSync(join(folder, "STATUS.md"), "Delayed");
+    await tab.reload();
+    await expect(dashboardFrame(tab).locator("p")).toHaveText("Delayed");
+
+    const session_id = made.session_id;
+    for (const path of [secret, join(folder, "..", "x.md"), "STATUS.md"])
+      expect(await mcp("run_query", { session_id, query: read(path) })).toMatchObject({ ok: false });
+    // The agent's own connection writes nothing, the folder included.
+    const denied = await mcp("run_script", { session_id, script: copy(inside) });
+    expect(JSON.stringify(denied)).toContain("read-only");
+    expect(existsSync(inside)).toBe(false);
+  } finally {
+    await mcp("remove_connection", { name });
+    rmSync(folder, { recursive: true, force: true });
   }
 });
 

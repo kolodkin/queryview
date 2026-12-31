@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import threading
 from contextlib import suppress
 from dataclasses import asdict, dataclass
@@ -30,6 +31,8 @@ from .base import (
     TextResult,
     build_order_by,
     error_message,
+    in_agent_paths,
+    mask_sql,
     parse_read_only,
     run_read_only_script,
     run_script,
@@ -58,6 +61,12 @@ def parse_duck_config(body: Any) -> tuple[DuckConfig | None, str | None]:
 def _is_folder(path: str) -> bool:
     """Folder mode: `path` is a directory of data files rather than a .duckdb file."""
     return path != ":memory:" and os.path.isdir(path)
+
+
+def _is_limited(path: str) -> bool:
+    """A folder inside AGENT_FILE_PATHS reaches only its own files, whoever
+    uses it. DuckDB then refuses a relative path, so its queries name full ones."""
+    return in_agent_paths(path)
 
 
 def _folder_error(path: str) -> str | None:
@@ -164,15 +173,22 @@ def _close(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def _open(path: str, database: str | None, read_only: bool = True):
-    # Folder mode has no database file: an in-memory connection whose
-    # file_search_path is the root, so `read_csv('sub/x.csv')` resolves the
-    # same whichever folder is selected (and as the Explorer shows the path).
+    # Folder mode has no database file: an in-memory connection.
     if _is_folder(path):
         con = duckdb.connect(":memory:")
-        con.execute(f"SET file_search_path = {_sql_str(path)}")
-        # Folder mode needs external file access for its own data files, and
-        # DuckDB 2.0.1 enforces no runtime directory scope, so this connection
-        # can read any local file. The guard is operational: read-only creds.
+        try:
+            if _is_limited(path):
+                # Order matters: SQL can change none of this once external access is off.
+                con.execute("SET temp_directory = ''")  # else DuckDB allows its spill folder too
+                con.execute(f"SET allowed_directories = [{_sql_str(os.path.realpath(path))}]")
+                con.execute("SET enable_external_access = false")
+            else:
+                # `read_csv('sub/x.csv')` resolves the same whichever folder is
+                # selected; the connection can read any local file.
+                con.execute(f"SET file_search_path = {_sql_str(path)}")
+        except BaseException:
+            con.close()
+            raise
         return con
     if database is not None:  # only folder mode selects one: the folder is gone
         raise FileNotFoundError(f"folder not found: {path}")
@@ -233,7 +249,7 @@ _GLOB_CHARS = set("*?[")
 
 def _read_query(ext: str, comp: str, names: list[str], union: bool) -> str:
     """The browse SELECT for one file or (a glob entry) the listed files of one
-    extension, relative to file_search_path. Files are named explicitly, never
+    extension, as _list_files names them. Files are named explicitly, never
     as a pattern: a pattern would follow symlinks and hidden files the listing
     skips. Compression is spelled out since DuckDB only infers a lowercase suffix."""
     reader = _READERS[ext]
@@ -246,9 +262,11 @@ def _read_query(ext: str, comp: str, names: list[str], union: bool) -> str:
 def _list_files(root: str, folder: str, union: bool, limit: int) -> TablesResult:
     """The first `limit` data files directly in `folder` (relative to `root`),
     then one `*.<ext>` glob per extension with two or more of them. Queries
-    name files by their path from the root. rows is never estimated; bytes is
+    name files by their path from the root, or their full path when the folder
+    is limited to itself. rows is never estimated; bytes is
     the file size, stat'ed only for the files kept."""
     prefix = "" if folder == "." else folder + "/"
+    base = os.path.join(os.path.abspath(root), "") if _is_limited(root) else ""
     with os.scandir(os.path.join(root, folder)) as it:
         matched = sorted(
             (
@@ -264,7 +282,7 @@ def _list_files(root: str, folder: str, union: bool, limit: int) -> TablesResult
     files = [(e.name, prefix + e.name, e.stat().st_size, kind) for e, kind in matched[:limit]]
     # `path` is the file's path from the root, for the Explorer to show; a glob has none.
     tables = [
-        {"name": n, "path": p, "rows": None, "bytes": b, "query": _read_query(*kind, [p], union)}
+        {"name": n, "path": p, "rows": None, "bytes": b, "query": _read_query(*kind, [base + p], union)}
         for n, p, b, kind in files
     ]
     globs: dict[tuple[str, str], list[tuple[str, int]]] = {}  # (ext, comp) -> its (path, size) files
@@ -272,7 +290,7 @@ def _list_files(root: str, folder: str, union: bool, limit: int) -> TablesResult
         globs.setdefault(kind, []).append((p, b))
     for kind, members in sorted(globs.items()):
         if len(members) >= 2:
-            query = _read_query(*kind, [p for p, _ in members], union)
+            query = _read_query(*kind, [base + p for p, _ in members], union)
             name = "*" + "".join(kind)
             tables.append(
                 {"name": name, "path": None, "rows": None, "bytes": sum(b for _, b in members), "query": query}
@@ -280,6 +298,11 @@ def _list_files(root: str, folder: str, union: bool, limit: int) -> TablesResult
     return TablesResult(tables, truncated=len(matched) > limit)
 
 
+# `EXPLAIN`, `ANALYZE` and an option list, up to the statement explained; a
+# parenthesis that opens a query is not an option list.
+_EXPLAIN = re.compile(
+    r"\s*EXPLAIN\b(?:\s*ANALYZE\b)?(?:\s*\((?!\s*(?:SELECT|WITH|FROM|VALUES|TABLE|\())[^)]*\))?", re.I
+)
 _READ_STATEMENTS = {duckdb.StatementType.SELECT, duckdb.StatementType.EXPLAIN}
 
 
@@ -287,7 +310,14 @@ def _require_one_read(con: duckdb.DuckDBPyConnection, sql: str, what: str) -> No
     """Refuse `sql` unless it is a single query-shaped statement: read_only
     still lets COPY ... TO, ATTACH or INSTALL write (DESCRIBE/SHOW parse as SELECT)."""
     stmts = con.extract_statements(sql)
-    if len(stmts) != 1 or stmts[0].type not in _READ_STATEMENTS:
+    ok = len(stmts) == 1 and stmts[0].type in _READ_STATEMENTS
+    if ok and stmts[0].type == duckdb.StatementType.EXPLAIN:
+        # EXPLAIN ANALYZE runs what it explains, a COPY ... TO included.
+        text = stmts[0].query
+        head = _EXPLAIN.match(mask_sql(text))
+        inner = con.extract_statements(text[head.end() :]) if head else []
+        ok = len(inner) == 1 and inner[0].type == duckdb.StatementType.SELECT
+    if not ok:
         raise ValueError(f"{what} runs one read-only query (SELECT, DESCRIBE, SHOW, EXPLAIN...)")
 
 

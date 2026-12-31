@@ -122,11 +122,15 @@ SQL reaches into the filesystem differs by driver, below.
 - A script cannot turn external file access back on: DuckDB refuses that at runtime.
   <!-- req: scripts, files, no reach, locked -->
 
-A folder connection must keep external access on to read its own data files,
-and DuckDB 2.0.1 enforces no runtime directory scope, so it can read any local
-file. That is not a driver defect: QueryView is a local, single-user tool whose
-driving agent already has the user's filesystem read, `encryption.key` included
-— no in-tool setting makes a local file private from it.
+- A query on a DuckDB folder inside [`AGENT_FILE_PATHS`](./connect.md#agent-file-paths)
+  reads that folder's files, by full path, and no other: a `..` path, a symlink that
+  leads outside and a glob that matches one are refused.
+  <!-- req: query, files, duckdb, folder -->
+
+Any other folder connection can read every local file. That is not a driver
+defect: QueryView is a local, single-user tool whose driving agent may already
+have the user's filesystem read, `encryption.key` included — no in-tool setting
+makes a local file private from it.
 
 So protection is operational: with read-only, least-privilege connections a
 stolen config, or the key itself, is worth little.

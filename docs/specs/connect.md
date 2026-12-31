@@ -127,6 +127,8 @@ token as `X-QV-Token`.
   <!-- req: connect, read only, run sql -->
 - On a DuckDB or SQLite file the reads of a read-only script run and its first write is
   refused. <!-- req: connect, read only, refused, file -->
+- On DuckDB an `EXPLAIN` of anything but a query is refused as a write: `EXPLAIN ANALYZE`
+  runs what it explains. <!-- req: connect, read only, refused, explain -->
 - A re-save drops the cached state of every session on the connection, so each rebuilds
   from the saved row. <!-- req: connect, read only, open tabs, re-save -->
 

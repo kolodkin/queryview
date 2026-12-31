@@ -13,13 +13,30 @@ version, anything else the patch version.
 
 - Graph: a **Legend** switch above the legend, on by default, hides and shows
   it. See [graph.md](./docs/user_guide/graph.md#graph-results).
+- The agent can add and query a DuckDB folder inside `AGENT_FILE_PATHS`, for
+  example to show a Markdown file live in a dashboard. See
+  [connect.md](./docs/user_guide/connect.md#agent-file-paths).
 
 ### Changed
 
+- **Breaking:** a DuckDB folder inside `AGENT_FILE_PATHS` reaches only its own
+  files, in your queries too, and takes full paths: change
+  `read_csv('items.csv')` to `read_csv('/data/sales/items.csv')`. Other folders
+  are unchanged.
+- **Breaking:** a connection the agent adds is always read-only. To let it
+  write, give it a connection of yours without **Read-only**.
+- **Breaking:** a graph node or relationship that repeats in a REST reply is
+  sent once, so a page of paths costs about its distinct nodes. See
+  [specs/neo4j.md](./docs/specs/neo4j.md#on-the-wire).
 - Explorer graph: the **Aggregate** switch is now **Keep picked rows**, since it
   affects table picks only; clicking a drawn node always adds to the drawing.
 - Graph: scrolling zooms only after you click the graph; until then it scrolls
   the page. See [graph.md](./docs/user_guide/graph.md#graph-results).
+
+### Fixed
+
+- A read-only DuckDB folder connection, and `run_query`, no longer write a file
+  through `EXPLAIN ANALYZE COPY ... TO`.
 
 ### Removed
 

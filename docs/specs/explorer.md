@@ -33,7 +33,9 @@ when the engine doesn't track them:
 ## DuckDB folders
 
 A DuckDB connection on a folder opens `:memory:` with `file_search_path` set to
-the root ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)).
+the root ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)). One inside
+[`AGENT_FILE_PATHS`](./mcp.md#agent-file-paths) sets `allowed_directories` to the root
+instead, then turns external access off.
 
 - A listing holds the selected folder, its parents and its own subfolders, never the
   whole tree; hidden entries and symlinks are skipped.
@@ -43,6 +45,8 @@ the root ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)).
   <!-- req: explorer, folder, files, reader -->
 - Queries name a file by its path from the root, so SQL reads the same file whichever
   folder is selected. <!-- req: explorer, folder, files, from root -->
+- In a folder inside `AGENT_FILE_PATHS` queries name a file by its full path, and a
+  relative one is refused. <!-- req: explorer, folder, files, full path -->
 - Hidden files, symlinks and names with `*`, `?` or `[` are not listed.
   <!-- req: explorer, folder, files, skipped -->
 - A `*.<ext>` entry's query names the listed files one by one, so it never reads a
@@ -57,6 +61,10 @@ the root ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)).
   updated to match. <!-- req: explorer, folder, gone, nearest -->
 - A root that is gone is an error, never a new database file in its place.
   <!-- req: explorer, folder, root gone, no file -->
+
+**Why full paths there:** with external access off, DuckDB checks a relative path
+before it applies `file_search_path`, and allowing `.` would open the server's
+working folder.
 
 ## Rows as a graph
 

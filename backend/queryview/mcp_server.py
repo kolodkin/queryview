@@ -286,7 +286,10 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
 # Always reachable; DuckDB and SQLite read local files, so only via _agent_file.
 _AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j", "graphql")
 _FILE_DRIVERS = ("duckdb", "sqlite")
-_FILE_KINDS = f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB and SQLite files inside AGENT_FILE_PATHS"
+_FILE_KINDS = (
+    f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB files and folders and SQLite files inside AGENT_FILE_PATHS"
+)
+_READ_ONLY_ONLY = "a connection the agent adds is read-only; to write, use one of the user's without Read-only"
 _FILE_REFUSED = f"the agent may use only {_FILE_KINDS}"
 
 
@@ -295,15 +298,17 @@ async def add_connection(name: str, type: str, config: dict[str, Any]) -> dict[s
     """Add a connection of your own: kept in memory only, never saved, gone
     when you remove it or QueryView restarts. Checks it connects. It belongs to
     no session: name it as `connection` in a new_* tool to open a tab on it, or
-    in a run on any session.
+    in a run on any session. It is read-only: run_script refuses writes on it.
+    To write, use a connection of the user's that is not read-only.
 
     Args:
         name: A name no saved or session connection uses yet.
         type: "clickhouse", "postgres", "mysql", "neo4j" or "graphql"; "duckdb" or "sqlite" only for a
-            file that would be reachable (see list_connections).
+            file, or for "duckdb" a folder, that would be reachable (see list_connections). A
+            folder's SQL reads its data, text and Markdown files by full path:
+            SELECT content FROM read_text('/data/notes/STATUS.md').
         config: {path} for DuckDB and SQLite, else {host, port, username, password}, plus an optional `database` to
-            list and open only that one, and an optional `read_only: true` so
-            that run_script cannot write on it. For "graphql": {url}, plus `header` and `password`
+            list and open only that one. For "graphql": {url}, plus `header` and `password`
             (that header's value), or `token_url`, `client_id` and `password` (the client secret)
             with optional `scope` and `audience`.
 
@@ -311,9 +316,12 @@ async def add_connection(name: str, type: str, config: dict[str, Any]) -> dict[s
     """
     if not name.strip():
         return {"ok": False, "message": "name required"}
-    _, parsed, error = parse_driver_config({**(config if isinstance(config, dict) else {}), "type": type})
+    given = config if isinstance(config, dict) else {}
+    _, parsed, error = parse_driver_config({"read_only": True, **given, "type": type})
     if error or parsed is None:
         return {"ok": False, "message": error or "invalid config"}
+    if not parsed.read_only:
+        return {"ok": False, "message": _READ_ONLY_ONLY}
     if type in _FILE_DRIVERS and not _agent_file(parsed.path):
         return {"ok": False, "message": f"the agent may add only {_FILE_KINDS}"}
     state, message = await add_session_connection(AGENT_CONNS, name.strip(), parsed, type, "agent")
@@ -383,9 +391,11 @@ async def _agent_listed(session_id: str, name: str) -> dict[str, Any] | None:
 
 
 def _agent_file(path: str) -> bool:
-    """Inside AGENT_FILE_PATHS and outside QueryView's own data dir, whose
-    db.sqlite holds the saved connections and their locks."""
-    return in_agent_paths(path) and not is_inside(path, str(_data_dir()))
+    """Inside AGENT_FILE_PATHS and apart from QueryView's own data dir, whose
+    db.sqlite holds the saved connections and their locks: not in it, nor a
+    folder that holds it."""
+    own = str(_data_dir())
+    return in_agent_paths(path) and not is_inside(path, own) and not is_inside(own, path)
 
 
 def _out_of_reach(type: str, found: tuple[str, Any] | None) -> bool:
@@ -394,7 +404,6 @@ def _out_of_reach(type: str, found: tuple[str, Any] | None) -> bool:
     changed since it was added."""
     if type in _AGENT_DRIVERS:
         return False
-    # shortcut: a DuckDB folder stays refused (its SQL reads any file), until DuckDB scopes it to the folder
     return found is None or not _agent_file(found[1].path)
 
 
