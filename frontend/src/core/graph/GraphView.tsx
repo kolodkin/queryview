@@ -226,14 +226,23 @@ export function GraphView({
   const used = new Set(graph.nodes.filter((n) => !n.stub).map(colorLabel(graph)))
   const kinds = graph.labels.filter((l) => used.has(l))
   return (
-    <div className="relative w-full shrink-0">
+    <div
+      className="relative w-full shrink-0"
+      // Unless the graph has focus, the wheel never reaches Cytoscape and scrolls the page.
+      onWheelCapture={(e) => {
+        if (!document.hasFocus() || !box.current!.matches(':focus')) e.stopPropagation()
+      }}
+    >
       <div
         ref={box}
+        tabIndex={-1}
+        // Cytoscape cancels the browser's own focus on a press.
+        onMouseDown={(e) => e.currentTarget.focus({ preventScroll: true })}
         data-testid="qv-graph"
         data-nodes={graph.nodes.length}
         data-edges={graph.edges.length}
         data-picked={picked ?? undefined}
-        className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop"
+        className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop focus:border-[var(--qv-accent)] focus:outline-none"
       />
       <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
         <button

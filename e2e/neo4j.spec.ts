@@ -138,7 +138,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   // Fit brings a zoomed drawing back to where it was placed.
   const zoom = async () => Number(await graph.getAttribute("data-zoom"));
   const placed = await zoom();
-  await graph.hover();
+  await graph.click({ position: { x: 3, y: 3 } }); // scrolling zooms a focused graph only
   await page.mouse.wheel(0, -800);
   await expect.poll(zoom).toBeGreaterThan(placed);
   await page.getByTestId("qv-graph-fit").click();
@@ -547,6 +547,7 @@ test("a large page draws 300 nodes, and a click travels", async ({ neo4jPage: pa
 // req: graph, view, move
 // req: graph, view, pan
 // req: graph, view, scroll
+// req: graph, view, unfocused
 test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openGraph(page, "MATCH (p:QvPerson) RETURN p"); // no relationships to click by mistake
   const graph = frame.getByTestId("qv-graph");
@@ -567,6 +568,13 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
     await graph.click({ position: { x: 3, y: box.height - 5 } });
     await expect(details).toHaveCount(0);
   };
+
+  // Scrolling before the first click does not zoom; the click makes sure it was handled.
+  const placed = await graph.getAttribute("data-zoom");
+  await graph.hover({ position: { x: 3, y: 3 } });
+  await page.mouse.wheel(0, -300);
+  await clear();
+  await expect(graph).toHaveAttribute("data-zoom", placed!);
 
   await drag(x, y); // the node
   await clear();
@@ -590,6 +598,14 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
     await graph.click({ position: { x, y: y - 24 } });
     await expect(details).toContainText("Ada", { timeout: 500 });
   }).toPass();
+
+  // Nor does it after a click outside the widget's frame.
+  const zoomed = await graph.getAttribute("data-zoom");
+  await page.getByTestId("dashboard-view").click({ position: { x: 3, y: 3 } });
+  await graph.hover({ position: { x: 3, y: 3 } });
+  await page.mouse.wheel(0, -300);
+  await clear();
+  await expect(graph).toHaveAttribute("data-zoom", zoomed!);
 });
 
 // req: graph, view, hidden

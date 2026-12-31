@@ -9,6 +9,11 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Changed
+
+- Graph: scrolling zooms only after you click the graph; until then it scrolls
+  the page. See [graph.md](./docs/user_guide/graph.md#graph-results).
+
 ### Removed
 
 - **Breaking:** the MCP tool `git_restore`. An agent can still list a
