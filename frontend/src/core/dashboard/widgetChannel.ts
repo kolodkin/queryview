@@ -42,12 +42,15 @@ export type Suggestion = {
 }
 
 // An options_query's rows as matches: column 1 the value, column 2 its label.
-// A NULL value cannot be picked.
+// A NULL or empty value cannot be picked; a missing or empty label is the value.
 export function suggestions(rows: Cell[][]): { options: Suggestion[]; more: boolean } {
   const options = rows
     .slice(0, MAX_SUGGESTIONS)
-    .filter((row) => row[0] !== null && row[0] !== undefined)
-    .map((row) => ({ value: cellText(row[0]), label: cellText(row[1] ?? row[0]) }))
+    .map(([value, label]) => ({
+      value: cellText(value ?? null),
+      label: cellText(label ?? null) || cellText(value ?? null),
+    }))
+    .filter((o) => o.value !== '')
   return {
     options: options.map((o) => ({
       ...o,

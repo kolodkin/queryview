@@ -116,7 +116,8 @@ describe('suggestions', () => {
       suggestions([
         [1, 'Ann'],
         [2, 'Ann'],
-        [3, null],
+        [3, ''],
+        ['', 'unpickable'],
         [null, 'gone'],
       ]),
     ).toEqual({

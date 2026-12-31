@@ -237,10 +237,10 @@ async def _look_up(
 def _param_targets(
     default: Target | None, found: Mapping[Pair, Target | LookupError_], params: list[Param]
 ) -> dict[str, Target]:
-    """The target of each param with an options_query. Raises ParamError on a failed lookup."""
+    """The target of each param whose options_query a run executes. Raises ParamError on a failed lookup."""
     out: dict[str, Target] = {}
     for p in params:
-        if p.options_query:
+        if p.runs_options_query:
             t = default if default is not None else found[_pair(p.connection, p.database)]
             if isinstance(t, LookupError_):
                 raise ParamError(f"{p.name}: {t.message}")
@@ -266,7 +266,7 @@ async def _resolve_with(
 
 
 def _params_pairs(params: list[Param]) -> list[Pair]:
-    return [_pair(p.connection, p.database) for p in params if p.options_query]
+    return [_pair(p.connection, p.database) for p in params if p.runs_options_query]
 
 
 async def resolve_on(
@@ -475,7 +475,7 @@ async def run_dashboard(
     if federated:
         return await run_dashboard_on(None, lookup or session_lookup(sid), queries, params, values, limit)
     declared = parse_params(params)
-    if not queries and not any(p.options_query for p in declared):
+    if not queries and not any(p.runs_options_query for p in declared):
         # Nothing touches the database: no session, runner or dialect is used,
         # so a page of static selectors still renders disconnected.
         try:

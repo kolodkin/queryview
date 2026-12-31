@@ -705,7 +705,7 @@ const PEOPLE =
 // req: dashboard, search, top
 // req: dashboard, search, empty text
 // req: dashboard, search, opens empty
-test("a search box suggests while typing and runs the dashboard once, on a pick", async ({ duckPage: page, baseURL }) => {
+test("a search box suggests while typing and runs the dashboard once, on a pick", async ({ duckPage: page, baseURL, shot }) => {
   const { frame, box, options, note, v, searches, runs } = await openSearch(page, baseURL, "search-pick", PEOPLE);
   await expect(box).toHaveValue("");
   await expect(v).toHaveText("—"); // its query waits
@@ -715,22 +715,26 @@ test("a search box suggests while typing and runs the dashboard once, on a pick"
   await expect(note).toHaveText("First 20 shown. Type more to narrow.");
   await expect(options.first()).toHaveText("Ann100"); // a repeated name shows its id
   await expect(options.nth(2)).toHaveText("Bob 02");
+  await shot("search opens on the first options");
 
   await box.pressSequentially("ann", { delay: 30 });
   await expect(options).toHaveText(["Ann100", "Ann101"]);
   await expect(note).toHaveText("");
+  await shot("search narrows while typing");
   expect(searches).toEqual(["", "ann"]); // one search for the three keys
   expect(runs).toEqual([]);
 
   await options.nth(1).click();
   await expect(v).toHaveText("picked 101");
   await expect(box).toHaveValue("Ann");
+  await shot("search picked");
   await expect(frame.getByTestId("qv-options")).toHaveCount(0); // the click did not open it again
   expect(runs).toEqual(["101"]);
   expect(searches).toEqual(["", "ann"]);
 });
 
 // req: dashboard, search, keyboard
+// req: dashboard, search, dismissed
 // req: dashboard, search, combobox
 test("a search box works from the keyboard, as a combobox", async ({ duckPage: page, baseURL }) => {
   const { frame, box, options, v, runs } = await openSearch(page, baseURL, "search-keys", PEOPLE);
@@ -786,12 +790,56 @@ test("a late answer to an older search is ignored", async ({ duckPage: page, bas
 
 // req: dashboard, search, set
 // req: dashboard, search, own error
-test("setParams sets a searched value, and a failed search stays in its list", async ({ duckPage: page, baseURL }) => {
+test("setParams sets a searched value, and a failed search stays in its list", async ({ duckPage: page, baseURL, shot }) => {
   const { frame, box, note, v } = await openSearch(page, baseURL, "search-set", "SELECT nope FROM items WHERE name = {search_text}");
   await frame.locator("html").evaluate(() => (window as never as { setParams(v: object): void }).setParams({ record: "zz-9" }));
   await expect(v).toHaveText("picked zz-9");
   await expect(box).toHaveValue("zz-9");
   await box.click();
   await expect(note).toContainText("nope");
+  await shot("search failed");
   await expect(v).toHaveText("picked zz-9");
+});
+
+// req: dashboard, search, kept
+test("a pick shows at once, outlives another selector, and is typed over", async ({ duckPage: page, baseURL }) => {
+  const frame = await openDashboard(page, baseURL, {
+    name: "search-kept",
+    html: '<qv-param name="record"></qv-param><b id="v" data-qv-query="q"></b><div style="height:3000px"></div>',
+    queries: { q: "SELECT {record} || ' in ' || {region} AS v" },
+    params: [
+      { name: "region", options: ["eu", "us"] },
+      { name: "record", search: true, options_query: PEOPLE.replace("ORDER BY", "AND {region} = 'eu' ORDER BY") },
+    ],
+  });
+  const box = frame.getByRole("combobox");
+  const options = frame.getByRole("option");
+  await expect(frame.locator("#v")).toHaveText("—");
+  const release = await holdRoute(page, "**/api/runqueries");
+  await box.click();
+  await options.nth(1).click();
+  await expect(box).toHaveValue("Ann"); // before the run answers
+  release();
+  await expect(frame.locator("#v")).toHaveText("101 in eu");
+
+  // The page's own script changes only the region.
+  const region = (r: string) =>
+    frame.locator("html").evaluate((_, v) => (window as never as { setParams(v: object): void }).setParams({ region: v }), r);
+  await region("us");
+  await expect(frame.locator("#v")).toHaveText("101 in us");
+  await expect(box).toHaveValue("Ann");
+  await region("eu");
+  await expect(frame.locator("#v")).toHaveText("101 in eu");
+
+  // Pasted text replaces the label; a scroll keeps it and its list.
+  await expect(box).toBeFocused();
+  await page.keyboard.insertText("bob 07");
+  await expect(options).toHaveText(["Bob 07"]);
+  await frame.locator("html").evaluate(() => window.scrollBy(0, 20));
+  await expect(box).toHaveValue("bob 07");
+  await expect(options).toHaveText(["Bob 07"]);
+
+  // An open list follows a param its options_query reads.
+  await region("us");
+  await expect(frame.getByTestId("qv-options-note")).toHaveText("No matches.");
 });

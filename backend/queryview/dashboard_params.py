@@ -82,6 +82,11 @@ class Param:
     # Its widget runs the options_query per typed text; a run never does.
     search: bool = False
 
+    @property
+    def runs_options_query(self) -> bool:
+        """Whether a dashboard run executes its options_query."""
+        return bool(self.options_query) and not self.search
+
 
 # A param and its options_query, substituted -> its first column's values. Raises ParamError on failure.
 Runner = Callable[[Param, str], Awaitable[list[Any]]]

@@ -408,8 +408,10 @@ params:
   <!-- req: dashboard, search, top -->
 - A click or an arrow key opens the list on the first options, before anything is typed.
   <!-- req: dashboard, search, empty text -->
-- The arrows move through the matches, Enter picks one, and Escape or leaving the box
-  brings back the last pick. <!-- req: dashboard, search, keyboard -->
+- The arrows move through the matches and Enter picks one.
+  <!-- req: dashboard, search, keyboard -->
+- Escape or leaving the box brings back the last pick.
+  <!-- req: dashboard, search, dismissed -->
 - A screen reader meets a search box as a combobox with its list of options.
   <!-- req: dashboard, search, combobox -->
 - A search box opens empty, and the queries that need it wait for a pick.
@@ -427,9 +429,11 @@ Leave out a `LIMIT 20` of your own: with it the note never shows. Order the
 matches, so the same ones come first each time. `%` and `_` keep their `LIKE`
 meaning in typed text. No param of the dashboard may be named `search_text`.
 
+- A pick stays when another selector changes, even one its `options_query` reads.
+  <!-- req: dashboard, search, kept -->
+
 A value set from outside shows as is, having no label, and one that does not
-exist gives empty results. A pick stays when another selector changes, even one
-its `options_query` reads.
+exist gives empty results.
 
 ## A query run once per value
 

@@ -12,7 +12,7 @@ import {
   type Suggestion,
   type WidgetReply,
 } from '../dashboard/widgetChannel'
-import { requestHost } from './frameChannel'
+import { onParamsResults, requestHost } from './frameChannel'
 
 const TYPING_PAUSE_MS = 250
 
@@ -28,9 +28,8 @@ function place(list: HTMLElement, box: HTMLElement) {
   list.style.left = `${r.left}px`
   list.style.minWidth = `${r.width}px`
   list.style.maxHeight = `${Math.min(320, (up ? r.top : below) - 8)}px`
-  if (up) list.style.bottom = `${window.innerHeight - r.top + 4}px`
-  else list.style.top = `${r.bottom + 4}px`
-  list.showPopover()
+  list.style.bottom = up ? `${window.innerHeight - r.top + 4}px` : 'auto'
+  list.style.top = up ? 'auto' : `${r.bottom + 4}px`
 }
 
 export function SearchSelect({
@@ -49,6 +48,8 @@ export function SearchSelect({
   const [active, setActive] = useState(0)
   // The labels of the values picked here. One set by a script has none, so it shows as is.
   const [labels, setLabels] = useState<ReadonlyMap<string, string>>(new Map())
+  // A pick whose re-run has not answered yet: `value` is still the one before.
+  const [pending, setPending] = useState<string | null>(null)
   const box = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const timer = useRef(0)
@@ -56,7 +57,8 @@ export function SearchSelect({
   const newest = useRef(0)
 
   const open = text !== null
-  const shown = labels.get(value) ?? value
+  const current = pending ?? value
+  const shown = labels.get(current) ?? current
 
   function search(next: string, wait: number) {
     const ticket = ++newest.current
@@ -87,22 +89,40 @@ export function SearchSelect({
   function pick(o: Suggestion) {
     setLabels(new Map(labels).set(o.value, o.label))
     close()
-    if (o.value !== value) onPick(o.value)
+    if (o.value === current) return
+    setPending(o.value)
+    onPick(o.value)
   }
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   useEffect(() => {
     if (!open) return
-    place(list.current!, box.current!)
-    // The list does not follow its box.
-    window.addEventListener('scroll', close, true)
-    window.addEventListener('resize', close)
+    const follow = () => place(list.current!, box.current!)
+    follow()
+    list.current!.showPopover()
+    window.addEventListener('scroll', follow, true)
+    window.addEventListener('resize', follow)
     return () => {
-      window.removeEventListener('scroll', close, true)
-      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', follow, true)
+      window.removeEventListener('resize', follow)
     }
   }, [open])
+
+  // A re-run answered: a param the options_query reads may have changed.
+  useEffect(() =>
+    onParamsResults((queries) => {
+      setPending(null)
+      // Not after an Execute of edited queries: no param changed.
+      if (text !== null && !queries) search(text, 0)
+    }),
+  )
+
+  // Closed with the focus still in it: whatever is typed or pasted next
+  // replaces the label.
+  useEffect(() => {
+    if (!open && box.current!.matches(':focus')) box.current!.select()
+  }, [open, shown])
 
   useEffect(() => {
     list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
@@ -121,9 +141,7 @@ export function SearchSelect({
       // Not while newer matches are on their way: these are for an older text.
       if (open && !busy && found.options[active]) pick(found.options[active])
     } else if (e.key === 'Escape') {
-      if (open) close()
-    } else if (!open && e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
-      e.currentTarget.select() // typing starts a new search, not an edit of the label
+      close()
     }
   }
 
@@ -158,6 +176,7 @@ export function SearchSelect({
         onClick={() => {
           if (!open) search('', 0)
         }}
+        onFocus={(e) => e.currentTarget.select()}
         onKeyDown={onKeyDown}
         onBlur={close}
         className="glass-input px-2 py-1 text-sm"

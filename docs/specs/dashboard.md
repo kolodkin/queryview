@@ -213,6 +213,8 @@ param's `options_query` is run by its widget, never by a run of the dashboard:
 - The page sends the param's `options_query` to `/api/db/query` with the text as a `text`
   param named `search_text`, so it is substituted as a string literal.
   <!-- req: dashboard, search, literal, substituted -->
+- A run does not look up a `search` param's connection, so one that is gone fails only the
+  search. <!-- req: dashboard, search, own error, connection -->
 - A run takes a `search` param's value as sent, and its reply marks the param `search:
   true` with no `options`. <!-- req: dashboard, search, set, unchecked -->
 - `search` needs kind `value` and an `options_query` with `{search_text}`, and no param of

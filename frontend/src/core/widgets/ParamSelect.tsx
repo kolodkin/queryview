@@ -4,7 +4,7 @@
 
 import { type FocusEvent, useEffect, useState } from 'react'
 
-import { MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
+import { isKept, MAX_TEXT_PARAM, type ResolvedParam } from '../dashboard/params'
 import { timeAgo } from '../timeAgo'
 import { onParamsResults } from './frameChannel'
 import { SearchSelect } from './SearchSelect'
@@ -28,11 +28,11 @@ export function ParamSelect({ name, multiline }: { name: string; multiline: bool
   if (!param || param.kind === 'each') return null
 
   // Every selector's value goes along: the host re-defaults any it isn't sent.
-  // Not a text's: the host keeps what was typed, which this copy may predate.
+  // Not a text's or a search's: the host keeps those, which this copy may predate.
   function choose(value: string | boolean) {
     const values: Record<string, string | boolean> = {}
     for (const p of params) {
-      if (p.kind !== 'text' && p.kind !== 'each')
+      if (!isKept(p) && p.kind !== 'each')
         values[p.name] = p.kind === 'dimension' ? p.value !== '' : p.value
     }
     values[name] = value

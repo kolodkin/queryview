@@ -15,8 +15,8 @@ import {
   type WidgetRequest,
 } from './widgetChannel'
 
-// Run (`query`, also a CSV or a param's options_query) or describe the query a widget named, returning the
-// backend's JSON reply; `{ok: false, message}` says why it can't.
+// Run (`query`, also a CSV or a param's options_query) or describe the query a
+// widget named, returning the backend's JSON reply; `{ok: false, message}` says why it can't.
 export type WidgetPost = (
   kind: 'query' | 'describe',
   req: WidgetRequest,

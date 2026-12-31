@@ -42,6 +42,17 @@ describe('the values posted with a run', () => {
     expect(withKeptText({ r: 'us' }, resolved)).toEqual({ r: 'us', note: 'hi' })
   })
 
+  test('a searched pick the message leaves out is kept', () => {
+    const pick: ResolvedParam = {
+      name: 'record',
+      kind: 'value',
+      options: [],
+      value: '7',
+      search: true,
+    }
+    expect(withKeptText({ r: 'us' }, [...resolved, pick])).toMatchObject({ record: '7' })
+  })
+
   test('a text the message sends, empty included, wins', () => {
     expect(withKeptText({ note: '' }, resolved)).toEqual({ note: '' })
   })
