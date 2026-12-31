@@ -22,7 +22,7 @@ function place(list: HTMLElement, box: HTMLElement) {
   const up = below < 240 && r.top > below
   list.style.left = `${r.left}px`
   list.style.minWidth = `${r.width}px`
-  list.style.maxHeight = `${Math.min(320, (up ? r.top : below) - 8)}px`
+  list.style.maxHeight = `${Math.min(360, (up ? r.top : below) - 8)}px`
   list.style.bottom = up ? `${window.innerHeight - r.top + 4}px` : 'auto'
   list.style.top = up ? 'auto' : `${r.bottom + 4}px`
 }
