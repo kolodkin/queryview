@@ -492,6 +492,14 @@ def test_no_read_runs_a_copy_not_even_explained(folder, tmp_path, head):
     assert not leak.exists()
 
 
+# req: connect, read only, refused, describe
+def test_listing_a_querys_fields_runs_nothing_after_it(folder, tmp_path):
+    leak = tmp_path / "leak.csv"
+    d, cfg = DuckDBDriver(), DuckConfig(folder, read_only=True)
+    assert isinstance(_run(d.describe_query(cfg, f"SELECT 1; COPY (SELECT 42) TO '{leak}'", ".")), Err)
+    assert not leak.exists()
+
+
 # req: connect, read only, refused, explain
 @pytest.mark.parametrize(
     "sql",

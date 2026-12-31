@@ -8,6 +8,7 @@ import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
 import { called, caption, colorLabel, type Graph } from './graphData'
 import { GRAPH_CAP } from './travel'
+import { wheelZoom } from './wheelZoom'
 import { zoomText } from './zoomText'
 
 // One color per label (colorLabel's), by the label's place in the page's
@@ -178,11 +179,13 @@ export function GraphView({
     const kind = colorLabel(graph)
     // Each node's shades, by its id.
     const shades = new Map(graph.nodes.map((n) => [n.id, n.stub ? STUB : shadesOf(graph, kind(n))]))
+    cytoscape.warnings(false) // it warns of any wheelSensitivity
     const cy = (drawing.current = cytoscape({
       container: el,
       style: STYLE,
       minZoom: 0.1,
       maxZoom: 4,
+      wheelSensitivity: 0, // the scrollzoom listener below zooms instead
       elements: [
         ...graph.nodes.map((n) => ({
           data: {
@@ -203,6 +206,10 @@ export function GraphView({
         })),
       ],
     }))
+    cytoscape.warnings(true)
+    cy.on('scrollzoom', ({ originalEvent, position }) => {
+      cy.zoom({ level: cy.zoom() * wheelZoom(originalEvent as WheelEvent), position })
+    })
     // Text one size on screen whatever the zoom; data-zoom is for browser tests.
     const sizeText = () => {
       const s = zoomText(cy.zoom())

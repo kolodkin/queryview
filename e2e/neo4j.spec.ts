@@ -11,6 +11,7 @@ import {
   NEO_USER,
   executeSql,
   expect,
+  holdRoute,
   mcpCall,
   openConnect,
   openDashboard,
@@ -103,10 +104,12 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, empty
 // req: graph, neighbourhood, pick
 // req: graph, neighbourhood, loading
+// req: graph, neighbourhood, reload
 // req: graph, neighbourhood, add
 // req: graph, neighbourhood, aggregate
 // req: graph, neighbourhood, clear
 // req: graph, zoom, fit
+// req: graph, zoom, speed
 // req: graph, legend
 // req: graph, legend, toggle
 test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: page, baseURL, shot }) => {
@@ -151,8 +154,10 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   const zoom = async () => Number(await graph.getAttribute("data-zoom"));
   const placed = await zoom();
   await graph.click({ position: { x: 3, y: 3 } }); // scrolling zooms a focused graph only
-  await page.mouse.wheel(0, -800);
-  await expect.poll(zoom).toBeGreaterThan(placed);
+  await page.mouse.wheel(0, -100); // a mouse notch
+  await expect.poll(zoom).toBeCloseTo(placed * 1.15, 2);
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -10); // as far on a trackpad
+  await expect.poll(zoom).toBeCloseTo(placed * 1.32, 2);
   await page.getByTestId("qv-graph-fit").click();
   await expect.poll(zoom).toBeCloseTo(placed, 2);
 
@@ -167,8 +172,17 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await expect(aggregate).toHaveAttribute("aria-checked", "false");
   await aggregate.click();
   await expect(aggregate).toHaveAttribute("aria-checked", "true");
+  const release = await holdRoute(page, "**/api/db/query");
   await nodes.locator("tbody tr", { hasText: "Chloe" }).click();
+  // The drawing stays meanwhile, and the cover takes its clicks.
+  await expect(page.getByTestId("qv-graph-busy")).toBeVisible();
+  await expect(graph).toHaveAttribute("data-nodes", "4");
+  await expect(graph.click({ trial: true, timeout: 200 })).rejects.toThrow("qv-graph-busy");
+  await expect(page.getByTestId("qv-graph-busy")).toHaveCSS("opacity", "1"); // faded in
+  await shot("neo4j explorer: a later pick loading");
+  release();
   await expect(graph).toHaveAttribute("data-nodes", "5");
+  await expect(page.getByTestId("qv-graph-busy")).toHaveCount(0);
   await shot("neo4j explorer: walked out from Ada");
 
   // The views still switch.
@@ -180,6 +194,26 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   // Another label clears it.
   await tableRow(page, "QvCompany").click();
   await expect(empty).toBeVisible();
+});
+
+// req: graph, neighbourhood, newest
+// req: graph, neighbourhood, replace
+test("the graph is ready once the newest pick is drawn", async ({ neo4jPage: page }) => {
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "QvPerson").click();
+  const [graph, rows] = [page.getByTestId("qv-graph"), page.getByTestId("qv-nodes").locator("tbody tr")];
+  await expect(rows).toHaveCount(3); // the page's own query is done
+  // The first pick's answer is held; the second's is not.
+  const held: Route[] = [];
+  await page.route("**/api/db/query", (route) => (held.length ? route.continue() : void held.push(route)));
+  await rows.filter({ hasText: "Ben" }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await rows.filter({ hasText: "Ada" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "3"); // Ada, Ben, Northwind Labs
+  await expect(page.getByTestId("qv-graph-busy")).toHaveCount(0);
+  // The older answer changes nothing.
+  await Promise.all([page.waitForResponse("**/api/db/query"), held[0].continue()]);
+  await expect(graph).toHaveAttribute("data-nodes", "3");
 });
 
 // req: graph, neighbourhood, aggregate
@@ -561,6 +595,7 @@ test("a large page draws 300 nodes, and a click travels", async ({ neo4jPage: pa
 // req: graph, view, pan
 // req: graph, view, scroll
 // req: graph, view, unfocused
+// req: graph, view, page scroll
 test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openGraph(page, "MATCH (p:QvPerson) RETURN p"); // no relationships to click by mistake
   const graph = frame.getByTestId("qv-graph");
@@ -618,6 +653,14 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
     await graph.click({ position: { x, y: y - 24 } });
     await expect(details).toContainText("Ada", { timeout: 500 });
   }).toPass();
+
+  // While the page scrolls, a focused graph does not zoom.
+  const zoomed = await graph.getAttribute("data-zoom");
+  const scrolling = await graph.evaluate(() => window.setInterval(() => window.dispatchEvent(new Event("scroll")), 20));
+  await page.waitForTimeout(100); // it has begun
+  await page.mouse.wheel(0, 100);
+  await expect(graph).toHaveAttribute("data-zoom", zoomed!);
+  await graph.evaluate((_, id) => window.clearInterval(id), scrolling);
 
   // Clicking outside the widget's frame takes the focus away.
   await page.getByTestId("dashboard-view").click({ position: { x: 3, y: 3 } });

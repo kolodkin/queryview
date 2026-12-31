@@ -28,15 +28,21 @@ version, anything else the patch version.
 - **Breaking:** a graph node or relationship that repeats in a REST reply is
   sent once, so a page of paths costs about its distinct nodes. See
   [specs/neo4j.md](./docs/specs/neo4j.md#on-the-wire).
+- Explorer: while rows or a picked node's graph reload, what is on screen is
+  grayed out and not clickable, under a centered spinner.
 - Explorer graph: the **Aggregate** switch is now **Keep picked rows**, since it
   affects table picks only; clicking a drawn node always adds to the drawing.
 - Graph: scrolling zooms only after you click the graph; until then it scrolls
   the page. See [graph.md](./docs/user_guide/graph.md#graph-results).
+- Graph: a mouse wheel and a trackpad zoom at the same speed, about 15% a mouse
+  notch. The wheel was slower, and a trackpad swipe ran to the zoom limit. See
+  [graph.md](./docs/user_guide/graph.md#zoom-and-fit).
 
 ### Fixed
 
 - A read-only DuckDB folder connection, and `run_query`, no longer write a file
-  through `EXPLAIN ANALYZE COPY ... TO`.
+  through `EXPLAIN ANALYZE COPY ... TO`, nor does listing a query's fields through a
+  statement after the query.
 
 ### Removed
 

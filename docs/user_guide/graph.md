@@ -46,6 +46,8 @@ same nodes and relationships as a graph, as a table, or as both side by side:
   <!-- req: graph, view, scroll -->
 - Scrolling over a graph you have not clicked, or after a click elsewhere, scrolls the
   page. <!-- req: graph, view, unfocused -->
+- A page already scrolling does not stop to zoom a graph that moves under the pointer.
+  <!-- req: graph, view, page scroll -->
 - A widget in a hidden part of the page draws its graph when it is shown.
   <!-- req: graph, view, hidden -->
 - A [snapshot](./dashboard.md#snapshot) keeps the graph as an image, with what was
@@ -90,6 +92,8 @@ setting lasts between **Table**, **Graph** and **Side by side**.
 
 - **Fit**, at the graph's top right, brings the whole drawing back into view, never
   larger than its natural size. <!-- req: graph, zoom, fit -->
+- Scrolling zooms by the distance scrolled, about 15% a mouse notch, the same on a
+  trackpad. <!-- req: graph, zoom, speed -->
 
 Captions keep their size on screen at any zoom. Relationship labels hide below 60%
 zoom, where they would cover each other.
@@ -136,8 +140,12 @@ graph starts empty and is drawn around the nodes you pick:
   <!-- req: graph, neighbourhood, empty -->
 - Picking a row draws that node, its relationships and the nodes at their other end.
   <!-- req: graph, neighbourhood, pick -->
-- While the fetch runs, the graph says **Loading…**.
+- While the first fetch runs, the empty graph shows a spinner and **Loading…**.
   <!-- req: graph, neighbourhood, loading -->
+- While a later one runs, the drawing stays, grayed out and not clickable, under a
+  spinner. <!-- req: graph, neighbourhood, reload -->
+- When picks overlap, the graph is ready once the newest is drawn.
+  <!-- req: graph, neighbourhood, newest -->
 - Picking another row draws it in place of what was drawn.
   <!-- req: graph, neighbourhood, replace -->
 - Clicking a drawn node adds that node's relationships, with **Keep picked rows** on

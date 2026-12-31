@@ -513,7 +513,9 @@ class DuckDBDriver:
             con = _open(config.path, database)
             try:
                 # DuckDB's DESCRIBE returns (column_name, column_type, ...).
-                return con.execute(f"DESCRIBE {inner}").fetchall()
+                describe = f"DESCRIBE {inner}"
+                _require_one_read(con, describe, "a query")
+                return con.execute(describe).fetchall()
             finally:
                 _close(con)
 

@@ -84,9 +84,12 @@ then loads the first page. **Fields** and **Order by** are the query panel's.
   <!-- req: explorer, rows, newest -->
 - The ↻ after the table name runs the query again and shows the loader meanwhile.
   <!-- req: explorer, refresh -->
+- A re-run keeps the rows on screen, grayed out and not clickable, under a spinner.
+  <!-- req: explorer, rows, reload -->
+- An open **Order by** menu stays usable during a re-run.
+  <!-- req: explorer, rows, reload, menu -->
 
-A re-run keeps the rows on screen, dimmed, with a spinner by the table name. A
-refresh stays at the current offset. Columns fit their widest value, capped at 50
+A refresh stays at the current offset. Columns fit their widest value, capped at 50
 characters; longer values scroll inside their cell and get a button opening the
 parsed/raw [cell popup](./query.md#long-values).
 

@@ -32,3 +32,11 @@ def test_share_part_adds_the_list_only_when_something_repeats():
         "data": [[{"$ref": 0}], [{"$ref": 0}]],
         "shared": [ada],
     }
+
+
+def test_a_deeply_nested_cell_is_walked():
+    cell: dict = {}
+    for _ in range(800):
+        cell = {"a": cell}
+    rows = [[cell]]
+    assert share(rows)[0] is rows

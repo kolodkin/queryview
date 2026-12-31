@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   GraphPanel,
   ResultsTable,
+  Spinner,
   columnNames,
   columnTypes,
   expandShared,
@@ -10,7 +11,6 @@ import {
 } from '../core'
 import { postJson } from './api'
 import ExportImportControls from './controls/ExportImportControls'
-import { Spinner } from './controls/Spinner'
 import {
   deleteScript,
   getScript,

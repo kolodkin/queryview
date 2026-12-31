@@ -129,6 +129,8 @@ token as `X-QV-Token`.
   refused. <!-- req: connect, read only, refused, file -->
 - On DuckDB an `EXPLAIN` of anything but a query is refused as a write: `EXPLAIN ANALYZE`
   runs what it explains. <!-- req: connect, read only, refused, explain -->
+- On DuckDB a request for a query's fields refuses text holding a second statement.
+  <!-- req: connect, read only, refused, describe -->
 - A re-save drops the cached state of every session on the connection, so each rebuilds
   from the saved row. <!-- req: connect, read only, open tabs, re-save -->
 

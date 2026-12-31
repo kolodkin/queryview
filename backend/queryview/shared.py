@@ -26,9 +26,14 @@ def share(value: Any) -> tuple[Any, list[Any]]:
                     places[id(v)] = len(shared)
                     shared.append(v)
                 return True
+            if REF in v:
+                return False
             seen.add(id(v))
-            return REF not in v and all(scan(x) for x in v.values() if isinstance(x, (dict, list)))
-        return all(scan(x) for x in v if isinstance(x, (dict, list)))
+            v = v.values()
+        for x in v:  # not all(...): a generator would halve the nesting it can take
+            if isinstance(x, (dict, list)) and not scan(x):
+                return False
+        return True
 
     def swap(v: Any) -> Any:
         if isinstance(v, dict):
