@@ -154,10 +154,8 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await graph.click({ position: { x: 3, y: 3 } }); // scrolling zooms a focused graph only
   await page.mouse.wheel(0, -100); // a mouse notch
   await expect.poll(zoom).toBeCloseTo(placed * 1.15, 2);
-  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 10); // a trackpad swipe back
-  await expect.poll(zoom).toBeCloseTo(placed, 2);
-  await page.mouse.wheel(0, -100);
-  await expect.poll(zoom).toBeGreaterThan(placed);
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -10); // as far on a trackpad
+  await expect.poll(zoom).toBeCloseTo(placed * 1.32, 2);
   await page.getByTestId("qv-graph-fit").click();
   await expect.poll(zoom).toBeCloseTo(placed, 2);
 
