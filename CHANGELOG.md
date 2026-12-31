@@ -9,20 +9,6 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
-### Changed
-
-- Setting a workspace's **Local path** on a server without git is refused with
-  `git is not installed on the server`, and the check times out like any other
-  git call.
-- A dashboard name refused as a folder name or as taken reads like a hook's or
-  script's: `dashboard name '' is not a folder name`.
-- An item whose files are broken answers `422` everywhere: exporting one was a
-  `409`, and restoring a broken revision a `502`.
-
-### Fixed
-
-- An import the disk refuses says why, with a `409`, instead of a bare `500`.
-
 ## [0.2.0] - 2026-12-30
 
 ### Added
