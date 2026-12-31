@@ -314,7 +314,7 @@ export function GraphPanel({
             role="switch"
             aria-checked={aggregate}
             data-testid="qv-aggregate"
-            title="Keep what is drawn: each picked row adds its relationships"
+            title="On: picking a table row adds to the drawing. Off: it replaces the drawing. Clicking a node always adds."
             onClick={() => setAggregate(!aggregate)}
             className="flex items-center gap-2 text-sm font-medium text-slate-200"
           >
@@ -329,7 +329,7 @@ export function GraphPanel({
                 }`}
               />
             </span>
-            Aggregate
+            Keep picked rows
           </button>
         )}
       </span>

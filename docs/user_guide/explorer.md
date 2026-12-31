@@ -159,7 +159,7 @@ one schema is read, `public` on Postgres and the selected database on MySQL: a
 foreign key to a table elsewhere draws nothing.
 
 The icon appears a moment after the rows; a page whose check fails or times out
-shows none. **Aggregate**, the limits, the note and the errors are those of
+shows none. **Keep picked rows**, the limits, the note and the errors are those of
 [a node's neighbourhood](./graph.md#a-nodes-neighbourhood).
 
 Rows that reference the picked one are found by their foreign key column: on a

@@ -144,13 +144,14 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await page.getByTestId("qv-graph-fit").click();
   await expect.poll(zoom).toBeCloseTo(placed, 2);
 
-  // Clicking Ben adds his: Chloe and the KNOWS between them.
+  // Clicking Ben adds his, with the switch off: Chloe and the KNOWS between them.
   await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ben'}) RETURN elementId(p)");
   await expect(graph).toHaveAttribute("data-nodes", "4");
   await expect(graph).toHaveAttribute("data-edges", "4");
 
-  // With Aggregate on, picking another row adds that node's: Chloe brings Blue Harbor.
+  // With Keep picked rows on, picking another row adds that node's: Chloe brings Blue Harbor.
   const aggregate = page.getByTestId("qv-aggregate");
+  await expect(aggregate).toHaveText("Keep picked rows");
   await expect(aggregate).toHaveAttribute("aria-checked", "false");
   await aggregate.click();
   await expect(aggregate).toHaveAttribute("aria-checked", "true");
