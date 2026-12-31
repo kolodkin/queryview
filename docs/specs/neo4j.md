@@ -42,6 +42,24 @@ A result is the same `meta` and row-major `data` every driver returns.
 | Integer beyond 2^53 | text, as for the other drivers |
 | List, map | JSON array, object; their members converted the same way |
 
+### On the wire
+
+- A node or relationship that repeats in a reply of `/api/db/query`, `/api/db/around`,
+  `/api/db/execute` or `/api/runqueries` is sent once, in a top-level `shared` list, with
+  `{"$ref": <its place in the list>}` wherever it stood.
+  <!-- req: query, cypher, values, once -->
+- The browser puts the objects back before anything reads the rows.
+  <!-- req: query, cypher, values, once, browser -->
+- MCP results and CSV carry every node in full. <!-- req: query, cypher, values, once, mcp -->
+
+A reply with nothing repeated has no `shared`, nor has one whose data holds a
+`$ref` key of its own.
+
+**Why not compress the reply:** gzip looks back 32 KB, and a node with long text
+repeats further apart than that: 12.8 MB of paths became 8 MB, against 0.9 MB this way.
+
+**Why not load properties on a click:** **Rows** and **Table** show them at once.
+
 ## The graph
 
 The graph and its table ([graph.md](../user_guide/graph.md)) are built in the

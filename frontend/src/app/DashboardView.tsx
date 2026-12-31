@@ -13,6 +13,7 @@ import {
   withConnection,
   withQuery,
   answerWidget,
+  expandShared,
   listenToFrame,
   markedRuns,
   requestSnapshot,
@@ -91,7 +92,7 @@ async function runDashboard(
   if (!params?.length && !Object.keys(queries).length) return { ok: true, results: {}, params: [] }
   try {
     const res = await postJson('/api/runqueries', { queries, params: params ?? [], values })
-    const data = await res.json().catch(() => ({}))
+    const data = expandShared(await res.json().catch(() => ({})))
     const resolved = data.params as ResolvedParam[] | undefined
     const warning = typeof data.warning === 'string' ? data.warning : undefined
     const connections = data.connections as FederatedConnection[] | undefined

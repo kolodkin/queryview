@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { GraphPanel, ResultsTable, columnNames, columnTypes, type QueryRows } from '../core'
+import {
+  GraphPanel,
+  ResultsTable,
+  columnNames,
+  columnTypes,
+  expandShared,
+  type QueryRows,
+} from '../core'
 import { postJson } from './api'
 import ExportImportControls from './controls/ExportImportControls'
 import { Spinner } from './controls/Spinner'
@@ -236,7 +243,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
     setFailed(null)
     try {
       const res = await postJson('/api/db/execute', { script: text })
-      const data = await res.json()
+      const data = expandShared(await res.json())
       if (ticket !== runSeq.current) return
       if (data.ok) {
         const results = (data.results ?? []) as StatementResult[]
