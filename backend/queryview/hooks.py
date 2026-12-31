@@ -54,15 +54,15 @@ class HookMeta(Strict):
 def hook_from_files(texts: dict[str, str]) -> dict[str, Any]:
     """A hook from its folder's files: `hook.py` verbatim, and from an optional
     `meta.yaml` its `every` and `env`, None where it gives none. The folder,
-    not meta.yaml, names a hook."""
+    not meta.yaml, names a hook. ItemError when meta.yaml breaks its rules."""
     try:
         meta = yaml.safe_load(texts.get("meta.yaml", "")) or {}
     except yaml.YAMLError as e:
-        raise ValueError(f"malformed meta.yaml: {e}") from None
+        raise ItemError(f"malformed meta.yaml: {e}") from None
     if not isinstance(meta, dict):
-        raise ValueError("meta.yaml must be a mapping")
+        raise ItemError("meta.yaml must be a mapping")
     if why := refusal(HookMeta, meta):
-        raise ValueError(f"meta.yaml: {why}")
+        raise ItemError(f"meta.yaml: {why}")
     return {"script": texts["hook.py"], "every": meta.get("every"), "env": meta.get("env")}
 
 
@@ -87,10 +87,7 @@ def _load(folder: Path, name: str) -> dict[str, Any] | None:
         return None
     if "hook.py" not in texts:
         raise ItemError("hook.py is missing")
-    try:
-        h = hook_from_files(texts)
-    except ValueError as e:
-        raise ItemError(str(e)) from e
+    h = hook_from_files(texts)
     h = {"name": name, "script": h["script"], "every": h["every"], "env": [] if h["env"] is None else h["env"]}
     if why := hook_fields_error(name, h["script"], h["every"], h["env"]):
         raise ItemError(why)
@@ -106,11 +103,11 @@ def _listed(parent: Path) -> list[dict[str, Any]]:
 
 
 async def upsert_hook(name: str, script: str, every: int, env: list[str], *, workspace_id: int) -> None:
-    """Write a hook's files. ValueError for a name that differs from another
-    hook's only by letter case."""
+    """Write a hook's files. ItemError for a name its folder
+    can't hold, or files that can't be written."""
     parent = await _parent(workspace_id, write=True)
-    itemfiles.check_twin(parent, name, "hook")
-    itemfiles.write(parent / name, hook_to_files({"script": script, "every": every, "env": env}), HOOK_FILES)
+    itemfiles.check_name(parent, name, "hook")
+    itemfiles.write(parent / name, hook_to_files({"script": script, "every": every, "env": env}), HOOK_FILES, "hook")
 
 
 async def get_hook(name: str, workspace_id: int) -> dict[str, Any] | None:
@@ -143,10 +140,21 @@ async def all_hooks() -> list[dict[str, Any]]:
 
 
 async def rename_hook(old: str, new: str, *, workspace_id: int) -> None:
-    """Rename a hook; KeyError when `old` is missing, ValueError when `new` is taken."""
+    """Rename a hook; ItemError when `old` is missing or `new` is taken."""
     itemfiles.rename(await _parent(workspace_id), old, new, HOOK_FILES, "hook")
 
 
 async def delete_hook(name: str, *, workspace_id: int) -> None:
-    """Delete a hook; KeyError when it doesn't exist."""
-    itemfiles.delete(await _parent(workspace_id), name, HOOK_FILES)
+    """Delete a hook; ItemError when it doesn't exist."""
+    itemfiles.delete(await _parent(workspace_id), name, HOOK_FILES, "hook")
+
+
+HOOK = itemfiles.Kind(
+    "hook",
+    HOOK_FILES,
+    hook_reldir,
+    hook_to_files,
+    lambda h, ws_id: upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=ws_id),
+    rename_hook,
+    delete_hook,
+)

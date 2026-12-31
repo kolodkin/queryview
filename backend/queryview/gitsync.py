@@ -6,47 +6,39 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import shutil
 import time
-from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from . import connect, hooks, itemfiles, saved_scripts, workspaces, yamlio
+from . import connect, gitrun, itemfiles, workspaces, yamlio
 from .dashboard_entries import Entry, upgrade
 from .dashboards import (
     _REQUIRED_FILES,
+    DASHBOARD,
     DASHBOARD_FILES,
     _dashboard_event,
-    dashboard_exists,
     dashboard_from_files,
-    dashboard_names,
     dashboard_reldir,
-    dashboard_to_files,
-    delete_dashboard,
     get_dashboard,
     list_dashboards,
-    rename_dashboard,
     upsert_dashboard,
 )
-from .itemfiles import ItemError, name_error, unslug
+from .errors import StatusError
+from .itemfiles import ItemError, Kind, unslug
 from .workspaces import WorkspaceRec, split_credential
 
 log = logging.getLogger("queryview.gitsync")
 
 
-class GitSyncError(Exception):
+class GitSyncError(StatusError):
     """Git-sync failure carrying an HTTP-ish status for the API layer:
-    409 refused as things stand (no remote, a name taken, an open merge,
-    changed on disk, a commit git refuses), 404 entity/ref not found, 400 a
-    name too long, 502 git or parse failure."""
+    409 refused as things stand (no remote, an open merge, changed on disk, a
+    commit git refuses), 404 entity/ref not found, 502 git failed."""
 
-    def __init__(self, message: str, status: int = 502):
-        super().__init__(message)
-        self.status = status
+    status = 502
 
 
 # --- Configuration ---------------------------------------------------------
@@ -82,9 +74,6 @@ def _lock(ws: WorkspaceRec) -> asyncio.Lock:
     return lock
 
 
-# Seconds before a git invocation is killed; only network calls come close.
-_GIT_TIMEOUT_S = 120
-
 # Feeds the credential back per invocation from the child's environment, so it
 # reaches neither the repo's config nor our argv. Git calls a helper with "get",
 # "store" or "erase"; answering only "get" avoids writing it anywhere.
@@ -99,15 +88,9 @@ async def _git(
     credential: tuple[str, str] | None = None,
     extra_env: dict[str, str] | None = None,
 ) -> str:
-    """Run one git command, never interactively: stdin is closed and any prompt
-    (terminal, SSH passphrase, unknown host) becomes a failure rather than a
-    blocked request. A credential, when passed, arrives via the environment."""
-    env = {**os.environ, **(extra_env or {})}
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    env["LC_ALL"] = "C"  # git's messages are matched in English
-    # A status must not hold index.lock: a save, or the user's own git, would fail on it.
-    env["GIT_OPTIONAL_LOCKS"] = "0"
-    env["GIT_SSH_COMMAND"] = f"{os.environ.get('GIT_SSH_COMMAND', 'ssh')} -o BatchMode=yes"
+    """gitrun.run, its failure a GitSyncError. A credential, when passed,
+    arrives via the environment."""
+    env = dict(extra_env or {})
     if credential is not None:
         env["QV_GIT_USERNAME"], env["QV_GIT_PASSWORD"] = credential
         # Config through the environment, not `-c` flags, so argv stays exactly
@@ -117,29 +100,9 @@ async def _git(
         env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"] = "credential.helper", ""
         env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"] = "credential.helper", _CREDENTIAL_HELPER
     try:
-        proc = await asyncio.create_subprocess_exec(
-            "git",
-            *args,
-            cwd=str(cwd) if cwd else None,
-            env=env,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-    except FileNotFoundError as e:
-        # No `git` on PATH: a deployment problem, not a repo problem — say so
-        # instead of surfacing a bare FileNotFoundError as a 500.
-        raise GitSyncError("git is not installed on the server") from e
-    try:
-        out, err = await asyncio.wait_for(proc.communicate(), _GIT_TIMEOUT_S)
-    except TimeoutError as e:
-        proc.kill()
-        await proc.wait()
-        raise GitSyncError(f"git {args[0]} timed out after {_GIT_TIMEOUT_S}s") from e
-    if proc.returncode != 0:
-        tail = err.decode("utf-8", "replace").strip()[-500:]
-        raise GitSyncError(f"git {args[0]} failed: {tail}")
-    return out.decode("utf-8", "replace")
+        return await gitrun.run(*args, cwd=cwd, extra_env=env)
+    except gitrun.GitError as e:
+        raise GitSyncError(str(e)) from e
 
 
 async def _origin_head(root: Path, ws: WorkspaceRec, cred: tuple[str, str] | None) -> str | None:
@@ -169,10 +132,7 @@ async def _read_repo_entity(wd: Path, ref: str, relpath: str, files: list[str]) 
     """A dashboard's content at `ref`, in get_dashboard's shape, named by its
     folder. `files` are those the folder holds."""
     texts = {f: await _git("show", f"{ref}:{relpath}/{f}", cwd=wd) for f in files}
-    try:
-        return dashboard_from_files(texts, name=unslug(relpath.rpartition("/")[2]), legacy=True)
-    except ItemError as e:
-        raise GitSyncError(str(e)) from e
+    return dashboard_from_files(texts, name=unslug(relpath.rpartition("/")[2]), legacy=True)
 
 
 # --- The folder as a repo ----------------------------------------------------
@@ -227,7 +187,7 @@ def _items(ws: WorkspaceRec, paths: list[str]) -> list[dict[str, str]]:
     for path in paths:
         parts = path.removeprefix(prefix).split("/")
         if path.startswith(prefix) and len(parts) >= 3 and parts[0] in _KINDS:
-            name = (unslug(parts[1]) or parts[1]) if parts[0] == "dashboards" else parts[1]
+            name = (itemfiles.typed(parts[1])) if parts[0] == "dashboards" else parts[1]
             found.add((_KINDS[parts[0]], name))
     return [{"kind": kind, "name": name} for kind, name in sorted(found)]
 
@@ -315,18 +275,6 @@ _NOT_COMMITTED: dict[str, Any] = {"committed": False, "sha": None}
 ANY_REV = "*"  # a save that does not say which version it edited
 
 
-async def _store(op: Awaitable[Any], kind: str = "dashboard") -> Any:
-    """Map the store's KeyError to 404, and its ValueError or the disk's refusal to 409."""
-    try:
-        return await op
-    except KeyError as e:
-        raise GitSyncError(f"{kind} {e.args[0]!r} not found", status=404) from e
-    except ValueError as e:
-        raise GitSyncError(str(e), status=409) from e
-    except OSError as e:  # a folder that cannot be written: say why, not a bare 500
-        raise GitSyncError(f"cannot change the {kind}'s files: {e.strerror or e}", status=409) from e
-
-
 async def _ready(ws: WorkspaceRec) -> None:
     """Refuse a change while the folder is mid-merge or mid-rebase."""
     if why := await busy_error(ws):
@@ -355,25 +303,15 @@ def _check_rev(ws: WorkspaceRec, reldir: str, files: tuple[str, ...], rev: str |
         raise GitSyncError("changed on disk, reload", status=409)
 
 
-async def _check_new_name(ws: WorkspaceRec, name: str, old: str | None = None) -> None:
-    """Refuse a name new to the workspace that a folder can't hold
-    (itemfiles.name_error). `old`, a name being renamed away, doesn't count."""
-    others = [n for n in await dashboard_names(ws.id) if n != old]
-    err = name_error(name, others)
-    if err is not None:
-        raise GitSyncError(err[1], status=err[0])
-
-
-async def save(ws: WorkspaceRec, d: dict[str, Any], rev: str | None = ANY_REV) -> dict[str, Any]:
-    """A user's Save of dashboard `d` (get_dashboard's shape)."""
-    reldir = dashboard_reldir(d["name"])
+async def save(ws: WorkspaceRec, kind: Kind, item: dict[str, Any], rev: str | None = ANY_REV) -> dict[str, Any]:
+    """A user's Save of `item`, in the shape its store's get gives, already
+    checked: its files are written, in one commit."""
+    name, reldir = item["name"], kind.reldir(item["name"])
     async with _lock(ws):
         await _ready(ws)
-        new = dashboard_to_files({"html": d["html"], "queries": d["queries"], "params": d.get("params") or []})
-        _check_rev(ws, reldir, DASHBOARD_FILES, rev, new)
-        await _check_new_name(ws, d["name"])
-        await _store(upsert_dashboard(d["name"], d["html"], d["queries"], d.get("params"), workspace_id=ws.id))
-        return {**await _commit(ws, f"store dashboard {d['name']}", reldir), "rev": _rev(ws, reldir, DASHBOARD_FILES)}
+        _check_rev(ws, reldir, kind.files, rev, kind.to_files(item))
+        await kind.upsert(item, ws.id)
+        return {**await _commit(ws, f"store {kind.label} {name}", reldir), "rev": _rev(ws, reldir, kind.files)}
 
 
 def _has_old_keys(ddir: Path) -> bool:
@@ -426,80 +364,27 @@ async def save_and_push(
     """The user's Save, then (with `session_id`) a push to that live browser
     session. Returns (pushed, save's result, message). The push is best-effort: an
     unknown/inactive session leaves it saved with pushed=False."""
-    saved = await save(ws, {"name": name, "html": html, "queries": queries, "params": params or []}, rev)
+    saved = await save(ws, DASHBOARD, {"name": name, "html": html, "queries": queries, "params": params or []}, rev)
     if session_id:
         ok, message = await connect.push(session_id, _dashboard_event(name, html, queries, params))
         return ok, saved, message
     return False, saved, "persisted"
 
 
-async def rename(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
-    """A user's Rename of a dashboard: its folder moves, in one commit."""
+async def rename(ws: WorkspaceRec, kind: Kind, old: str, new: str) -> dict[str, Any]:
+    """A user's Rename of an item: its folder moves, in one commit."""
     async with _lock(ws):
         await _ready(ws)
-        if await dashboard_exists(old, ws.id):
-            await _check_new_name(ws, new, old)
-        await _store(rename_dashboard(old, new, workspace_id=ws.id))
-        return await _commit(ws, f"rename dashboard {old} → {new}", dashboard_reldir(old), dashboard_reldir(new))
+        await kind.rename(old, new, workspace_id=ws.id)
+        return await _commit(ws, f"rename {kind.label} {old} → {new}", kind.reldir(old), kind.reldir(new))
 
 
-async def delete(ws: WorkspaceRec, name: str) -> dict[str, Any]:
-    """A user's Delete of a dashboard: its folder goes, in one commit."""
+async def delete(ws: WorkspaceRec, kind: Kind, name: str) -> dict[str, Any]:
+    """A user's Delete of an item: its folder goes, in one commit."""
     async with _lock(ws):
         await _ready(ws)
-        await _store(delete_dashboard(name, workspace_id=ws.id))
-        return await _commit(ws, f"delete dashboard {name}", dashboard_reldir(name))
-
-
-async def save_hook(ws: WorkspaceRec, h: dict[str, Any], rev: str | None = ANY_REV) -> dict[str, Any]:
-    """A user's Save of hook `h` ({name, script, every, env}, already checked)."""
-    reldir = hooks.hook_reldir(h["name"])
-    async with _lock(ws):
-        await _ready(ws)
-        new = hooks.hook_to_files({"script": h["script"], "every": h["every"], "env": h["env"]})
-        _check_rev(ws, reldir, hooks.HOOK_FILES, rev, new)
-        await _store(hooks.upsert_hook(h["name"], h["script"], h["every"], h["env"], workspace_id=ws.id), "hook")
-        return {**await _commit(ws, f"store hook {h['name']}", reldir), "rev": _rev(ws, reldir, hooks.HOOK_FILES)}
-
-
-async def rename_hook(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
-    async with _lock(ws):
-        await _ready(ws)
-        await _store(hooks.rename_hook(old, new, workspace_id=ws.id), "hook")
-        return await _commit(ws, f"rename hook {old} → {new}", hooks.hook_reldir(old), hooks.hook_reldir(new))
-
-
-async def delete_hook(ws: WorkspaceRec, name: str) -> dict[str, Any]:
-    async with _lock(ws):
-        await _ready(ws)
-        await _store(hooks.delete_hook(name, workspace_id=ws.id), "hook")
-        return await _commit(ws, f"delete hook {name}", hooks.hook_reldir(name))
-
-
-async def save_script(ws: WorkspaceRec, s: dict[str, Any], rev: str | None = ANY_REV) -> dict[str, Any]:
-    """A user's Save of script `s` ({name, script}, already checked)."""
-    reldir = saved_scripts.script_reldir(s["name"])
-    async with _lock(ws):
-        await _ready(ws)
-        _check_rev(ws, reldir, saved_scripts.SCRIPT_FILES, rev, {"script.sql": s["script"]})
-        await _store(saved_scripts.upsert_script(s["name"], s["script"], workspace_id=ws.id), "script")
-        commit = await _commit(ws, f"store script {s['name']}", reldir)
-        return {**commit, "rev": _rev(ws, reldir, saved_scripts.SCRIPT_FILES)}
-
-
-async def rename_script(ws: WorkspaceRec, old: str, new: str) -> dict[str, Any]:
-    async with _lock(ws):
-        await _ready(ws)
-        await _store(saved_scripts.rename_script(old, new, workspace_id=ws.id), "script")
-        reldir = saved_scripts.script_reldir
-        return await _commit(ws, f"rename script {old} → {new}", reldir(old), reldir(new))
-
-
-async def delete_script(ws: WorkspaceRec, name: str) -> dict[str, Any]:
-    async with _lock(ws):
-        await _ready(ws)
-        await _store(saved_scripts.delete_script(name, workspace_id=ws.id), "script")
-        return await _commit(ws, f"delete script {name}", saved_scripts.script_reldir(name))
+        await kind.delete(name, workspace_id=ws.id)
+        return await _commit(ws, f"delete {kind.label} {name}", kind.reldir(name))
 
 
 # --- Sync --------------------------------------------------------------------
@@ -676,6 +561,5 @@ async def restore(ws: WorkspaceRec, kind: str, name: str, ref: str | None = None
             what = f"is missing {missing[0]}" if tree else "not found"
             raise GitSyncError(f"dashboard {name!r} {what} at {ref or 'HEAD'}", status=404)
         data = await _read_repo_entity(root, sha, relpath, present)
-        await _check_new_name(ws, name)  # a restore can bring a name back
-        await _store(upsert_dashboard(name, data["html"], data["queries"], data["params"], workspace_id=ws.id))
+        await upsert_dashboard(name, data["html"], data["queries"], data["params"], workspace_id=ws.id)
     return {"restored": True, "sha": sha}

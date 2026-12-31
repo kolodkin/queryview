@@ -122,7 +122,7 @@ A workspace's dashboards, hooks and saved scripts are files in its
   finds nothing, and a rename or delete is a `404`. <!-- req: storage, folder, name -->
 - A dashboard folder whose name is not the one QueryView writes for it is listed with
   the folder name it needs in `error`. <!-- req: storage, folder, dashboard name -->
-- A save, rename or delete the disk refuses is a `409` with the system's reason.
+- A save, rename, delete or import the disk refuses is a `409` with the system's reason.
   <!-- req: storage, folder, disk refused -->
 - A save writes the item's own files and leaves any other file in its folder; a delete
   removes them, and the folder only when nothing else is in it.

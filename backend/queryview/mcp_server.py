@@ -40,6 +40,7 @@ from .dashboard_params import parse_params
 from .dashboards import DASHBOARD_FILES, _dashboard_event, dashboard_exists, dashboard_from_files
 from .drivers import DRIVERS
 from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, DriverConfig, agent_file_paths, in_agent_paths, is_inside
+from .errors import StatusError
 from .itemfiles import ItemError
 from .mcp_skills import SkillsExtension
 from .validation import MAX_LIMIT, dashboard_params_error
@@ -1051,5 +1052,5 @@ async def git_history(
     ws = await _session_workspace_rec(session_id)
     try:
         return {"ok": True, **(await gitsync.history(ws, kind, name, before, limit))}
-    except gitsync.GitSyncError as e:
+    except StatusError as e:
         return {"ok": False, "message": str(e)}

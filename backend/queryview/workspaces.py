@@ -5,9 +5,7 @@ docs/user_guide/workspace.md."""
 
 from __future__ import annotations
 
-import asyncio
 import os
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -19,22 +17,19 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Field, SQLModel, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from . import itemfiles
+from . import gitrun, itemfiles
 from .connect import _data_dir, _decrypt_str, _encrypt_str, _engine_for_db, _ensure_schema
+from .errors import StatusError
 
 # The name the first workspace is seeded with. It can be renamed, so nothing
 # looks a workspace up by this name: "no workspace given" means fallback().
 DEFAULT_WORKSPACE = "default"
 
 
-class WorkspaceError(Exception):
+class WorkspaceError(StatusError):
     """Workspace failure carrying an HTTP-ish status for the API layer:
     400 invalid input, 404 unknown workspace, 409 conflict (duplicate name,
     delete of a non-empty workspace)."""
-
-    def __init__(self, message: str, status: int = 400):
-        super().__init__(message)
-        self.status = status
 
 
 class Workspace(SQLModel, table=True):
@@ -122,9 +117,9 @@ def gone_error(ws: WorkspaceRec) -> str | None:
 
 
 def writable_items_dir(ws: WorkspaceRec) -> Path:
-    """items_dir for a write; ValueError when the folder is gone."""
+    """items_dir for a write; WorkspaceError when the folder is gone."""
     if why := gone_error(ws):
-        raise ValueError(why)
+        raise WorkspaceError(why, status=409)
     return items_dir(ws)
 
 
@@ -140,21 +135,13 @@ def subfolder_error(value: object) -> str | None:
     return None
 
 
-def _git_top(path: Path) -> tuple[str | None, str | None]:
+async def _git_top(path: Path) -> tuple[str | None, str | None]:
     """(the top of the git work tree `path` is in, None), (None, None) for a
     folder git knows nothing about, or (None, git's refusal)."""
-    done = subprocess.run(  # noqa: S603 - fixed argv
-        ["git", "-C", str(path), "rev-parse", "--show-toplevel"],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**os.environ, "LC_ALL": "C"},  # the message below is matched in English
-    )
-    if done.returncode == 0:
-        return done.stdout.strip(), None
-    if "not a git repository" in done.stderr:
-        return None, None
-    return None, done.stderr.strip() or "git refused the folder"
+    try:
+        return (await gitrun.run("rev-parse", "--show-toplevel", cwd=path)).strip(), None
+    except gitrun.GitError as e:
+        return None, None if "not a git repository" in str(e) else str(e)
 
 
 async def _check_folder(s: AsyncSession, row: Workspace) -> None:
@@ -168,7 +155,7 @@ async def _check_folder(s: AsyncSession, row: Workspace) -> None:
         path = Path(row.local_path)
         if not path.is_absolute() or not path.is_dir():
             raise WorkspaceError(f"local path {row.local_path!r} is not an existing folder", status=400)
-        top, refusal = await asyncio.to_thread(_git_top, path)
+        top, refusal = await _git_top(path)
         if refusal:
             raise WorkspaceError(refusal, status=400)
         if top is not None and Path(top).resolve() != path.resolve():
@@ -210,12 +197,12 @@ def item_count(ws: WorkspaceRec) -> int:
 
 
 async def by_id(workspace_id: int) -> WorkspaceRec:
-    """The workspace with this id; KeyError when it is gone."""
+    """The workspace with this id; WorkspaceError when it is gone."""
     await _ensure_schema()
     async with AsyncSession(_engine_for_db()) as s:
         row = (await s.exec(select(Workspace).where(Workspace.id == workspace_id))).first()
     if row is None:
-        raise KeyError(workspace_id)
+        raise WorkspaceError(f"workspace {workspace_id} no longer exists", status=404)
     return _to_rec(row)
 
 

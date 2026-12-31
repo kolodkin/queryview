@@ -75,11 +75,11 @@ from .dashboard_queries import (
     value_error,
     with_workspace_values,
 )
-from .dashboards import get_dashboard, list_dashboards
+from .dashboards import DASHBOARD, get_dashboard, list_dashboards
 from .drivers import DRIVERS
 from .drivers.base import Err, close_client, page_cursor
 from .drivers.held import connections
-from .itemfiles import ItemError
+from .errors import StatusError
 from .mcp_server import mcp
 from .serving import serve_static
 from .strict import refusal
@@ -97,16 +97,9 @@ def _clean_str(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-async def _item_error(request: Request, e: Exception) -> JSONResponse:
-    """A broken item's files (docs/specs/storage.md, "Workspace folder"): a 422 saying why."""
-    return JSONResponse({"ok": False, "message": str(e)}, status_code=422)
-
-
-def _status_error(
-    e: workspaces.WorkspaceError | gitsync.GitSyncError | yamlio.YamlIOError | sessions.ReservedLabelError,
-) -> JSONResponse:
-    """The `{ok: false, message}` response for a domain error carrying its HTTP status."""
-    return JSONResponse({"ok": False, "message": str(e)}, status_code=e.status)
+async def _status_error(request: Request, e: Exception) -> JSONResponse:
+    """The `{ok: false, message}` response for an error carrying its HTTP status."""
+    return JSONResponse({"ok": False, "message": str(e)}, status_code=getattr(e, "status", 500))
 
 
 @asynccontextmanager
@@ -242,17 +235,14 @@ async def sessions_list() -> dict[str, Any]:
 async def sessions_patch(sid: str, request: Request):
     b = await _read_json(request) or {}
     ui = b.get("ui")
-    try:
-        rec = await sessions.patch_session(
-            sid,
-            url=_str_or_none(b, "url"),
-            ui=ui if isinstance(ui, dict) else None,
-            label=_str_or_none(b, "label"),
-            workspace=_str_or_none(b, "workspace"),
-            table=_str_or_none(b, "table"),
-        )
-    except sessions.ReservedLabelError as e:
-        return _status_error(e)
+    rec = await sessions.patch_session(
+        sid,
+        url=_str_or_none(b, "url"),
+        ui=ui if isinstance(ui, dict) else None,
+        label=_str_or_none(b, "label"),
+        workspace=_str_or_none(b, "workspace"),
+        table=_str_or_none(b, "table"),
+    )
     if rec is None:
         return JSONResponse({"ok": False, "message": "unknown session"}, status_code=404)
     return {"ok": True, "session": _session_payload(rec)}
@@ -610,14 +600,11 @@ async def db_describe(request: Request):
     return {"ok": True, "fields": r["fields"]}
 
 
-async def _resolve_workspace(raw: Any) -> workspaces.WorkspaceRec | JSONResponse:
-    """The workspace for a request's optional `workspace` field (empty/missing
-    means the fallback workspace), or the error response to return."""
+async def _resolve_workspace(raw: Any) -> workspaces.WorkspaceRec:
+    """The workspace for a request's optional `workspace` field: empty or
+    missing means the fallback workspace, an unknown one raises."""
     name = _clean_str(raw)
-    try:
-        return await (workspaces.resolve(name) if name else workspaces.fallback())
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
+    return await (workspaces.resolve(name) if name else workspaces.fallback())
 
 
 # --- Remote control (MCP push -> live browser session) --------------------
@@ -763,31 +750,22 @@ async def dashboards_upsert(request: Request):
     except ValueError:
         return JSONResponse({"ok": False, "message": MIXED}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     session_id = _clean_str(b.get("session_id"))
-    try:
-        pushed, saved, message = await gitsync.save_and_push(
-            ws, name, html, queries, session_id or None, params, b.get("rev", gitsync.ANY_REV)
-        )
-    except gitsync.GitSyncError as e:
-        return _status_error(e)
+    pushed, saved, message = await gitsync.save_and_push(
+        ws, name, html, queries, session_id or None, params, b.get("rev", gitsync.ANY_REV)
+    )
     return {"ok": True, "persisted": True, "pushed": pushed, **saved, "message": message}
 
 
 @router.get("/api/dashboards")
 async def dashboards_list(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     return {"dashboards": await list_dashboards(ws.id)}
 
 
 @router.get("/api/dashboards/{name:path}")
 async def dashboards_get(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     d = await get_dashboard(name, ws.id)
     if d is None:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -804,17 +782,13 @@ async def dashboards_rename(name: str, request: Request):
     if not new_name:
         return JSONResponse({"ok": False, "message": "new_name is required"}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.rename(ws, name, new_name))
+    return {"ok": True, **(await gitsync.rename(ws, DASHBOARD, name, new_name))}
 
 
 @router.delete("/api/dashboards/{name:path}")
 async def dashboards_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.delete(ws, name))
+    return {"ok": True, **(await gitsync.delete(ws, DASHBOARD, name))}
 
 
 # --- Hooks (docs/specs/hooks.md) ----------------------------------------------
@@ -828,8 +802,6 @@ def _with_last_run(h: dict[str, Any], workspace_id: int) -> dict[str, Any]:
 @router.get("/api/hooks")
 async def hooks_list(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     return {"hooks": [_with_last_run(h, ws.id) for h in await hooks.list_hooks(ws.id)]}
 
 
@@ -852,8 +824,6 @@ async def hooks_run(request: Request):
 @router.get("/api/hooks/{name}")
 async def hooks_get(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     h = await hooks.get_hook(name, ws.id)
     if h is None:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -868,13 +838,17 @@ async def hooks_upsert(request: Request):
     if why := hooks.hook_fields_error(name, script, every, env):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(
-        gitsync.save_hook(
-            ws, {"name": name, "script": script, "every": every, "env": env}, b.get("rev", gitsync.ANY_REV)
-        )
-    )
+    return {
+        "ok": True,
+        **(
+            await gitsync.save(
+                ws,
+                hooks.HOOK,
+                {"name": name, "script": script, "every": every, "env": env},
+                b.get("rev", gitsync.ANY_REV),
+            )
+        ),
+    }
 
 
 @router.post("/api/hooks/{name}/rename")
@@ -885,17 +859,13 @@ async def hooks_rename(name: str, request: Request):
     if why := hooks.hook_name_error(new_name):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.rename_hook(ws, name, new_name))  # type: ignore[arg-type]  # checked above
+    return {"ok": True, **(await gitsync.rename(ws, hooks.HOOK, name, new_name))}  # type: ignore[arg-type]  # checked above
 
 
 @router.delete("/api/hooks/{name}")
 async def hooks_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.delete_hook(ws, name))
+    return {"ok": True, **(await gitsync.delete(ws, hooks.HOOK, name))}
 
 
 # --- Saved scripts (docs/specs/scripts.md#saved-scripts) ---------------------------
@@ -904,16 +874,12 @@ async def hooks_delete(name: str, request: Request):
 @router.get("/api/scripts")
 async def scripts_list(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     return {"scripts": await saved_scripts.list_scripts(ws.id)}
 
 
 @router.get("/api/scripts/{name}")
 async def scripts_get(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     s = await saved_scripts.get_script(name, ws.id)
     if s is None:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -928,9 +894,10 @@ async def scripts_upsert(request: Request):
     if why := saved_scripts.script_fields_error(name, sql):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.save_script(ws, {"name": name, "script": sql}, b.get("rev", gitsync.ANY_REV)))
+    return {
+        "ok": True,
+        **(await gitsync.save(ws, saved_scripts.SCRIPT, {"name": name, "script": sql}, b.get("rev", gitsync.ANY_REV))),
+    }
 
 
 @router.post("/api/scripts/{name}/rename")
@@ -941,17 +908,13 @@ async def scripts_rename(name: str, request: Request):
     if why := saved_scripts.script_name_error(new_name):
         return JSONResponse({"ok": False, "message": why}, status_code=400)
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.rename_script(ws, name, new_name))  # type: ignore[arg-type]  # checked above
+    return {"ok": True, **(await gitsync.rename(ws, saved_scripts.SCRIPT, name, new_name))}  # type: ignore[arg-type]  # checked above
 
 
 @router.delete("/api/scripts/{name}")
 async def scripts_delete(name: str, request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.delete_script(ws, name))
+    return {"ok": True, **(await gitsync.delete(ws, saved_scripts.SCRIPT, name))}
 
 
 # --- Git sync: per-entity backup/restore (see docs/user_guide/gitsync.md) -------------
@@ -967,22 +930,10 @@ def _gitsync_args(kind: Any, name: Any) -> tuple[str, str] | JSONResponse:
     return kind, name
 
 
-async def _gitsync_json(coro):
-    """Await a gitsync operation, mapping its result (or GitSyncError) to the
-    endpoint response — the one place the /api/git error contract lives."""
-    try:
-        r = await coro
-    except gitsync.GitSyncError as e:
-        return _status_error(e)
-    return {"ok": True, **r}
-
-
 @router.get("/api/git/status")
 async def git_status(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.status(ws))
+    return {"ok": True, **(await gitsync.status(ws))}
 
 
 # The workspace panel's Sync: merge in what was committed elsewhere, then push.
@@ -991,9 +942,7 @@ async def git_sync(request: Request):
     b = await _read_json(request)
     b = b if isinstance(b, dict) else {}
     ws = await _resolve_workspace(_clean_str(b.get("workspace")) or None)
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.sync(ws))
+    return {"ok": True, **(await gitsync.sync(ws))}
 
 
 # The conflict notice's Cancel sync: abort the open merge.
@@ -1002,12 +951,7 @@ async def git_cancel(request: Request):
     b = await _read_json(request)
     b = b if isinstance(b, dict) else {}
     ws = await _resolve_workspace(_clean_str(b.get("workspace")) or None)
-    if isinstance(ws, JSONResponse):
-        return ws
-    try:
-        await gitsync.cancel_sync(ws)
-    except gitsync.GitSyncError as e:
-        return _status_error(e)
+    await gitsync.cancel_sync(ws)
     return {"ok": True}
 
 
@@ -1019,7 +963,7 @@ async def _sync_attached(name: str, join: bool = False) -> dict[str, Any]:
         return {"sync": await gitsync.attach_remote(await workspaces.resolve(name), join=join)}
     except gitsync.UnrelatedRemote:
         raise
-    except (gitsync.GitSyncError, workspaces.WorkspaceError) as e:
+    except StatusError as e:
         return {"sync_error": str(e)}
 
 
@@ -1035,9 +979,7 @@ async def git_history(request: Request):
     except ValueError:
         limit = 10
     ws = await _resolve_workspace(q.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.history(ws, kind, name, q.get("before") or None, limit))
+    return {"ok": True, **(await gitsync.history(ws, kind, name, q.get("before") or None, limit))}
 
 
 @router.post("/api/git/restore")
@@ -1049,9 +991,7 @@ async def git_restore(request: Request):
         return args
     kind, name = args
     ws = await _resolve_workspace(b.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    return await _gitsync_json(gitsync.restore(ws, kind, name, _clean_str(b.get("ref")) or None))
+    return {"ok": True, **(await gitsync.restore(ws, kind, name, _clean_str(b.get("ref")) or None))}
 
 
 # --- YAML export / import (see docs/user_guide/export_import.md) ----------------------
@@ -1064,12 +1004,7 @@ async def git_restore(request: Request):
 async def export_yaml(request: Request):
     q = request.query_params
     ws = await _resolve_workspace(q.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
-    try:
-        filename, text = await yamlio.export(_clean_str(q.get("kind")), _clean_str(q.get("name")), ws)
-    except yamlio.YamlIOError as e:
-        return _status_error(e)
+    filename, text = await yamlio.export(_clean_str(q.get("kind")), _clean_str(q.get("name")), ws)
     return PlainTextResponse(
         text,
         media_type="application/x-yaml",
@@ -1082,15 +1017,10 @@ async def export_yaml(request: Request):
 @router.post("/api/import")
 async def import_yaml(request: Request):
     ws = await _resolve_workspace(request.query_params.get("workspace"))
-    if isinstance(ws, JSONResponse):
-        return ws
     text = (await request.body()).decode("utf-8", "replace")
     if not text.strip():
         return JSONResponse({"ok": False, "message": "YAML body required"}, status_code=400)
-    try:
-        r = await gitsync.import_text(ws, text)
-    except (yamlio.YamlIOError, gitsync.GitSyncError) as e:
-        return _status_error(e)
+    r = await gitsync.import_text(ws, text)
     return {"ok": True, **r}
 
 
@@ -1113,10 +1043,7 @@ async def workspaces_create(request: Request):
         return JSONResponse({"ok": False, "message": "name is required"}, status_code=400)
     remote_url = _clean_str(b.get("remote")) or None
     branch = _clean_str(b.get("branch")) or "main"
-    try:
-        await workspaces.create_workspace(name, remote_url, branch, b.get("local_path"), b.get("subfolder"))
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
+    await workspaces.create_workspace(name, remote_url, branch, b.get("local_path"), b.get("subfolder"))
     try:
         return {"ok": True, **(await _sync_attached(name) if remote_url else {})}
     except gitsync.UnrelatedRemote as e:  # a local path is never synced, so a new workspace has no commits
@@ -1137,11 +1064,8 @@ async def workspaces_update(name: str, request: Request):
     for key in ("local_path", "subfolder"):  # present-but-null clears; absent leaves as-is
         if key in b:
             kwargs[key] = b[key]
-    try:
-        before = await workspaces.resolve(name)
-        await workspaces.update_workspace(name, **kwargs)
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
+    before = await workspaces.resolve(name)
+    await workspaces.update_workspace(name, **kwargs)
     current = kwargs.get("new_name") or name
     after = await workspaces.resolve(current)
     changed = (after.remote, after.branch) != (before.remote, before.branch)
@@ -1165,21 +1089,15 @@ async def workspaces_put_value(name: str, param: str, request: Request):
     value = b.get("value") if isinstance(b, dict) else None
     if (message := value_error(value)) or not isinstance(value, str):
         return JSONResponse({"ok": False, "message": message}, status_code=400)
-    try:
-        await workspaces.resolve(name)
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
+    await workspaces.resolve(name)
     await workspaces.store_value(name, param, value)
     return {"ok": True}
 
 
 @router.delete("/api/workspaces/{name}")
 async def workspaces_delete(name: str):
-    try:
-        ws = await workspaces.resolve(name)
-        moved_to = await workspaces.delete_workspace(name)
-    except workspaces.WorkspaceError as e:
-        return _status_error(e)
+    ws = await workspaces.resolve(name)
+    moved_to = await workspaces.delete_workspace(name)
     gitsync.forget(ws.id)
     # Sessions that were on it now are on this one.
     return {"ok": True, "workspace": moved_to}
@@ -1203,7 +1121,7 @@ def create_app(frontend: bool = True) -> FastAPI:
     app.mount("/mcp", mcp.streamable_http_app(streamable_http_path="/", stateless_http=True))
     app.middleware("http")(session_header)
     app.include_router(router)
-    app.add_exception_handler(ItemError, _item_error)
+    app.add_exception_handler(StatusError, _status_error)
     if frontend:
         # Last: it matches every path the routes above did not.
         app.add_api_route("/{full_path:path}", spa, methods=["GET"])
