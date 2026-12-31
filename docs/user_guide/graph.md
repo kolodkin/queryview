@@ -46,6 +46,8 @@ same nodes and relationships as a graph, as a table, or as both side by side:
   <!-- req: graph, view, scroll -->
 - Scrolling over a graph you have not clicked, or after a click elsewhere, scrolls the
   page. <!-- req: graph, view, unfocused -->
+- A page already scrolling does not stop to zoom a graph that moves under the pointer.
+  <!-- req: graph, view, page scroll -->
 - A widget in a hidden part of the page draws its graph when it is shown.
   <!-- req: graph, view, hidden -->
 - A [snapshot](./dashboard.md#snapshot) keeps the graph as an image, with what was

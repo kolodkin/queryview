@@ -179,27 +179,13 @@ export function GraphView({
     const kind = colorLabel(graph)
     // Each node's shades, by its id.
     const shades = new Map(graph.nodes.map((n) => [n.id, n.stub ? STUB : shadesOf(graph, kind(n))]))
-    // Added before Cytoscape's own wheel listener, so that one never runs.
-    const onWheel = (e: WheelEvent) => {
-      e.stopImmediatePropagation()
-      if (!el.matches(':focus')) return // the page scrolls
-      e.preventDefault()
-      if (e.buttons) return // mid-drag
-      const { left, top } = el.getBoundingClientRect()
-      cy.zoom({
-        level: cy.zoom() * wheelZoom(e),
-        renderedPosition: {
-          x: e.clientX - left - el.clientLeft,
-          y: e.clientY - top - el.clientTop,
-        },
-      })
-    }
-    el.addEventListener('wheel', onWheel, { capture: true, passive: false })
+    cytoscape.warnings(false) // it warns of any wheelSensitivity
     const cy = (drawing.current = cytoscape({
       container: el,
       style: STYLE,
       minZoom: 0.1,
       maxZoom: 4,
+      wheelSensitivity: 0, // the scrollzoom listener below zooms instead
       elements: [
         ...graph.nodes.map((n) => ({
           data: {
@@ -220,6 +206,10 @@ export function GraphView({
         })),
       ],
     }))
+    cytoscape.warnings(true)
+    cy.on('scrollzoom', ({ originalEvent, position }) => {
+      cy.zoom({ level: cy.zoom() * wheelZoom(originalEvent as WheelEvent), position })
+    })
     // Text one size on screen whatever the zoom; data-zoom is for browser tests.
     const sizeText = () => {
       const s = zoomText(cy.zoom())
@@ -272,7 +262,6 @@ export function GraphView({
     sized.observe(el)
     return () => {
       sized.disconnect()
-      el.removeEventListener('wheel', onWheel, { capture: true })
       delete el.dataset.positions
       delete el.dataset.zoom
       fit.current = () => {}
@@ -290,7 +279,13 @@ export function GraphView({
   const used = new Set(graph.nodes.filter((n) => !n.stub).map(colorLabel(graph)))
   const kinds = graph.labels.filter((l) => used.has(l))
   return (
-    <div className="relative w-full shrink-0">
+    <div
+      className="relative w-full shrink-0"
+      // Unless the graph has focus, the wheel never reaches Cytoscape and scrolls the page.
+      onWheelCapture={(e) => {
+        if (!box.current!.matches(':focus')) e.stopPropagation()
+      }}
+    >
       <div
         ref={box}
         tabIndex={-1}

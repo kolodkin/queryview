@@ -566,6 +566,7 @@ test("a large page draws 300 nodes, and a click travels", async ({ neo4jPage: pa
 // req: graph, view, pan
 // req: graph, view, scroll
 // req: graph, view, unfocused
+// req: graph, view, page scroll
 test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo4jPage: page, baseURL }) => {
   const frame = await openGraph(page, "MATCH (p:QvPerson) RETURN p"); // no relationships to click by mistake
   const graph = frame.getByTestId("qv-graph");
@@ -623,6 +624,14 @@ test("a drag moves a node or the whole graph, and scrolling zooms", async ({ neo
     await graph.click({ position: { x, y: y - 24 } });
     await expect(details).toContainText("Ada", { timeout: 500 });
   }).toPass();
+
+  // While the page scrolls, a focused graph does not zoom.
+  const zoomed = await graph.getAttribute("data-zoom");
+  const scrolling = await graph.evaluate(() => window.setInterval(() => window.dispatchEvent(new Event("scroll")), 20));
+  await page.waitForTimeout(100); // it has begun
+  await page.mouse.wheel(0, 100);
+  await expect(graph).toHaveAttribute("data-zoom", zoomed!);
+  await graph.evaluate((_, id) => window.clearInterval(id), scrolling);
 
   // Clicking outside the widget's frame takes the focus away.
   await page.getByTestId("dashboard-view").click({ position: { x: 3, y: 3 } });
