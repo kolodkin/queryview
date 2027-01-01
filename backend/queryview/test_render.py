@@ -223,6 +223,7 @@ def test_linked_rows_stop_at_the_caps(library, out):
         con.commit()
     assert _explorer(out, "table=books&connection=library") == 0
     assert len({n["id"] for n, _, _ in _data(out)["q1"]["data"]}) == 50
+    assert 'query="q1" limit="1000"' in out.read_text()  # the graph opens whole
     assert _explorer(out, "table=authors&connection=library&order=id:asc") == 0
     assert [n["properties"]["name"] for n, _, _ in _data(out)["q1"]["data"]] == ["Ada"] * 20 + ["Ben"]
 

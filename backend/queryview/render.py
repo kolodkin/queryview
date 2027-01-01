@@ -150,7 +150,7 @@ async def _linked(around: Any, config: DriverConfig, database: str | None, ids: 
         if isinstance(r, Err):
             return Section("Linked rows", error=r.message)
         rows += r.rows.data
-    return Section("Linked rows", rows=QueryRows(GRAPH_META, rows))
+    return Section("Linked rows", rows=QueryRows(GRAPH_META, rows), limit=LINKED_ROWS * LINKED_PER_ROW)
 
 
 async def _sections(args: argparse.Namespace, view: View | None) -> list[Section]:

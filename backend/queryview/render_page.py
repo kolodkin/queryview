@@ -28,6 +28,7 @@ class Section(NamedTuple):
     rows: QueryRows | None = None
     note: str | None = None
     error: str | None = None
+    limit: int = 100  # the grid's first page size
 
 
 def page(title: str, sections: list[Section]) -> str:
@@ -68,5 +69,5 @@ def _section(query: str, s: Section) -> str:
     if s.note is not None:
         parts.append(f"<p>{escape(s.note)}</p>")
     if s.rows is not None:
-        parts.append(f'<qv-select-view query="{query}" limit="100" data-qv-file></qv-select-view>')
+        parts.append(f'<qv-select-view query="{query}" limit="{s.limit}" data-qv-file></qv-select-view>')
     return "\n".join(parts)
