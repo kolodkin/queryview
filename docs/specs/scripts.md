@@ -79,8 +79,13 @@ trust the page's, because an agent's `run_script` has no page.
 
 ## A result as a graph
 
-What is drawn is in [scripts.md](../user_guide/scripts.md#rows-as-a-graph). The last
-entry of `/api/db/execute` carries a `graph` when its rows read as one, else `null`:
+What is drawn is in [scripts.md](../user_guide/scripts.md#rows-as-a-graph).
+
+- A run sends no query for the graph: `/api/db/execute` only says, in `row_graph`,
+  whether the connection can be asked for one. <!-- req: scripts, sql graph, asked, run -->
+- `/api/db/script-graph` takes the script that ran and its last result's columns, and
+  answers with the `graph` or the reason there is none.
+  <!-- req: scripts, sql graph, asked, route -->
 
 ```json
 {"nodes": [{"table": "books", "key": [0], "columns": [["id", 0], ["author_id", 1]]},
@@ -97,23 +102,39 @@ entry of `/api/db/execute` carries a `graph` when its rows read as one, else `nu
   `on` match. <!-- req: scripts, sql graph, plan, applied -->
 - A node or relationship has the id the Explorer gives it.
   <!-- req: scripts, sql graph, plan, ids -->
-- An agent's `run_script` reply has no `graph`. <!-- req: scripts, sql graph, agent -->
 
 On Postgres, where the driver does not say which table a column came from:
 
-- The last statement is made a temporary view, without running it again, in a
+- The last statement alone is made a temporary view, without running it again, in a
   transaction that is rolled back. <!-- req: scripts, sql graph, postgres, view -->
 - A statement of the lookup stops after 2 seconds, so another session's lock on a table
-  does not hold the rows back. <!-- req: scripts, sql graph, postgres, bounded -->
-- When the view cannot be made or read, the rows come back without a graph.
+  does not hold it. <!-- req: scripts, sql graph, postgres, bounded -->
+- When the view cannot be made or read, the reason is the database's error.
   <!-- req: scripts, sql graph, postgres, failed -->
 - A connection marked **Read-only** draws its results too.
   <!-- req: scripts, sql graph, postgres, read only -->
-- The keys are the Explorer's [cached ones](./explorer.md#rows-as-a-graph), read again
-  after a script that ran a statement without rows.
-  <!-- req: scripts, sql graph, postgres, catalog -->
+- The keys are read again for each lookup, not taken from the Explorer's
+  [cache](./explorer.md#rows-as-a-graph). <!-- req: scripts, sql graph, postgres, catalog -->
 
 So a standby server, or a user without the `TEMPORARY` right, gets no graph.
+
+The script's connection is given up when the run ends, so the lookup runs on another one,
+where a name can mean another table. It draws nothing when:
+
+- the statement's column names and types are not the result's: the tables changed since
+  the run; <!-- req: scripts, sql graph, unsure, changed -->
+- other statements ran first, and a table or view the last one reads has a namesake in
+  another schema: one of them may have changed the `search_path`, even inside a function;
+  <!-- req: scripts, sql graph, unsure, namesake -->
+- an earlier statement mentions temporary tables, which are gone;
+  <!-- req: scripts, sql graph, unsure, temporary -->
+- an earlier statement opened a transaction that none ended, so its changes are undone.
+  <!-- req: scripts, sql graph, unsure, open transaction -->
+
+**Why not ask during the run:** that costs every run a round trip, an agent's included.
+Two cases are left: a stored function that makes a temporary table named like a real one
+with the same columns, and a namesake with the same columns that takes the name over
+between the run and the lookup.
 
 **Why a view:** Postgres sends each column's table with a result, but asyncpg drops it.
 The view's stored query tree holds the same. `EXPLAIN` names a column only by alias, and

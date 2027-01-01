@@ -290,12 +290,15 @@ export function GraphResult({
 const PAGE_VIEWS = ['table', 'graph', 'both'] as const
 
 // The Explorer's and the Scripts page's result: a page of nodes or relationships
-// opens as a graph beside its table; any other page shows `children`.
+// opens as a graph beside its table; any other page shows `children`, with
+// `missing` where the graph would be when the page may still have one.
 export function GraphPanel({
   rows,
   dimmed = false,
   around,
   graph: given,
+  missing,
+  onView,
   opens = 'both',
   table,
   children,
@@ -305,6 +308,8 @@ export function GraphPanel({
   around?: Around
   // The page's graph when its rows are not graph values (a SQL table's rows).
   graph?: Graph | null
+  missing?: ReactNode
+  onView?: (view: GraphMode) => void
   opens?: GraphMode
   table?: TableSlot
   children: ReactNode
@@ -314,11 +319,18 @@ export function GraphPanel({
   const graph = given ?? found
   const [view, setView] = useState<GraphMode>(opens)
   const [aggregate, setAggregate] = useState(false)
-  if (!graph) return children
+  if (!graph && !missing) return children
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
       <span className="flex items-center gap-2 text-sm">
-        <ViewButtons views={PAGE_VIEWS} view={view} onChange={setView} />
+        <ViewButtons
+          views={PAGE_VIEWS}
+          view={view}
+          onChange={(v) => {
+            setView(v)
+            onView?.(v)
+          }}
+        />
         {around && (
           <Switch
             on={aggregate}
@@ -330,14 +342,25 @@ export function GraphPanel({
           />
         )}
       </span>
-      <GraphResult
-        graph={graph}
-        view={view}
-        dimmed={dimmed}
-        around={around}
-        aggregate={aggregate}
-        table={table}
-      />
+      {graph ? (
+        <GraphResult
+          graph={graph}
+          view={view}
+          dimmed={dimmed}
+          around={around}
+          aggregate={aggregate}
+          table={table}
+        />
+      ) : view === 'both' ? (
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <div className="flex h-96 min-w-[18rem] flex-1 flex-col gap-2">{children}</div>
+          <div className="min-w-[18rem] flex-1">{missing}</div>
+        </div>
+      ) : view === 'graph' ? (
+        missing
+      ) : (
+        children
+      )}
     </div>
   )
 }

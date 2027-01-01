@@ -160,8 +160,8 @@ JSON shape as every other result ([Results & CSV](./query.md#results--csv)).
   1 relationship created`), or `OK`. <!-- req: scripts, neo4j, status -->
 - A last statement whose rows hold nodes or relationships shows them as a graph beside
   its table ([graph.md](./graph.md)). <!-- req: scripts, neo4j, graph -->
-- On Postgres, a last statement's rows show as a graph beside their table when they hold
-  a table's primary key ([Rows as a graph](#rows-as-a-graph)).
+- On Postgres, a last statement's rows open as a table, with **Graph** and **Side by
+  side** to draw them ([Rows as a graph](#rows-as-a-graph)).
   <!-- req: scripts, sql graph, shown -->
 - On GraphQL each statement is a whole document: an operation with the fragments it
   uses. <!-- req: scripts, graphql, document -->
@@ -173,8 +173,8 @@ ended on the server too ([Query timeout](./queryview.md#query-timeout)).
 
 ## Rows as a graph
 
-On Postgres the rows of a script's last statement are drawn as the
-[Explorer](./explorer.md#rows-as-a-graph) draws a table's. A join of books and
+On Postgres, pick **Graph** or **Side by side** to draw the rows of the last statement
+run as the [Explorer](./explorer.md#rows-as-a-graph) draws a table's. A join of books and
 authors gives two nodes and a relationship per row:
 
 ```sql
@@ -188,12 +188,20 @@ FROM books b JOIN authors a ON a.id = b.author_id
   after the constraint. <!-- req: scripts, sql graph, relationship -->
 - **Table** keeps the rows as returned, computed columns included.
   <!-- req: scripts, sql graph, table -->
-- A result without a whole primary key keeps the table alone.
-  <!-- req: scripts, sql graph, table alone -->
+- The graph is looked up when one of those views is first picked, once per result.
+  <!-- req: scripts, sql graph, lookup once -->
+- A new run drops a graph still being looked up for the result before.
+  <!-- req: scripts, sql graph, late -->
+- When nothing can be drawn, such as rows without a whole primary key, the page says why
+  in place of the graph. <!-- req: scripts, sql graph, table alone -->
+- When the statements before may have made a name mean another table than it does after
+  the run, the page says so instead of drawing. <!-- req: scripts, sql graph, unsure -->
 - Columns that come through a subquery or a CTE count as their table's.
   <!-- req: scripts, sql graph, nested -->
 
-An aggregate, a `UNION`, a view and an `INSERT … RETURNING` keep the table alone too.
+An aggregate, a `UNION`, a view and an `INSERT … RETURNING` are not drawn either, nor is
+a script that uses a temporary table or leaves its transaction open. If the page says
+several schemas have a table's name, use **▶ Run** on the last statement alone.
 The tables and key types drawn are the Explorer's. A column merged by `JOIN … USING`
 counts for one of its tables only: to draw both, select `b.author_id, a.author_id`.
 

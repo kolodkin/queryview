@@ -141,7 +141,7 @@ async def run_script(
     if not r["ok"]:
         return {"ok": False, "message": r["message"]}
     results = [
-        {**{k: v for k, v in s.items() if k not in ("meta", "data", "graph")}, **_columns(s["meta"]), "rows": s["data"]}
+        {**{k: v for k, v in s.items() if k not in ("meta", "data")}, **_columns(s["meta"]), "rows": s["data"]}
         for s in r["results"]
     ]
     return {"ok": True, "database": r["database"], "results": results}

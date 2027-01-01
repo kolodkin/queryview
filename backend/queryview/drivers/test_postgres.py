@@ -25,7 +25,6 @@ from queryview.drivers.base import (
 )
 from queryview.drivers.held import connections, owner
 from queryview.drivers.postgres import PgConfig, PostgresDriver, _raw_connect, _raw_connect_bootstrap
-from queryview.mcp_server import run_script
 
 
 def test_run_query_builds_aliased_double_quoted_sql(monkeypatch):
@@ -818,7 +817,7 @@ _TREE = (
 _ORDERS_PLAN = {"nodes": [{"table": "orders", "key": [0], "columns": [("id", 0)]}], "links": []}
 
 
-def _fake_script(monkeypatch, fail=False, left_open=False):
+def _fake_script(monkeypatch, fail=False, twins=None):
     """A fake connection whose SELECTs return ids of `orders`. Returns what was sent on it, in order."""
     sent: list[str] = []
     monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
@@ -832,7 +831,7 @@ def _fake_script(monkeypatch, fail=False, left_open=False):
 
     class _Conn:
         def is_in_transaction(self):
-            return left_open
+            return False
 
         def transaction(self, readonly=False):
             return _Tx()
@@ -851,7 +850,7 @@ def _fake_script(monkeypatch, fail=False, left_open=False):
             if "contype = 'f'" in sql:
                 return []
             if "pg_rewrite" in sql:
-                return [{"tree": _TREE, "columns": '[["70", 1, "orders", "id"]]'}]
+                return [{"tree": _TREE, "columns": '[["70", 1, "orders", "id"]]', "twins": twins}]
             sent.append(sql)
             if fail:
                 raise RuntimeError("permission denied to create temporary tables")
@@ -878,14 +877,27 @@ def _script(sql, read_only=False):
     return asyncio.run(PostgresDriver().execute_script(PgConfig("h", 1, "u", "", read_only=read_only), sql, "shop"))
 
 
+def _graph(sql, read_only=False, columns=(("id", "text"),)):
+    config = PgConfig("h", 1, "u", "", read_only=read_only)
+    return asyncio.run(PostgresDriver().script_graph(config, sql, "shop", [Column(*c) for c in columns]))
+
+
+# req: scripts, sql graph, asked, run
+def test_a_run_sends_no_query_for_the_graph(monkeypatch):
+    sent = _fake_script(monkeypatch)
+    for read_only in (False, True):
+        _script("SELECT id FROM orders", read_only)
+    assert [s for s in sent if not s.startswith("SET LOCAL")] == ["SELECT id FROM orders"] * 2
+
+
 # req: scripts, sql graph, postgres, view
 # req: scripts, sql graph, postgres, bounded
 def test_a_scripts_last_rows_get_a_graph_from_a_view_rolled_back(monkeypatch):
     sent = _fake_script(monkeypatch)
-    first, last = _script("SELECT id FROM orders; SELECT id FROM orders -- all")
-    assert first.graph is None and last.graph == _ORDERS_PLAN
-    assert sent[2:] == [
+    assert _graph("DELETE FROM orders; SELECT id FROM orders -- all") == _ORDERS_PLAN
+    assert sent == [
         "BEGIN READ WRITE; SET LOCAL statement_timeout = 2000",
+        "SELECT id FROM orders -- all",  # prepared, never fetched
         "keys",
         "CREATE TEMP VIEW _qv_sources (c0) AS SELECT id FROM orders -- all",
         "ROLLBACK",
@@ -893,59 +905,76 @@ def test_a_scripts_last_rows_get_a_graph_from_a_view_rolled_back(monkeypatch):
 
 
 # req: scripts, sql graph, postgres, failed
-def test_a_script_keeps_its_rows_when_the_view_is_refused(monkeypatch):
+def test_a_refused_view_gives_the_error_and_rolls_back(monkeypatch):
     sent = _fake_script(monkeypatch, fail=True)
-    (r,) = _script("SELECT id FROM orders")
-    assert r.ok and r.rows is not None and r.rows.data == [[42]] and r.graph is None
+    assert _graph("SELECT id FROM orders") == Err("RuntimeError: permission denied to create temporary tables")
     assert sent[-1] == "ROLLBACK"
 
 
 # req: scripts, sql graph, postgres, read only
-def test_a_read_only_script_gets_a_graph(monkeypatch):
+def test_a_read_only_connection_gets_a_graph(monkeypatch):
     _fake_script(monkeypatch)
-    assert _script("SELECT id FROM orders", read_only=True)[-1].graph == _ORDERS_PLAN
-
-
-def test_a_read_only_script_that_failed_does_not_connect_again(monkeypatch):
-    connects = []
-
-    async def refuse(*a, **kw):
-        connects.append(a)
-        raise TimeoutError
-
-    monkeypatch.setattr("queryview.drivers.postgres._raw_connect", refuse)
-    (r,) = _script("SELECT id FROM orders", read_only=True)
-    assert not r.ok and len(connects) == 1
+    assert _graph("SELECT id FROM orders", read_only=True) == _ORDERS_PLAN
 
 
 # req: scripts, sql graph, postgres, catalog
-def test_a_script_reads_the_kept_keys_until_one_runs_a_statement_without_rows(monkeypatch):
+def test_each_lookup_reads_the_keys(monkeypatch):
     sent = _fake_script(monkeypatch)
-    _script("SELECT id FROM orders")
-    _script("SELECT id FROM orders")
-    assert sent.count("keys") == 1
-    _script("ALTER TABLE orders ADD note text")
-    _script("SELECT id FROM orders")
-    assert sent.count("keys") == 2
-    _script("ALTER TABLE orders DROP note; SELECT id FROM orders")
-    assert sent.count("keys") == 3
-
-
-# req: scripts, sql graph, postgres, catalog
-def test_keys_read_in_a_transaction_the_script_left_open_are_not_kept(monkeypatch):
-    sent = _fake_script(monkeypatch, left_open=True)
-    assert _script("BEGIN; SELECT id FROM orders")[-1].graph == _ORDERS_PLAN
-    _script("SELECT id FROM orders")
+    _graph("SELECT id FROM orders")
+    _graph("SELECT id FROM orders")
     assert sent.count("keys") == 2
 
 
-# req: scripts, sql graph, agent
-def test_an_agents_script_reply_has_no_graph(monkeypatch):
+def _reason(sql, **kw):
+    r = _graph(sql, **kw)
+    assert isinstance(r, Err)
+    return r.message
+
+
+# req: scripts, sql graph, unsure, changed
+def test_columns_other_than_the_results_give_no_graph(monkeypatch):
     _fake_script(monkeypatch)
+    for columns in ([("id", "int4")], [("key", "text")], [("id", "text"), ("note", "text")]):
+        assert "changed since the run" in _reason("SELECT id FROM orders", columns=columns)
 
-    async def target(*_):
-        return SimpleNamespace(driver=PostgresDriver(), config=PgConfig("h", 1, "u", ""), database="shop")
 
-    monkeypatch.setattr("queryview.mcp_server._target", target)
-    out = asyncio.run(run_script("s", "SELECT id FROM orders"))
-    assert out["results"][0]["rows"] == [[42]] and "graph" not in out["results"][0]
+# req: scripts, sql graph, unsure, namesake
+def test_a_namesake_gives_no_graph_when_other_statements_ran_first(monkeypatch):
+    _fake_script(monkeypatch, twins=["orders"])
+    assert "several schemas have orders" in _reason("SELECT set_path(); SELECT id FROM orders")
+    assert _graph("SELECT id FROM orders") == _ORDERS_PLAN  # the login's own search_path, both times
+
+
+# req: scripts, sql graph, unsure, temporary
+@pytest.mark.parametrize(
+    "first",
+    [
+        "CREATE TEMP TABLE orders (id int)",
+        "SELECT 1 AS id INTO temporary orders",
+        'CREATE TABLE "pg_temp".orders (id int)',
+        "DO $$ BEGIN CREATE TEMP TABLE orders (id int); END $$",
+    ],
+)
+def test_temporary_tables_give_no_graph(monkeypatch, first):
+    sent = _fake_script(monkeypatch)
+    assert "temporary tables" in _reason(f"{first}; SELECT id FROM orders")
+    assert sent == []
+
+
+# req: scripts, sql graph, unsure, open transaction
+@pytest.mark.parametrize(
+    "first, left_open",
+    [
+        ("BEGIN", True),
+        ("/* a */ start transaction", True),
+        ("BEGIN; SAVEPOINT a; ROLLBACK TO a", True),
+        ("BEGIN; COMMIT AND CHAIN", True),
+        ("BEGIN; COMMIT", False),
+        ("BEGIN; ROLLBACK", False),
+        ("BEGIN; END; SELECT 'BEGIN'", False),
+    ],
+)
+def test_a_transaction_left_open_gives_no_graph(monkeypatch, first, left_open):
+    _fake_script(monkeypatch)
+    r = _graph(f"{first}; SELECT id FROM orders")
+    assert isinstance(r, Err) and "transaction open" in r.message if left_open else r == _ORDERS_PLAN

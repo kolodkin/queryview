@@ -18,7 +18,7 @@ from queryview.connect import run_sql_at
 from queryview.dashboard_entries import MIXED
 from queryview.dashboard_queries import SKIPPED
 from queryview.drivers import DRIVERS
-from queryview.drivers.base import Column, QueryRows, RowsResult, StatementResult
+from queryview.drivers.base import Column, Err, QueryRows, RowsResult, StatementResult
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.held import owner
 from queryview.drivers.neo4j import to_cell, to_rows
@@ -60,6 +60,7 @@ def test_old_clickhouse_path_is_gone():
         ("POST", "/api/db/execute", {"script": "SELECT 1"}),
         ("POST", "/api/db/around", {"id": "x"}),
         ("POST", "/api/db/linked", {"ids": ["x"]}),
+        ("POST", "/api/db/script-graph", {"script": "SELECT 1", "columns": [{"name": "a", "type": "int4"}]}),
     ],
 )
 def test_gated_routes_without_session_are_409(method, path, body):
@@ -620,6 +621,31 @@ def test_around_needs_an_id_and_a_driver_that_has_it(tmp_path):
         assert r.status_code == 400 and r.json() == {"ok": False, "message": "id required"}
     r = c.post("/api/db/around", json={"id": '["t","1"]'}).json()
     assert r == {"ok": False, "message": "this connection has no row graph"}
+
+
+# req: scripts, sql graph, asked, route
+# req: scripts, sql graph, asked, run
+def test_script_graph_passes_the_script_and_columns_and_a_run_offers_it(monkeypatch, tmp_path):
+    c = _duck_session(tmp_path, "script-graph-duck")
+    body = {"script": "SELECT 1; SELECT 2 AS id", "columns": [{"name": "id", "type": "INTEGER"}]}
+    assert c.post("/api/db/execute", json={"script": "SELECT 1"}).json()["row_graph"] is False
+    r = c.post("/api/db/script-graph", json=body).json()
+    assert r == {"ok": False, "message": "this connection has no row graph"}
+
+    seen, answers = [], [{"nodes": [], "links": []}, Err("nothing to draw")]
+
+    async def script_graph(config, sql, database, columns):
+        seen.append((sql, columns))
+        return answers.pop(0)
+
+    monkeypatch.setattr(DRIVERS["duckdb"], "script_graph", script_graph, raising=False)
+    assert c.post("/api/db/execute", json={"script": "SELECT 1"}).json()["row_graph"] is True
+    assert seen == []
+    assert c.post("/api/db/script-graph", json=body).json() == {"ok": True, "graph": {"nodes": [], "links": []}}
+    assert c.post("/api/db/script-graph", json=body).json() == {"ok": False, "message": "nothing to draw"}
+    assert seen == [(body["script"], [Column("id", "INTEGER")])] * 2
+    for bad in ({}, {"script": "SELECT 1"}, {**body, "columns": []}, {**body, "columns": ["id"]}):
+        assert c.post("/api/db/script-graph", json=bad).status_code == 400
 
 
 # req: explorer, row graph, linked, cap

@@ -11,7 +11,8 @@ for a page of rows at once, which have such a row at all.
 A script's last result as a graph (docs/specs/scripts.md, "A result as a
 graph"): asyncpg does not say which table a column came from, so the statement
 is made a temporary view, never run, and its stored query tree is read
-(pgtree.py)."""
+(pgtree.py). That happens on another connection than the script's, so a name
+the script may have read elsewhere gives no graph."""
 
 from __future__ import annotations
 
@@ -47,6 +48,7 @@ from .base import (
     query_timeout,
     run_read_only_script,
     run_script,
+    split_statements,
     to_csv,
     to_json_value,
     wrap_paginated,
@@ -60,7 +62,6 @@ from .rowgraph import (
     Source,
     cached,
     ends,
-    forget,
     graph_rows,
     key_of,
     node_id,
@@ -242,19 +243,27 @@ async def _catalog(conn: Any, c: PgConfig, database: str | None, fresh: bool = F
 
 _GRAPH_TIMEOUT_MS = 2000
 
-# The view's query tree, and the name of every column of the public tables it reads.
+# The view's query tree, the name of every column of the public tables it reads,
+# and the names it reads that another schema has too.
 _SOURCES_SQL = (
+    "WITH used AS (SELECT DISTINCT d.refobjid AS oid FROM pg_depend d JOIN pg_rewrite r ON d.objid = r.oid "
+    "WHERE d.classid = 'pg_rewrite'::regclass AND d.refclassid = 'pg_class'::regclass "
+    "AND r.ev_class = 'pg_temp._qv_sources'::regclass AND d.refobjid <> r.ev_class) "
     "SELECT r.ev_action::text AS tree, (SELECT json_agg(json_build_array("
     "a.attrelid::text, a.attnum, c.relname, a.attname)) "
     "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
-    "WHERE n.nspname = 'public' AND a.attnum > 0 AND a.attrelid IN (SELECT d.refobjid FROM pg_depend d "
-    "WHERE d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid AND d.refclassid = 'pg_class'::regclass)"
-    ")::text AS columns FROM pg_rewrite r WHERE r.ev_class = 'pg_temp._qv_sources'::regclass"
+    "WHERE n.nspname = 'public' AND a.attnum > 0 AND a.attrelid IN (SELECT oid FROM used))::text AS columns, "
+    "(SELECT array_agg(DISTINCT c.relname::text) FROM used JOIN pg_class c ON c.oid = used.oid "
+    "JOIN pg_class o ON o.relname = c.relname AND o.oid <> c.oid JOIN pg_namespace n ON n.oid = o.relnamespace "
+    # Another session's temporary tables are never what a name means here.
+    "WHERE o.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname NOT LIKE 'pg\\_temp\\_%') AS twins "
+    "FROM pg_rewrite r WHERE r.ev_class = 'pg_temp._qv_sources'::regclass"
 )
 
 
-async def _sources(conn: Any, stmt: str, columns: int) -> list[Source | None]:
-    """The table column each of `stmt`'s result columns is. Leaves a view behind: roll back after."""
+async def _sources(conn: Any, stmt: str, columns: int) -> tuple[list[Source | None], list[str]]:
+    """The table column each of `stmt`'s result columns is, and the names it reads
+    that several schemas have. Leaves a view behind: roll back after."""
     # Named here: a view refuses two columns of one name, which a join often has.
     names = ", ".join(f"c{i}" for i in range(columns))
     # `fetch`, not `execute`: it sends one statement only, whatever `stmt` holds.
@@ -263,42 +272,29 @@ async def _sources(conn: Any, stmt: str, columns: int) -> list[Source | None]:
     named = {(relid, n): (table, column) for relid, n, table, column in json.loads(row["columns"] or "[]")}
     # In a thread: the tree of a long IN list is megabytes.
     found = await asyncio.to_thread(origins, row["tree"], columns)
-    return [Source(o.use, *named[o.relid, o.attnum]) if o and (o.relid, o.attnum) in named else None for o in found]
+    sources = [Source(o.use, *named[o.relid, o.attnum]) if o and (o.relid, o.attnum) in named else None for o in found]
+    return sources, row["twins"] or []
 
 
-def _last_rows(results: list[StatementResult]) -> QueryRows | None:
-    """The last statement's rows, None when it returned none."""
-    rows = results[-1].rows if results else None
-    return rows if rows and rows.data else None
+# Read in the text as written, quotes and comments included: a function body or
+# a quoted "pg_temp" counts, and a false match only costs a graph.
+_TEMPORARY = re.compile(r"\b(temp|temporary|pg_temp\w*)\b", re.IGNORECASE)
+_OPENS = re.compile(r"(BEGIN|START)\b|(COMMIT|END|ABORT|ROLLBACK)\b.*\bCHAIN\b", re.IGNORECASE | re.DOTALL)
+_ENDS = re.compile(r"(COMMIT|END|ABORT|ROLLBACK|PREPARE\s+TRANSACTION)\b(?!.*\bTO\b)", re.IGNORECASE | re.DOTALL)
 
 
-async def _with_graph(
-    conn: Any, c: PgConfig, database: str | None, results: list[StatementResult]
-) -> list[StatementResult]:
-    """`results` with the last one's `graph`, when its rows read as one."""
-    rows = _last_rows(results)
-    if rows is None:
-        return results
-    last = results[-1]
-    left_open = conn.is_in_transaction()  # by the script's own BEGIN
-    try:
-        # A view cannot be made in a read-only transaction. The rows are waiting:
-        # another session's lock on a table must not hold them back.
-        await conn.execute(f"BEGIN READ WRITE; SET LOCAL statement_timeout = {_GRAPH_TIMEOUT_MS}")
-        try:
-            catalog = await _catalog(conn, c, database)
-            if not catalog[0]:
-                return results
-            graph = result_graph(await _sources(conn, last.sql, len(rows.meta)), catalog)
-        finally:
-            if left_open:  # the keys just read may be ones the rollback undoes
-                forget(_at(c, database))
-            await conn.execute("ROLLBACK")
-        return [*results[:-1], last._replace(graph=graph)]
-    except Exception:  # noqa: BLE001
-        # Not a statement a view can hold, a standby, no right to temporary
-        # objects, an unknown tree: the rows are still the answer.
-        return results
+def _gone(before: list[str]) -> str | None:
+    """Why a table the statements `before` the last one made may be gone after the run."""
+    if any(_TEMPORARY.search(s) for s in before):
+        return "the script uses temporary tables, which are gone after the run"
+    left_open = False
+    for s in before:
+        code = mask_sql(s).strip()
+        if _OPENS.match(code):
+            left_open = True
+        elif _ENDS.match(code):
+            left_open = False
+    return "the script left its transaction open, so its changes were undone after the run" if left_open else None
 
 
 @asynccontextmanager
@@ -517,14 +513,7 @@ class PostgresDriver:
 
     async def execute_script(self, config: PgConfig, sql: str, database: str | None) -> list[StatementResult]:
         if config.read_only:
-            results = await run_read_only_script(self, config, sql, database)
-            if _last_rows(results) is None:  # nothing to draw: no second connection
-                return results
-            try:
-                async with _connect(config, database) as conn:
-                    return await _with_graph(conn, config, database, results)
-            except Exception:  # noqa: BLE001
-                return results
+            return await run_read_only_script(self, config, sql, database)
         try:
             async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS, write=True) as conn:
 
@@ -549,10 +538,37 @@ class PostgresDriver:
                         return StatementResult(stmt, False, message=error_message(e))
                     return StatementResult(stmt, True, rows=_to_rows(attrs, records))
 
-                results = await run_script(sql, run_one)
-                if any(r.ok and r.rows is None for r in results):  # one may have changed the keys
-                    forget(_at(config, database))
-                return await _with_graph(conn, config, database, results)
+                return await run_script(sql, run_one)
         except Exception as e:  # noqa: BLE001
             # The connection itself failed: report it against the whole script.
             return [StatementResult(sql, False, message=error_message(e))]
+
+    async def script_graph(
+        self, config: PgConfig, sql: str, database: str | None, columns: list[Column]
+    ) -> dict[str, Any] | Err:
+        """How the last rows of the script `sql`, which has run and returned
+        `columns`, read as a graph; an Err says why they do not."""
+        *before, last = split_statements(sql) or [""]
+        gone = _gone(before)
+        if gone:
+            return Err(gone)
+        try:
+            async with _connect(config, database) as conn:
+                # A view cannot be made in a read-only transaction.
+                await conn.execute(f"BEGIN READ WRITE; SET LOCAL statement_timeout = {_GRAPH_TIMEOUT_MS}")
+                try:
+                    now = (await conn.prepare(last)).get_attributes()
+                    if [(a.name, a.type.name) for a in now] != [(c.name, c.type) for c in columns]:
+                        return Err("the tables changed since the run, run it again")
+                    catalog = await _catalog(conn, config, database, fresh=True)
+                    sources, twins = await _sources(conn, last, len(columns))
+                finally:
+                    await conn.execute("ROLLBACK")
+        except Exception as e:  # noqa: BLE001
+            # Not a statement a view can hold, a standby, no right to temporary
+            # objects, an unknown tree.
+            return Err(error_message(e))
+        # An earlier statement may have changed the search_path, itself or in a function.
+        if before and twins:
+            return Err(f"several schemas have {', '.join(sorted(twins))}, run the last statement on its own")
+        return result_graph(sources, catalog) or Err("no table's whole primary key is in the rows")

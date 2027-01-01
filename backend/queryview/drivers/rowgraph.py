@@ -148,8 +148,3 @@ async def cached(at: tuple[Any, ...], read: Callable[[], Awaitable[Catalog]], fr
     if fresh or at not in catalogs:
         catalogs[at] = await read()
     return catalogs[at]
-
-
-def forget(at: tuple[Any, ...]) -> None:
-    """Read the catalog at `at` again the next time it is needed."""
-    catalogs.pop(at, None)

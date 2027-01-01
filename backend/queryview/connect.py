@@ -35,6 +35,7 @@ from .drivers.base import (
     DEFAULT_QUERY_TIMEOUT_SECONDS,
     MAX_LIST_LIMIT,
     MAX_QUERY_TIMEOUT_SECONDS,
+    Column,
     DatabasesResult,
     Driver,
     DriverConfig,
@@ -1186,11 +1187,28 @@ def rows_reply(database: str | None, r: RowsResult | Err) -> dict[str, Any]:
 
 async def execute_script(sid: str, sql: str) -> dict[str, Any]:
     """Run a script as written on this session's selected database (the Scripts
-    page): `{ok, results}`, one entry per statement run — see docs/specs/scripts.md."""
+    page): `{ok, results, row_graph}`, one entry per statement run, and whether
+    `script_graph` can be asked about them — see docs/specs/scripts.md."""
     s, err = await _gated_session(sid)
     if s is None:
         return err  # type: ignore[return-value]
-    return await execute_script_at(DRIVERS[s.type], s.config, s.database, sql)
+    driver = DRIVERS[s.type]
+    r = await execute_script_at(driver, s.config, s.database, sql)
+    return {**r, "row_graph": hasattr(driver, "script_graph")}
+
+
+async def script_graph(sid: str, sql: str, columns: list[Column]) -> dict[str, Any]:
+    """How the last rows of a script that ran on this session's selected
+    database read as a graph: `{ok, graph}` (docs/specs/scripts.md, "A result
+    as a graph"). Only a driver with a `script_graph` method has one."""
+    s, err = await _gated_session(sid)
+    if s is None:
+        return err  # type: ignore[return-value]
+    ask = getattr(DRIVERS[s.type], "script_graph", None)
+    if ask is None:
+        return {"ok": False, "message": "this connection has no row graph"}
+    r = await ask(s.config, sql, s.database, columns)
+    return {"ok": False, "message": r.message} if isinstance(r, Err) else {"ok": True, "graph": r}
 
 
 async def execute_script_at(driver: Driver, config: DriverConfig, database: str | None, sql: str) -> dict[str, Any]:
@@ -1209,7 +1227,6 @@ async def execute_script_at(driver: Driver, config: DriverConfig, database: str 
                 "status": r.status,
                 "message": r.message,
                 "elapsed_ms": r.elapsed_ms,
-                "graph": r.graph,
             }
             for r in results
         ],

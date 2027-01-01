@@ -18,7 +18,6 @@ const base: StatementResult = {
   message: '',
   elapsed_ms: 0,
   statement: '',
-  graph: null,
 }
 
 // req: scripts, statements, same split

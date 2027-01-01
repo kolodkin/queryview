@@ -1,7 +1,7 @@
 // The Scripts page's plumbing: which statement the cursor is on, where a
 // failed one sits, and the one status line a run leaves.
 
-import type { ColumnMeta, Cell, GraphPlan } from '../core'
+import type { ColumnMeta, Cell } from '../core'
 
 // One statement's outcome from POST /api/db/execute. `meta`/`data` are set for
 // a row-returning statement; otherwise `status` is the driver's word for what
@@ -15,7 +15,6 @@ export type StatementResult = {
   status: string
   message: string
   elapsed_ms: number
-  graph: GraphPlan | null // how a SQL result's rows read as a graph
 }
 
 export type Span = { start: number; end: number } // the trimmed statement's [start, end)

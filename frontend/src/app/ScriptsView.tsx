@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   GraphPanel,
+  Loading,
   planGraph,
   ResultsTable,
   Spinner,
   columnNames,
   columnTypes,
   expandShared,
+  type Graph,
+  type GraphPlan,
   type QueryRows,
 } from '../core'
 import { postJson } from './api'
@@ -38,6 +41,12 @@ import { textareaSizeClass } from './textareaSizes'
 
 // A script the agent pushed (MCP push_script).
 export type ScriptPush = { script: string; run: boolean }
+
+// The run whose results are shown: its text, and whether its rows may have a
+// graph to ask for (docs/specs/scripts.md, "A result as a graph").
+type Ran = { id: number; script: string; rowGraph: boolean }
+
+const NO_KEY = "no table's whole primary key is in the rows"
 
 type ScriptsViewProps = {
   pushed: ScriptPush | null
@@ -72,6 +81,9 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   })
   const [scriptError, setScriptError] = useState<string | null>(null)
   const [results, setResults] = useState<StatementResult[] | null>(null)
+  const [ran, setRan] = useState<Ran | null>(null)
+  const [drawn, setDrawn] = useState<{ ran: Ran; graph: Graph | null; note: string } | null>(null)
+  const asked = useRef<Ran | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false) // the Save in flight, for its label
@@ -249,6 +261,7 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
       if (data.ok) {
         const results = (data.results ?? []) as StatementResult[]
         setResults(results)
+        setRan({ id: ticket, script: text, rowGraph: data.row_graph === true })
         const span = failedSpan(text, start, results, dialect)
         setFailed(span && { script, span })
       } else {
@@ -297,13 +310,26 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
   )
   // Memoized so typing in the textbox doesn't re-render the grid.
   // A Neo4j statement's nodes or relationships show as a graph beside their
-  // table, a SQL one's rows beside the rows as returned.
-  const graph = useMemo(
-    () => (lastRows && last?.graph ? planGraph(lastRows, last.graph) : null),
-    [lastRows, last],
-  )
+  // table; a SQL one's rows show as a table until a view with a graph is picked.
+  const graph = drawn && drawn.ran === ran ? drawn.graph : null
+  const note = drawn && drawn.ran === ran ? drawn.note : null
   const table = useMemo(() => {
-    if (!lastRows) return null
+    if (!lastRows || !ran) return null
+    // Once per run: `asked` also drops an answer that a later run's overtook.
+    async function lookup() {
+      if (!lastRows || !ran || asked.current === ran) return
+      asked.current = ran
+      const answer = { ran, graph: null as Graph | null, note: NO_KEY }
+      try {
+        const body = { script: ran.script, columns: lastRows.meta }
+        const data = await (await postJson('/api/db/script-graph', body)).json()
+        if (data.ok) answer.graph = planGraph(lastRows, data.graph as GraphPlan)
+        else answer.note = (data.message as string) ?? 'request failed'
+      } catch (err) {
+        answer.note = err instanceof Error ? err.message : 'request failed'
+      }
+      if (asked.current === ran) setDrawn(answer)
+    }
     const grid = (
       <ResultsTable
         columns={columnNames(lastRows)}
@@ -314,17 +340,30 @@ function ScriptsView({ pushed, onPushConsumed, remoteId, dialect }: ScriptsViewP
         dimmed={busy}
       />
     )
+    const asks = ran.rowGraph && lastRows.data.length > 0
+    const missing = note ? (
+      <p data-testid="scripts-no-graph" role="status" className="text-sm text-slate-400">
+        No graph: {note}
+      </p>
+    ) : (
+      <Loading label="Looking for a graph…" />
+    )
     return (
       <GraphPanel
+        // A SQL result opens on its table, whatever view the one before was left on.
+        key={asks ? ran.id : 'rows'}
         rows={lastRows}
         dimmed={busy}
         graph={graph}
+        missing={asks ? missing : undefined}
+        onView={asks ? (v) => v !== 'table' && void lookup() : undefined}
+        opens={asks ? 'table' : 'both'}
         table={graph ? () => grid : undefined}
       >
         {grid}
       </GraphPanel>
     )
-  }, [lastRows, graph, busy])
+  }, [lastRows, ran, graph, note, busy])
   const mark = failed && failed.script === sql && rows > 0 ? failed.span : null
 
   return (

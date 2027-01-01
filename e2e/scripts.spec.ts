@@ -605,9 +605,11 @@ async function runScript(page: Page, script: string): Promise<void> {
 // req: scripts, sql graph, table
 // req: scripts, sql graph, table alone
 // req: scripts, sql graph, nested
+// req: scripts, sql graph, lookup once
+// req: scripts, sql graph, late
 // req: graph, zoom, fit, legend
 // req: graph, legend, width
-test("a Postgres join shows as a graph beside its rows", async ({ page, seeds, shot }) => {
+test("a Postgres join is drawn as a graph when a view with one is picked", async ({ page, seeds, shot }) => {
   const db = await seeds.pgDb();
   const [staff, books] = [`qv_staff_of_every_branch_and_every_warehouse_${uid()}`, `qv_books_${uid()}`];
   await dbExec(
@@ -622,18 +624,34 @@ test("a Postgres join shows as a graph beside its rows", async ({ page, seeds, s
     await connect(page, caseById("postgres"), db);
     await page.getByTestId("nav-scripts").click();
     const [graph, output] = [page.getByTestId("qv-graph"), page.getByTestId("scripts-output")];
+    const [both, table] = [page.getByTestId("qv-view-both"), page.getByTestId("qv-view-table")];
+    let lookups = 0;
+    page.on("request", (r) => void (lookups += Number(r.url().endsWith("/api/db/script-graph"))));
 
     // Both columns named id, a computed one, and Orphan without an author.
     await runScript(
       page,
       `SELECT b.id, b.title, b.author_id, a.id, a.name, upper(a.name) AS loud FROM ${books} b LEFT JOIN ${staff} a ON a.id = b.author_id ORDER BY b.id`,
     );
-    await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+    await expect(table).toHaveAttribute("aria-pressed", "true");
+    await expect(output.locator("tbody tr")).toHaveCount(3);
+    await expect(graph).toHaveCount(0);
+    expect(lookups).toBe(0);
+    await both.click();
     await expect(graph).toHaveAttribute("data-nodes", "4");
     await expect(graph).toHaveAttribute("data-edges", "2");
     await expect(output.locator("tbody tr")).toHaveCount(3);
     await expect(output).toContainText("BEN");
     await shot("postgres script: a join beside its graph");
+
+    // Changing views asks nothing more.
+    await table.click();
+    await expect(graph).toHaveCount(0);
+    await page.getByTestId("qv-view-graph").click();
+    await expect(graph).toHaveAttribute("data-nodes", "4");
+    await expect(output).toHaveCount(0);
+    await both.click();
+    expect(lookups).toBe(1);
 
     await expect(graph).toHaveAttribute("data-positions", /./);
     const at = JSON.parse((await graph.getAttribute("data-positions"))!);
@@ -664,15 +682,78 @@ test("a Postgres join shows as a graph beside its rows", async ({ page, seeds, s
 
     // A self-join through a CTE keeps its two sides apart.
     await runScript(page, `WITH s AS (SELECT * FROM ${staff}) SELECT e.*, b.id, b.name FROM s e JOIN s b ON b.id = e.boss_id`);
+    await expect(table).toHaveAttribute("aria-pressed", "true");
+    await both.click();
     await expect(graph).toHaveAttribute("data-nodes", "2");
     await expect(graph).toHaveAttribute("data-edges", "1");
 
     await runScript(page, `SELECT author_id, count(*) AS n FROM ${books} GROUP BY author_id`);
     await expect(output).toContainText("author_id");
+    await both.click();
+    await expect(page.getByTestId("scripts-no-graph")).toContainText("No graph: no table's whole primary key");
+    await expect(output).toContainText("author_id");
     await expect(graph).toHaveCount(0);
-    await expect(page.getByTestId("qv-view-both")).toHaveCount(0);
+    await shot("postgres script: no graph to draw");
+
+    // The first result's answer arrives after the second's.
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await page.route("**/api/db/script-graph", async (route) => {
+      if (route.request().postData()!.includes(staff)) await held;
+      await route.continue();
+    });
+    await runScript(page, `SELECT id, name FROM ${staff}`);
+    await expect(output).toContainText("Ada");
+    await both.click();
+    await expect(page.getByText("Looking for a graph…")).toBeVisible();
+    await runScript(page, `SELECT id, title FROM ${books}`);
+    await expect(output).toContainText("Tides");
+    await both.click();
+    await expect(graph).toHaveAttribute("data-nodes", "3");
+    const late = page.waitForResponse((r) => r.url().endsWith("/api/db/script-graph"));
+    release();
+    await late;
+    await expect(graph).toHaveAttribute("data-nodes", "3");
   } finally {
     await dbExec("postgres", db, `DROP TABLE IF EXISTS ${books}, ${staff}`);
+  }
+});
+
+// req: scripts, sql graph, unsure
+test("a Postgres script that may have read another schema's table draws no graph", async ({ page, seeds, shot }) => {
+  const db = await seeds.pgDb();
+  const [table, schema] = [`qv_twin_${uid()}`, `qv_other_${uid()}`];
+  const columns = "(id int PRIMARY KEY, name text)";
+  await dbExec("postgres", db, `CREATE TABLE ${table} ${columns}`, `INSERT INTO ${table} VALUES (1, 'ours')`);
+  try {
+    await connect(page, caseById("postgres"), db);
+    await page.getByTestId("nav-scripts").click();
+    const [graph, output] = [page.getByTestId("qv-graph"), page.getByTestId("scripts-output")];
+    const [both, none] = [page.getByTestId("qv-view-both"), page.getByTestId("scripts-no-graph")];
+
+    // Statements that leave the name one meaning do not matter.
+    await runScript(page, `UPDATE ${table} SET name = 'still ours'; SELECT * FROM ${table}`);
+    await expect(output).toContainText("still ours");
+    await both.click();
+    await expect(graph).toHaveAttribute("data-nodes", "1");
+
+    await runScript(
+      page,
+      `CREATE SCHEMA ${schema}; CREATE TABLE ${schema}.${table} ${columns}; INSERT INTO ${schema}.${table} VALUES (7, 'theirs'); SET search_path = ${schema}; SELECT * FROM ${table}`,
+    );
+    await expect(output).toContainText("theirs");
+    await both.click();
+    await expect(none).toContainText(`several schemas have ${table}`);
+    await expect(graph).toHaveCount(0);
+    await shot("postgres script: a name several schemas have");
+
+    // On its own it reads the login's own schema, as the lookup does.
+    await runScript(page, `SELECT * FROM ${table}`);
+    await expect(output).toContainText("still ours");
+    await both.click();
+    await expect(graph).toHaveAttribute("data-nodes", "1");
+  } finally {
+    await dbExec("postgres", db, `DROP SCHEMA IF EXISTS ${schema} CASCADE`, `DROP TABLE IF EXISTS ${table}`);
   }
 });
 

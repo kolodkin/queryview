@@ -54,6 +54,7 @@ from .connect import (
     run_query,
     save_session_connection,
     saved_config,
+    script_graph,
     select_database,
     session_settings,
     unlock_connection,
@@ -77,7 +78,7 @@ from .dashboard_queries import (
 )
 from .dashboards import DASHBOARD, get_dashboard, list_dashboards
 from .drivers import DRIVERS
-from .drivers.base import Err, close_client, page_cursor
+from .drivers.base import Column, Err, close_client, page_cursor
 from .drivers.held import connections
 from .errors import StatusError
 from .mcp_server import mcp
@@ -565,6 +566,23 @@ async def db_execute(request: Request):
     if not r["ok"]:
         return _gate_error(r, ("no-session", "no-database"))
     return share_part(r, "results")
+
+
+# How the last rows of a script that ran read as a graph; runs nothing of it.
+@router.post("/api/db/script-graph")
+async def db_script_graph(request: Request):
+    body = await _read_json(request)
+    b = body if isinstance(body, dict) else {}
+    sql, raw = _clean_str(b.get("script")), b.get("columns")
+    named = isinstance(raw, list) and all(
+        isinstance(c, dict) and isinstance(c.get("name"), str) and isinstance(c.get("type"), str) for c in raw
+    )
+    if not sql or not raw or not named:
+        return JSONResponse({"ok": False, "message": "script and columns required"}, status_code=400)
+    r = await script_graph(request.state.sid, sql, [Column(c["name"], c["type"]) for c in raw])
+    if not r["ok"]:
+        return _gate_error(r, ("no-session", "no-database"))
+    return r
 
 
 # Tables of this session's selected database (the Explorer page's sidebar).
