@@ -189,8 +189,6 @@ export function GraphResult({
     },
     [graph, explore, aggregate],
   )
-  // A click in the graph travels: the node's neighbours come in, and the
-  // table moves to its first label.
   const pickDrawn = useCallback(
     (id: string | null) => {
       setPicked(id ? { graph, id } : null)
@@ -198,6 +196,8 @@ export function GraphResult({
         if (id && isNode(around.graph, id)) around.onExplore(id, aggregate)
         return
       }
+      // A click in the graph travels: the node's neighbours come in, and the
+      // table moves to its first label.
       const node = id ? graph.nodes.find((n) => n.id === id && !n.stub) : undefined
       if (!node) return
       setExpanded({ graph, ids: new Set([...clicked, node.id]) })
