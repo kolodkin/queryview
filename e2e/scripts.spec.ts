@@ -605,9 +605,10 @@ async function runScript(page: Page, script: string): Promise<void> {
 // req: scripts, sql graph, table
 // req: scripts, sql graph, table alone
 // req: graph, zoom, fit, legend
+// req: graph, legend, width
 test("a Postgres join shows as a graph beside its rows", async ({ page, seeds, shot }) => {
   const db = await seeds.pgDb();
-  const [staff, books] = [`qv_staff_${uid()}`, `qv_books_${uid()}`];
+  const [staff, books] = [`qv_staff_of_every_branch_and_every_warehouse_${uid()}`, `qv_books_${uid()}`];
   await dbExec(
     "postgres",
     db,
@@ -641,6 +642,13 @@ test("a Postgres join shows as a graph beside its rows", async ({ page, seeds, s
     await expect(details).toContainText("Tides");
     await graph.click({ position: at[`["wrote",["${books}","10"],["${staff}","2"]]`] });
     await expect(details).toContainText("wrote");
+
+    // The long table name is cut in the legend, whole on hover.
+    const name = page.getByTestId("qv-graph-legend").getByTitle(staff);
+    await expect(name).toHaveText(staff);
+    expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const [wide, narrow] = [(await graph.boundingBox())!.width, (await page.getByTestId("qv-graph-legend").boundingBox())!.width];
+    expect(narrow).toBeLessThanOrEqual(wide * 0.4 + 1);
 
     // No node is under the legend, as drawn and again after Fit.
     const clear = async () => {

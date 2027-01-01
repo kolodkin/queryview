@@ -90,6 +90,9 @@ Past eight labels the colors repeat; a node with no label is grey.
 setting lasts between **Table**, **Graph** and **Side by side**.
 <!-- req: graph, legend, toggle -->
 
+The legend takes at most 40% of the graph's width: a longer name is cut with `…`, and
+hovering it shows the whole name. <!-- req: graph, legend, width -->
+
 ## Zoom and fit
 
 - **Fit**, at the graph's top right, brings the whole drawing back into view, never
