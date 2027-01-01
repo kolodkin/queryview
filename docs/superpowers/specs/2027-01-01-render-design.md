@@ -8,28 +8,33 @@ self-contained HTML page that looks like QueryView, and the agent publishes it
 
 ```
 uvx queryview render --script "select ..." --connection sales [--database db] --out result.html
-uvx queryview render --explorer books      --connection sales [--database db] --out books.html
+uvx queryview render --explorer "table=books&connection=sales&where=price > 10&order=price:desc&field=title&field=price" --out books.html
 ```
 
-`--script` is approved. `--explorer` was asked for afterwards and is **a proposal**:
-it is the plan's last task, so it can be dropped without touching the rest.
+`--explorer` was added after `--script` was approved, and is the plan's last feature
+task, so it can be dropped without touching the rest.
 
 ## Behavior
 
-- **Arguments:** exactly one of `--script` and `--explorer`; `--connection` and
-  `--out` are required, `--database` is optional.
+- **Arguments:** exactly one of `--script` and `--explorer`, and `--out`. `--connection` is
+  required unless the `--explorer` string names one; `--database` is optional.
+- **The `--explorer` string** is what the Explorer's own URL holds after `?`, or that whole
+  URL pasted: `table`, `connection`, `db`, `where`, `order` (`column:asc` or `column:desc`,
+  repeatable) and `field` (repeatable). `--connection` and `--database` win over it. Other
+  keys are ignored.
 - **Connection:** a saved one or a `QV_CONNECTION_` one, by name, on `--database`, else
   the one a hook would use. A locked connection is refused.
 - **`--script`:** each statement is a heading with its text, then its grid, its status or
   its error. Neo4j nodes and relationships open on **Graph**.
-- **`--explorer`:** the table's first rows as a grid. On Postgres, MySQL and SQLite, when a
-  foreign key links the table, **Linked rows** follows: the first 50 rows with up to 20
-  linked rows each, as a graph. Clicking a node does not fetch more.
+- **`--explorer`:** the table's first rows as a grid, filtered and sorted by the database
+  and holding only the `field` columns, if any. On Postgres, MySQL and SQLite, when a
+  foreign key links the table, **Linked rows** follows: the first 50 of those rows, with
+  all their columns and up to 20 linked rows each, as a graph. Clicking a node does not fetch more.
 - **Read-only:** every statement runs read-only; there is no flag to allow writes.
 - **Rows:** at most 1,000 per statement or table, with a note when there were more.
   Paging, sorting and **Download CSV** work on the rows in the file.
 - **Failures:** the script stops at its first failed statement, the file is still written,
-  and the exit code is 1. A bad connection or table, or a path that cannot be written, is a one-line
+  and the exit code is 1. A bad connection, table, `field` or `order`, or a path that cannot be written, is a one-line
   message and exit code 1, with no file written. A usage error exits with 2.
 - **`--out`** is overwritten, so an agent can render again.
 - **Ending:** the command prints the path, the size, and that the file holds query results
@@ -48,6 +53,9 @@ it is the plan's last task, so it can be dropped without touching the rest.
   are the app's own. Cost: about 780 KB a file, and the page runs script.
 - **Static HTML and SVG from Python.** Small and script-free, but a second grid and a second
   graph layout to keep in step with the app.
+- **Separate `--where`, `--order-by` and `--fields` flags** for `--explorer`. Easier to type,
+  but a second spelling of what the Explorer's URL already says. The URL form lets a person
+  paste the page they are looking at.
 - **A headless browser in the server** (`docs/future.md`, "Snapshots for agents"). Exact, but
   needs a browser engine wherever QueryView runs. It stays the idea for dashboards.
 
@@ -69,8 +77,8 @@ in its sandbox), and sorting.
 ## Non-goals
 
 Publishing the file, rendering dashboards, writes, and SQL script results as a graph. The last
-is designed in its own session; `render` needs a follow-up to show it if the graph is
-built in the page rather than in the rows.
+is built on its own branch. It sends a plan beside the rows, which the page turns into a
+graph, so `render` needs a follow-up that does the same once both are on `main`.
 
 ## Risk
 
