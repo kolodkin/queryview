@@ -3,7 +3,7 @@
 // `seeds.graph()` creates: tests only read it, and one that writes uses a label
 // of its own.
 import { readFileSync } from "node:fs";
-import type { FrameLocator, Page, Route } from "@playwright/test";
+import type { FrameLocator, Page, Request, Route } from "@playwright/test";
 import {
   NEO_HOST,
   NEO_PASSWORD,
@@ -163,10 +163,19 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await page.getByTestId("qv-graph-fit").click();
   await expect.poll(zoom).toBeCloseTo(placed, 2);
 
-  // With the switch off, clicking Ben draws his in place of Ada's: Chloe comes, Ada's WORKS_AT goes.
+  // With the switch off, clicking Ada, whom the drawing is of, fetches nothing.
   const aggregate = page.getByTestId("qv-aggregate");
   await expect(aggregate).toHaveText("Aggregate view");
   await expect(aggregate).toHaveAttribute("aria-checked", "false");
+  let asks = 0;
+  const count = (r: Request) => void (r.postData()?.includes("elementId") && asks++);
+  page.on("request", count);
+  await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(asks).toBe(0);
+  page.off("request", count);
+
+  // Clicking Ben draws his in place of Ada's: Chloe comes, Ada's WORKS_AT goes.
   await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ben'}) RETURN elementId(p)");
   await expect(graph).toHaveAttribute("data-nodes", "4");
   await expect(graph).toHaveAttribute("data-edges", "3");
