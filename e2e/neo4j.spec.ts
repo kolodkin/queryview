@@ -191,7 +191,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await expect(page.getByTestId("qv-graph-busy")).toHaveCount(0);
   await shot("neo4j explorer: walked out from Ada");
 
-  // The views still switch. In the table alone the switch is off limits, and a pick replaces.
+  // The views still switch. In the table alone the switch is off limits, and a pick still adds.
   await page.getByTestId("qv-view-table").click();
   await expect(graph).toHaveCount(0);
   await expect(nodes.locator("tbody tr")).toHaveCount(3);
@@ -199,7 +199,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await nodes.locator("tbody tr", { hasText: "Ada" }).click();
   await page.getByTestId("qv-view-both").click();
   await expect(aggregate).toBeEnabled();
-  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await expect(graph).toHaveAttribute("data-nodes", "5");
 
   // Another label clears it.
   await tableRow(page, "QvCompany").click();
@@ -268,7 +268,8 @@ test("picks on one label page add up, keep the cap note, and show a failed fetch
   await expect(graph).toHaveAttribute("data-edges", "301");
   await expect(note).toContainText("there may be more");
 
-  // A failed fetch shows its error; the table stays.
+  // A failed fetch shows its error; the table stays, and the drawing too, though the pick would replace it.
+  await page.getByTestId("qv-aggregate").click();
   await page.route("**/api/db/query", async (route) => {
     if (route.request().postData()?.includes("elementId")) await route.fulfill({ json: { ok: false, message: "Neo4j is away" } });
     else await route.continue();
@@ -277,6 +278,8 @@ test("picks on one label page add up, keep the cap note, and show a failed fetch
   await spokes.nth(0).click();
   await expect(page.getByTestId("qv-around-error")).toContainText("Neo4j is away");
   await expect(rows.filter({ hasText: "Hub" })).toBeVisible();
+  await expect(graph).toHaveAttribute("data-edges", "301");
+  await page.getByTestId("qv-aggregate").click();
   await page.unroute("**/api/db/query");
 
   // The next fetch clears the error; the cap note stays, the Hub's drawing is still cut.

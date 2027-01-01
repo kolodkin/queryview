@@ -38,7 +38,8 @@ version, anything else the patch version.
   grayed out and not clickable, under a centered spinner.
 - Explorer graph: the **Aggregate** switch is now **Aggregate view**, and decides
   clicks on a drawn node as it does row picks: on adds to the drawing, off
-  replaces it. It is grayed out in the **Table** view.
+  replaces it. It is grayed out in the **Table** view, where picks follow it as
+  it was left.
 - Graph: scrolling zooms only after you click the graph; until then it scrolls
   the page. See [graph.md](./docs/user_guide/graph.md#graph-results).
 - Graph: a mouse wheel and a trackpad zoom at the same speed, about 15% a mouse

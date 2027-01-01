@@ -155,11 +155,12 @@ graph starts empty and is drawn around the nodes you pick:
   another row adds its relationships instead of replacing the drawing.
   <!-- req: graph, neighbourhood, aggregate -->
 - In the **Table** view **Aggregate view** is grayed out and cannot be switched; a
-  pick there replaces the drawing. <!-- req: graph, neighbourhood, aggregate, table -->
+  pick there follows it as it was left. <!-- req: graph, neighbourhood, aggregate, table -->
 - A pick fetches up to 300 relationships, and with 300 the note says there may be more.
   <!-- req: graph, neighbourhood, cap -->
 - The drawing clears when another label opens. <!-- req: graph, neighbourhood, clear -->
-- A fetch that fails shows its error under the graph; the table stays usable.
+- A fetch that fails shows its error under the graph; the table stays usable and
+  the drawing stays.
   <!-- req: graph, neighbourhood, failed -->
 
 The drawing itself has no cap: past 300 nodes they are set out in rows. A new

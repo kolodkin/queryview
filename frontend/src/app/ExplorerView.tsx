@@ -115,7 +115,10 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
     async (id: string, add: boolean) => {
       const of = page
       if (!of) return
-      if (asked.current.of !== of || !add) asked.current = { of, ids: new Set() }
+      const was = asked.current
+      // The node the drawing is already of: nothing to replace it with.
+      if (!add && was.of === of && was.ids.size === 1 && was.ids.has(id)) return
+      if (was.of !== of || !add) asked.current = { of, ids: new Set() }
       const mine = asked.current
       if (mine.ids.has(id)) return
       mine.ids.add(id)
@@ -126,7 +129,9 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
         setFetched((prev) => f(add && prev && prev.of === of ? prev : empty))
       const fail = (message: string) => {
         mine.ids.delete(id)
-        land((p) => ({ ...p, error: message }))
+        // A failed replace keeps what is drawn.
+        if (latest.current === of && mine === asked.current)
+          setFetched((prev) => ({ ...(prev && prev.of === of ? prev : empty), error: message }))
       }
       wait(mine, 1)
       try {
