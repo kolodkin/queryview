@@ -41,6 +41,12 @@ same nodes and relationships as a graph, as a table, or as both side by side:
 - A relationship whose end is not in the page gets a small grey node there.
   <!-- req: graph, view, stand-in -->
 - Drag a node to move it. <!-- req: graph, view, move -->
+- When a click or a pick changes a drawing of up to 300 nodes, the nodes that remain
+  stay where they are. <!-- req: graph, view, stay -->
+- The drawing never blanks while it changes, and it glides when it must zoom out to show
+  what came in. <!-- req: graph, view, steady -->
+- **Rearrange**, beside **Fit**, lays out every drawn node afresh and fits the drawing
+  into view. <!-- req: graph, view, rearrange -->
 - Drag the background to pan the graph. <!-- req: graph, view, pan -->
 - Click the graph, then scroll over it to zoom (see [Zoom and fit](#zoom-and-fit)).
   <!-- req: graph, view, scroll -->
@@ -95,8 +101,8 @@ shown whole on hover. <!-- req: graph, legend, width -->
 
 - **Fit**, at the graph's top right, brings the whole drawing back into view, never
   larger than its natural size. <!-- req: graph, zoom, fit -->
-- A graph just drawn or fitted keeps its nodes clear of **Fit** and the legend.
-  <!-- req: graph, zoom, fit, legend -->
+- Opening a graph, **Fit** and **Rearrange** keep nodes clear of the buttons and the
+  legend. <!-- req: graph, zoom, fit, clear -->
 - Scrolling zooms by the distance scrolled, about 15% a mouse notch, the same on a
   trackpad. <!-- req: graph, zoom, speed -->
 
@@ -161,6 +167,8 @@ graph starts empty and is drawn around the nodes you pick:
   <!-- req: graph, neighbourhood, aggregate -->
 - In the **Table** view **Aggregate view** is grayed out and cannot be switched; a
   pick there follows it as it was left. <!-- req: graph, neighbourhood, aggregate, table -->
+- A label keeps its color for as long as its page is open, whatever is drawn.
+  <!-- req: graph, neighbourhood, color -->
 - A pick fetches up to 300 relationships, and with 300 the note says there may be more.
   <!-- req: graph, neighbourhood, cap -->
 - The drawing clears when another label opens. <!-- req: graph, neighbourhood, clear -->

@@ -17,6 +17,8 @@ version, anything else the patch version.
   older QueryView leaves such a param out, so upgrade every install that reads
   the repo first. See
   [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#a-selector-that-searches).
+- Graph: a **Rearrange** button beside **Fit** lays out every drawn node afresh.
+  See [graph.md](./docs/user_guide/graph.md#graph-results).
 - Graph: a **Legend** switch above the legend, on by default, hides and shows
   it. See [graph.md](./docs/user_guide/graph.md#graph-results).
 - The agent can add and query a DuckDB folder inside `AGENT_FILE_PATHS`, for
@@ -34,9 +36,8 @@ version, anything else the patch version.
 - **Breaking:** a graph node or relationship that repeats in a REST reply is
   sent once, so a page of paths costs about its distinct nodes. See
   [specs/neo4j.md](./docs/specs/neo4j.md#on-the-wire).
-- Graph: a graph just drawn, or brought back with **Fit**, no longer has nodes
-  under the legend, and a long name no longer widens the legend past 40% of the
-  graph.
+- Graph: a long name no longer widens the legend past 40% of the graph; it is cut,
+  and shown whole on hover.
 - Explorer: while rows or a picked node's graph reload, what is on screen is
   grayed out and not clickable, under a centered spinner.
 - Explorer graph: the **Aggregate** switch is now **Aggregate view**, and decides
@@ -51,6 +52,11 @@ version, anything else the patch version.
 
 ### Fixed
 
+- Graph: a node no longer opens under the legend, where it could not be clicked.
+- Graph: the drawing no longer blanks and jumps for a moment at every click.
+- Graph: a click or a pick leaves the nodes that remain where they are, and in the
+  Explorer a label keeps its color as other labels come in. See
+  [graph.md](./docs/user_guide/graph.md#a-nodes-neighbourhood).
 - A read-only DuckDB folder connection, and `run_query`, no longer write a file
   through `EXPLAIN ANALYZE COPY ... TO`, nor does listing a query's fields through a
   statement after the query.
