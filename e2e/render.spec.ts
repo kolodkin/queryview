@@ -119,3 +119,25 @@ test("a rendered Cypher result is a graph beside its table", async ({ page, seed
   await expect(page.locator("canvas").first()).toBeVisible();
   expect(faults).toEqual([]);
 });
+
+// req: render, explorer, rows
+// req: render, explorer, linked
+test("a rendered Explorer page shows a table and its linked rows", async ({ page }, info) => {
+  const c = await sqlite(
+    info,
+    "create table authors (id integer primary key, name text)",
+    "create table books (id integer primary key, title text, author_id integer references authors(id))",
+    "insert into authors values (1, 'Ada'), (2, 'Ben')",
+    "insert into books values (1, 'Maps', 1), (2, 'Tides', 1), (3, 'Bread', 2)",
+  );
+  const url = "/explorer?table=books&where=id > 1&order=id:desc&field=title";
+  const faults = await open(page, await render(info, c, "--explorer", `http://localhost:8312${url}`));
+  await expect(page.getByRole("heading")).toHaveText(["books", "Linked rows"]);
+  const [grid, linked] = [page.locator("qv-select-view").nth(0), page.locator("qv-select-view").nth(1)];
+  await expect(grid.getByTestId("qv-results").locator("tbody td:first-child")).toHaveText(["Bread", "Tides"]);
+  await linked.getByTestId("qv-view-both").click();
+  await expect(linked.getByTestId("qv-nodes")).toContainText("Ada");
+  await expect(linked.getByTestId("qv-edges")).toContainText("books_author_id_fkey");
+  await expect(linked.getByTestId("qv-nodes")).not.toContainText("Maps");
+  expect(faults).toEqual([]);
+});

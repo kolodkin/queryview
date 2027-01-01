@@ -23,6 +23,27 @@ reads the [environment connections](./connect.md#environment-connections).
 - The command ends by naming the file and saying that it holds query results in plain
   text. <!-- req: render, out, report -->
 
+## An Explorer page
+
+- The text is a whole URL or its query string; keys the command does not know are
+  ignored. <!-- req: render, explorer, url -->
+- `--connection` and `--database` win over the text's `connection` and `db`.
+  <!-- req: render, explorer, url, options -->
+- No `table` or connection, an `order` without a direction, a `field` or `table` that does
+  not exist, or a `where` on GraphQL is a one-line message, exit code 1 and no file.
+  <!-- req: render, explorer, url, refused -->
+- The condition joins the browse query as in the Explorer, and runs read-only.
+  <!-- req: render, explorer, where -->
+- A table the table list gives no `key` gets the grid alone.
+  <!-- req: render, explorer, key -->
+- **Linked rows** is the rows of [`around`](./explorer.md#rows-as-a-graph) for each row, put
+  together, so the widget draws them as it does a Neo4j result.
+  <!-- req: render, explorer, linked, rows -->
+- A GraphQL field gives its first 100 rows, since an API may refuse a larger page.
+  <!-- req: render, explorer, graphql -->
+- A query the database refuses is shown in the page, and the command exits with 1.
+  <!-- req: render, explorer, failed -->
+
 ## The page
 
 The file holds, in this order, the rows as JSON, `render_host.js`, a section per

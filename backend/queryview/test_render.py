@@ -174,3 +174,137 @@ def test_a_script_without_a_statement_is_a_usage_error(sql, out):
     with pytest.raises(SystemExit) as e:
         _script(out, sql)
     assert e.value.code == 2 and not out.exists()
+
+
+@pytest.fixture
+def library(tmp_path, monkeypatch) -> Path:
+    """`books` and the `authors` a foreign key links them to, on connection `library`."""
+    path = tmp_path / "library.sqlite"
+    with closing(sqlite3.connect(path)) as con:
+        con.executescript("""
+            create table authors(id integer primary key, name text);
+            create table books(id integer primary key, title text, author_id integer references authors(id));
+            create table notes(id integer primary key, body text);
+            insert into authors values (1, 'Ada'), (2, 'Ben');
+            insert into books values (1, 'Maps', 1), (2, 'Tides', 1), (3, 'Bread', 2), (4, 'Salt', null);
+            insert into notes values (1, 'x');
+        """)
+    _env(monkeypatch, 1, NAME="library", TYPE="sqlite", PATH=str(path))
+    return path
+
+
+def _explorer(out: Path, view: str, *options: str) -> int:
+    return render.main(["--explorer", view, "--out", str(out), *options])
+
+
+# req: render, explorer, url
+def test_an_explorer_url_gives_rows_sorted_filtered_and_cut(library, out):
+    view = "table=books&connection=library&where=id > 1&order=id:desc&field=title"
+    for text in (view, "http://localhost:8312/explorer?session=s1&" + view.replace(" ", "+").replace(">", "%3E")):
+        assert _explorer(out, text) == 0
+        grid = _data(out)["q0"]
+        assert ([c["name"] for c in grid["meta"]], grid["data"]) == (["title"], [["Salt"], ["Bread"], ["Tides"]])
+
+
+# req: render, explorer, linked, rows
+def test_linked_rows_follow_the_same_rows(library, out):
+    assert _explorer(out, "table=books&connection=library&where=id > 1&order=id:desc&field=title") == 0
+    linked = _data(out)["q1"]
+    assert [c["type"] for c in linked["meta"]] == ["Node", "Relationship", "Node"]
+    ends = [(n["properties"]["title"], m and m["properties"]["name"]) for n, _, m in linked["data"]]
+    assert ends == [("Salt", None), ("Bread", "Ben"), ("Tides", "Ada")]
+
+
+# req: render, explorer, linked, rows
+def test_linked_rows_stop_at_the_caps(library, out):
+    with closing(sqlite3.connect(library)) as con:
+        con.executemany("insert into books values (?, 'more', 1)", [(i,) for i in range(5, 100)])
+        con.commit()
+    assert _explorer(out, "table=books&connection=library") == 0
+    assert len({n["id"] for n, _, _ in _data(out)["q1"]["data"]}) == 50
+    assert _explorer(out, "table=authors&connection=library&order=id:asc") == 0
+    assert [n["properties"]["name"] for n, _, _ in _data(out)["q1"]["data"]] == ["Ada"] * 20 + ["Ben"]
+
+
+# req: render, explorer, key
+def test_a_table_without_links_is_a_grid_alone(library, out):
+    assert _explorer(out, "table=notes&connection=library") == 0
+    assert list(_data(out)) == ["q0"]
+
+
+# req: render, explorer, rows
+def test_a_big_table_is_cut_with_a_note(out):
+    assert _explorer(out, "table=items&connection=shop") == 0
+    assert len(_data(out)["q0"]["data"]) == 1000 and "First 1,000 rows" in out.read_text()
+
+
+# req: render, explorer, url, options
+def test_options_win_over_the_url(library, out):
+    assert _explorer(out, "table=notes&connection=shop&db=x", "--connection", "library", "--database", "main") == 0
+    assert _data(out)["q0"]["data"] == [[1, "x"]]
+
+
+# req: render, explorer, url, refused
+@pytest.mark.parametrize(
+    ("view", "message"),
+    [
+        ("connection=library", "table"),
+        ("table=books", "connection"),
+        ("table=nope&connection=library", 'no table "nope"'),
+        ("table=books&connection=library&order=id", "order=id"),
+        ("table=books&connection=library&field=nope", 'no column "nope"'),
+    ],
+)
+def test_a_bad_url_is_a_message(library, out, capsys, view, message):
+    assert _explorer(out, view) == 1
+    _one_line(capsys, message)
+    assert not out.exists()
+
+
+# req: render, explorer, url, refused
+def test_where_is_refused_on_graphql(gql, out, capsys, monkeypatch):
+    _env(monkeypatch, 1, NAME="api", TYPE="graphql", URL=f"{gql}/graphql")
+    assert _explorer(out, "table=items&connection=api&where=id > 1") == 1
+    _one_line(capsys, "where")
+
+
+# req: render, explorer, where
+def test_a_condition_cannot_write(library, out):
+    assert _explorer(out, "table=books&connection=library&where=1%3D1); delete from books; --") == 1
+    with closing(sqlite3.connect(library)) as con:
+        assert con.execute("select count(*) from books").fetchone() == (4,)
+
+
+# req: render, explorer, where
+def test_a_cypher_condition_goes_before_the_return():
+    query = "MATCH (n:`Item`) RETURN n"
+    assert render.with_where(query, "n.id > 1", "neo4j") == "MATCH (n:`Item`) WHERE (n.id > 1) RETURN n"
+    assert render.with_where("SELECT * FROM t", "a = 1", "mysql") == "SELECT * FROM t WHERE (a = 1)"
+    assert render.with_where(query, "", "neo4j") == query
+
+
+# req: render, explorer, failed
+def test_a_refused_condition_is_in_the_page(library, out):
+    assert _explorer(out, "table=books&connection=library&where=nope = 1") == 1
+    assert "no such column: nope" in out.read_text() and _data(out) == {}
+
+
+@pytest.mark.parametrize("argv", [[], ["--script", "select 1", "--explorer", "table=t", "--connection", "shop"]])
+def test_script_or_explorer_not_both(argv, out):
+    with pytest.raises(SystemExit) as e:
+        render.main([*argv, "--out", str(out)])
+    assert e.value.code == 2
+
+
+def test_a_script_needs_a_connection(out):
+    with pytest.raises(SystemExit) as e:
+        render.main(["--script", "select 1", "--out", str(out)])
+    assert e.value.code == 2
+
+
+# req: render, explorer, graphql
+def test_a_graphql_field_gives_one_page(gql, out, monkeypatch):
+    monkeypatch.setattr(render, "GRAPHQL_ROW_CAP", 2)
+    _env(monkeypatch, 1, NAME="api", TYPE="graphql", URL=f"{gql}/graphql")
+    assert _explorer(out, "table=itemsConnection&connection=api") == 0
+    assert len(_data(out)["q0"]["data"]) == 2 and "First 2 rows: there may be more." in out.read_text()

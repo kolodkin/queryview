@@ -16,6 +16,7 @@ also the ones past the first page.
 | Option | |
 |---|---|
 | `--script` | Statements separated by `;`, as on the [Scripts page](./scripts.md). |
+| `--explorer` | In place of `--script`: an [Explorer page](#an-explorer-page), by its URL. |
 | `--connection` | A saved connection or an [environment one](./connect.md#environment-connections), by name. A [locked](./connect.md#locked-connections) one is refused. |
 | `--database` | The database to run on; by default the connection's. |
 | `--out` | The file to write. An existing one is replaced. |
@@ -36,3 +37,28 @@ failed statement: the file shows the error there, and the command exits with 1.
 - **Download CSV** saves the rows on screen. <!-- req: render, script, csv -->
 - Neo4j nodes and relationships show as a [graph](./graph.md), a table, or both **Side by
   side**. <!-- req: render, script, graph -->
+
+Where the surrounding page blocks downloads, as a claude.ai artifact does, **Download CSV**
+does nothing: open the file itself.
+
+## An Explorer page
+
+`--explorer` takes the [Explorer's](./explorer.md) URL, or only the part after its `?`:
+
+```bash
+queryview render --out books.html \
+  --explorer "table=books&connection=sales&where=price > 10&order=price:desc&field=title&field=price"
+```
+
+- The file shows the table's first 1,000 rows under the URL's `where`, in its `order`
+  (`column:asc` or `column:desc`), with only its `field` columns.
+  <!-- req: render, explorer, rows -->
+- On Postgres, MySQL and SQLite, **Linked rows** follows for a table that foreign keys
+  link: the first 50 of those rows, each with up to 20 linked rows, as a
+  [graph](./explorer.md#rows-as-a-graph). <!-- req: render, explorer, linked -->
+
+`order` and `field` can repeat. `connection` and `db` stand in for the two options, which win
+when both are given. A `where` you type yourself needs its `&`, `+`, `%` and `#` URL-encoded. A
+click on a node fetches nothing more, as the file has no server.
+
+**Linked rows** holds every column of its rows, also those `field` leaves out.
