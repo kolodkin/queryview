@@ -48,6 +48,24 @@ no picker and lists only what `SHOW TABLES` returns.
   wrote it, so a reader can tell a file from an older QueryView from a broken
   one and name the upgrade it needs.
 
+## What a link may do
+
+To discuss, as one rule for every place that reads a URL. Today each decides alone:
+
+- **Running on open.** A link switches the connection and database, and opens a table or a
+  dashboard, at once; only an Explorer link's `where`
+  [waits for Enter](./user_guide/session.md#links-carry-the-connection). Should a link
+  from elsewhere ask before it queries anything?
+- **`render --explorer`.** It [runs the `where`](./user_guide/render.md#an-explorer-page) at
+  once, with a warning in the guide. A flag to allow it was dropped: it gets in the way of
+  your own URLs, and an agent would just pass it.
+- **What the URL gives away.** A `where` puts data values in the address, so they stay in the
+  browser history and go wherever the link is pasted. A short id for a stored view would
+  carry none, but works only on the server that stored it.
+- **The database's own reach.** Cypher's `LOAD CSV` can send rows to any address the Neo4j server
+  reaches. Limiting that on the server covers every link, script and agent; the guide could
+  say how.
+
 ## Deferred
 
 Out of scope by design, not planned yet.
