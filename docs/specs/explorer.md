@@ -145,7 +145,7 @@ The page is bound once, with a `UNION` branch per foreign key end.
 
 - The keys are read from the catalog once per database and kept in the server's memory;
   `around` and `linked` use what was kept until the table list (`/api/db/tables`) is
-  loaded again. <!-- req: explorer, row graph, catalog -->
+  loaded again, or a Postgres script changes something. <!-- req: explorer, row graph, catalog -->
 
 A database is its host, port, user and name, or a SQLite file's path.
 

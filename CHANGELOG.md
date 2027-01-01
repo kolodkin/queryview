@@ -17,6 +17,9 @@ version, anything else the patch version.
   older QueryView leaves such a param out, so upgrade every install that reads
   the repo first. See
   [dashboard_authoring.md](./docs/user_guide/dashboard_authoring.md#a-selector-that-searches).
+- Scripts: on Postgres, a result holding a table's primary key shows as a graph
+  beside its rows, with a relationship per foreign key it holds both ends of.
+  See [scripts.md](./docs/user_guide/scripts.md#rows-as-a-graph).
 - Graph: a **Legend** switch above the legend, on by default, hides and shows
   it. See [graph.md](./docs/user_guide/graph.md#graph-results).
 - The agent can add and query a DuckDB folder inside `AGENT_FILE_PATHS`, for

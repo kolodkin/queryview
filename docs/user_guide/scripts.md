@@ -160,6 +160,9 @@ JSON shape as every other result ([Results & CSV](./query.md#results--csv)).
   1 relationship created`), or `OK`. <!-- req: scripts, neo4j, status -->
 - A last statement whose rows hold nodes or relationships shows them as a graph beside
   its table ([graph.md](./graph.md)). <!-- req: scripts, neo4j, graph -->
+- On Postgres, a last statement's rows show as a graph beside their table when they hold
+  a table's primary key ([Rows as a graph](#rows-as-a-graph)).
+  <!-- req: scripts, sql graph, shown -->
 - On GraphQL each statement is a whole document: an operation with the fragments it
   uses. <!-- req: scripts, graphql, document -->
 - A GraphQL `mutation` runs on the Scripts page, and only there.
@@ -167,6 +170,31 @@ JSON shape as every other result ([Results & CSV](./query.md#results--csv)).
 
 On MySQL a statement runs in autocommit. Past the 10 minutes, only a `SELECT` is
 ended on the server too ([Query timeout](./queryview.md#query-timeout)).
+
+## Rows as a graph
+
+On Postgres the rows of a script's last statement are drawn as the
+[Explorer](./explorer.md#rows-as-a-graph) draws a table's. A join of books and
+authors gives two nodes and a relationship per row:
+
+```sql
+SELECT b.id, b.title, b.author_id, a.id, a.name
+FROM books b JOIN authors a ON a.id = b.author_id
+```
+
+- Each row gives a node for every table whose whole primary key it holds, labelled with
+  the table and listing the columns selected from it. <!-- req: scripts, sql graph, node -->
+- A row that also holds a foreign key and the key it points to gives a relationship, named
+  after the constraint. <!-- req: scripts, sql graph, relationship -->
+- **Table** keeps the rows as returned, computed columns included.
+  <!-- req: scripts, sql graph, table -->
+- A result without a whole primary key keeps the table alone.
+  <!-- req: scripts, sql graph, table alone -->
+
+A grouped or aggregated result, a `UNION`, the rows of a view and those of an
+`INSERT … RETURNING` keep the table alone too. Subqueries
+and CTEs are seen through. The tables and key types drawn are the Explorer's. A column merged by `JOIN … USING` counts for one of its tables
+only: select both, `b.author_id, a.author_id`, to draw both.
 
 ## Session
 

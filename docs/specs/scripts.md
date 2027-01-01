@@ -77,6 +77,48 @@ trust the page's, because an agent's `run_script` has no page.
 - When the kill is refused, the rest is read to its end.
   <!-- req: scripts, mysql, cap, no kill -->
 
+## A result as a graph
+
+What is drawn is in [scripts.md](../user_guide/scripts.md#rows-as-a-graph). The last
+entry of `/api/db/execute` carries a `graph` when its rows read as one, else `null`:
+
+```json
+{"nodes": [{"table": "books", "key": [0], "columns": [["id", 0], ["author_id", 1]]},
+           {"table": "authors", "key": [2], "columns": [["id", 2]]}],
+ "links": [{"type": "books_author_fkey", "start": 0, "end": 1, "on": [[1, 2]]}]}
+```
+
+- Numbers are column positions; a link's `start` and `end` are positions in `nodes`, and
+  `on` pairs the foreign key's columns with the referenced ones.
+  <!-- req: scripts, sql graph, plan -->
+- The two sides of a self-join are two nodes of the plan.
+  <!-- req: scripts, sql graph, plan, self join -->
+- The page draws a node only for a key without nulls, and a link only where the values of
+  `on` match. <!-- req: scripts, sql graph, plan, applied -->
+- A node or relationship has the id the Explorer gives it.
+  <!-- req: scripts, sql graph, plan, ids -->
+- An agent's `run_script` reply has no `graph`. <!-- req: scripts, sql graph, agent -->
+
+On Postgres, where the driver does not say which table a column came from:
+
+- The last statement is made a temporary view, without running it again, in a
+  transaction that is rolled back. <!-- req: scripts, sql graph, postgres, view -->
+- When the view cannot be made or read, the rows come back without a graph.
+  <!-- req: scripts, sql graph, postgres, failed -->
+- A connection marked **Read-only** draws its results too.
+  <!-- req: scripts, sql graph, postgres, read only -->
+- The keys are the Explorer's [cached ones](./explorer.md#rows-as-a-graph), read again
+  after a script that ran a statement without rows.
+  <!-- req: scripts, sql graph, postgres, catalog -->
+
+A server that is a standby, or a user without the `TEMPORARY` right on the database,
+gets no graph.
+
+**Why a view:** Postgres sends each column's table with a result, but asyncpg drops it.
+The view's stored query tree holds the same, exactly. `EXPLAIN` output names a column
+only by alias, and not at all in some plans; a second driver or a SQL parser would be a
+new dependency.
+
 ## Running a script over HTTP
 
 - `/api/db/execute` answers one entry per statement run, with its text, status or rows,

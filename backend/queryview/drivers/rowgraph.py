@@ -105,6 +105,39 @@ def graph_rows(
     return RowsResult(QueryRows(GRAPH_META, data or [[n, None, None]]))
 
 
+class Source(NamedTuple):
+    """The table column a result column is. `use` tells two uses of one table apart."""
+
+    use: Any
+    table: str
+    column: str
+
+
+def result_graph(sources: list[Source | None], catalog: Catalog) -> dict[str, Any] | None:
+    """How any SELECT's rows read as a graph, None when they do not: a node per use
+    of a table whose whole key is in the result, a link per foreign key between two
+    of them. Columns are positions in the row; `on` pairs the child's with the parent's."""
+    keys, fks = catalog
+    uses: dict[tuple[Any, str], dict[str, int]] = {}
+    for i, s in enumerate(sources):
+        if s is not None:
+            uses.setdefault((s.use, s.table), {}).setdefault(s.column, i)
+    found = [(t, cols) for (_, t), cols in uses.items() if t in keys and all(c in cols for c, _ in keys[t])]
+    if not found:
+        return None
+    links = [
+        {"type": f.name, "start": a, "end": b, "on": [[mine[c], theirs[p]] for c, p in pairs(f, True)]}
+        for f in fks
+        for a, (child, mine) in enumerate(found)
+        for b, (parent, theirs) in enumerate(found)
+        if (child, parent) == (f.child, f.parent)
+        and all(c in mine for c in f.child_cols)
+        and all(p in theirs for p in f.parent_cols)
+    ]
+    nodes = [{"table": t, "key": [cols[c] for c, _ in keys[t]], "columns": list(cols.items())} for t, cols in found]
+    return {"nodes": nodes, "links": links}
+
+
 # The keys of each (driver, host, port, user, database) read so far; see
 # docs/specs/explorer.md, "Why the keys are cached".
 catalogs: dict[tuple[Any, ...], Catalog] = {}

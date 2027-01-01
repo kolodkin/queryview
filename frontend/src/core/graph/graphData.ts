@@ -71,6 +71,44 @@ export function rowsGraph(rows: QueryRows, table: string, key: string[]): Graph 
   }
 }
 
+// How a SQL script's rows read as a graph, as the server says it
+// (docs/specs/scripts.md, "A result as a graph"). Numbers are column positions;
+// a link's start and end are positions in `nodes`.
+export type GraphPlan = {
+  nodes: { table: string; key: number[]; columns: [string, number][] }[]
+  links: { type: string; start: number; end: number; on: [number, number][] }[]
+}
+
+// The plan applied to the rows: a node where a row holds the whole key, a link
+// where it holds both ends and their values match. null when nothing is drawn.
+export function planGraph(rows: QueryRows, plan: GraphPlan): Graph | null {
+  const nodes = new Map<string, GraphNode>()
+  const edges = new Map<string, GraphEdge>()
+  for (const row of rows.data) {
+    const ids = plan.nodes.map(({ table, key, columns }) => {
+      if (key.some((i) => row[i] === null)) return null // an outer join's empty side
+      const id = JSON.stringify([table, ...key.map((i) => String(row[i]))])
+      const properties = Object.fromEntries(columns.map(([name, i]) => [name, row[i]]))
+      // Two uses of a table may each select other columns of the same row.
+      const seen = nodes.get(id)
+      if (seen) Object.assign(seen.properties, properties)
+      else nodes.set(id, { id, labels: [table], properties })
+      return id
+    })
+    for (const { type, start: a, end: b, on } of plan.links) {
+      const [start, end] = [ids[a], ids[b]]
+      const linked = on.every(([i, j]) => row[i] !== null && String(row[i]) === String(row[j]))
+      if (!start || !end || !linked) continue
+      const id = `[${JSON.stringify(type)},${start},${end}]`
+      edges.set(id, { id, type, start, end, properties: {} })
+    }
+  }
+  if (!nodes.size) return null
+  const all = [...nodes.values()]
+  const labels = [...new Set(all.flatMap((n) => n.labels))].sort()
+  return { nodes: all, edges: [...edges.values()], labels }
+}
+
 // A table of a graph's elements; ids[i] is the element row i shows.
 export type ElementTable = QueryRows & { ids: string[] }
 

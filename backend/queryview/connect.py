@@ -1209,6 +1209,7 @@ async def execute_script_at(driver: Driver, config: DriverConfig, database: str 
                 "status": r.status,
                 "message": r.message,
                 "elapsed_ms": r.elapsed_ms,
+                "graph": r.graph,
             }
             for r in results
         ],

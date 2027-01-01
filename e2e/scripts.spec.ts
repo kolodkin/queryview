@@ -599,6 +599,62 @@ async function runScript(page: Page, script: string): Promise<void> {
   await page.getByTestId("scripts-run-all").click();
 }
 
+// req: scripts, sql graph, shown
+// req: scripts, sql graph, node
+// req: scripts, sql graph, relationship
+// req: scripts, sql graph, table
+// req: scripts, sql graph, table alone
+test("a Postgres join shows as a graph beside its rows", async ({ page, seeds, shot }) => {
+  const db = await seeds.pgDb();
+  const [staff, books] = [`qv_staff_${uid()}`, `qv_books_${uid()}`];
+  await dbExec(
+    "postgres",
+    db,
+    `CREATE TABLE ${staff} (id int PRIMARY KEY, name text, boss_id int CONSTRAINT boss REFERENCES ${staff}(id))`,
+    `CREATE TABLE ${books} (id int PRIMARY KEY, title text, author_id int CONSTRAINT wrote REFERENCES ${staff}(id))`,
+    `INSERT INTO ${staff} VALUES (1, 'Ada', NULL), (2, 'Ben', 1)`,
+    `INSERT INTO ${books} VALUES (10, 'Tides', 2), (11, 'Salt', 2), (12, 'Orphan', NULL)`,
+  );
+  try {
+    await connect(page, caseById("postgres"), db);
+    await page.getByTestId("nav-scripts").click();
+    const [graph, output] = [page.getByTestId("qv-graph"), page.getByTestId("scripts-output")];
+
+    // Both columns named id, a computed one, and Orphan without an author.
+    await runScript(
+      page,
+      `SELECT b.id, b.title, b.author_id, a.id, a.name, upper(a.name) AS loud FROM ${books} b LEFT JOIN ${staff} a ON a.id = b.author_id ORDER BY b.id`,
+    );
+    await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+    await expect(graph).toHaveAttribute("data-nodes", "4");
+    await expect(graph).toHaveAttribute("data-edges", "2");
+    await expect(output.locator("tbody tr")).toHaveCount(3);
+    await expect(output).toContainText("BEN");
+    await shot("postgres script: a join beside its graph");
+
+    await expect(graph).toHaveAttribute("data-positions", /./);
+    const at = JSON.parse((await graph.getAttribute("data-positions"))!);
+    await graph.click({ position: at[`["${books}","10"]`] });
+    const details = page.getByTestId("qv-details");
+    await expect(details).toContainText(books);
+    await expect(details).toContainText("Tides");
+    await graph.click({ position: at[`["wrote",["${books}","10"],["${staff}","2"]]`] });
+    await expect(details).toContainText("wrote");
+
+    // A self-join through a CTE keeps its two sides apart.
+    await runScript(page, `WITH s AS (SELECT * FROM ${staff}) SELECT e.*, b.id, b.name FROM s e JOIN s b ON b.id = e.boss_id`);
+    await expect(graph).toHaveAttribute("data-nodes", "2");
+    await expect(graph).toHaveAttribute("data-edges", "1");
+
+    await runScript(page, `SELECT author_id, count(*) AS n FROM ${books} GROUP BY author_id`);
+    await expect(output).toContainText("author_id");
+    await expect(graph).toHaveCount(0);
+    await expect(page.getByTestId("qv-view-both")).toHaveCount(0);
+  } finally {
+    await dbExec("postgres", db, `DROP TABLE IF EXISTS ${books}, ${staff}`);
+  }
+});
+
 // The status line of an INSERT of 3 rows: each driver's own word for it.
 const INSERT_STATUS: Record<string, string> = {
   clickhouse: "2 statements · OK · ",

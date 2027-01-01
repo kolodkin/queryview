@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from queryview.drivers import rowgraph
 from queryview.drivers.base import (
     SCRIPT_ROW_CAP,
     SCRIPT_TIMEOUT_SECONDS,
@@ -25,6 +26,7 @@ from queryview.drivers.base import (
 )
 from queryview.drivers.held import connections, owner
 from queryview.drivers.postgres import PgConfig, PostgresDriver, _raw_connect, _raw_connect_bootstrap
+from queryview.mcp_server import run_script
 
 
 def test_run_query_builds_aliased_double_quoted_sql(monkeypatch):
@@ -807,3 +809,127 @@ def test_a_session_holds_one_connection_for_reads_and_another_for_scripts(monkey
     assert opened == [None, SCRIPT_TIMEOUT_SECONDS]  # two connects for four calls
     # The script's open transaction is rolled back before its connection is used again.
     assert executed == [(1, "DISCARD ALL"), (2, "ROLLBACK"), (2, "DISCARD ALL")] * 2
+
+
+_TREE = (
+    "({QUERY :hasAggs false :cteList <> :rtable ({RANGETBLENTRY :rtekind 0 :relid 70}) :targetList "
+    "({TARGETENTRY :expr {VAR :varno 1 :varattno 1 :varlevelsup 0} :resno 1}) "
+    ":groupClause <> :groupingSets <> :setOperations <>})"
+)
+_ORDERS_PLAN = {"nodes": [{"table": "orders", "key": [0], "columns": [("id", 0)]}], "links": []}
+
+
+def _fake_script(monkeypatch, fail=False):
+    """A fake connection whose SELECTs return ids of `orders`. Returns what was sent on it, in order."""
+    sent: list[str] = []
+    monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
+    monkeypatch.setattr("queryview.drivers.postgres.catalogs", rowgraph.catalogs)
+
+    class _Prepared(_Stmt):
+        def cursor(self):
+            async def made():
+                return self
+
+            return made()
+
+        def get_statusmsg(self):
+            return "OK"
+
+    class _Conn:
+        def is_in_transaction(self):
+            return False
+
+        def transaction(self, readonly=False):
+            return _Tx()
+
+        async def execute(self, sql):
+            sent.append(sql)
+
+        async def prepare(self, sql):
+            sent.append(sql)
+            return _Prepared({"sql": [], "args": []}, sql, [{"id": 42}] if sql.startswith("SELECT") else [])
+
+        async def fetch(self, sql):
+            if "contype = 'p'" in sql:
+                sent.append("keys")
+                return [{"table": "orders", "column": "id", "type": "integer", "typname": "int4"}]
+            if "contype = 'f'" in sql:
+                return []
+            if "pg_rewrite" in sql:
+                return [{"tree": _TREE, "columns": '[["70", 1, "orders", "id"]]'}]
+            sent.append(sql)
+            if fail:
+                raise RuntimeError("permission denied to create temporary tables")
+            return []
+
+        async def close(self):
+            pass
+
+    class _Tx:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    async def fake_connect(c, database, command_timeout=None):
+        return _Conn()
+
+    monkeypatch.setattr("queryview.drivers.postgres._raw_connect", fake_connect)
+    return sent
+
+
+def _script(sql, read_only=False):
+    return asyncio.run(PostgresDriver().execute_script(PgConfig("h", 1, "u", "", read_only=read_only), sql, "shop"))
+
+
+# req: scripts, sql graph, postgres, view
+def test_a_scripts_last_rows_get_a_graph_from_a_view_rolled_back(monkeypatch):
+    sent = _fake_script(monkeypatch)
+    first, last = _script("SELECT id FROM orders; SELECT id FROM orders -- all")
+    assert first.graph is None and last.graph == _ORDERS_PLAN
+    assert sent[2:] == [
+        "BEGIN READ WRITE",
+        "keys",
+        "CREATE TEMP VIEW _qv_sources (c0) AS SELECT id FROM orders -- all",
+        "ROLLBACK",
+    ]
+
+
+# req: scripts, sql graph, postgres, failed
+def test_a_script_keeps_its_rows_when_the_view_is_refused(monkeypatch):
+    sent = _fake_script(monkeypatch, fail=True)
+    (r,) = _script("SELECT id FROM orders")
+    assert r.ok and r.rows is not None and r.rows.data == [[42]] and r.graph is None
+    assert sent[-1] == "ROLLBACK"
+
+
+# req: scripts, sql graph, postgres, read only
+def test_a_read_only_script_gets_a_graph(monkeypatch):
+    _fake_script(monkeypatch)
+    assert _script("SELECT id FROM orders", read_only=True)[-1].graph == _ORDERS_PLAN
+
+
+# req: scripts, sql graph, postgres, catalog
+def test_a_script_reads_the_kept_keys_until_one_runs_a_statement_without_rows(monkeypatch):
+    sent = _fake_script(monkeypatch)
+    _script("SELECT id FROM orders")
+    _script("SELECT id FROM orders")
+    assert sent.count("keys") == 1
+    _script("ALTER TABLE orders ADD note text")
+    _script("SELECT id FROM orders")
+    assert sent.count("keys") == 2
+    _script("ALTER TABLE orders DROP note; SELECT id FROM orders")
+    assert sent.count("keys") == 3
+
+
+# req: scripts, sql graph, agent
+def test_an_agents_script_reply_has_no_graph(monkeypatch):
+    _fake_script(monkeypatch)
+
+    async def target(*_):
+        return SimpleNamespace(driver=PostgresDriver(), config=PgConfig("h", 1, "u", ""), database="shop")
+
+    monkeypatch.setattr("queryview.mcp_server._target", target)
+    out = asyncio.run(run_script("s", "SELECT id FROM orders"))
+    assert out["results"][0]["rows"] == [[42]] and "graph" not in out["results"][0]

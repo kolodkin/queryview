@@ -124,7 +124,8 @@ def error_message(e: BaseException) -> str:
 class StatementResult(NamedTuple):
     """One statement of a script: its rows when it returned any, else the
     driver's status text (`OK`, Postgres's `INSERT 0 3`); `message` when it
-    failed. `truncated` and `elapsed_ms` are filled in by run_script."""
+    failed. `truncated` and `elapsed_ms` are filled in by run_script. `graph`:
+    how the rows read as nodes and links (rowgraph.result_graph), if they do."""
 
     sql: str
     ok: bool
@@ -133,6 +134,7 @@ class StatementResult(NamedTuple):
     status: str = ""
     message: str = ""
     elapsed_ms: int = 0
+    graph: dict[str, Any] | None = None
 
 
 # A driver's own config object (ChConfig, PgConfig, DuckConfig, …). Opaque to

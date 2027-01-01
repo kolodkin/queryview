@@ -5,7 +5,9 @@ table of its nodes and relationships, in the [dashboard](./dashboard.md)
 widget, the [Explorer](./explorer.md#neo4j-labels) and
 [Scripts](./scripts.md). How the query runs is in
 [query.md](./query.md#cypher-on-neo4j); how graph values arrive in the rows is
-in [specs/neo4j.md](../specs/neo4j.md).
+in [specs/neo4j.md](../specs/neo4j.md). SQL rows drawn as a graph are in
+[explorer.md](./explorer.md#rows-as-a-graph) and
+[scripts.md](./scripts.md#rows-as-a-graph).
 
 ## Graph results
 

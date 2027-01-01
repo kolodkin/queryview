@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import type { Cell, QueryRows } from '../results/rows'
-import { caption, colorLabel, edgeTable, extractGraph, nodeTable, rowsGraph } from './graphData'
+import {
+  caption,
+  colorLabel,
+  edgeTable,
+  extractGraph,
+  nodeTable,
+  planGraph,
+  rowsGraph,
+} from './graphData'
 import { chipTables } from './travel'
 
 const ada = { id: 'n1', labels: ['Person'], properties: { name: 'Ada', age: 34 } }
@@ -198,6 +206,59 @@ describe('rowsGraph', () => {
   test('is null without a key, or when the page lacks a key column', () => {
     expect(rowsGraph(page, 'order_lines', [])).toBeNull()
     expect(rowsGraph(page, 'order_lines', ['id'])).toBeNull()
+  })
+})
+
+describe('planGraph', () => {
+  const page = rows(
+    { id: 'int4', name: 'text', boss_id: 'int4', id_1: 'int4', name_1: 'text' },
+    [2, 'Ben', 1, 1, 'Ada'],
+    [3, 'Cy', 1, 1, 'Ada'],
+    [1, 'Ada', null, null, null], // an outer join's empty side
+    [4, 'Di', 9, 1, 'Ada'], // not joined on the key
+  )
+  const plan = {
+    nodes: [
+      {
+        table: 'staff',
+        key: [0],
+        columns: [
+          ['id', 0],
+          ['boss_id', 2],
+        ] as [string, number][],
+      },
+      {
+        table: 'staff',
+        key: [3],
+        columns: [
+          ['id', 3],
+          ['name', 4],
+        ] as [string, number][],
+      },
+    ],
+    links: [{ type: 'staff_boss', start: 0, end: 1, on: [[2, 3]] as [number, number][] }],
+  }
+
+  // req: scripts, sql graph, plan, applied
+  test('draws a node per whole key and a link per match, each once', () => {
+    const g = planGraph(page, plan)!
+    expect(g.nodes.map((n) => n.properties.id)).toEqual([2, 1, 3, 4])
+    expect(g.edges).toHaveLength(2)
+    expect(g.labels).toEqual(['staff'])
+    // Ada, met on both sides, has the columns of both.
+    expect(g.nodes[1].properties).toEqual({ id: 1, name: 'Ada', boss_id: null })
+    expect(planGraph(rows({ id: 'int4' }, [null]), { ...plan, nodes: [plan.nodes[0]] })).toBeNull()
+  })
+
+  // req: scripts, sql graph, plan, ids
+  test("gives a row the Explorer's ids", () => {
+    const g = planGraph(page, plan)!
+    expect(g.nodes[0].id).toBe(rowsGraph(page, 'staff', ['id'])!.nodes[0].id)
+    expect(g.edges[0]).toMatchObject({
+      id: '["staff_boss",["staff","2"],["staff","1"]]', // as rowgraph.graph_rows writes it
+      start: '["staff","2"]',
+      end: '["staff","1"]',
+    })
   })
 })
 

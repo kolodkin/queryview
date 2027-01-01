@@ -6,7 +6,12 @@ Rows as a graph (docs/specs/explorer.md, "Rows as a graph"): the
 `public` schema's primary and foreign keys are read from `pg_constraint`;
 `around` fetches the picked row, then one SELECT per foreign key end joining
 it to the rows at the other end, each read as a page row is; `linked` asks,
-for a page of rows at once, which have such a row at all."""
+for a page of rows at once, which have such a row at all.
+
+A script's last result as a graph (docs/specs/scripts.md, "A result as a
+graph"): asyncpg does not say which table a column came from, so the statement
+is made a temporary view, never run, and its stored query tree is read
+(pgtree.py)."""
 
 from __future__ import annotations
 
@@ -46,7 +51,24 @@ from .base import (
     wrap_paginated,
 )
 from .held import Held, connections
-from .rowgraph import Catalog, Fk, Keys, cached, ends, graph_rows, key_of, node_id, on, page_ids, parse_id, with_keys
+from .pgtree import origins
+from .rowgraph import (
+    Catalog,
+    Fk,
+    Keys,
+    Source,
+    cached,
+    catalogs,
+    ends,
+    graph_rows,
+    key_of,
+    node_id,
+    on,
+    page_ids,
+    parse_id,
+    result_graph,
+    with_keys,
+)
 
 _BOOTSTRAP_DBS = ("postgres", "template1")
 
@@ -204,13 +226,68 @@ async def _primary_keys(conn: Any) -> Keys:
     return {t: k for t, k in keys.items() if t not in unusable}
 
 
+def _at(c: PgConfig, database: str | None) -> tuple[Any, ...]:
+    return ("postgres", c.host, c.port, c.username, database)
+
+
 async def _catalog(conn: Any, c: PgConfig, database: str | None, fresh: bool = False) -> Catalog:
     """The database's usable primary keys and its foreign keys, kept once read."""
 
     async def read() -> Catalog:
         return await _primary_keys(conn), [Fk(**r) for r in await conn.fetch(_FK_SQL)]
 
-    return await cached(("postgres", c.host, c.port, c.username, database), read, fresh)
+    return await cached(_at(c, database), read, fresh)
+
+
+# The view's query tree, and the name of every column of the public tables it reads.
+_SOURCES_SQL = (
+    "SELECT r.ev_action::text AS tree, (SELECT json_agg(json_build_array("
+    "a.attrelid::text, a.attnum, c.relname, a.attname)) "
+    "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
+    "WHERE n.nspname = 'public' AND a.attnum > 0 AND a.attrelid IN (SELECT d.refobjid FROM pg_depend d "
+    "WHERE d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid AND d.refclassid = 'pg_class'::regclass)"
+    ")::text AS columns FROM pg_rewrite r WHERE r.ev_class = 'pg_temp._qv_sources'::regclass"
+)
+
+
+async def _sources(conn: Any, stmt: str, columns: int) -> list[Source | None]:
+    """The table column each of `stmt`'s result columns is. Leaves a view behind: roll back after."""
+    # Named here: a view refuses two columns of one name, which a join often has.
+    names = ", ".join(f"c{i}" for i in range(columns))
+    # `fetch`, not `execute`: it sends one statement only, whatever `stmt` holds.
+    await conn.fetch(f"CREATE TEMP VIEW _qv_sources ({names}) AS {stmt}")
+    row = (await conn.fetch(_SOURCES_SQL))[0]
+    named = {(relid, n): (table, column) for relid, n, table, column in json.loads(row["columns"] or "[]")}
+    found = [o and (o.use, named.get((o.relid, o.attnum))) for o in origins(row["tree"], columns)]
+    return [Source(f[0], *f[1]) if f and f[1] else None for f in found]
+
+
+async def _with_graph(
+    conn: Any, c: PgConfig, database: str | None, results: list[StatementResult]
+) -> list[StatementResult]:
+    """`results` with the last one's `graph`, when its rows read as one."""
+    last = results[-1] if results else None
+    # A statement without rows may have changed the keys.
+    wrote = any(r.ok and r.rows is None for r in results)
+    try:
+        if last is None or last.rows is None or not last.rows.data:
+            return results
+        await conn.execute("BEGIN READ WRITE")  # a view cannot be made in a read-only one
+        try:
+            catalog = await _catalog(conn, c, database, wrote)
+            if not catalog[0]:
+                return results
+            graph = result_graph(await _sources(conn, last.sql, len(last.rows.meta)), catalog)
+        finally:
+            await conn.execute("ROLLBACK")
+        return [*results[:-1], last._replace(graph=graph)]
+    except Exception:  # noqa: BLE001
+        # Not a statement a view can hold, a standby, no right to temporary
+        # objects, an unknown tree: the rows are still the answer.
+        return results
+    finally:
+        if wrote:
+            catalogs.pop(_at(c, database), None)
 
 
 @asynccontextmanager
@@ -429,7 +506,12 @@ class PostgresDriver:
 
     async def execute_script(self, config: PgConfig, sql: str, database: str | None) -> list[StatementResult]:
         if config.read_only:
-            return await run_read_only_script(self, config, sql, database)
+            results = await run_read_only_script(self, config, sql, database)
+            try:
+                async with _connect(config, database) as conn:
+                    return await _with_graph(conn, config, database, results)
+            except Exception:  # noqa: BLE001
+                return results
         try:
             async with _connect(config, database, SCRIPT_TIMEOUT_SECONDS, write=True) as conn:
 
@@ -454,7 +536,7 @@ class PostgresDriver:
                         return StatementResult(stmt, False, message=error_message(e))
                     return StatementResult(stmt, True, rows=_to_rows(attrs, records))
 
-                return await run_script(sql, run_one)
+                return await _with_graph(conn, config, database, await run_script(sql, run_one))
         except Exception as e:  # noqa: BLE001
             # The connection itself failed: report it against the whole script.
             return [StatementResult(sql, False, message=error_message(e))]
