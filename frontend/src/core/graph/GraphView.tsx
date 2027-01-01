@@ -7,6 +7,7 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 import { renderDefaultCell } from '../cells/defaultCell'
 import { type Cell } from '../results/rows'
 import { called, caption, colorLabel, type Graph } from './graphData'
+import { placeNew } from './placeNew'
 import { GRAPH_CAP } from './travel'
 import { wheelZoom } from './wheelZoom'
 import { zoomText } from './zoomText'
@@ -175,7 +176,7 @@ export function GraphView({
   // Fits the drawing into the box; set once the drawing exists.
   const fit = useRef<() => void>(() => {})
   // Where the last drawing left its nodes, and its view: a drawing that holds
-  // them all keeps both, and lays out only what came in.
+  // them all keeps both, and places only what came in.
   const last = useRef<{
     at: Map<string, cytoscape.Position>
     view: { zoom: number; pan: cytoscape.Position }
@@ -237,12 +238,10 @@ export function GraphView({
       cy.edges().forEach((e) => void (at[e.id()] = e.renderedMidpoint()))
       el.dataset.positions = JSON.stringify(at)
     }
-    // Labels are left out: their size follows the zoom, so counting them would
-    // shrink each fit.
-    const shapes = () => cy.elements().boundingBox({ includeLabels: false })
     const place = () => {
-      // Fit the shapes, never past natural size.
-      const bb = shapes()
+      // Fit the shapes, never past natural size. Labels are left out: their
+      // size follows the zoom, so counting them would shrink each fit.
+      const bb = cy.elements().boundingBox({ includeLabels: false })
       const zoom = Math.max(0.1, Math.min(1, (cy.width() - 60) / bb.w, (cy.height() - 60) / bb.h))
       const pan = {
         x: (cy.width() - zoom * (bb.x1 + bb.x2)) / 2,
@@ -257,15 +256,18 @@ export function GraphView({
       !!was &&
       graph.nodes.length <= GRAPH_CAP &&
       [...was.at.keys()].every((id) => cy.hasElementWithId(id))
-    cy.one('layoutstop', () => {
-      cy.nodes().unlock()
-      if (!grown) return place()
+    cy.one('layoutstop', place)
+    const grow = (was: NonNullable<typeof last.current>) => {
+      const at = placeNew(graph, was.at)
+      cy.nodes().positions((n) => at.get(n.id())!)
       // The view stays too, unless what came in falls outside it.
       cy.viewport(was.view)
-      const [bb, seen] = [shapes(), cy.extent()]
-      if (bb.x1 < seen.x1 || bb.y1 < seen.y1 || bb.x2 > seen.x2 || bb.y2 > seen.y2) place()
-      else mark()
-    })
+      const [seen, edge] = [cy.extent(), 30 / cy.zoom()]
+      const inView = ({ x, y }: cytoscape.Position) =>
+        x > seen.x1 + edge && x < seen.x2 - edge && y > seen.y1 + edge && y < seen.y2 - edge
+      if (graph.nodes.every((n) => was.at.has(n.id) || inView(at.get(n.id)!))) mark()
+      else place()
+    }
     let laidOut = false
     // Laid out once the box has a size (a hidden one has none, and cose throws
     // on it), and fitted again whenever that size changes.
@@ -275,20 +277,11 @@ export function GraphView({
       cy.resize()
       if (laidOut) return place()
       laidOut = true
+      if (grown) return grow(was)
       // The nodes are spread over the box the layout is given: one sized to
       // the graph (about 150px a side per node) in the panel's shape, so a few
       // nodes are not flung to its corners and many are not packed into it.
       const scale = Math.sqrt((graph.nodes.length * 150 * 150) / area)
-      if (grown)
-        cy.nodes().forEach((n, i) => {
-          const at = was.at.get(n.id())
-          // cose leaves a locked node where it is.
-          if (at) return void n.position(at).lock()
-          // A new node starts beside a drawn one it is linked to, each at its own angle.
-          const near = n.neighborhood('node').filter((m) => was.at.has(m.id()))[0]
-          const from = (near && was.at.get(near.id())) ?? { x: 0, y: 0 }
-          n.position({ x: from.x + 60 * Math.cos(i * 2.4), y: from.y + 60 * Math.sin(i * 2.4) })
-        })
       cy.layout({
         // cose runs on the page's own thread, and takes seconds past a few hundred nodes.
         name: graph.nodes.length > GRAPH_CAP ? 'grid' : 'cose',

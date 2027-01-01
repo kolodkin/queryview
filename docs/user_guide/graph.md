@@ -41,8 +41,8 @@ same nodes and relationships as a graph, as a table, or as both side by side:
 - A relationship whose end is not in the page gets a small grey node there.
   <!-- req: graph, view, stand-in -->
 - Drag a node to move it. <!-- req: graph, view, move -->
-- When a click or a pick adds to the drawing, the nodes already drawn stay where they
-  are. <!-- req: graph, view, stay -->
+- When a click or a pick adds to a drawing of up to 300 nodes, the nodes already drawn
+  stay where they are. <!-- req: graph, view, stay -->
 - Drag the background to pan the graph. <!-- req: graph, view, pan -->
 - Click the graph, then scroll over it to zoom (see [Zoom and fit](#zoom-and-fit)).
   <!-- req: graph, view, scroll -->
