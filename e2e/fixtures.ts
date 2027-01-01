@@ -686,7 +686,10 @@ export const test = base.extend<
     expect(body.session.ui, "the context fixture resumed a used session").toEqual({});
     // Release it so the page's own tab token can claim it on load.
     await api(`${baseURL}/api/sessions/release`, { json: { tab } });
-    await context.addInitScript((sid) => sessionStorage.setItem("qv_session", sid), body.session.id);
+    // Only where there is none: a reload keeps the session its tab moved to.
+    await context.addInitScript((sid) => {
+      if (!sessionStorage.getItem("qv_session")) sessionStorage.setItem("qv_session", sid);
+    }, body.session.id);
     // Tests share the backend, so a form often saves a name an earlier test
     // saved: accept its "Replace…?" confirm. Any other dialog is dismissed, as
     // with no listener at all; a test that set its own handler answers its own.
