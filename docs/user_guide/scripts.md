@@ -190,11 +190,12 @@ FROM books b JOIN authors a ON a.id = b.author_id
   <!-- req: scripts, sql graph, table -->
 - A result without a whole primary key keeps the table alone.
   <!-- req: scripts, sql graph, table alone -->
+- Columns that come through a subquery or a CTE count as their table's.
+  <!-- req: scripts, sql graph, nested -->
 
-A grouped or aggregated result, a `UNION`, the rows of a view and those of an
-`INSERT … RETURNING` keep the table alone too. Subqueries
-and CTEs are seen through. The tables and key types drawn are the Explorer's. A column merged by `JOIN … USING` counts for one of its tables
-only: select both, `b.author_id, a.author_id`, to draw both.
+An aggregate, a `UNION`, a view and an `INSERT … RETURNING` keep the table alone too.
+The tables and key types drawn are the Explorer's. A column merged by `JOIN … USING`
+counts for one of its tables only: to draw both, select `b.author_id, a.author_id`.
 
 ## Session
 

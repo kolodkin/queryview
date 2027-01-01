@@ -15,6 +15,7 @@ is made a temporary view, never run, and its stored query tree is read
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from contextlib import asynccontextmanager
@@ -58,8 +59,8 @@ from .rowgraph import (
     Keys,
     Source,
     cached,
-    catalogs,
     ends,
+    forget,
     graph_rows,
     key_of,
     node_id,
@@ -239,6 +240,8 @@ async def _catalog(conn: Any, c: PgConfig, database: str | None, fresh: bool = F
     return await cached(_at(c, database), read, fresh)
 
 
+_GRAPH_TIMEOUT_MS = 2000
+
 # The view's query tree, and the name of every column of the public tables it reads.
 _SOURCES_SQL = (
     "SELECT r.ev_action::text AS tree, (SELECT json_agg(json_build_array("
@@ -258,26 +261,34 @@ async def _sources(conn: Any, stmt: str, columns: int) -> list[Source | None]:
     await conn.fetch(f"CREATE TEMP VIEW _qv_sources ({names}) AS {stmt}")
     row = (await conn.fetch(_SOURCES_SQL))[0]
     named = {(relid, n): (table, column) for relid, n, table, column in json.loads(row["columns"] or "[]")}
-    found = [o and (o.use, named.get((o.relid, o.attnum))) for o in origins(row["tree"], columns)]
-    return [Source(f[0], *f[1]) if f and f[1] else None for f in found]
+    # In a thread: the tree of a long IN list is megabytes.
+    found = await asyncio.to_thread(origins, row["tree"], columns)
+    return [Source(o.use, *named[o.relid, o.attnum]) if o and (o.relid, o.attnum) in named else None for o in found]
+
+
+def _last_rows(results: list[StatementResult]) -> QueryRows | None:
+    """The last statement's rows, None when it returned none."""
+    rows = results[-1].rows if results else None
+    return rows if rows and rows.data else None
 
 
 async def _with_graph(
     conn: Any, c: PgConfig, database: str | None, results: list[StatementResult]
 ) -> list[StatementResult]:
     """`results` with the last one's `graph`, when its rows read as one."""
-    last = results[-1] if results else None
-    # A statement without rows may have changed the keys.
-    wrote = any(r.ok and r.rows is None for r in results)
+    rows = _last_rows(results)
+    if rows is None:
+        return results
+    last = results[-1]
     try:
-        if last is None or last.rows is None or not last.rows.data:
-            return results
-        await conn.execute("BEGIN READ WRITE")  # a view cannot be made in a read-only one
+        # A view cannot be made in a read-only transaction. The rows are waiting:
+        # another session's lock on a table must not hold them back.
+        await conn.execute(f"BEGIN READ WRITE; SET LOCAL statement_timeout = {_GRAPH_TIMEOUT_MS}")
         try:
-            catalog = await _catalog(conn, c, database, wrote)
+            catalog = await _catalog(conn, c, database)
             if not catalog[0]:
                 return results
-            graph = result_graph(await _sources(conn, last.sql, len(last.rows.meta)), catalog)
+            graph = result_graph(await _sources(conn, last.sql, len(rows.meta)), catalog)
         finally:
             await conn.execute("ROLLBACK")
         return [*results[:-1], last._replace(graph=graph)]
@@ -285,9 +296,6 @@ async def _with_graph(
         # Not a statement a view can hold, a standby, no right to temporary
         # objects, an unknown tree: the rows are still the answer.
         return results
-    finally:
-        if wrote:
-            catalogs.pop(_at(c, database), None)
 
 
 @asynccontextmanager
@@ -507,6 +515,8 @@ class PostgresDriver:
     async def execute_script(self, config: PgConfig, sql: str, database: str | None) -> list[StatementResult]:
         if config.read_only:
             results = await run_read_only_script(self, config, sql, database)
+            if _last_rows(results) is None:  # nothing to draw: no second connection
+                return results
             try:
                 async with _connect(config, database) as conn:
                     return await _with_graph(conn, config, database, results)
@@ -536,7 +546,10 @@ class PostgresDriver:
                         return StatementResult(stmt, False, message=error_message(e))
                     return StatementResult(stmt, True, rows=_to_rows(attrs, records))
 
-                return await _with_graph(conn, config, database, await run_script(sql, run_one))
+                results = await run_script(sql, run_one)
+                if any(r.ok and r.rows is None for r in results):  # one may have changed the keys
+                    forget(_at(config, database))
+                return await _with_graph(conn, config, database, results)
         except Exception as e:  # noqa: BLE001
             # The connection itself failed: report it against the whole script.
             return [StatementResult(sql, False, message=error_message(e))]

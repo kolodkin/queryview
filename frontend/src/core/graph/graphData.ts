@@ -21,6 +21,15 @@ const isNode = (v: Props): boolean =>
 const isEdge = (v: Props): boolean =>
   [v.id, v.type, v.start, v.end].every((x) => typeof x === 'string') && isObject(v.properties)
 
+function toGraph(nodes: GraphNode[], edges: GraphEdge[]): Graph {
+  return { nodes, edges, labels: [...new Set(nodes.flatMap((n) => n.labels))].sort() }
+}
+
+// The id the server gives the same row (docs/specs/explorer.md, "Rows as a
+// graph"): its table and the values of its key columns, `at`.
+const rowId = (table: string, at: number[], row: Cell[]) =>
+  JSON.stringify([table, ...at.map((i) => String(row[i]))])
+
 // null when the page holds no node and no relationship. Each id is kept once,
 // as first seen. A relationship whose end is not in the page gets a stub node
 // there, so it can still be drawn.
@@ -45,24 +54,17 @@ export function extractGraph(rows: QueryRows): Graph | null {
       if (!nodes.has(id)) nodes.set(id, { id, labels: [], properties: {}, stub: true })
     }
   }
-  const all = [...nodes.values()]
-  return {
-    nodes: all,
-    edges: [...edges.values()],
-    labels: [...new Set(all.flatMap((n) => n.labels))].sort(),
-  }
+  return toGraph([...nodes.values()], [...edges.values()])
 }
 
 // A SQL table's page as nodes, one per row in row order: the table is the label,
-// the columns the properties. The id is the one the server gives the same row
-// (docs/specs/explorer.md, "Rows as a graph"). null without a key,
-// or when the page lacks a key column.
+// the columns the properties. null without a key, or when the page lacks a key column.
 export function rowsGraph(rows: QueryRows, table: string, key: string[]): Graph | null {
   const at = key.map((k) => rows.meta.findIndex((c) => c.name === k))
   if (!key.length || at.includes(-1)) return null
   return {
     nodes: rows.data.map((row) => ({
-      id: JSON.stringify([table, ...at.map((i) => String(row[i]))]),
+      id: rowId(table, at, row),
       labels: [table],
       properties: Object.fromEntries(rows.meta.map((c, i) => [c.name, row[i]])),
     })),
@@ -87,7 +89,7 @@ export function planGraph(rows: QueryRows, plan: GraphPlan): Graph | null {
   for (const row of rows.data) {
     const ids = plan.nodes.map(({ table, key, columns }) => {
       if (key.some((i) => row[i] === null)) return null // an outer join's empty side
-      const id = JSON.stringify([table, ...key.map((i) => String(row[i]))])
+      const id = rowId(table, key, row)
       const properties = Object.fromEntries(columns.map(([name, i]) => [name, row[i]]))
       // Two uses of a table may each select other columns of the same row.
       const seen = nodes.get(id)
@@ -104,9 +106,7 @@ export function planGraph(rows: QueryRows, plan: GraphPlan): Graph | null {
     }
   }
   if (!nodes.size) return null
-  const all = [...nodes.values()]
-  const labels = [...new Set(all.flatMap((n) => n.labels))].sort()
-  return { nodes: all, edges: [...edges.values()], labels }
+  return toGraph([...nodes.values()], [...edges.values()])
 }
 
 // A table of a graph's elements; ids[i] is the element row i shows.

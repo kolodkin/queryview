@@ -8,6 +8,7 @@ import {
   nodeTable,
   planGraph,
   rowsGraph,
+  type GraphPlan,
 } from './graphData'
 import { chipTables } from './travel'
 
@@ -217,7 +218,7 @@ describe('planGraph', () => {
     [1, 'Ada', null, null, null], // an outer join's empty side
     [4, 'Di', 9, 1, 'Ada'], // not joined on the key
   )
-  const plan = {
+  const plan: GraphPlan = {
     nodes: [
       {
         table: 'staff',
@@ -225,7 +226,7 @@ describe('planGraph', () => {
         columns: [
           ['id', 0],
           ['boss_id', 2],
-        ] as [string, number][],
+        ],
       },
       {
         table: 'staff',
@@ -233,10 +234,10 @@ describe('planGraph', () => {
         columns: [
           ['id', 3],
           ['name', 4],
-        ] as [string, number][],
+        ],
       },
     ],
-    links: [{ type: 'staff_boss', start: 0, end: 1, on: [[2, 3]] as [number, number][] }],
+    links: [{ type: 'staff_boss', start: 0, end: 1, on: [[2, 3]] }],
   }
 
   // req: scripts, sql graph, plan, applied

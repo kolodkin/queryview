@@ -12,7 +12,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from queryview.drivers import rowgraph
 from queryview.drivers.base import (
     SCRIPT_ROW_CAP,
     SCRIPT_TIMEOUT_SECONDS,
@@ -823,7 +822,6 @@ def _fake_script(monkeypatch, fail=False):
     """A fake connection whose SELECTs return ids of `orders`. Returns what was sent on it, in order."""
     sent: list[str] = []
     monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
-    monkeypatch.setattr("queryview.drivers.postgres.catalogs", rowgraph.catalogs)
 
     class _Prepared(_Stmt):
         def cursor(self):
@@ -884,12 +882,13 @@ def _script(sql, read_only=False):
 
 
 # req: scripts, sql graph, postgres, view
+# req: scripts, sql graph, postgres, bounded
 def test_a_scripts_last_rows_get_a_graph_from_a_view_rolled_back(monkeypatch):
     sent = _fake_script(monkeypatch)
     first, last = _script("SELECT id FROM orders; SELECT id FROM orders -- all")
     assert first.graph is None and last.graph == _ORDERS_PLAN
     assert sent[2:] == [
-        "BEGIN READ WRITE",
+        "BEGIN READ WRITE; SET LOCAL statement_timeout = 2000",
         "keys",
         "CREATE TEMP VIEW _qv_sources (c0) AS SELECT id FROM orders -- all",
         "ROLLBACK",
@@ -908,6 +907,18 @@ def test_a_script_keeps_its_rows_when_the_view_is_refused(monkeypatch):
 def test_a_read_only_script_gets_a_graph(monkeypatch):
     _fake_script(monkeypatch)
     assert _script("SELECT id FROM orders", read_only=True)[-1].graph == _ORDERS_PLAN
+
+
+def test_a_read_only_script_that_failed_does_not_connect_again(monkeypatch):
+    connects = []
+
+    async def refuse(*a, **kw):
+        connects.append(a)
+        raise TimeoutError
+
+    monkeypatch.setattr("queryview.drivers.postgres._raw_connect", refuse)
+    (r,) = _script("SELECT id FROM orders", read_only=True)
+    assert not r.ok and len(connects) == 1
 
 
 # req: scripts, sql graph, postgres, catalog

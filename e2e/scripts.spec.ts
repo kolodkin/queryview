@@ -604,6 +604,7 @@ async function runScript(page: Page, script: string): Promise<void> {
 // req: scripts, sql graph, relationship
 // req: scripts, sql graph, table
 // req: scripts, sql graph, table alone
+// req: scripts, sql graph, nested
 // req: graph, zoom, fit, legend
 // req: graph, legend, width
 test("a Postgres join shows as a graph beside its rows", async ({ page, seeds, shot }) => {

@@ -103,6 +103,8 @@ On Postgres, where the driver does not say which table a column came from:
 
 - The last statement is made a temporary view, without running it again, in a
   transaction that is rolled back. <!-- req: scripts, sql graph, postgres, view -->
+- A statement of the lookup stops after 2 seconds, so another session's lock on a table
+  does not hold the rows back. <!-- req: scripts, sql graph, postgres, bounded -->
 - When the view cannot be made or read, the rows come back without a graph.
   <!-- req: scripts, sql graph, postgres, failed -->
 - A connection marked **Read-only** draws its results too.
@@ -111,13 +113,11 @@ On Postgres, where the driver does not say which table a column came from:
   after a script that ran a statement without rows.
   <!-- req: scripts, sql graph, postgres, catalog -->
 
-A server that is a standby, or a user without the `TEMPORARY` right on the database,
-gets no graph.
+So a standby server, or a user without the `TEMPORARY` right, gets no graph.
 
 **Why a view:** Postgres sends each column's table with a result, but asyncpg drops it.
-The view's stored query tree holds the same, exactly. `EXPLAIN` output names a column
-only by alias, and not at all in some plans; a second driver or a SQL parser would be a
-new dependency.
+The view's stored query tree holds the same. `EXPLAIN` names a column only by alias, and
+not in every plan; a second driver or a SQL parser would be a new dependency.
 
 ## Running a script over HTTP
 
