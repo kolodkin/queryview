@@ -24,7 +24,7 @@ from .drivers.base import (
     select_all_sql,
     split_statements,
 )
-from .drivers.held import connections
+from .drivers.held import connections, owner
 from .drivers.rowgraph import GRAPH_META, node_id
 from .render_page import Section, page
 
@@ -106,7 +106,8 @@ def with_where(query: str, condition: str, conn_type: str) -> str:
 
 
 async def explorer_sections(driver: Driver, config: DriverConfig, database: str | None, view: View) -> list[Section]:
-    if view.where and driver.type == "graphql":
+    graphql = driver.type == "graphql"
+    if view.where and graphql:
         raise RenderError("where does not work on a GraphQL connection")
     listed = await driver.list_tables(config, database, False, MAX_LIST_LIMIT)
     if isinstance(listed, Err):
@@ -115,7 +116,6 @@ async def explorer_sections(driver: Driver, config: DriverConfig, database: str 
     if table is None:
         raise RenderError(f'no table "{view.table}"')
     query = table.get("query") or select_all_sql(view.table, driver.ident_quote)
-    graphql = driver.type == "graphql"
     cap = GRAPHQL_ROW_CAP if graphql else RENDER_ROW_CAP
     sql = with_where(query, view.where, driver.type)
     r = await driver.run_query(config, sql, database, cap if graphql else cap + 1, 0, view.order_by)
@@ -155,7 +155,7 @@ async def _linked(around: Any, config: DriverConfig, database: str | None, ids: 
 
 
 async def _sections(args: argparse.Namespace, view: View | None) -> list[Section]:
-    await connect._ensure_schema()
+    owner.set("render")  # the statements and lookups share held connections, as a session's do
     await env_connections.register(os.environ)
     try:
         target = await connect.saved_target(args.connection, args.database)
@@ -187,10 +187,11 @@ def main(argv: list[str]) -> int:
         "--out", required=True, metavar="FILE", help="the HTML file to write; an existing one is replaced"
     )
     args = parser.parse_args(argv)
-    if args.script is not None and not split_statements(args.script):
-        parser.error("--script holds no statement")
-    if args.script is not None and not args.connection:
-        parser.error("--script needs --connection")
+    if args.script is not None:
+        if not split_statements(args.script):
+            parser.error("--script holds no statement")
+        if not args.connection:
+            parser.error("--script needs --connection")
     try:
         view = parse_view(args.explorer) if args.explorer is not None else None
         if view is not None:

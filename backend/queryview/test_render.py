@@ -15,8 +15,9 @@ from typing import Any
 import pytest
 
 from queryview import connect, render, serving
-from queryview.drivers import graphql_mock
+from queryview.drivers import graphql_mock, held
 from queryview.drivers.sqlite import SqliteConfig
+from queryview.render_page import Section
 
 
 @pytest.fixture(autouse=True)
@@ -338,3 +339,29 @@ def test_a_row_with_an_empty_key_is_left_out_of_linked_rows(tmp_path, out, monke
     assert _explorer(out, "table=codes&connection=codes") == 0
     assert len(_data(out)["q0"]["data"]) == 2
     assert [n["properties"]["c"] for n, _, _ in _data(out)["q1"]["data"]] == ["a"]
+
+
+# req: render, held
+def test_one_run_shares_held_connections(out, monkeypatch):
+    opened: list[object] = []
+    closed: list[object] = []
+
+    class Fake(held.Held):
+        async def open(self):
+            opened.append(object())
+            return opened[-1]
+
+        async def close(self, conn):
+            closed.append(conn)
+
+    async def sections(*_):
+        kind = Fake()
+        for _ in range(2):
+            async with held.connections.use(kind):
+                pass
+            await asyncio.sleep(0.01)  # a call's round trips: the reset runs meanwhile
+        return [Section("items")]
+
+    monkeypatch.setattr(render, "script_sections", sections)
+    assert _script(out, "select 1") == 0
+    assert len(opened) == 1 and closed == opened

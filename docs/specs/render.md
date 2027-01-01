@@ -17,6 +17,8 @@ reads the [environment connections](./connect.md#environment-connections).
   statement. <!-- req: render, script, read only -->
 - A statement keeps 1,000 rows, and one more is read to say there were more.
   <!-- req: render, script, cap -->
+- The queries of one run share [held connections](./connect.md#held-connections), as a
+  session's do, all closed at its end. <!-- req: render, held -->
 - The first failed statement is the page's last section, and the command exits with 1. A
   database that cannot be reached is such a failure. <!-- req: render, script, stop -->
 - An existing file is replaced; a path that cannot be written is a one-line message and
@@ -59,8 +61,8 @@ dashboard's widget bundle (`widgets.js`). Each grid is a
   <!-- req: render, page, no bundle -->
 
 In a dashboard the widgets post their requests to the parent page, which runs the query.
-In a rendered file the bundle makes the page its own parent, also inside a frame, and
-answers with the dashboard host's own code, from the JSON in place of a server.
+In a rendered file the bundle answers them in the page, also inside a frame, with the
+dashboard host's own code, from the JSON in place of a server.
 
 - A sort compares a column as numbers when all its values are, infinities and long
   integers and decimals included, else as text; NaN is the largest number and null is last.

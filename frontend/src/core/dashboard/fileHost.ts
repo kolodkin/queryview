@@ -2,10 +2,10 @@
 // page"): it answers the widgets as a dashboard's host does (./frameHost.ts),
 // from the rows in the page instead of a server.
 
-import { cellText, type Cell, type QueryRows } from '../results/rows'
+import { cellText, columnNames, type Cell, type QueryRows } from '../results/rows'
 import type { OrderCol } from '../presentation/FieldPickers'
 import { answerWidget, type WidgetPost } from './frameHost'
-import { parseWidgetRequest, rejectedWidgetReply } from './widgetChannel'
+import { parseWidgetRequest, rejectedWidgetReply, type WidgetReply } from './widgetChannel'
 
 const order = <T>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0)
 const decimal = (v: Cell) => /^(-?\d+)(?:\.(\d+))?$/.exec(cellText(v))
@@ -74,29 +74,19 @@ export function filePost(results: Record<string, QueryRows>): WidgetPost {
     const end = req.offset + req.limit
     const data = sortRows(result, req.orderBy).slice(req.offset, end)
     if (req.type === 'widget-csv') {
-      const columns = result.meta.map((c) => c.name)
-      return { ok: true, output: toCsv(columns, data) }
+      return { ok: true, output: toCsv(columnNames(result), data) }
     }
     return { ok: true, meta: result.meta, data, last: end >= result.data.length }
   }
 }
 
-// Host this page's own widgets when it is a rendered file. Runs before the
-// widgets are defined, so its listener is the first.
-export function hostFile(): void {
+// The host of this page's own widgets when it is a rendered file, else null.
+export function fileHost(): ((msg: unknown) => Promise<WidgetReply | null>) | null {
   const el = document.querySelector('script[type="application/json"]#qv-rendered')
-  if (!el) return
+  if (!el) return null
   const post = filePost(JSON.parse(el.textContent ?? '{}'))
-  // The widgets talk to `window.parent`. In a frame that is someone else's page.
-  Object.defineProperty(window, 'parent', { value: window })
-  window.addEventListener('message', (e) => {
-    if (e.source !== window) return
-    const req = parseWidgetRequest(e.data)
-    const rejected = req ? null : rejectedWidgetReply(e.data)
-    if (!req && !rejected) return
-    // The widget listens on this window too: it would take its request for the reply.
-    e.stopImmediatePropagation()
-    if (!req) return window.postMessage(rejected, '*')
-    void answerWidget(req, post, console.error).then((r) => r && window.postMessage(r, '*'))
-  })
+  return async (msg) => {
+    const req = parseWidgetRequest(msg)
+    return req ? answerWidget(req, post, console.error) : rejectedWidgetReply(msg)
+  }
 }

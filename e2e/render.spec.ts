@@ -93,6 +93,12 @@ test("a rendered file works in a sandboxed frame of another page", async ({ page
   await expect(frame.getByTestId("qv-results")).toContainText("item 101");
 });
 
+async function sortByN(page: Page) {
+  await page.getByTestId("qv-fields").click();
+  await page.getByTestId("orderby-menu").click();
+  await page.locator('[data-testid="orderby-add"][data-col="n"]').click();
+}
+
 // req: render, script, sort
 test("a rendered grid sorts numbers as numbers, empty values last", async ({ page }, info) => {
   // Past 2^53 an integer is text in the file; the two big ones are equal as JavaScript numbers.
@@ -104,9 +110,7 @@ test("a rendered grid sorts numbers as numbers, empty values last", async ({ pag
   const faults = await open(page, await render(info, c, "--script", "select n from t"));
   const cells = page.getByTestId("qv-results").locator("tbody td:first-child");
   await expect(cells).toHaveCount(5);
-  await page.getByTestId("qv-fields").click();
-  await page.getByTestId("orderby-menu").click();
-  await page.locator('[data-testid="orderby-add"][data-col="n"]').click();
+  await sortByN(page);
   const shown = async () => cells.allTextContents();
   await expect.poll(shown).toEqual(["9", "10", "9007199254740992", "9007199254740993", ""]);
   await page.getByTestId("orderby-dir").click();
@@ -124,9 +128,7 @@ test("infinities and NaN keep a rendered column in number order", async ({ page 
     "insert into t values ('nan'), (9), (null), ('inf'), (10), ('-inf')",
   );
   await open(page, await render(info, { TYPE: "duckdb", PATH: path }, "--script", "select n from t"));
-  await page.getByTestId("qv-fields").click();
-  await page.getByTestId("orderby-menu").click();
-  await page.locator('[data-testid="orderby-add"][data-col="n"]').click();
+  await sortByN(page);
   const cells = page.getByTestId("qv-results").locator("tbody td:first-child");
   await expect(cells).toHaveText(["-inf", "9", "10", "inf", "nan", ""]);
 });

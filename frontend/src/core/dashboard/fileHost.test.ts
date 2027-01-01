@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { Cell, QueryRows } from '../results/rows'
-import { filePost, hostFile, sortRows, toCsv } from './fileHost'
+import { fileHost, filePost, sortRows, toCsv } from './fileHost'
 import { answerWidget } from './frameHost'
 
 const column = (...values: Cell[]): QueryRows => ({
@@ -60,21 +60,20 @@ test('a reply says when its page is the last', async () => {
   expect(await ask(0, 'gone')).toMatchObject({ ok: false })
 })
 
-describe('hostFile', () => {
+describe('fileHost', () => {
   afterEach(() => vi.unstubAllGlobals())
+  const page = (el: unknown) => vi.stubGlobal('document', { querySelector: () => el })
 
-  test('a request it cannot read, as a sort by an unnamed column, gets an error', () => {
-    const win = Object.assign(new EventTarget(), { postMessage: vi.fn() })
-    vi.stubGlobal('window', win)
-    vi.stubGlobal('document', { querySelector: () => ({ textContent: '{}' }) })
-    hostFile()
-    const widget = vi.fn()
-    win.addEventListener('message', widget)
+  test('a page that is no rendered file has none', () => {
+    page(null)
+    expect(fileHost()).toBeNull()
+  })
+
+  test('a request it cannot read, as a sort by an unnamed column, gets an error', async () => {
+    page({ textContent: '{}' })
     const order_by = [{ name: '', dir: 'ASC' }]
-    const data = { type: 'widget-query', id: 'w', query: 'q0', limit: 1, offset: 0, order_by }
-    win.dispatchEvent(Object.assign(new Event('message'), { source: win, data }))
-    expect(widget).not.toHaveBeenCalled()
+    const msg = { type: 'widget-query', id: 'w', query: 'q0', limit: 1, offset: 0, order_by }
     const reply = { type: 'widget-result', id: 'w', ok: false, message: 'Bad request' }
-    expect(win.postMessage).toHaveBeenCalledWith(reply, '*')
+    expect(await fileHost()!(msg)).toEqual(reply)
   })
 })
