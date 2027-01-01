@@ -43,6 +43,7 @@ const ITEMS = [
 
 // req: render, script, grid
 // req: render, script, paging
+// req: render, script, last page
 // req: render, script, csv
 test("a rendered script shows, pages and downloads its rows", async ({ page }, info) => {
   const c = await sqlite(info, ...ITEMS);
@@ -57,8 +58,14 @@ test("a rendered script shows, pages and downloads its rows", async ({ page }, i
   // As tall as the widget allows, not the few rows it takes in a dashboard.
   expect((await first.getByTestId("qv-results").boundingBox())!.height).toBeGreaterThan(300);
 
+  // Seven fits on one page; of the two pages of items only the first has a next one.
+  const single = page.locator("qv-select-view").nth(1);
+  await expect(single.getByTestId("qv-next")).toBeHidden();
+  await expect(single.getByTestId("qv-prev")).toBeHidden();
   await first.getByTestId("qv-next").click();
   await expect(rows).toHaveCount(20);
+  await expect(first.getByTestId("qv-next")).toBeHidden();
+  await expect(first.getByTestId("qv-prev")).toBeVisible();
   await expect(rows.first()).toContainText("item 101");
 
   const download = page.waitForEvent("download");

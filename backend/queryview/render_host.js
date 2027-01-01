@@ -67,16 +67,27 @@
       return;
     }
     const data = sorted(result, m.order_by).slice(m.offset, m.offset + m.limit);
-    if (m.type === "widget-csv") download(result, data);
-    else postMessage({ type: "widget-result", id: m.id, ok: true, meta: result.meta, data }, "*");
+    if (m.type === "widget-csv") {
+      download(result, data);
+      return;
+    }
+    // The widget cannot know which page is the last; here every row is at hand.
+    const last = m.offset + m.limit >= result.data.length;
+    const view = document.querySelector(`qv-select-view[query="${m.query}"]`);
+    view.toggleAttribute("data-last", last);
+    view.toggleAttribute("data-only", last && m.offset === 0);
+    postMessage({ type: "widget-result", id: m.id, ok: true, meta: result.meta, data }, "*");
   });
 
   // A widget's table is a few rows tall unless its page gives it room; here it
-  // takes what its rows need, up to the widget's own limit.
+  // takes what its rows need, up to the widget's own limit. The paging buttons
+  // that lead nowhere are hidden.
   addEventListener("DOMContentLoaded", () => {
     for (const view of document.querySelectorAll("qv-select-view")) {
       const style = document.createElement("style");
-      style.textContent = '[data-testid="qv-results"]{flex:0 1 auto}';
+      style.textContent =
+        '[data-testid="qv-results"]{flex:0 1 auto}' +
+        ':host([data-last]) [data-testid="qv-next"],:host([data-only]) [data-testid="qv-prev"]{display:none}';
       view.shadowRoot.append(style);
     }
   });
