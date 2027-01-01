@@ -130,8 +130,9 @@ async def explorer_sections(driver: Driver, config: DriverConfig, database: str 
     shown = [i for i, name in enumerate(names) if not view.fields or name in view.fields]
     grid = QueryRows([r.rows.meta[i] for i in shown], [[row[i] for i in shown] for row in data])
     note = _cut(cap) if len(r.rows.data) > cap else None
-    if graphql and len(data) == cap:  # one row more is not asked for, so it is not known
-        note = f"First {cap:,} rows: there may be more."
+    # One row more is not asked for, so a full page may have more; an API can also send a smaller page and a cursor.
+    if graphql and (len(data) == cap or r.next_cursor is not None):
+        note = f"First {len(data):,} rows: there may be more."
     sections = [Section(view.table, rows=grid, note=note)]
     around = getattr(driver, "around", None)
     if table.get("key") and around is not None and data:

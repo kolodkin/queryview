@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from queryview import connect, render, serving
+from queryview.drivers import graphql_mock
 from queryview.drivers.sqlite import SqliteConfig
 
 
@@ -310,6 +311,17 @@ def test_a_graphql_field_gives_one_page(gql, out, monkeypatch):
     _env(monkeypatch, 1, NAME="api", TYPE="graphql", URL=f"{gql}/graphql")
     assert _explorer(out, "table=itemsConnection&connection=api") == 0
     assert len(_data(out)["q0"]["data"]) == 2 and "First 2 rows: there may be more." in out.read_text()
+
+
+# req: render, explorer, graphql
+def test_a_graphql_page_the_api_cuts_short_says_so(gql, out, monkeypatch):
+    def three(info, first=None, after=None):
+        return graphql_mock._connection(info, 3, after)
+
+    monkeypatch.setitem(graphql_mock.ROOT, "itemsConnection", three)
+    _env(monkeypatch, 1, NAME="api", TYPE="graphql", URL=f"{gql}/graphql")
+    assert _explorer(out, "table=itemsConnection&connection=api") == 0
+    assert len(_data(out)["q0"]["data"]) == 3 and "First 3 rows: there may be more." in out.read_text()
 
 
 # req: render, explorer, linked, rows

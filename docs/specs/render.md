@@ -62,8 +62,8 @@ In a dashboard the widgets post their requests to the parent page, which runs th
 In a rendered file the bundle makes the page its own parent, also inside a frame, and
 answers with the dashboard host's own code, from the JSON in place of a server.
 
-- A sort compares a column as numbers when all its values are, infinities and integers
-  past 2^53 included, else as text; NaN is the largest number and null is last.
+- A sort compares a column as numbers when all its values are, infinities and long
+  integers and decimals included, else as text; NaN is the largest number and null is last.
   <!-- req: render, script, sort, numbers -->
 - A reply says whether its page is the last, which a server does not know.
   <!-- req: render, script, last page, reply -->

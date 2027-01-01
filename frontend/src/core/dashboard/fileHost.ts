@@ -5,10 +5,10 @@
 import { cellText, type Cell, type QueryRows } from '../results/rows'
 import type { OrderCol } from '../presentation/FieldPickers'
 import { answerWidget, type WidgetPost } from './frameHost'
-import { parseWidgetRequest } from './widgetChannel'
+import { parseWidgetRequest, rejectedWidgetReply } from './widgetChannel'
 
 const order = <T>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0)
-const isInteger = (v: Cell) => /^-?\d+$/.test(cellText(v))
+const decimal = (v: Cell) => /^(-?\d+)(?:\.(\d+))?$/.exec(cellText(v))
 
 // A value as a number, null when it is none. Infinities, NaN and integers past
 // 2^53 are text in the data.
@@ -23,12 +23,16 @@ function number(v: Cell): number | null {
   return Number.isNaN(Number(v)) ? null : Number(v)
 }
 
-// NaN is the largest, as in Postgres. Two integers past 2^53 can be equal as
-// numbers, so their digits decide.
+// NaN is the largest, as in Postgres. Two long integers or decimals can be equal
+// as numbers, so their digits decide, as integers of one scale.
 function byNumber(a: Cell, b: Cell): number {
   const [x, y] = [number(a)!, number(b)!]
   const c = Number(Number.isNaN(x)) - Number(Number.isNaN(y)) || order(x, y)
-  return c || (isInteger(a) && isInteger(b) ? order(BigInt(cellText(a)), BigInt(cellText(b))) : 0)
+  const [p, q] = [decimal(a), decimal(b)]
+  if (c || !p || !q) return c
+  const scale = Math.max(p[2]?.length ?? 0, q[2]?.length ?? 0)
+  const digits = (m: RegExpExecArray) => BigInt(m[1] + (m[2] ?? '').padEnd(scale, '0'))
+  return order(digits(p), digits(q))
 }
 const byText = (a: Cell, b: Cell) => order(cellText(a), cellText(b))
 
@@ -86,10 +90,13 @@ export function hostFile(): void {
   // The widgets talk to `window.parent`. In a frame that is someone else's page.
   Object.defineProperty(window, 'parent', { value: window })
   window.addEventListener('message', (e) => {
-    const req = e.source === window && parseWidgetRequest(e.data)
-    if (!req) return
+    if (e.source !== window) return
+    const req = parseWidgetRequest(e.data)
+    const rejected = req ? null : rejectedWidgetReply(e.data)
+    if (!req && !rejected) return
     // The widget listens on this window too: it would take its request for the reply.
     e.stopImmediatePropagation()
+    if (!req) return window.postMessage(rejected, '*')
     void answerWidget(req, post, console.error).then((r) => r && window.postMessage(r, '*'))
   })
 }
