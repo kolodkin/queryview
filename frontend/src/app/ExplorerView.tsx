@@ -8,6 +8,7 @@ import {
   ResultsTable,
   expandShared,
   extractGraph,
+  type Graph,
   rowsGraph,
   type Around,
   columnNames,
@@ -83,30 +84,24 @@ const AROUND_QUERY =
 
 // What has been fetched around the page `of`: a new page forgets it. `capped`
 // stays once any node hit the limit; `error` is the last fetch's failure.
-// `labels`: every label drawn on the page so far, as first drawn: a label keeps
-// its place there, and so its color, whatever the drawing holds.
+// `graph` is the rows' graph, its labels every one drawn on the page so far, as
+// first drawn: a label keeps its place there, and so its color.
 type Fetched = {
   of: QueryRows
   rows: QueryRows | null
+  graph: Graph | null
   capped: boolean
   error: string | null
-  labels: string[]
 }
 type Drawing = { of: QueryRows | null; ids: Set<string> }
 
-const size = (g: ReturnType<typeof extractGraph> | null) =>
-  g ? g.nodes.length + g.edges.length : 0
+const size = (g: Graph | null) => (g ? g.nodes.length + g.edges.length : 0)
 
 // `sql`: the page is a SQL table's, so the server finds what a row is linked to.
 function useAround(page: QueryRows | null, sql: boolean): Around {
   const [fetched, setFetched] = useState<Fetched | null>(null)
   const current = fetched && fetched.of === page ? fetched : null
-  const rows = current?.rows ?? null
-  const labels = current?.labels
-  const graph = useMemo(() => {
-    const g = rows ? extractGraph(rows) : null
-    return g && labels ? { ...g, labels } : g
-  }, [rows, labels])
+  const graph = current?.graph ?? null
   const latest = useRef(page)
   // The drawing being fetched, and the nodes asked for it. A pick that replaces
   // the drawing starts a new one: an answer to an older one is dropped.
@@ -134,7 +129,7 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
       const mine = asked.current
       if (mine.ids.has(id)) return
       mine.ids.add(id)
-      const empty: Fetched = { of, rows: null, capped: false, error: null, labels: [] }
+      const empty: Fetched = { of, rows: null, graph: null, capped: false, error: null }
       const land = (f: (drawn: Fetched) => Fetched) =>
         latest.current === of &&
         mine === asked.current &&
@@ -167,12 +162,11 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
           )
           const rows = { meta, data: [...(p.rows?.data ?? []), ...more] } as QueryRows
           const capped = p.capped || more.length >= AROUND_LIMIT
-          // Nothing new to draw: keep the same rows, so the layout stays.
           const g = extractGraph(rows)
-          const same = p.rows && size(g) === size(extractGraph(p.rows))
-          const fresh = (g?.labels ?? []).filter((l) => !drawn.labels.includes(l))
-          const labels = fresh.length ? [...drawn.labels, ...fresh] : drawn.labels
-          return { of, rows: same ? p.rows : rows, capped, error: null, labels }
+          // Nothing new to draw: keep the same graph, so the layout stays.
+          if (p.graph && size(g) === size(p.graph)) return { ...p, capped, error: null }
+          const labels = [...new Set([...(drawn.graph?.labels ?? []), ...(g?.labels ?? [])])]
+          return { of, rows, graph: g && { ...g, labels }, capped, error: null }
         })
       } catch (err) {
         fail(err instanceof Error ? err.message : 'request failed')

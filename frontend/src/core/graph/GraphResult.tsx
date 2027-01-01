@@ -162,6 +162,9 @@ export function GraphResult({
   const [expanded, setExpanded] = useState<Expanded | null>(null)
   // Held here, not in GraphView, which a change of view mounts anew.
   const [legend, setLegend] = useState(true)
+  // Clicks and picks are one walk; a new page or another chip starts the next.
+  const [walk, setWalk] = useState({ graph })
+  if (walk.graph !== graph) setWalk({ graph })
   const pickedId = picked && picked.graph === graph ? picked.id : null
   const clicked = expanded && expanded.graph === graph ? expanded.ids : NONE
 
@@ -206,6 +209,7 @@ export function GraphResult({
     [graph, clicked, chip.key, around, aggregate],
   )
   const choose = (key: string) => {
+    if (key !== chip.key || clicked.size) setWalk({ graph })
     setChosen(key)
     setExpanded(null)
   }
@@ -232,6 +236,7 @@ export function GraphResult({
             onPick={pickDrawn}
             legend={legend}
             onLegend={setLegend}
+            walk={walk}
           />
           {around?.loading && <LoadingOver label="Loading" testid="qv-graph-busy" />}
         </div>

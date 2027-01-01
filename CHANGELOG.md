@@ -51,8 +51,8 @@ version, anything else the patch version.
 ### Fixed
 
 - Graph: a node no longer opens under the legend, where it could not be clicked.
-- Graph: a click or a pick that adds to the drawing no longer lays every node out
-  again, and in the Explorer a label keeps its color as other labels come in. See
+- Graph: a click or a pick leaves the nodes that remain where they are, and in the
+  Explorer a label keeps its color as other labels come in. See
   [graph.md](./docs/user_guide/graph.md#a-nodes-neighbourhood).
 - A read-only DuckDB folder connection, and `run_query`, no longer write a file
   through `EXPLAIN ANALYZE COPY ... TO`, nor does listing a query's fields through a

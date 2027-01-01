@@ -26,12 +26,13 @@ export function placeNew(graph: Graph, drawn: ReadonlyMap<string, Spot>): Map<st
   // The ring each node is filling: a full one never frees up.
   const rings = new Map<string, number>()
   const beside = (id: string, from: Spot): Spot => {
+    const placed = [...at.values()]
     for (let ring = rings.get(id) ?? 1; ; ring++) {
       rings.set(id, ring)
       const spots = Array.from({ length: 12 * ring }, (_, i) => {
         const [r, a] = [GAP * (ring + 0.2), (i * Math.PI) / (6 * ring)]
         return { x: from.x + r * Math.cos(a), y: from.y + r * Math.sin(a) }
-      }).filter((s) => [...at.values()].every((p) => Math.hypot(p.x - s.x, p.y - s.y) >= GAP))
+      }).filter((s) => placed.every((p) => (p.x - s.x) ** 2 + (p.y - s.y) ** 2 >= GAP * GAP))
       const off = (s: Spot) => Math.hypot(s.x - midX, s.y - midY)
       if (spots.length) return spots.reduce((a, b) => (off(b) < off(a) ? b : a))
     }

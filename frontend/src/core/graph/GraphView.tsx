@@ -161,8 +161,11 @@ export function GraphView({
   onPick,
   legend,
   onLegend,
+  walk,
 }: {
   graph: Graph
+  // Which walk the graph is a step of, by identity: nodes stay in place within one.
+  walk: object
   // The id of the picked node or relationship, wherever it was picked.
   picked: string | null
   // Called with null when the background is tapped.
@@ -179,12 +182,16 @@ export function GraphView({
   const fit = useRef<() => void>(() => {})
   // Lays every node out afresh; set once the drawing exists.
   const rearrange = useRef<() => void>(() => {})
-  // Where the last drawing left its nodes, and its view: a drawing that holds
-  // them all keeps both, and places only what came in.
+  // How the last drawing was left: the next step of its walk keeps its view and
+  // the nodes that remain, and places only what came in.
   const last = useRef<{
+    walk: object
     at: Map<string, cytoscape.Position>
     view: { zoom: number; pan: cytoscape.Position }
+    size: string
+    panel: { left: number; bottom: number }
   } | null>(null)
+  const thisWalk = useEffectEvent(() => walk)
   // Not an effect dependency: a new callback does not rebuild the drawing.
   const pick = useEffectEvent(onPick)
 
@@ -243,43 +250,54 @@ export function GraphView({
       el.dataset.positions = JSON.stringify(at)
       return at
     }
-    // Whether a node drawn here would be under the panel, where no click reaches it.
-    const covered = ({ x, y }: cytoscape.Position) => {
+    const panelEdges = () => {
       const { offsetLeft, offsetTop, offsetHeight } = panel.current!
-      return x > offsetLeft - 16 && y < offsetTop + offsetHeight + 16
+      return { left: offsetLeft, bottom: offsetTop + offsetHeight }
     }
-    const fitTo = (width: number) => {
+    // Whether a node drawn here would be under the panel, where no click reaches it.
+    const covered = ({ x, y }: cytoscape.Position, { left, bottom } = panelEdges()) =>
+      x > left - 16 && x < cy.width() && y > 0 && y < bottom + 16
+    // Into the box's left `width` pixels, below its first `top`.
+    const fitTo = (width: number, top: number) => {
       // Fit the shapes, never past natural size. Labels are left out: their
       // size follows the zoom, so counting them would shrink each fit.
       const bb = cy.elements().boundingBox({ includeLabels: false })
-      const zoom = Math.max(0.1, Math.min(1, (width - 60) / bb.w, (cy.height() - 60) / bb.h))
+      const zoom = Math.max(0.1, Math.min(1, (width - 60) / bb.w, (cy.height() - top - 60) / bb.h))
       const pan = {
         x: (width - zoom * (bb.x1 + bb.x2)) / 2,
-        y: (cy.height() - zoom * (bb.y1 + bb.y2)) / 2,
+        y: (cy.height() + top - zoom * (bb.y1 + bb.y2)) / 2,
       }
       cy.viewport({ zoom, pan })
-      return Object.values(mark())
+      return zoom
     }
-    // Over the whole box, or left of the panel when that would cover something.
+    // Over the whole box; when the panel would cover something, left of it or
+    // below it, whichever draws larger.
     const place = () => {
-      if (fitTo(cy.width()).some(covered)) fitTo(panel.current!.offsetLeft)
+      fitTo(cy.width(), 0)
+      if (Object.values(mark()).some((p) => covered(p))) {
+        const { left, bottom } = panelEdges()
+        const beside = fitTo(left, 0)
+        if (fitTo(cy.width(), bottom) < beside) fitTo(left, 0)
+        mark()
+      }
     }
     fit.current = place
-    const was = last.current
-    const grown =
-      !!was &&
-      graph.nodes.length <= GRAPH_CAP &&
-      [...was.at.keys()].every((id) => cy.hasElementWithId(id))
+    const [was, now] = [last.current, { walk: thisWalk(), panel: panelEdges() }]
+    const kept = new Map([...(was?.at ?? [])].filter(([id]) => cy.hasElementWithId(id)))
+    const size = () => `${el.clientWidth}x${el.clientHeight}`
     cy.on('layoutstop', place)
     const grow = (was: NonNullable<typeof last.current>) => {
-      const at = placeNew(graph, was.at)
+      const at = placeNew(graph, kept)
       cy.nodes().positions((n) => at.get(n.id())!)
-      // The view stays too, unless what came in falls outside it.
+      // The view stays too, unless what came in falls outside it, the legend
+      // grew over a node, or the box changed size.
       cy.viewport(was.view)
       const inView = (p: cytoscape.Position) =>
         p.x > 30 && p.x < cy.width() - 30 && p.y > 30 && p.y < cy.height() - 30 && !covered(p)
       const drawn = mark()
-      if (!graph.nodes.every((n) => was.at.has(n.id) || inView(drawn[n.id]))) place()
+      const fine = (id: string) =>
+        kept.has(id) ? !covered(drawn[id]) || covered(drawn[id], was.panel) : inView(drawn[id])
+      if (was.size !== size() || !graph.nodes.every((n) => fine(n.id))) place()
     }
     const arrange = () => {
       // The nodes are spread over the box the layout is given: one sized to
@@ -296,22 +314,26 @@ export function GraphView({
       } as cytoscape.LayoutOptions).run()
     }
     rearrange.current = arrange
-    let laidOut = false
+    // The box size last drawn at; empty until laid out.
+    let drawnAt = ''
     // Laid out once the box has a size (a hidden one has none, and cose throws
     // on it), and fitted again whenever that size changes.
     const sized = new ResizeObserver(() => {
       if (!el.clientWidth || !el.clientHeight) return
       cy.resize()
-      if (laidOut) return place()
-      laidOut = true
-      if (grown) grow(was)
+      const first = !drawnAt
+      drawnAt = size()
+      if (!first) return place()
+      if (was?.walk === now.walk && kept.size && graph.nodes.length <= GRAPH_CAP) grow(was)
       else arrange()
     })
     sized.observe(el)
     return () => {
       sized.disconnect()
-      if (laidOut)
+      if (drawnAt)
         last.current = {
+          ...now,
+          size: drawnAt,
           at: new Map(cy.nodes().map((n) => [n.id(), { ...n.position() }])),
           view: { zoom: cy.zoom(), pan: { ...cy.pan() } },
         }
