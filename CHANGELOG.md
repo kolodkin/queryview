@@ -36,8 +36,9 @@ version, anything else the patch version.
   [specs/neo4j.md](./docs/specs/neo4j.md#on-the-wire).
 - Explorer: while rows or a picked node's graph reload, what is on screen is
   grayed out and not clickable, under a centered spinner.
-- Explorer graph: the **Aggregate** switch is now **Keep picked rows**, since it
-  affects table picks only; clicking a drawn node always adds to the drawing.
+- Explorer graph: the **Aggregate** switch is now **Aggregate view**, and decides
+  clicks on a drawn node as it does row picks: on adds to the drawing, off
+  replaces it.
 - Graph: scrolling zooms only after you click the graph; until then it scrolls
   the page. See [graph.md](./docs/user_guide/graph.md#graph-results).
 - Graph: a mouse wheel and a trackpad zoom at the same speed, about 15% a mouse

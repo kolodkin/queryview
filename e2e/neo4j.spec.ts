@@ -105,6 +105,7 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, pick
 // req: graph, neighbourhood, loading
 // req: graph, neighbourhood, reload
+// req: graph, neighbourhood, replace
 // req: graph, neighbourhood, add
 // req: graph, neighbourhood, aggregate
 // req: graph, neighbourhood, clear
@@ -161,17 +162,21 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await page.getByTestId("qv-graph-fit").click();
   await expect.poll(zoom).toBeCloseTo(placed, 2);
 
-  // Clicking Ben adds his, with the switch off: Chloe and the KNOWS between them.
+  // With the switch off, clicking Ben draws his in place of Ada's: Chloe comes, Ada's WORKS_AT goes.
+  const aggregate = page.getByTestId("qv-aggregate");
+  await expect(aggregate).toHaveText("Aggregate view");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
   await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ben'}) RETURN elementId(p)");
   await expect(graph).toHaveAttribute("data-nodes", "4");
-  await expect(graph).toHaveAttribute("data-edges", "4");
+  await expect(graph).toHaveAttribute("data-edges", "3");
 
-  // With Keep picked rows on, picking another row adds that node's: Chloe brings Blue Harbor.
-  const aggregate = page.getByTestId("qv-aggregate");
-  await expect(aggregate).toHaveText("Keep picked rows");
-  await expect(aggregate).toHaveAttribute("aria-checked", "false");
+  // With it on, clicking Ada adds hers: her WORKS_AT is back.
   await aggregate.click();
   await expect(aggregate).toHaveAttribute("aria-checked", "true");
+  await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
+  await expect(graph).toHaveAttribute("data-edges", "4");
+
+  // Picking another row adds that node's too: Chloe brings Blue Harbor.
   const release = await holdRoute(page, "**/api/db/query");
   await nodes.locator("tbody tr", { hasText: "Chloe" }).click();
   // The drawing stays meanwhile, and the cover takes its clicks.

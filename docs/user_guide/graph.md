@@ -146,12 +146,12 @@ graph starts empty and is drawn around the nodes you pick:
   spinner. <!-- req: graph, neighbourhood, reload -->
 - When picks overlap, the graph is ready once the newest is drawn.
   <!-- req: graph, neighbourhood, newest -->
-- Picking another row draws it in place of what was drawn.
+- Picking another row or clicking a drawn node draws that node's neighbourhood in
+  place of what was drawn.
   <!-- req: graph, neighbourhood, replace -->
-- Clicking a drawn node adds that node's relationships, with **Keep picked rows** on
-  or off.
+- With **Aggregate view** on, clicking a drawn node adds that node's relationships.
   <!-- req: graph, neighbourhood, add -->
-- With **Keep picked rows**, beside the view buttons and off by default, picking
+- With **Aggregate view**, beside the view buttons and off by default, picking
   another row adds its relationships instead of replacing the drawing.
   <!-- req: graph, neighbourhood, aggregate -->
 - A pick fetches up to 300 relationships, and with 300 the note says there may be more.
