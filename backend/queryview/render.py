@@ -8,7 +8,7 @@ import asyncio
 import os
 import sys
 from typing import Any, NamedTuple
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs
 
 from . import connect, env_connections
 from .drivers import DRIVERS
@@ -70,7 +70,11 @@ class View(NamedTuple):
 
 def parse_view(text: str) -> View:
     """`text` is a whole URL or its query string."""
-    query = urlsplit(text).query if text.startswith(("http://", "https://")) else text.removeprefix("?")
+    address, mark, query = text.partition("?")
+    if not mark or "=" in address:  # no address: a `?` here is part of a value
+        query = text
+    else:
+        query = query.partition("#")[0]
     # Only `&` separates: a condition may hold a `;`.
     params = parse_qs(query, separator="&")
 
@@ -132,7 +136,9 @@ async def explorer_sections(driver: Driver, config: DriverConfig, database: str 
     around = getattr(driver, "around", None)
     if table.get("key") and around is not None and data:
         at = [names.index(k) for k in table["key"]]
-        ids = [node_id(view.table, [str(row[i]) for i in at]) for row in data[:LINKED_ROWS]]
+        keys = [[row[i] for i in at] for row in data[:LINKED_ROWS]]
+        # SQLite allows NULL in a primary key, and such a row cannot be looked up.
+        ids = [node_id(view.table, [str(v) for v in key]) for key in keys if None not in key]
         sections.append(await _linked(around, config, database, ids))
     return sections
 

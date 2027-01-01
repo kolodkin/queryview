@@ -107,6 +107,23 @@ test("a rendered grid sorts numbers as numbers, empty values last", async ({ pag
   expect(faults).toEqual([]);
 });
 
+// req: render, script, sort
+test("infinities and NaN keep a rendered column in number order", async ({ page }, info) => {
+  const path = info.outputPath("m.duckdb");
+  await dbExec(
+    "duckdb",
+    path,
+    "create table t (n double)",
+    "insert into t values ('nan'), (9), (null), ('inf'), (10), ('-inf')",
+  );
+  await open(page, await render(info, { TYPE: "duckdb", PATH: path }, "--script", "select n from t"));
+  await page.getByTestId("qv-fields").click();
+  await page.getByTestId("orderby-menu").click();
+  await page.locator('[data-testid="orderby-add"][data-col="n"]').click();
+  const cells = page.getByTestId("qv-results").locator("tbody td:first-child");
+  await expect(cells).toHaveText(["-inf", "9", "10", "inf", "nan", ""]);
+});
+
 // req: render, script, graph
 test("a rendered Cypher result is a graph beside its table", async ({ page, seeds }, info) => {
   await seeds.graph();

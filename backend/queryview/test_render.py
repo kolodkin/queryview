@@ -200,7 +200,8 @@ def _explorer(out: Path, view: str, *options: str) -> int:
 # req: render, explorer, url
 def test_an_explorer_url_gives_rows_sorted_filtered_and_cut(library, out):
     view = "table=books&connection=library&where=id > 1&order=id:desc&field=title"
-    for text in (view, "http://localhost:8312/explorer?session=s1&" + view.replace(" ", "+").replace(">", "%3E")):
+    encoded = "localhost:8312/explorer?session=s1&" + view.replace(" ", "+").replace(">", "%3E")
+    for text in (view, "?" + view, encoded, "HTTP://" + encoded + "#top", "http://[x/explorer?" + view):
         assert _explorer(out, text) == 0
         grid = _data(out)["q0"]
         assert ([c["name"] for c in grid["meta"]], grid["data"]) == (["title"], [["Salt"], ["Bread"], ["Tides"]])
@@ -308,3 +309,19 @@ def test_a_graphql_field_gives_one_page(gql, out, monkeypatch):
     _env(monkeypatch, 1, NAME="api", TYPE="graphql", URL=f"{gql}/graphql")
     assert _explorer(out, "table=itemsConnection&connection=api") == 0
     assert len(_data(out)["q0"]["data"]) == 2 and "First 2 rows: there may be more." in out.read_text()
+
+
+# req: render, explorer, linked, rows
+def test_a_row_with_an_empty_key_is_left_out_of_linked_rows(tmp_path, out, monkeypatch):
+    path = tmp_path / "codes.sqlite"
+    with closing(sqlite3.connect(path)) as con:  # SQLite lets a text primary key be NULL
+        con.executescript("""
+            create table codes(c text primary key);
+            create table uses(id integer primary key, c text references codes(c));
+            insert into codes values (null), ('a');
+            insert into uses values (1, 'a');
+        """)
+    _env(monkeypatch, 1, NAME="codes", TYPE="sqlite", PATH=str(path))
+    assert _explorer(out, "table=codes&connection=codes") == 0
+    assert len(_data(out)["q0"]["data"]) == 2
+    assert [n["properties"]["c"] for n, _, _ in _data(out)["q1"]["data"]] == ["a"]

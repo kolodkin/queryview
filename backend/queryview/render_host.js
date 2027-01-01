@@ -6,14 +6,25 @@
   window.parent = window;
 
   const results = JSON.parse(document.getElementById("qv-data").textContent);
-  const isNumeric = (v) => typeof v === "number" || (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)));
+  // A value as a number, null when it is none. Infinities and NaN are text in the data.
+  const number = (v) => {
+    if (typeof v === "number") return v;
+    if (typeof v !== "string" || v.trim() === "") return null;
+    const special = /^([+-]?)(inf(?:inity)?|nan)$/i.exec(v);
+    if (special) return special[2].toLowerCase() === "nan" ? NaN : special[1] === "-" ? -Infinity : Infinity;
+    return Number.isNaN(Number(v)) ? null : Number(v);
+  };
   const text = (v) => (v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
   const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
   // Integers past 2^53 are text in the data, and two of them can be equal as numbers.
   const isInteger = (v) => /^-?\d+$/.test(v);
-  const byNumber = (a, b) =>
-    order(Number(a), Number(b)) || (isInteger(a) && isInteger(b) ? order(BigInt(a), BigInt(b)) : 0);
+  const byNumber = (a, b) => {
+    const [x, y] = [number(a), number(b)];
+    // NaN is the largest, as in Postgres.
+    const c = Number.isNaN(x) - Number.isNaN(y) || order(x, y);
+    return c || (isInteger(a) && isInteger(b) ? order(BigInt(a), BigInt(b)) : 0);
+  };
   const byText = (a, b) => order(text(a), text(b));
 
   function sorted({ meta, data }, orderBy) {
@@ -21,7 +32,7 @@
       const at = meta.findIndex((c) => c.name === name);
       if (at < 0) return [];
       // One rule for the whole column: mixing them pair by pair would not be an order.
-      const compare = data.every((row) => row[at] === null || isNumeric(row[at])) ? byNumber : byText;
+      const compare = data.every((row) => row[at] === null || number(row[at]) !== null) ? byNumber : byText;
       return [{ at, compare, sign: dir === "DESC" ? -1 : 1 }];
     });
     if (!keys.length) return data;
