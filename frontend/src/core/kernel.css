@@ -199,6 +199,12 @@
   }
 }
 
+/* A widget in a rendered file (dashboard/fileHost.ts): its table is as tall as
+   its rows need, up to the widget's own limit. Unlayered, as below. */
+:host([data-qv-file]) [data-testid='qv-results'] {
+  flex: 0 1 auto;
+}
+
 /* A widget in a dashboard snapshot (dashboard/srcDoc.ts marks its host): the
    controls go, the caption shows, nothing is capped or scrolled, and a long
    value wraps since nothing can open it: between words, breaking a word only

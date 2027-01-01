@@ -30,7 +30,7 @@ failed statement: the file shows the error there, and the command exits with 1.
   <!-- req: render, script, grid -->
 - A statement's first 1,000 rows are in the file; **Next**, a sort under **Fields** and the
   column picks work on those. <!-- req: render, script, paging -->
-- **Next** is hidden on the last page, and **Previous** too when all rows fit on one.
+- **Next** is disabled on the last page, as **Previous** is on the first.
   <!-- req: render, script, last page -->
 - A sort puts numbers in number order and empty values last.
   <!-- req: render, script, sort -->

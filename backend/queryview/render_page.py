@@ -5,13 +5,11 @@ from __future__ import annotations
 
 import json
 from html import escape
-from pathlib import Path
 from typing import NamedTuple
 
 from .drivers.base import QueryRows
 from .serving import static_root
 
-_HOST = Path(__file__).with_name("render_host.js")
 _POLICY = (
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:"
 )
@@ -55,8 +53,7 @@ def page(title: str, sections: list[Section]) -> str:
 <style>{_STYLE}</style>
 </head>
 <body>
-<script type="application/json" id="qv-data">{data}</script>
-<script>{_HOST.read_text(encoding="utf-8")}</script>
+<script type="application/json" id="qv-rendered">{data}</script>
 {body}
 <script>{bundle}</script>
 </body>
@@ -71,5 +68,5 @@ def _section(query: str, s: Section) -> str:
     if s.note is not None:
         parts.append(f"<p>{escape(s.note)}</p>")
     if s.rows is not None:
-        parts.append(f'<qv-select-view query="{query}" limit="100"></qv-select-view>')
+        parts.append(f'<qv-select-view query="{query}" limit="100" data-qv-file></qv-select-view>')
     return "\n".join(parts)

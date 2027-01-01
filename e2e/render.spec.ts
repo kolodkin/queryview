@@ -60,12 +60,12 @@ test("a rendered script shows, pages and downloads its rows", async ({ page }, i
 
   // Seven fits on one page; of the two pages of items only the first has a next one.
   const single = page.locator("qv-select-view").nth(1);
-  await expect(single.getByTestId("qv-next")).toBeHidden();
-  await expect(single.getByTestId("qv-prev")).toBeHidden();
+  await expect(single.getByTestId("qv-next")).toBeDisabled();
+  await expect(single.getByTestId("qv-prev")).toBeDisabled();
   await first.getByTestId("qv-next").click();
   await expect(rows).toHaveCount(20);
-  await expect(first.getByTestId("qv-next")).toBeHidden();
-  await expect(first.getByTestId("qv-prev")).toBeVisible();
+  await expect(first.getByTestId("qv-next")).toBeDisabled();
+  await expect(first.getByTestId("qv-prev")).toBeEnabled();
   await expect(rows.first()).toContainText("item 101");
 
   const download = page.waitForEvent("download");

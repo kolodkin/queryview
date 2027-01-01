@@ -58,6 +58,7 @@ export async function answerWidget(
     ok: true,
     meta: (d.meta ?? []) as never,
     data: (d.data ?? []) as never,
+    ...(d.last === true && { last: true }),
   }
 }
 

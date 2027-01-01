@@ -21,7 +21,15 @@ export type WidgetRequest =
   | { type: 'widget-options'; id: string; param: string; text: string; limit: number }
 
 export type WidgetReply =
-  | { type: 'widget-result'; id: string; ok: true; meta: ColumnMeta[]; data: Cell[][] }
+  | {
+      type: 'widget-result'
+      id: string
+      ok: true
+      meta: ColumnMeta[]
+      data: Cell[][]
+      // No rows follow. Only a rendered file (./fileHost.ts) knows; a server has no total.
+      last?: boolean
+    }
   | { type: 'widget-result'; id: string; ok: false; message: string }
   | { type: 'widget-fields'; id: string; ok: true; fields: Field[] }
   | { type: 'widget-fields'; id: string; ok: false; message: string }

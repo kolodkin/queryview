@@ -2,7 +2,8 @@
 
 How `queryview render` turns results into one HTML file. What a user runs and
 sees is in [render.md](../user_guide/render.md). The command is
-`backend/queryview/render.py`, the page `render_page.py` and `render_host.js`.
+`backend/queryview/render.py`, the page `render_page.py` and, in the widget bundle,
+`frontend/src/core/dashboard/fileHost.ts`.
 
 ## Running
 
@@ -46,8 +47,8 @@ reads the [environment connections](./connect.md#environment-connections).
 
 ## The page
 
-The file holds, in this order, the rows as JSON, `render_host.js`, a section per
-statement, and the dashboard's widget bundle (`widgets.js`). Each grid is a
+The file holds, in this order, the rows as JSON, a section per statement, and the
+dashboard's widget bundle (`widgets.js`). Each grid is a
 `<qv-select-view>` whose `query` names its rows in the JSON.
 
 - Rows and statement text are data: none can close the script that holds it or add
@@ -58,11 +59,20 @@ statement, and the dashboard's widget bundle (`widgets.js`). Each grid is a
   <!-- req: render, page, no bundle -->
 
 In a dashboard the widgets post their requests to the parent page, which runs the query.
-`render_host.js` makes this page its own parent, also inside a frame, and answers
-them from the JSON. It stops each request there: the widget listens on the same window and would take its own
-request for the reply.
+In a rendered file the bundle makes the page its own parent, also inside a frame, and
+answers with the dashboard host's own code, from the JSON in place of a server.
+
+- A sort compares a column as numbers when all its values are, infinities and integers
+  past 2^53 included, else as text; NaN is the largest number and null is last.
+  <!-- req: render, script, sort, numbers -->
+- A reply says whether its page is the last, which a server does not know.
+  <!-- req: render, script, last page, reply -->
 
 **Why the widget bundle:** the grid and the graph are then the app's own, with nothing to
 keep in step. Tables and SVG written by the server would be smaller and need no script,
 but would be a second grid and a second graph layout. A headless browser would need a
 browser engine wherever QueryView runs.
+
+**Why not a dashboard [snapshot](./dashboard.md):** a snapshot is the page a browser has drawn,
+frozen: no script runs in it, so nothing sorts or pages. The command has no browser to draw
+one, and its file stays live. They share the widgets and the host code, not the writing.

@@ -2,6 +2,7 @@
 // the <qv-*> tags an agent may use in dashboard HTML. Runs inside the
 // sandboxed dashboard frame, never in the app. See docs/user_guide/dashboard_authoring.md.
 
+import { hostFile } from './core/dashboard/fileHost'
 import {
   MAX_LIMIT,
   MAX_SUGGESTIONS,
@@ -18,6 +19,8 @@ function limitAttr(host: HTMLElement, max: number): number | undefined {
   const limit = Number(host.getAttribute('limit'))
   return Number.isInteger(limit) && limit >= 1 && limit <= max ? limit : undefined
 }
+
+hostFile()
 
 defineWidget(
   'qv-param',

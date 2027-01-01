@@ -58,7 +58,7 @@ def _script(out: Path, sql: str, connection: str = "shop") -> int:
 
 
 def _data(out: Path) -> dict[str, Any]:
-    found = re.search(r'<script type="application/json" id="qv-data">(.*?)</script>', out.read_text(), re.S)
+    found = re.search(r'<script type="application/json" id="qv-rendered">(.*?)</script>', out.read_text(), re.S)
     assert found
     return json.loads(found[1])
 
