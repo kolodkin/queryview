@@ -236,8 +236,9 @@ test("the graph is ready once the newest pick is drawn", async ({ neo4jPage: pag
 });
 
 // req: graph, view, stay
+// req: graph, view, rearrange
 // req: graph, neighbourhood, color
-test("a click that adds keeps the drawn nodes in place, and their colors", async ({ neo4jPage: page, baseURL }) => {
+test("a click that adds keeps the drawn nodes in place, and their colors; Rearrange lays out afresh", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
   await tableRow(page, "QvProduct").click();
   const graph = page.getByTestId("qv-graph");
@@ -260,6 +261,17 @@ test("a click that adds keeps the drawn nodes in place, and their colors", async
   // Northwind Labs brings Ada and Ben: QvPerson sorts before QvProduct.
   await clickElement(page, page, baseURL!, "MATCH (c:QvCompany {name: 'Northwind Labs'}) RETURN elementId(c)");
   expect(await look(7)).toEqual(before);
+
+  // Rearrange lays them all out afresh, and brings a zoomed drawing back into view.
+  await graph.click({ position: { x: 3, y: 3 } });
+  await page.mouse.wheel(0, -500);
+  await expect.poll(async () => Number(await graph.getAttribute("data-zoom"))).toBeGreaterThan(1);
+  await page.getByTestId("qv-graph-rearrange").click();
+  await expect.poll(async () => Number(await graph.getAttribute("data-zoom"))).toBeLessThanOrEqual(1);
+  const after = await look(7);
+  expect(after.span).not.toEqual(before.span);
+  expect(after.color).toBe(before.color);
+  await shot("neo4j explorer: rearranged");
 });
 
 // req: graph, neighbourhood, aggregate

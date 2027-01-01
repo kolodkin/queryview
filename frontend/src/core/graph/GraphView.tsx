@@ -175,6 +175,8 @@ export function GraphView({
   const drawing = useRef<cytoscape.Core | null>(null)
   // Fits the drawing into the box; set once the drawing exists.
   const fit = useRef<() => void>(() => {})
+  // Lays every node out afresh; set once the drawing exists.
+  const rearrange = useRef<() => void>(() => {})
   // Where the last drawing left its nodes, and its view: a drawing that holds
   // them all keeps both, and places only what came in.
   const last = useRef<{
@@ -256,7 +258,7 @@ export function GraphView({
       !!was &&
       graph.nodes.length <= GRAPH_CAP &&
       [...was.at.keys()].every((id) => cy.hasElementWithId(id))
-    cy.one('layoutstop', place)
+    cy.on('layoutstop', place)
     const grow = (was: NonNullable<typeof last.current>) => {
       const at = placeNew(graph, was.at)
       cy.nodes().positions((n) => at.get(n.id())!)
@@ -268,26 +270,31 @@ export function GraphView({
       if (graph.nodes.every((n) => was.at.has(n.id) || inView(at.get(n.id)!))) mark()
       else place()
     }
-    let laidOut = false
-    // Laid out once the box has a size (a hidden one has none, and cose throws
-    // on it), and fitted again whenever that size changes.
-    const sized = new ResizeObserver(() => {
-      const area = el.clientWidth * el.clientHeight
-      if (!area) return
-      cy.resize()
-      if (laidOut) return place()
-      laidOut = true
-      if (grown) return grow(was)
+    const arrange = () => {
       // The nodes are spread over the box the layout is given: one sized to
       // the graph (about 150px a side per node) in the panel's shape, so a few
       // nodes are not flung to its corners and many are not packed into it.
-      const scale = Math.sqrt((graph.nodes.length * 150 * 150) / area)
+      const scale = Math.sqrt((graph.nodes.length * 150 * 150) / (el.clientWidth * el.clientHeight))
+      // cose starts from where the nodes are: from one point, it finds a new arrangement.
+      cy.nodes().positions(() => ({ x: 0, y: 0 }))
       cy.layout({
         // cose runs on the page's own thread, and takes seconds past a few hundred nodes.
         name: graph.nodes.length > GRAPH_CAP ? 'grid' : 'cose',
         animate: false,
         boundingBox: { x1: 0, y1: 0, w: el.clientWidth * scale, h: el.clientHeight * scale },
       } as cytoscape.LayoutOptions).run()
+    }
+    rearrange.current = arrange
+    let laidOut = false
+    // Laid out once the box has a size (a hidden one has none, and cose throws
+    // on it), and fitted again whenever that size changes.
+    const sized = new ResizeObserver(() => {
+      if (!el.clientWidth || !el.clientHeight) return
+      cy.resize()
+      if (laidOut) return place()
+      laidOut = true
+      if (grown) grow(was)
+      else arrange()
     })
     sized.observe(el)
     return () => {
@@ -300,6 +307,7 @@ export function GraphView({
       delete el.dataset.positions
       delete el.dataset.zoom
       fit.current = () => {}
+      rearrange.current = () => {}
       cy.destroy()
     }
   }, [graph])
@@ -333,16 +341,26 @@ export function GraphView({
         className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop focus:border-[var(--qv-accent)] focus:outline-none"
       />
       <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs *:pointer-events-auto">
-        <button
-          type="button"
-          data-testid="qv-graph-fit"
-          data-qv-chrome
-          title="Fit the drawing into view"
-          onClick={() => fit.current()}
-          className="glass-btn px-2 py-0.5"
-        >
-          Fit
-        </button>
+        <div data-qv-chrome className="flex gap-1">
+          <button
+            type="button"
+            data-testid="qv-graph-rearrange"
+            title="Lay out every node afresh"
+            onClick={() => rearrange.current()}
+            className="glass-btn px-2 py-0.5"
+          >
+            Rearrange
+          </button>
+          <button
+            type="button"
+            data-testid="qv-graph-fit"
+            title="Fit the drawing into view"
+            onClick={() => fit.current()}
+            className="glass-btn px-2 py-0.5"
+          >
+            Fit
+          </button>
+        </div>
         {kinds.length > 0 && (
           <>
             <Switch
