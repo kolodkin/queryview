@@ -658,6 +658,41 @@ for (const c of ["postgres", "mysql", "duckdb", "sqlite"].map(caseById)) {
   });
 }
 
+// req: scripts, run, one connection
+// req: scripts, run, transaction
+// req: scripts, rows, cap
+test("postgres returns rows inside a script's own transaction", async ({ page, seeds }) => {
+  const pg = caseById("postgres");
+  const seed = await seeds.pgDb();
+  const table = uniqueTable("qv_tx_rows");
+  try {
+    await connect(page, pg, seed);
+    await openScriptsPage(page);
+    const status = page.getByTestId("scripts-status");
+    const rows = page.getByTestId("scripts-output").locator("tbody tr");
+    await runScript(page, `CREATE TABLE ${table} (id SERIAL)`);
+    await expect(status).toHaveAttribute("data-ok", "true");
+    // Past the cap: every row is written, the first 100 come back, and the COMMIT holds.
+    const insert = `INSERT INTO ${table} SELECT generate_series(1, 500) RETURNING id`;
+    await runScript(page, `BEGIN; ${insert}; COMMIT; SELECT count(*) AS n FROM ${table}`);
+    await expect(status).toContainText("4 statements · 1 row");
+    await expect(rows).toHaveText("500");
+    await runScript(page, `BEGIN; SELECT id FROM ${table}`);
+    await expect(status).toHaveAttribute("data-ok", "true");
+    await expect(rows).toHaveCount(100);
+    // A function that writes runs for the rows past the cap too.
+    await runScript(page, `BEGIN; SELECT nextval('${table}_id_seq') FROM ${table}; COMMIT; SELECT last_value FROM ${table}_id_seq`);
+    await expect(status).toContainText("4 statements · 1 row");
+    await expect(rows).toHaveText("500");
+    await runScript(page, `BEGIN; DELETE FROM ${table} RETURNING id; SELECT * FROM no_such_table; COMMIT`);
+    await expect(status).toContainText("Statement #3 Failed - ");
+    await runScript(page, `SELECT count(*) AS n FROM ${table}`);
+    await expect(rows).toHaveText("500");
+  } finally {
+    await dropTable(pg, seed, table);
+  }
+});
+
 // req: scripts, statements, blank
 // req: scripts, statements, unterminated
 test("blank statements are dropped and an open quote keeps the rest", async ({ duckPage: page }) => {

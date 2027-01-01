@@ -63,6 +63,8 @@ version, anything else the patch version.
 - A script on a DuckDB file no longer crashes the server by logging to a file,
   which is now refused; DuckDB's in-memory log still works. See
   [scripts.md](./docs/specs/scripts.md#duckdb-logging).
+- Postgres: a statement that returns rows now works after a script's own
+  `BEGIN`; it failed with `cursor cannot be created outside of a transaction`.
 
 ### Removed
 

@@ -122,7 +122,9 @@ def test_list_tables_queries_public_schema_with_estimates(monkeypatch):
 def _fake_pg(monkeypatch, captured):
     """One fake connection whose prepared statements return rows for SELECTs
     (through a cursor, as the script path reads them), a command tag otherwise,
-    and raise for a `missing` table."""
+    and raise for a `missing` table. As in asyncpg, a `BEGIN` sent as SQL
+    (`sql_tx`) allows neither a cursor nor `transaction()`; only the latter's
+    own transaction (`in_tx`) does."""
 
     class _Cursor:
         def __init__(self, stmt):
@@ -147,7 +149,7 @@ def _fake_pg(monkeypatch, captured):
 
     class _Stmt:
         def __init__(self, sql):
-            self.sql = sql
+            self.sql = self._state = sql
 
         def cursor(self):
             return _CursorFactory(self)
@@ -167,6 +169,8 @@ def _fake_pg(monkeypatch, captured):
         async def fetch(self):
             if "missing" in self.sql:
                 raise RuntimeError('relation "missing" does not exist')
+            if self.sql in ("BEGIN", "COMMIT"):
+                captured["sql_tx"] = self.sql == "BEGIN"
             return [[1], [2]] if self.sql.startswith("SELECT") else []
 
         def get_statusmsg(self):
@@ -179,12 +183,23 @@ def _fake_pg(monkeypatch, captured):
         async def __aexit__(self, *exc):
             captured["in_tx"] = False
 
+    class _Protocol:
+        async def bind_execute(self, state, args, portal_name, limit, return_extra, timeout):
+            captured["limited"] = (state, portal_name, limit)
+            return [[1], [2]], b"SELECT 2", True
+
     class _Conn:
+        _protocol = _Protocol()
+
         def is_in_transaction(self):
-            return captured.get("in_tx", False)
+            return captured.get("in_tx", False) or captured.get("sql_tx", False)
 
         def transaction(self):
+            assert not captured.get("sql_tx"), "refused in a manually started transaction"
             return _Tx()
+
+        async def execute(self, sql):
+            captured["executed"] = sql
 
         async def prepare(self, sql):
             captured.setdefault("statements", []).append(sql)
@@ -223,6 +238,21 @@ def test_execute_script_runs_statements_on_one_connection(monkeypatch):
     assert results[0].rows is None and results[0].status == "INSERT 0 2"
     assert results[1].rows is not None
     assert results[1].rows.meta == [Column("id", "int4")] and results[1].rows.data == [[1], [2]]
+
+
+# req: scripts, rows, cap, postgres, own transaction
+# req: scripts, rows, cap, postgres, to the end
+def test_execute_script_reads_rows_inside_the_scripts_own_transaction(monkeypatch):
+    captured = {}
+    _fake_pg(monkeypatch, captured)
+    results = asyncio.run(
+        PostgresDriver().execute_script(PgConfig("h", 5432, "u", ""), "BEGIN; SELECT id FROM t; COMMIT", "mydb")
+    )
+    assert [r.ok for r in results] == [True, True, True]
+    assert results[1].rows is not None and results[1].rows.data == [[1], [2]]
+    assert captured["limited"] == ("SELECT id FROM t", "_qv_rows", SCRIPT_ROW_CAP + 1)
+    assert captured["executed"] == "MOVE FORWARD ALL IN _qv_rows; CLOSE _qv_rows"
+    assert captured["statements"] == ["BEGIN", "SELECT id FROM t", "COMMIT"]
 
 
 # req: scripts, errors, stop, drivers
