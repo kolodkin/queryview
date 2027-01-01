@@ -36,6 +36,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [specs/session.md](docs/specs/session.md) — how a session is stored and how a tab claims one.
 - [specs/dashboard.md](docs/specs/dashboard.md) — running a dashboard's queries, which connection each uses, and how its HTML is isolated.
 - [specs/scripts.md](docs/specs/scripts.md) — how the Scripts page and the server split a script alike.
+- [specs/render.md](docs/specs/render.md) — how `queryview render` runs a query and builds its page.
 - [specs/gitsync.md](docs/specs/gitsync.md) — the clone, commits and merges behind workspace git sync.
 - [specs/hooks.md](docs/specs/hooks.md) — how a hook's script runs in a sandbox.
 - [specs/neo4j.md](docs/specs/neo4j.md) — how the Neo4j driver turns a graph into rows.

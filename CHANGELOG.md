@@ -11,6 +11,10 @@ version, anything else the patch version.
 
 ### Added
 
+- `queryview render` runs a script read-only and writes its results to one HTML
+  file that opens without a server, with the app's own grid and graph: an agent
+  can show a result inside a chat. `--explorer` takes an Explorer URL instead and
+  adds the rows its foreign keys link. See [render.md](./docs/user_guide/render.md).
 - Dashboards: `search: true` on a `value` param makes its `<qv-param>` a box
   that suggests matches while you type, for lists too long for a dropdown. It
   shows 10 matches, or the tag's `limit`. An

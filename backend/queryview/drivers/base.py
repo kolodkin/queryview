@@ -427,18 +427,18 @@ def _skip_quoted(sql: str, i: int) -> int:
 
 
 async def run_script(
-    sql: str, run_one: Callable[[str], Awaitable[StatementResult]], dialect: str = ""
+    sql: str, run_one: Callable[[str], Awaitable[StatementResult]], dialect: str = "", cap: int = SCRIPT_ROW_CAP
 ) -> list[StatementResult]:
     """The script policy every driver shares: split (reading `dialect`'s
     comments and quotes, see mask_sql), run each statement in order through `run_one`, time it, cap
     its rows, and stop at the first failure. `run_one` returns the statement's
-    rows (at most SCRIPT_ROW_CAP + 1 of them), status or error; it never raises."""
+    rows (at most `cap` + 1 of them), status or error; it never raises."""
     results: list[StatementResult] = []
     for stmt in split_statements(sql, dialect):
         started = time.monotonic()
         r = await run_one(stmt)
-        if r.rows is not None and len(r.rows.data) > SCRIPT_ROW_CAP:
-            r = r._replace(rows=QueryRows(r.rows.meta, r.rows.data[:SCRIPT_ROW_CAP]), truncated=True)
+        if r.rows is not None and len(r.rows.data) > cap:
+            r = r._replace(rows=QueryRows(r.rows.meta, r.rows.data[:cap]), truncated=True)
         results.append(r._replace(elapsed_ms=int((time.monotonic() - started) * 1000)))
         if not r.ok:
             break
@@ -446,21 +446,26 @@ async def run_script(
 
 
 async def run_read_only_script(
-    driver: Driver, config: DriverConfig, sql: str, database: str | None, dialect: str = ""
+    driver: Driver,
+    config: DriverConfig,
+    sql: str,
+    database: str | None,
+    dialect: str = "",
+    cap: int = SCRIPT_ROW_CAP,
 ) -> list[StatementResult]:
     """A script on a **Read-only** connection: run_script's policy, each
     statement through the driver's run_sql, so on its own connection, read-only
     and with that method's refusals (docs/specs/connect.md)."""
 
     async def run_one(stmt: str) -> StatementResult:
-        r = await driver.run_sql(config, stmt, database, SCRIPT_ROW_CAP + 1)
+        r = await driver.run_sql(config, stmt, database, cap + 1)
         if isinstance(r, Err):
             return StatementResult(stmt, False, message=r.message)
         if not r.rows.meta:  # no columns: a status, as on the write path
             return StatementResult(stmt, True, status="OK")
         return StatementResult(stmt, True, rows=r.rows)
 
-    return await run_script(sql, run_one, dialect)
+    return await run_script(sql, run_one, dialect, cap)
 
 
 # The largest integer a JS number holds exactly; beyond it values travel as strings.

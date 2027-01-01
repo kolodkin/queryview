@@ -8,7 +8,7 @@ import sys
 import uvicorn
 from dotenv import load_dotenv
 
-from . import export_env
+from . import export_env, render
 from .env_connections import EnvConnectionError, read
 from .serving import port_of, port_parser
 
@@ -17,13 +17,19 @@ def run(argv: list[str] | None = None) -> None:
     """Serve the app: with the built frontend, or the API alone beside a
     frontend dev server. A `.env` in the working folder fills in variables the
     shell left unset; a reloading server's workers inherit them.
-    `queryview export-env <file>` writes the saved connections out instead."""
+    `queryview export-env <file>` writes the saved connections out instead, and
+    `queryview render` a query's results."""
     argv = sys.argv[1:] if argv is None else argv
     load_dotenv(".env")
     if argv[:1] == ["export-env"]:
         sys.exit(export_env.main(argv[1:]))
+    if argv[:1] == ["render"]:
+        sys.exit(render.main(argv[1:]))
     parser = port_parser("queryview")
-    parser.epilog = "`queryview export-env FILE` writes the saved connections out as QV_CONNECTION_ variables."
+    parser.epilog = (
+        "`queryview export-env FILE` writes the saved connections out as QV_CONNECTION_ variables. "
+        "`queryview render --help`: query results as one HTML file."
+    )
     parser.add_argument("--host", default="0.0.0.0", help="listen address (default: every interface)")
     parser.add_argument("--api-only", action="store_true", help="serve the API without the built frontend")
     parser.add_argument("--reload", action="store_true", help="restart on code changes (development)")

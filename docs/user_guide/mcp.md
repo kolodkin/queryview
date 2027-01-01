@@ -57,6 +57,11 @@ gives it to you. A push made before that waits for it, a minute at most, and the
 is gone once closed. For another connection the agent opens another tab. A
 [connection the agent added](./connect.md#session-connections) works here too.
 
+## Show a result in the chat
+
+An agent that can run commands and show a page, for example as an artifact, needs no tab:
+[`queryview render`](./render.md) writes a query's results to one HTML file.
+
 ## Arming a session
 
 Remote control is **opt-in**, per browser session, and off by default. Once a

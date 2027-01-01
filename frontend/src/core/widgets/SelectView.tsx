@@ -91,6 +91,7 @@ export function SelectView({
 }) {
   const [page, setPage] = useState<Page>({ limit, offset: 0, orderBy })
   const [result, setResult] = useState<QueryRows | null>(null)
+  const [last, setLast] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Busy from the first render: a snapshot must not catch the widget before its first run.
   const [busy, setBusy] = useState(true)
@@ -119,6 +120,7 @@ export function SelectView({
       setError(null)
       const rows: QueryRows = { meta: reply.meta, data: reply.data }
       setResult(rows)
+      setLast(reply.last === true)
       // The `fields` attribute restricts the table to those columns at first.
       if (firstResult.current && initialFields.length) {
         const cols = columnNames(rows)
@@ -235,7 +237,7 @@ export function SelectView({
         <button
           type="button"
           onClick={() => setPage({ ...page, offset: page.offset + page.limit })}
-          disabled={busy}
+          disabled={busy || last}
           data-testid="qv-next"
           className="glass-btn px-3 py-1"
         >

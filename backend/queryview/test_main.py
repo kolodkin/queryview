@@ -8,7 +8,7 @@ import os
 import pytest
 import uvicorn
 
-from queryview import export_env, serving
+from queryview import export_env, render, serving
 from queryview.__main__ import run
 
 
@@ -93,3 +93,12 @@ def test_export_env_runs_the_export_and_serves_nothing(started, tmp_path, monkey
     with pytest.raises(SystemExit) as e:
         run(["export-env", "c.env"])
     assert (e.value.code, asked, started) == (3, [["c.env"]], [])
+
+
+def test_render_is_dispatched_and_serves_nothing(started, tmp_path, monkeypatch):
+    asked: list[list[str]] = []
+    monkeypatch.setattr(render, "main", lambda argv: asked.append(argv) or 1)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as e:
+        run(["render", "--out", "x.html"])
+    assert (e.value.code, asked, started) == (1, [["--out", "x.html"]], [])

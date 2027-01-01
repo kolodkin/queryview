@@ -12,7 +12,7 @@ export { expect };
 // The backend's virtualenv (`uv sync`): its server, and the Python that seeds
 // DuckDB/SQLite/Postgres/MySQL/Neo4j with the drivers the backend already depends on. In
 // the release gate the installed wheel's server is what lives there.
-const VENV_BIN = resolve(import.meta.dirname, "..", ".venv", "bin");
+export const VENV_BIN = resolve(import.meta.dirname, "..", ".venv", "bin");
 
 // Coordinates default to the connection-form defaults the suite uses.
 export const CH_HOST = process.env.CLICKHOUSE_HOST ?? "localhost";

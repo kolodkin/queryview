@@ -6,12 +6,15 @@ import asyncio
 import dataclasses
 import datetime as dt
 import os
+import sqlite3
 import uuid
+from contextlib import closing
 from decimal import Decimal
 from typing import cast
 
 import pytest
 
+from queryview.drivers import DRIVERS
 from queryview.drivers.base import (
     SCRIPT_ROW_CAP,
     Column,
@@ -30,6 +33,7 @@ from queryview.drivers.base import (
     to_json_value,
     wrap_paginated,
 )
+from queryview.drivers.sqlite import SqliteConfig
 
 
 def test_select_all_sql_quotes_and_doubles_embedded_quotes():
@@ -226,3 +230,15 @@ def test_in_agent_paths_covers_listed_files_and_folders_only(tmp_path, monkeypat
     assert in_agent_paths(str(inside / "sub"))
     assert not in_agent_paths(str(tmp_path)) and not in_agent_paths(str(other))  # one above, one beside
     assert not in_agent_paths(":memory:")
+
+
+def test_read_only_script_takes_a_row_cap(tmp_path):
+    path = tmp_path / "shop.sqlite"
+    with closing(sqlite3.connect(path)) as con:
+        con.execute("create table items(id integer)")
+        con.executemany("insert into items values (?)", [(i,) for i in range(5)])
+        con.commit()
+    config = SqliteConfig(path=str(path))
+    r = asyncio.run(run_read_only_script(DRIVERS["sqlite"], config, "select * from items", None, cap=3))
+    assert r[0].rows is not None
+    assert (len(r[0].rows.data), r[0].truncated) == (3, True)

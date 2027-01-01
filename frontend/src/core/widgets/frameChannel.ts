@@ -5,9 +5,18 @@ import type { WidgetReply } from '../dashboard/widgetChannel'
 
 let seq = 0
 
+// The host when it is in this page and not the parent, as in a rendered file
+// (../dashboard/fileHost.ts).
+type LocalHost = (msg: Record<string, unknown>) => Promise<WidgetReply | null>
+let local: LocalHost | null = null
+export function setLocalHost(host: LocalHost | null): void {
+  local = host
+}
+
 // Post a request and resolve with the host's reply to it (matched by id).
 export function requestHost<R extends WidgetReply>(msg: Record<string, unknown>): Promise<R> {
   const id = `w${++seq}`
+  if (local) return local({ ...msg, id }) as Promise<R>
   return new Promise((resolve) => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== window.parent || e.data?.id !== id) return
@@ -21,7 +30,8 @@ export function requestHost<R extends WidgetReply>(msg: Record<string, unknown>)
 
 // Fire-and-forget (the CSV download happens in the host).
 export function tellHost(msg: Record<string, unknown>): void {
-  window.parent.postMessage(msg, '*')
+  if (local) void local(msg)
+  else window.parent.postMessage(msg, '*')
 }
 
 // The host re-ran the dashboard: a param changed (every query), or Execute ran
