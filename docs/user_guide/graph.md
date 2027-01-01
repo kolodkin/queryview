@@ -41,6 +41,8 @@ same nodes and relationships as a graph, as a table, or as both side by side:
 - A relationship whose end is not in the page gets a small grey node there.
   <!-- req: graph, view, stand-in -->
 - Drag a node to move it. <!-- req: graph, view, move -->
+- When a click or a pick adds to the drawing, the nodes already drawn stay where they
+  are. <!-- req: graph, view, stay -->
 - Drag the background to pan the graph. <!-- req: graph, view, pan -->
 - Click the graph, then scroll over it to zoom (see [Zoom and fit](#zoom-and-fit)).
   <!-- req: graph, view, scroll -->
@@ -156,6 +158,8 @@ graph starts empty and is drawn around the nodes you pick:
   <!-- req: graph, neighbourhood, aggregate -->
 - In the **Table** view **Aggregate view** is grayed out and cannot be switched; a
   pick there follows it as it was left. <!-- req: graph, neighbourhood, aggregate, table -->
+- A label keeps its color for as long as its page is open, whatever is drawn.
+  <!-- req: graph, neighbourhood, color -->
 - A pick fetches up to 300 relationships, and with 300 the note says there may be more.
   <!-- req: graph, neighbourhood, cap -->
 - The drawing clears when another label opens. <!-- req: graph, neighbourhood, clear -->

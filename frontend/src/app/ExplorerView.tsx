@@ -83,7 +83,15 @@ const AROUND_QUERY =
 
 // What has been fetched around the page `of`: a new page forgets it. `capped`
 // stays once any node hit the limit; `error` is the last fetch's failure.
-type Fetched = { of: QueryRows; rows: QueryRows | null; capped: boolean; error: string | null }
+// `labels`: every label drawn on the page so far, as first drawn: a label keeps
+// its place there, and so its color, whatever the drawing holds.
+type Fetched = {
+  of: QueryRows
+  rows: QueryRows | null
+  capped: boolean
+  error: string | null
+  labels: string[]
+}
 type Drawing = { of: QueryRows | null; ids: Set<string> }
 
 const size = (g: ReturnType<typeof extractGraph> | null) =>
@@ -94,7 +102,11 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
   const [fetched, setFetched] = useState<Fetched | null>(null)
   const current = fetched && fetched.of === page ? fetched : null
   const rows = current?.rows ?? null
-  const graph = useMemo(() => (rows ? extractGraph(rows) : null), [rows])
+  const labels = current?.labels
+  const graph = useMemo(() => {
+    const g = rows ? extractGraph(rows) : null
+    return g && labels ? { ...g, labels } : g
+  }, [rows, labels])
   const latest = useRef(page)
   // The drawing being fetched, and the nodes asked for it. A pick that replaces
   // the drawing starts a new one: an answer to an older one is dropped.
@@ -122,7 +134,7 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
       const mine = asked.current
       if (mine.ids.has(id)) return
       mine.ids.add(id)
-      const empty: Fetched = { of, rows: null, capped: false, error: null }
+      const empty: Fetched = { of, rows: null, capped: false, error: null, labels: [] }
       const land = (f: (drawn: Fetched) => Fetched) =>
         latest.current === of &&
         mine === asked.current &&
@@ -156,8 +168,11 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
           const rows = { meta, data: [...(p.rows?.data ?? []), ...more] } as QueryRows
           const capped = p.capped || more.length >= AROUND_LIMIT
           // Nothing new to draw: keep the same rows, so the layout stays.
-          const same = p.rows && size(extractGraph(rows)) === size(extractGraph(p.rows))
-          return { of, rows: same ? p.rows : rows, capped, error: null }
+          const g = extractGraph(rows)
+          const same = p.rows && size(g) === size(extractGraph(p.rows))
+          const fresh = (g?.labels ?? []).filter((l) => !drawn.labels.includes(l))
+          const labels = fresh.length ? [...drawn.labels, ...fresh] : drawn.labels
+          return { of, rows: same ? p.rows : rows, capped, error: null, labels }
         })
       } catch (err) {
         fail(err instanceof Error ? err.message : 'request failed')

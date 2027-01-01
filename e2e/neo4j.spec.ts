@@ -235,6 +235,33 @@ test("the graph is ready once the newest pick is drawn", async ({ neo4jPage: pag
   await expect(graph).toHaveAttribute("data-nodes", "3");
 });
 
+// req: graph, view, stay
+// req: graph, neighbourhood, color
+test("a click that adds keeps the drawn nodes in place, and their colors", async ({ neo4jPage: page, baseURL }) => {
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "QvProduct").click();
+  const graph = page.getByTestId("qv-graph");
+  await page.getByTestId("qv-aggregate").click();
+  await page.getByTestId("qv-nodes").locator("tbody tr", { hasText: "Atlas" }).click();
+  const made = "MATCH (p:QvProduct {name: 'Atlas'})<-[:MAKES]-(c) RETURN elementId(p), elementId(c)";
+  const [atlas, labs] = (await mcpCall(baseURL!, "run_query", { session_id: await sessionId(page), query: made })).rows[0];
+  // Once `drawn` nodes and relationships are placed: from Atlas to Northwind Labs, whatever the zoom, and Atlas's color.
+  const look = async (drawn: number) => {
+    const places = async () => JSON.parse((await graph.getAttribute("data-positions")) ?? "{}");
+    await expect.poll(async () => Object.keys(await places()).length).toBe(drawn);
+    const [at, zoom] = [await places(), Number(await graph.getAttribute("data-zoom"))];
+    const color = page.getByTestId("qv-graph-legend").locator("li", { hasText: "QvProduct" }).locator("span");
+    return {
+      span: [at[atlas].x - at[labs].x, at[atlas].y - at[labs].y].map((d) => Math.round(d / zoom)),
+      color: await color.evaluate((e) => e.style.background),
+    };
+  };
+  const before = await look(3);
+  // Northwind Labs brings Ada and Ben: QvPerson sorts before QvProduct.
+  await clickElement(page, page, baseURL!, "MATCH (c:QvCompany {name: 'Northwind Labs'}) RETURN elementId(c)");
+  expect(await look(7)).toEqual(before);
+});
+
 // req: graph, neighbourhood, aggregate
 // req: graph, neighbourhood, cap
 // req: graph, neighbourhood, failed

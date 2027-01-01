@@ -11,8 +11,8 @@ import { GRAPH_CAP } from './travel'
 import { wheelZoom } from './wheelZoom'
 import { zoomText } from './zoomText'
 
-// One color per label (colorLabel's), by the label's place in the page's
-// sorted list: a label keeps its color whichever chip is picked. Each is a
+// One color per label (colorLabel's), by the label's place in the graph's
+// list: a label keeps its color whichever chip is picked. Each is a
 // highlight, the color and its shade, the stops of the circle's diagonal gradient.
 // Past eight labels the colors repeat; a node with no label is grey, as a stub.
 const PALETTE = [
@@ -174,6 +174,12 @@ export function GraphView({
   const drawing = useRef<cytoscape.Core | null>(null)
   // Fits the drawing into the box; set once the drawing exists.
   const fit = useRef<() => void>(() => {})
+  // Where the last drawing left its nodes, and its view: a drawing that holds
+  // them all keeps both, and lays out only what came in.
+  const last = useRef<{
+    at: Map<string, cytoscape.Position>
+    view: { zoom: number; pan: cytoscape.Position }
+  } | null>(null)
   // Not an effect dependency: a new callback does not rebuild the drawing.
   const pick = useEffectEvent(onPick)
 
@@ -224,24 +230,42 @@ export function GraphView({
     cy.on('tap', (event) => {
       pick(event.target === cy ? null : event.target.id())
     })
+    // Where each element is drawn, for browser tests to click through.
+    const mark = () => {
+      const at: Record<string, { x: number; y: number }> = {}
+      cy.nodes().forEach((n) => void (at[n.id()] = n.renderedPosition()))
+      cy.edges().forEach((e) => void (at[e.id()] = e.renderedMidpoint()))
+      el.dataset.positions = JSON.stringify(at)
+    }
+    // Labels are left out: their size follows the zoom, so counting them would
+    // shrink each fit.
+    const shapes = () => cy.elements().boundingBox({ includeLabels: false })
     const place = () => {
-      // Fit the shapes, never past natural size. Labels are left out: their
-      // size follows the zoom, so counting them would shrink each fit.
-      const bb = cy.elements().boundingBox({ includeLabels: false })
+      // Fit the shapes, never past natural size.
+      const bb = shapes()
       const zoom = Math.max(0.1, Math.min(1, (cy.width() - 60) / bb.w, (cy.height() - 60) / bb.h))
       const pan = {
         x: (cy.width() - zoom * (bb.x1 + bb.x2)) / 2,
         y: (cy.height() - zoom * (bb.y1 + bb.y2)) / 2,
       }
       cy.viewport({ zoom, pan })
-      // Where each element was drawn, for browser tests to click through.
-      const at: Record<string, { x: number; y: number }> = {}
-      cy.nodes().forEach((n) => void (at[n.id()] = n.renderedPosition()))
-      cy.edges().forEach((e) => void (at[e.id()] = e.renderedMidpoint()))
-      el.dataset.positions = JSON.stringify(at)
+      mark()
     }
     fit.current = place
-    cy.one('layoutstop', place)
+    const was = last.current
+    const grown =
+      !!was &&
+      graph.nodes.length <= GRAPH_CAP &&
+      [...was.at.keys()].every((id) => cy.hasElementWithId(id))
+    cy.one('layoutstop', () => {
+      cy.nodes().unlock()
+      if (!grown) return place()
+      // The view stays too, unless what came in falls outside it.
+      cy.viewport(was.view)
+      const [bb, seen] = [shapes(), cy.extent()]
+      if (bb.x1 < seen.x1 || bb.y1 < seen.y1 || bb.x2 > seen.x2 || bb.y2 > seen.y2) place()
+      else mark()
+    })
     let laidOut = false
     // Laid out once the box has a size (a hidden one has none, and cose throws
     // on it), and fitted again whenever that size changes.
@@ -255,6 +279,16 @@ export function GraphView({
       // the graph (about 150px a side per node) in the panel's shape, so a few
       // nodes are not flung to its corners and many are not packed into it.
       const scale = Math.sqrt((graph.nodes.length * 150 * 150) / area)
+      if (grown)
+        cy.nodes().forEach((n, i) => {
+          const at = was.at.get(n.id())
+          // cose leaves a locked node where it is.
+          if (at) return void n.position(at).lock()
+          // A new node starts beside a drawn one it is linked to, each at its own angle.
+          const near = n.neighborhood('node').filter((m) => was.at.has(m.id()))[0]
+          const from = (near && was.at.get(near.id())) ?? { x: 0, y: 0 }
+          n.position({ x: from.x + 60 * Math.cos(i * 2.4), y: from.y + 60 * Math.sin(i * 2.4) })
+        })
       cy.layout({
         // cose runs on the page's own thread, and takes seconds past a few hundred nodes.
         name: graph.nodes.length > GRAPH_CAP ? 'grid' : 'cose',
@@ -265,6 +299,11 @@ export function GraphView({
     sized.observe(el)
     return () => {
       sized.disconnect()
+      if (laidOut)
+        last.current = {
+          at: new Map(cy.nodes().map((n) => [n.id(), { ...n.position() }])),
+          view: { zoom: cy.zoom(), pan: { ...cy.pan() } },
+        }
       delete el.dataset.positions
       delete el.dataset.zoom
       fit.current = () => {}
