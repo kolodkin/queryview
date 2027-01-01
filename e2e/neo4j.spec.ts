@@ -237,6 +237,7 @@ test("the graph is ready once the newest pick is drawn", async ({ neo4jPage: pag
 });
 
 // req: graph, view, stay
+// req: graph, view, steady
 // req: graph, view, rearrange
 // req: graph, zoom, fit, clear
 // req: graph, neighbourhood, color
@@ -254,9 +255,20 @@ test("a click that adds keeps the drawn nodes in place, and their colors; Rearra
     color: await color.evaluate((e) => e.style.background),
   });
   const before = await look(3);
+  // Redrawn on the same canvas: a new one is blank for a moment.
+  await graph.locator("canvas").first().evaluate((c) => (c.dataset.kept = "yes"));
+  const zooms = await graph.evaluateHandle((g) => {
+    const seen = [Number(g.dataset.zoom)];
+    new MutationObserver(() => seen.push(Number(g.dataset.zoom))).observe(g, { attributeFilter: ["data-zoom"] });
+    return seen;
+  });
   // Northwind Labs brings Ada and Ben: QvPerson sorts before QvProduct.
   await clickElement(page, page, baseURL!, "MATCH (c:QvCompany {name: 'Northwind Labs'}) RETURN elementId(c)");
   expect(await look(7)).toEqual(before);
+  await expect(graph.locator("canvas[data-kept]")).toHaveCount(1);
+  // The view never zooms in on the way.
+  const steps = (await zooms.jsonValue()).map((z, i, all) => (i ? all[i - 1] - z : 0));
+  expect(Math.min(...steps)).toBeGreaterThan(-0.001);
 
   // Rearrange lays them all out afresh, and brings a zoomed drawing back into view.
   await graph.click({ position: { x: 3, y: 3 } });

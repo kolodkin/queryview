@@ -43,6 +43,8 @@ same nodes and relationships as a graph, as a table, or as both side by side:
 - Drag a node to move it. <!-- req: graph, view, move -->
 - When a click or a pick changes a drawing of up to 300 nodes, the nodes that remain
   stay where they are. <!-- req: graph, view, stay -->
+- The drawing never blanks while it changes, and it glides when it must zoom out to show
+  what came in. <!-- req: graph, view, steady -->
 - **Rearrange**, beside **Fit**, lays out every drawn node afresh and fits the drawing
   into view. <!-- req: graph, view, rearrange -->
 - Drag the background to pan the graph. <!-- req: graph, view, pan -->

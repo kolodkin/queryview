@@ -51,6 +51,7 @@ version, anything else the patch version.
 ### Fixed
 
 - Graph: a node no longer opens under the legend, where it could not be clicked.
+- Graph: the drawing no longer blanks and jumps for a moment at every click.
 - Graph: a click or a pick leaves the nodes that remain where they are, and in the
   Explorer a label keeps its color as other labels come in. See
   [graph.md](./docs/user_guide/graph.md#a-nodes-neighbourhood).

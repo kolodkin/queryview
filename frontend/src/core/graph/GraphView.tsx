@@ -177,37 +177,132 @@ export function GraphView({
   const box = useRef<HTMLDivElement>(null)
   // The buttons and the legend, over the drawing's top right.
   const panel = useRef<HTMLDivElement>(null)
-  const drawing = useRef<cytoscape.Core | null>(null)
-  // Fits the drawing into the box; set once the drawing exists.
-  const fit = useRef<() => void>(() => {})
-  // Lays every node out afresh; set once the drawing exists.
-  const rearrange = useRef<() => void>(() => {})
-  // How the last drawing was left: the next step of its walk keeps its view and
-  // the nodes that remain, and places only what came in.
-  const last = useRef<{
-    walk: object
-    at: Map<string, cytoscape.Position>
-    view: { zoom: number; pan: cytoscape.Position }
-    size: string
-    panel: { left: number; bottom: number }
+  const drawing = useRef<{
+    cy: cytoscape.Core
+    // Draws a step of a walk.
+    show: (graph: Graph, walk: object) => void
+    // Fits the drawing into the box.
+    fit: () => void
+    // Lays every node out afresh.
+    rearrange: () => void
   } | null>(null)
-  const thisWalk = useEffectEvent(() => walk)
   // Not an effect dependency: a new callback does not rebuild the drawing.
   const pick = useEffectEvent(onPick)
 
+  // One drawing for as long as the graph is on screen: rebuilding it for each
+  // graph would blank it for a moment at every click.
   useEffect(() => {
     const el = box.current!
-    const kind = colorLabel(graph)
-    // Each node's shades, by its id.
-    const shades = new Map(graph.nodes.map((n) => [n.id, n.stub ? STUB : shadesOf(graph, kind(n))]))
     cytoscape.warnings(false) // it warns of any wheelSensitivity
-    const cy = (drawing.current = cytoscape({
+    const cy = cytoscape({
       container: el,
       style: STYLE,
       minZoom: 0.1,
       maxZoom: 4,
       wheelSensitivity: 0, // the scrollzoom listener below zooms instead
-      elements: [
+    })
+    cytoscape.warnings(true)
+    cy.on('scrollzoom', ({ originalEvent, position }) => {
+      cy.zoom({ level: cy.zoom() * wheelZoom(originalEvent as WheelEvent), position })
+    })
+    // Text one size on screen whatever the zoom; data-zoom is for browser tests.
+    const sizeText = () => {
+      const { node, edge } = zoomText(cy.zoom())
+      cy.style([...STYLE, { selector: 'node', style: node }, { selector: 'edge', style: edge }])
+      el.dataset.zoom = String(cy.zoom())
+    }
+    sizeText()
+    cy.on('zoom', sizeText)
+    cy.on('tap', (event) => {
+      pick(event.target === cy ? null : event.target.id())
+    })
+    // Where each element is drawn, for browser tests to click through.
+    const mark = () => {
+      const at: Record<string, cytoscape.Position> = {}
+      cy.nodes().forEach((n) => void (at[n.id()] = n.renderedPosition()))
+      cy.edges().forEach((e) => void (at[e.id()] = e.renderedMidpoint()))
+      el.dataset.positions = JSON.stringify(at)
+    }
+    const panelEdges = () => {
+      const { offsetLeft, offsetTop, offsetHeight } = panel.current!
+      return { left: offsetLeft, bottom: offsetTop + offsetHeight }
+    }
+    // Whether a node drawn here would be under the panel, where no click reaches it.
+    const covered = ({ x, y }: cytoscape.Position, { left, bottom } = panelEdges()) =>
+      x > left - 16 && x < cy.width() && y > 0 && y < bottom + 16
+    // The view that fits the shapes into the box's left `width` pixels, below its
+    // first `top`, never past natural size. Labels are left out: their size
+    // follows the zoom, so counting them would shrink each fit.
+    const fitted = (width: number, top: number) => {
+      const bb = cy.elements().boundingBox({ includeLabels: false })
+      const zoom = Math.max(0.1, Math.min(1, (width - 60) / bb.w, (cy.height() - top - 60) / bb.h))
+      const pan = {
+        x: (width - zoom * (bb.x1 + bb.x2)) / 2,
+        y: (cy.height() + top - zoom * (bb.y1 + bb.y2)) / 2,
+      }
+      return { zoom, pan }
+    }
+    // Over the whole box; when the panel would cover something, left of it or
+    // below it, whichever draws larger.
+    const bestView = () => {
+      const whole = fitted(cy.width(), 0)
+      const drawn = ({ x, y }: cytoscape.Position) => ({
+        x: x * whole.zoom + whole.pan.x,
+        y: y * whole.zoom + whole.pan.y,
+      })
+      const clear =
+        !cy
+          .nodes()
+          .toArray()
+          .some((n) => covered(drawn(n.position()))) &&
+        !cy
+          .edges()
+          .toArray()
+          .some((e) => covered(drawn(e.midpoint())))
+      if (clear) return whole
+      const { left, bottom } = panelEdges()
+      const [beside, below] = [fitted(left, 0), fitted(cy.width(), bottom)]
+      return below.zoom < beside.zoom ? beside : below
+    }
+    const fit = () => {
+      cy.stop(true, true)
+      cy.viewport(bestView())
+      mark()
+    }
+    // The same, gliding there: a view that snaps loses your place.
+    const glide = () => {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return fit()
+      delete el.dataset.positions
+      cy.animate({ ...bestView(), duration: 300, easing: 'ease-in-out', complete: mark })
+    }
+    cy.on('layoutstop', fit)
+    const rearrange = () => {
+      // The nodes are spread over the box the layout is given: one sized to
+      // the graph (about 150px a side per node) in the panel's shape, so a few
+      // nodes are not flung to its corners and many are not packed into it.
+      const count = cy.nodes().length
+      const scale = Math.sqrt((count * 150 * 150) / (el.clientWidth * el.clientHeight))
+      // cose starts from where the nodes are: from one point, it finds a new arrangement.
+      cy.nodes().positions(() => ({ x: 0, y: 0 }))
+      cy.layout({
+        // cose runs on the page's own thread, and takes seconds past a few hundred nodes.
+        name: count > GRAPH_CAP ? 'grid' : 'cose',
+        animate: false,
+        fit: false,
+        boundingBox: { x1: 0, y1: 0, w: el.clientWidth * scale, h: el.clientHeight * scale },
+      } as cytoscape.LayoutOptions).run()
+    }
+    let laidOut = false
+    let lastWalk: object | null = null
+    let lastPanel = panelEdges()
+    const show = (graph: Graph, walk: object) => {
+      cy.stop(true, true)
+      const kind = colorLabel(graph)
+      // Each node's shades, by its id.
+      const shades = new Map(
+        graph.nodes.map((n) => [n.id, n.stub ? STUB : shadesOf(graph, kind(n))]),
+      )
+      const elements = [
         ...graph.nodes.map((n) => ({
           data: {
             id: n.id,
@@ -225,129 +320,68 @@ export function GraphView({
             stops: [e.start, e.end].map((id) => shades.get(id)![1]),
           },
         })),
-      ],
-    }))
-    cytoscape.warnings(true)
-    cy.on('scrollzoom', ({ originalEvent, position }) => {
-      cy.zoom({ level: cy.zoom() * wheelZoom(originalEvent as WheelEvent), position })
-    })
-    // Text one size on screen whatever the zoom; data-zoom is for browser tests.
-    const sizeText = () => {
-      const s = zoomText(cy.zoom())
-      cy.style().selector('node').style(s.node).selector('edge').style(s.edge).update()
-      el.dataset.zoom = String(cy.zoom())
-    }
-    sizeText()
-    cy.on('zoom', sizeText)
-    cy.on('tap', (event) => {
-      pick(event.target === cy ? null : event.target.id())
-    })
-    // Where each element is drawn, for browser tests to click through.
-    const mark = () => {
-      const at: Record<string, { x: number; y: number }> = {}
-      cy.nodes().forEach((n) => void (at[n.id()] = n.renderedPosition()))
-      cy.edges().forEach((e) => void (at[e.id()] = e.renderedMidpoint()))
-      el.dataset.positions = JSON.stringify(at)
-      return at
-    }
-    const panelEdges = () => {
-      const { offsetLeft, offsetTop, offsetHeight } = panel.current!
-      return { left: offsetLeft, bottom: offsetTop + offsetHeight }
-    }
-    // Whether a node drawn here would be under the panel, where no click reaches it.
-    const covered = ({ x, y }: cytoscape.Position, { left, bottom } = panelEdges()) =>
-      x > left - 16 && x < cy.width() && y > 0 && y < bottom + 16
-    // Into the box's left `width` pixels, below its first `top`.
-    const fitTo = (width: number, top: number) => {
-      // Fit the shapes, never past natural size. Labels are left out: their
-      // size follows the zoom, so counting them would shrink each fit.
-      const bb = cy.elements().boundingBox({ includeLabels: false })
-      const zoom = Math.max(0.1, Math.min(1, (width - 60) / bb.w, (cy.height() - top - 60) / bb.h))
-      const pan = {
-        x: (width - zoom * (bb.x1 + bb.x2)) / 2,
-        y: (cy.height() + top - zoom * (bb.y1 + bb.y2)) / 2,
+      ]
+      const ids = new Set(elements.map((e) => e.data.id))
+      const kept = new Map<string, cytoscape.Position>()
+      cy.batch(() => {
+        cy.elements()
+          .filter((e) => !ids.has(e.id()))
+          .remove()
+        cy.nodes().forEach((n) => void kept.set(n.id(), { ...n.position() }))
+        for (const e of elements) {
+          const old = cy.getElementById(e.data.id)
+          if (old.nonempty()) old.data(e.data)
+          else cy.add(e)
+        }
+      })
+      const sameWalk = walk === lastWalk
+      lastWalk = walk
+      const [panelWas, panelNow] = [lastPanel, (lastPanel = panelEdges())]
+      if (!laidOut) return
+      if (!sameWalk || !kept.size || graph.nodes.length > GRAPH_CAP) {
+        laidOut = el.clientWidth > 0
+        if (laidOut) rearrange()
+        return
       }
-      cy.viewport({ zoom, pan })
-      return zoom
-    }
-    // Over the whole box; when the panel would cover something, left of it or
-    // below it, whichever draws larger.
-    const place = () => {
-      fitTo(cy.width(), 0)
-      if (Object.values(mark()).some((p) => covered(p))) {
-        const { left, bottom } = panelEdges()
-        const beside = fitTo(left, 0)
-        if (fitTo(cy.width(), bottom) < beside) fitTo(left, 0)
-        mark()
-      }
-    }
-    fit.current = place
-    const [was, now] = [last.current, { walk: thisWalk(), panel: panelEdges() }]
-    const kept = new Map([...(was?.at ?? [])].filter(([id]) => cy.hasElementWithId(id)))
-    const size = () => `${el.clientWidth}x${el.clientHeight}`
-    cy.on('layoutstop', place)
-    const grow = (was: NonNullable<typeof last.current>) => {
       const at = placeNew(graph, kept)
       cy.nodes().positions((n) => at.get(n.id())!)
-      // The view stays too, unless what came in falls outside it, the legend
-      // grew over a node, or the box changed size.
-      cy.viewport(was.view)
-      const inView = (p: cytoscape.Position) =>
-        p.x > 30 && p.x < cy.width() - 30 && p.y > 30 && p.y < cy.height() - 30 && !covered(p)
-      const drawn = mark()
-      const fine = (id: string) =>
-        kept.has(id) ? !covered(drawn[id]) || covered(drawn[id], was.panel) : inView(drawn[id])
-      if (was.size !== size() || !graph.nodes.every((n) => fine(n.id))) place()
+      // The view stays too, unless what came in falls outside it or the legend
+      // grew over a node.
+      const fine = (n: cytoscape.NodeSingular) => {
+        const p = n.renderedPosition()
+        if (kept.has(n.id())) return !covered(p, panelNow) || covered(p, panelWas)
+        const inBox = p.x > 30 && p.x < cy.width() - 30 && p.y > 30 && p.y < cy.height() - 30
+        return inBox && !covered(p, panelNow)
+      }
+      if (cy.nodes().toArray().every(fine)) mark()
+      else glide()
     }
-    const arrange = () => {
-      // The nodes are spread over the box the layout is given: one sized to
-      // the graph (about 150px a side per node) in the panel's shape, so a few
-      // nodes are not flung to its corners and many are not packed into it.
-      const scale = Math.sqrt((graph.nodes.length * 150 * 150) / (el.clientWidth * el.clientHeight))
-      // cose starts from where the nodes are: from one point, it finds a new arrangement.
-      cy.nodes().positions(() => ({ x: 0, y: 0 }))
-      cy.layout({
-        // cose runs on the page's own thread, and takes seconds past a few hundred nodes.
-        name: graph.nodes.length > GRAPH_CAP ? 'grid' : 'cose',
-        animate: false,
-        boundingBox: { x1: 0, y1: 0, w: el.clientWidth * scale, h: el.clientHeight * scale },
-      } as cytoscape.LayoutOptions).run()
-    }
-    rearrange.current = arrange
-    // The box size last drawn at; empty until laid out.
-    let drawnAt = ''
+    drawing.current = { cy, show, fit, rearrange }
     // Laid out once the box has a size (a hidden one has none, and cose throws
     // on it), and fitted again whenever that size changes.
     const sized = new ResizeObserver(() => {
       if (!el.clientWidth || !el.clientHeight) return
       cy.resize()
-      const first = !drawnAt
-      drawnAt = size()
-      if (!first) return place()
-      if (was?.walk === now.walk && kept.size && graph.nodes.length <= GRAPH_CAP) grow(was)
-      else arrange()
+      if (laidOut) return fit()
+      laidOut = true
+      rearrange()
     })
     sized.observe(el)
     return () => {
       sized.disconnect()
-      if (drawnAt)
-        last.current = {
-          ...now,
-          size: drawnAt,
-          at: new Map(cy.nodes().map((n) => [n.id(), { ...n.position() }])),
-          view: { zoom: cy.zoom(), pan: { ...cy.pan() } },
-        }
       delete el.dataset.positions
       delete el.dataset.zoom
-      fit.current = () => {}
-      rearrange.current = () => {}
+      drawing.current = null
       cy.destroy()
     }
-  }, [graph])
+  }, [])
+
+  const show = useEffectEvent((g: Graph) => drawing.current!.show(g, walk))
+  useEffect(() => show(graph), [graph])
 
   // Outline what is picked, also when it was picked in the table.
   useEffect(() => {
-    const cy = drawing.current!
+    const { cy } = drawing.current!
     cy.elements().unselect()
     if (picked) cy.getElementById(picked).select()
   }, [graph, picked])
@@ -382,7 +416,7 @@ export function GraphView({
             type="button"
             data-testid="qv-graph-rearrange"
             title="Lay out every node afresh"
-            onClick={() => rearrange.current()}
+            onClick={() => drawing.current?.rearrange()}
             className="glass-btn px-2 py-0.5"
           >
             Rearrange
@@ -391,7 +425,7 @@ export function GraphView({
             type="button"
             data-testid="qv-graph-fit"
             title="Fit the drawing into view"
-            onClick={() => fit.current()}
+            onClick={() => drawing.current?.fit()}
             className="glass-btn px-2 py-0.5"
           >
             Fit
