@@ -37,8 +37,8 @@ statement, and the dashboard's widget bundle (`widgets.js`). Each grid is a
   <!-- req: render, page, no bundle -->
 
 In a dashboard the widgets post their requests to the parent page, which runs the query.
-This page is its own parent, so `render_host.js` answers them from the JSON. It stops
-each request there: the widget listens on the same window and would take its own
+`render_host.js` makes this page its own parent, also inside a frame, and answers
+them from the JSON. It stops each request there: the widget listens on the same window and would take its own
 request for the reply.
 
 **Why the widget bundle:** the grid and the graph are then the app's own, with nothing to

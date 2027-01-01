@@ -118,6 +118,7 @@ The user guide:
 - [gitsync.md](docs/user_guide/gitsync.md) — git backup, history and restore.
 - [export_import.md](docs/user_guide/export_import.md) — YAML export and import.
 - [mcp.md](docs/user_guide/mcp.md) — connecting an agent, arming a session, and who names and saves.
+- [render.md](docs/user_guide/render.md) — a query's results as one HTML file, for a chat or an email.
 - [docker.md](docs/user_guide/docker.md) — running the container image and persisting its state.
 
 ## Contributing
