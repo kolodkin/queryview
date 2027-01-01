@@ -108,6 +108,7 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, replace
 // req: graph, neighbourhood, add
 // req: graph, neighbourhood, aggregate
+// req: graph, neighbourhood, aggregate, table
 // req: graph, neighbourhood, clear
 // req: graph, zoom, fit
 // req: graph, zoom, speed
@@ -190,11 +191,15 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await expect(page.getByTestId("qv-graph-busy")).toHaveCount(0);
   await shot("neo4j explorer: walked out from Ada");
 
-  // The views still switch.
+  // The views still switch. In the table alone the switch is off limits, and a pick replaces.
   await page.getByTestId("qv-view-table").click();
   await expect(graph).toHaveCount(0);
   await expect(nodes.locator("tbody tr")).toHaveCount(3);
+  await expect(aggregate).toBeDisabled();
+  await nodes.locator("tbody tr", { hasText: "Ada" }).click();
   await page.getByTestId("qv-view-both").click();
+  await expect(aggregate).toBeEnabled();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
 
   // Another label clears it.
   await tableRow(page, "QvCompany").click();

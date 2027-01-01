@@ -154,6 +154,8 @@ graph starts empty and is drawn around the nodes you pick:
 - With **Aggregate view**, beside the view buttons and off by default, picking
   another row adds its relationships instead of replacing the drawing.
   <!-- req: graph, neighbourhood, aggregate -->
+- In the **Table** view **Aggregate view** is grayed out and cannot be switched; a
+  pick there replaces the drawing. <!-- req: graph, neighbourhood, aggregate, table -->
 - A pick fetches up to 300 relationships, and with 300 the note says there may be more.
   <!-- req: graph, neighbourhood, cap -->
 - The drawing clears when another label opens. <!-- req: graph, neighbourhood, clear -->

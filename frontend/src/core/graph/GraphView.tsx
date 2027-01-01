@@ -117,12 +117,14 @@ export function Switch({
   label,
   title,
   testid,
+  disabled = false,
 }: {
   on: boolean
   onChange: (on: boolean) => void
   label: string
   title: string
   testid: string
+  disabled?: boolean
 }) {
   return (
     <button
@@ -132,8 +134,9 @@ export function Switch({
       data-testid={testid}
       data-qv-chrome
       title={title}
+      disabled={disabled}
       onClick={() => onChange(!on)}
-      className="flex items-center gap-2 font-medium text-slate-200"
+      className="flex items-center gap-2 font-medium text-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
     >
       <span
         className={`relative h-5 w-9 rounded-full border border-white/15 shadow-inner transition-colors ${
