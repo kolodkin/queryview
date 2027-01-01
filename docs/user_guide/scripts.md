@@ -148,6 +148,8 @@ JSON shape as every other result ([Results & CSV](./query.md#results--csv)).
   code and `$` belongs to names. <!-- req: scripts, mysql, comments -->
 - A `SELECT` on MySQL stops at the cap on the server too, so a `SELECT *` on a big table
   transfers only what is shown. <!-- req: scripts, mysql, cap -->
+  Stopping it can undo what a function it calls wrote, though the statement shows no
+  error: wrap such a `SELECT` in `BEGIN; …; COMMIT;`, where it runs to its end.
 - A `SELECT` on Postgres stops one row past the cap on the server too: a `FOR UPDATE`
   locks, and a function it calls runs for, only the rows reached. A write covers every
   row. <!-- req: scripts, postgres, cap -->
