@@ -146,18 +146,21 @@ graph starts empty and is drawn around the nodes you pick:
   spinner. <!-- req: graph, neighbourhood, reload -->
 - When picks overlap, the graph is ready once the newest is drawn.
   <!-- req: graph, neighbourhood, newest -->
-- Picking another row draws it in place of what was drawn.
+- Picking another row or clicking a drawn node draws that node's neighbourhood in
+  place of what was drawn.
   <!-- req: graph, neighbourhood, replace -->
-- Clicking a drawn node adds that node's relationships, with **Keep picked rows** on
-  or off.
+- With **Aggregate view** on, clicking a drawn node adds that node's relationships.
   <!-- req: graph, neighbourhood, add -->
-- With **Keep picked rows**, beside the view buttons and off by default, picking
+- With **Aggregate view**, beside the view buttons and off by default, picking
   another row adds its relationships instead of replacing the drawing.
   <!-- req: graph, neighbourhood, aggregate -->
+- In the **Table** view **Aggregate view** is grayed out and cannot be switched; a
+  pick there follows it as it was left. <!-- req: graph, neighbourhood, aggregate, table -->
 - A pick fetches up to 300 relationships, and with 300 the note says there may be more.
   <!-- req: graph, neighbourhood, cap -->
 - The drawing clears when another label opens. <!-- req: graph, neighbourhood, clear -->
-- A fetch that fails shows its error under the graph; the table stays usable.
+- A fetch that fails shows its error under the graph; the table stays usable and
+  the drawing stays.
   <!-- req: graph, neighbourhood, failed -->
 
 The drawing itself has no cap: past 300 nodes they are set out in rows. A new

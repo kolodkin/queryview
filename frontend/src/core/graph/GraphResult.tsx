@@ -153,7 +153,7 @@ export function GraphResult({
   view: GraphMode
   dimmed: boolean
   around?: Around
-  // A row picked in the table adds to the drawing instead of replacing it.
+  // A picked row or clicked node adds to the drawing instead of replacing it.
   aggregate?: boolean
   table?: TableSlot
 }) {
@@ -189,21 +189,21 @@ export function GraphResult({
     },
     [graph, explore, aggregate],
   )
-  // A click in the graph travels: the node's neighbours come in, and the
-  // table moves to its first label.
   const pickDrawn = useCallback(
     (id: string | null) => {
       setPicked(id ? { graph, id } : null)
       if (around) {
-        if (id && isNode(around.graph, id)) around.onExplore(id, true)
+        if (id && isNode(around.graph, id)) around.onExplore(id, aggregate)
         return
       }
+      // A click in the graph travels: the node's neighbours come in, and the
+      // table moves to its first label.
       const node = id ? graph.nodes.find((n) => n.id === id && !n.stub) : undefined
       if (!node) return
       setExpanded({ graph, ids: new Set([...clicked, node.id]) })
       if (chip.key !== 'all' && node.labels.length) setChosen(`label:${node.labels[0]}`)
     },
-    [graph, clicked, chip.key, around],
+    [graph, clicked, chip.key, around, aggregate],
   )
   const choose = (key: string) => {
     setChosen(key)
@@ -323,9 +323,10 @@ export function GraphPanel({
           <Switch
             on={aggregate}
             onChange={setAggregate}
-            label="Keep picked rows"
-            title="On: picking a table row adds to the drawing. Off: it replaces the drawing. Clicking a node always adds."
+            label="Aggregate view"
+            title="On: picking a row or clicking a node adds to the drawing. Off: it replaces the drawing. Grayed out in the Table view."
             testid="qv-aggregate"
+            disabled={view === 'table'}
           />
         )}
       </span>

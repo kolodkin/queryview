@@ -115,17 +115,21 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
     async (id: string, add: boolean) => {
       const of = page
       if (!of) return
-      if (asked.current.of !== of || !add) asked.current = { of, ids: new Set() }
+      const was = asked.current
+      // Replacing a drawing with the one node it is of changes nothing.
+      const keep = was.of === of && (add || (was.ids.size === 1 && was.ids.has(id)))
+      if (!keep) asked.current = { of, ids: new Set() }
       const mine = asked.current
       if (mine.ids.has(id)) return
       mine.ids.add(id)
       const empty: Fetched = { of, rows: null, capped: false, error: null }
-      const land = (f: (prev: Fetched) => Fetched) =>
+      const land = (f: (drawn: Fetched) => Fetched) =>
         latest.current === of &&
         mine === asked.current &&
-        setFetched((prev) => f(add && prev && prev.of === of ? prev : empty))
+        setFetched((prev) => f(prev && prev.of === of ? prev : empty))
       const fail = (message: string) => {
         mine.ids.delete(id)
+        // A failed replace keeps what is drawn.
         land((p) => ({ ...p, error: message }))
       }
       wait(mine, 1)
@@ -142,7 +146,8 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
         const data = expandShared(await res.json())
         if (!data.ok) return fail(data.message ?? 'query failed')
         const more: unknown[][] = data.data ?? []
-        land((p) => {
+        land((drawn) => {
+          const p = add ? drawn : empty
           // A column of nulls (a node with no relationships) comes back
           // untyped: keep the type an earlier answer gave it.
           const meta = ((data.meta ?? []) as QueryRows['meta']).map((c, i) =>

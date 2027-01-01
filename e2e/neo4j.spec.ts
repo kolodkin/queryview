@@ -3,7 +3,7 @@
 // `seeds.graph()` creates: tests only read it, and one that writes uses a label
 // of its own.
 import { readFileSync } from "node:fs";
-import type { FrameLocator, Page, Route } from "@playwright/test";
+import type { FrameLocator, Page, Request, Route } from "@playwright/test";
 import {
   NEO_HOST,
   NEO_PASSWORD,
@@ -105,8 +105,10 @@ test("Where filters a label's nodes in Cypher", async ({ neo4jPage: page, shot }
 // req: graph, neighbourhood, pick
 // req: graph, neighbourhood, loading
 // req: graph, neighbourhood, reload
+// req: graph, neighbourhood, replace
 // req: graph, neighbourhood, add
 // req: graph, neighbourhood, aggregate
+// req: graph, neighbourhood, aggregate, table
 // req: graph, neighbourhood, clear
 // req: graph, zoom, fit
 // req: graph, zoom, speed
@@ -161,17 +163,30 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await page.getByTestId("qv-graph-fit").click();
   await expect.poll(zoom).toBeCloseTo(placed, 2);
 
-  // Clicking Ben adds his, with the switch off: Chloe and the KNOWS between them.
+  // With the switch off, clicking Ada, whom the drawing is of, fetches nothing.
+  const aggregate = page.getByTestId("qv-aggregate");
+  await expect(aggregate).toHaveText("Aggregate view");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
+  let asks = 0;
+  const count = (r: Request) => void (r.postData()?.includes("elementId") && asks++);
+  page.on("request", count);
+  await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(asks).toBe(0);
+  page.off("request", count);
+
+  // Clicking Ben draws his in place of Ada's: Chloe comes, Ada's WORKS_AT goes.
   await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ben'}) RETURN elementId(p)");
   await expect(graph).toHaveAttribute("data-nodes", "4");
-  await expect(graph).toHaveAttribute("data-edges", "4");
+  await expect(graph).toHaveAttribute("data-edges", "3");
 
-  // With Keep picked rows on, picking another row adds that node's: Chloe brings Blue Harbor.
-  const aggregate = page.getByTestId("qv-aggregate");
-  await expect(aggregate).toHaveText("Keep picked rows");
-  await expect(aggregate).toHaveAttribute("aria-checked", "false");
+  // With it on, clicking Ada adds hers: her WORKS_AT is back.
   await aggregate.click();
   await expect(aggregate).toHaveAttribute("aria-checked", "true");
+  await clickElement(page, page, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
+  await expect(graph).toHaveAttribute("data-edges", "4");
+
+  // Picking another row adds that node's too: Chloe brings Blue Harbor.
   const release = await holdRoute(page, "**/api/db/query");
   await nodes.locator("tbody tr", { hasText: "Chloe" }).click();
   // The drawing stays meanwhile, and the cover takes its clicks.
@@ -185,11 +200,15 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   await expect(page.getByTestId("qv-graph-busy")).toHaveCount(0);
   await shot("neo4j explorer: walked out from Ada");
 
-  // The views still switch.
+  // The views still switch. In the table alone the switch is off limits, and a pick still adds.
   await page.getByTestId("qv-view-table").click();
   await expect(graph).toHaveCount(0);
   await expect(nodes.locator("tbody tr")).toHaveCount(3);
+  await expect(aggregate).toBeDisabled();
+  await nodes.locator("tbody tr", { hasText: "Ada" }).click();
   await page.getByTestId("qv-view-both").click();
+  await expect(aggregate).toBeEnabled();
+  await expect(graph).toHaveAttribute("data-nodes", "5");
 
   // Another label clears it.
   await tableRow(page, "QvCompany").click();
@@ -258,7 +277,8 @@ test("picks on one label page add up, keep the cap note, and show a failed fetch
   await expect(graph).toHaveAttribute("data-edges", "301");
   await expect(note).toContainText("there may be more");
 
-  // A failed fetch shows its error; the table stays.
+  // A failed fetch shows its error; the table stays, and the drawing too, though the pick would replace it.
+  await page.getByTestId("qv-aggregate").click();
   await page.route("**/api/db/query", async (route) => {
     if (route.request().postData()?.includes("elementId")) await route.fulfill({ json: { ok: false, message: "Neo4j is away" } });
     else await route.continue();
@@ -267,6 +287,8 @@ test("picks on one label page add up, keep the cap note, and show a failed fetch
   await spokes.nth(0).click();
   await expect(page.getByTestId("qv-around-error")).toContainText("Neo4j is away");
   await expect(rows.filter({ hasText: "Hub" })).toBeVisible();
+  await expect(graph).toHaveAttribute("data-edges", "301");
+  await page.getByTestId("qv-aggregate").click();
   await page.unroute("**/api/db/query");
 
   // The next fetch clears the error; the cap note stays, the Hub's drawing is still cut.
