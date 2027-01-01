@@ -604,6 +604,7 @@ async function runScript(page: Page, script: string): Promise<void> {
 // req: scripts, sql graph, relationship
 // req: scripts, sql graph, table
 // req: scripts, sql graph, table alone
+// req: graph, zoom, fit, legend
 test("a Postgres join shows as a graph beside its rows", async ({ page, seeds, shot }) => {
   const db = await seeds.pgDb();
   const [staff, books] = [`qv_staff_${uid()}`, `qv_books_${uid()}`];
@@ -640,6 +641,17 @@ test("a Postgres join shows as a graph beside its rows", async ({ page, seeds, s
     await expect(details).toContainText("Tides");
     await graph.click({ position: at[`["wrote",["${books}","10"],["${staff}","2"]]`] });
     await expect(details).toContainText("wrote");
+
+    // No node is under the legend, as drawn and again after Fit.
+    const clear = async () => {
+      const [canvas, legend] = [(await graph.boundingBox())!, (await page.getByTestId("qv-graph-legend").boundingBox())!];
+      const placed: Record<string, { x: number; y: number }> = JSON.parse((await graph.getAttribute("data-positions"))!);
+      for (const [id, { x, y }] of Object.entries(placed))
+        expect(canvas.x + x < legend.x || canvas.y + y > legend.y + legend.height, `${id} is under the legend`).toBe(true);
+    };
+    await clear();
+    await page.getByTestId("qv-graph-fit").click();
+    await clear();
 
     // A self-join through a CTE keeps its two sides apart.
     await runScript(page, `WITH s AS (SELECT * FROM ${staff}) SELECT e.*, b.id, b.name FROM s e JOIN s b ON b.id = e.boss_id`);

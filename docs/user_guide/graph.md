@@ -94,6 +94,8 @@ setting lasts between **Table**, **Graph** and **Side by side**.
 
 - **Fit**, at the graph's top right, brings the whole drawing back into view, never
   larger than its natural size. <!-- req: graph, zoom, fit -->
+- A graph just drawn or fitted keeps its nodes clear of **Fit** and the legend.
+  <!-- req: graph, zoom, fit, legend -->
 - Scrolling zooms by the distance scrolled, about 15% a mouse notch, the same on a
   trackpad. <!-- req: graph, zoom, speed -->
 

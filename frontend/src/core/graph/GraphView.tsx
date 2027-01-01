@@ -171,6 +171,7 @@ export function GraphView({
   onLegend: (on: boolean) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
+  const corner = useRef<HTMLDivElement>(null)
   const drawing = useRef<cytoscape.Core | null>(null)
   // Fits the drawing into the box; set once the drawing exists.
   const fit = useRef<() => void>(() => {})
@@ -228,12 +229,34 @@ export function GraphView({
       // Fit the shapes, never past natural size. Labels are left out: their
       // size follows the zoom, so counting them would shrink each fit.
       const bb = cy.elements().boundingBox({ includeLabels: false })
-      const zoom = Math.max(0.1, Math.min(1, (cy.width() - 60) / bb.w, (cy.height() - 60) / bb.h))
-      const pan = {
-        x: (cy.width() - zoom * (bb.x1 + bb.x2)) / 2,
-        y: (cy.height() - zoom * (bb.y1 + bb.y2)) / 2,
+      // The view that centers them in the box's bottom left `w` by `h`.
+      const into = (w: number, h: number) => {
+        const zoom = Math.max(0.1, Math.min(1, (w - 60) / bb.w, (h - 60) / bb.h))
+        const x = (w - zoom * (bb.x1 + bb.x2)) / 2
+        const y = cy.height() - h + (h - zoom * (bb.y1 + bb.y2)) / 2
+        return { zoom, pan: { x, y } }
       }
-      cy.viewport({ zoom, pan })
+      cy.viewport(into(cy.width(), cy.height()))
+      // The controls and legend hold the top right corner. When something is
+      // drawn under them, fit beside or below them, whichever draws it larger.
+      const { offsetLeft: left, offsetTop: top, offsetHeight } = corner.current!
+      const bottom = top + offsetHeight
+      const under =
+        cy.nodes().some((n) => {
+          const b = n.renderedBoundingBox()
+          return b.x2 > left && b.y1 < bottom
+        }) ||
+        cy
+          .edges()
+          .toArray()
+          .some((e) => {
+            const at = e.renderedMidpoint()
+            return at.x > left && at.y < bottom
+          })
+      if (under) {
+        const [beside, below] = [into(left, cy.height()), into(cy.width(), cy.height() - bottom)]
+        cy.viewport(below.zoom > beside.zoom ? below : beside)
+      }
       // Where each element was drawn, for browser tests to click through.
       const at: Record<string, { x: number; y: number }> = {}
       cy.nodes().forEach((n) => void (at[n.id()] = n.renderedPosition()))
@@ -300,7 +323,10 @@ export function GraphView({
         data-picked={picked ?? undefined}
         className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop focus:border-[var(--qv-accent)] focus:outline-none"
       />
-      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs *:pointer-events-auto">
+      <div
+        ref={corner}
+        className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs *:pointer-events-auto"
+      >
         <button
           type="button"
           data-testid="qv-graph-fit"
