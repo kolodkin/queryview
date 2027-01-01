@@ -37,8 +37,9 @@ no picker and lists only what `SHOW TABLES` returns.
   the loop and reports can be batched or scheduled. Open: a browser engine in
   the server image, and which connection a session with no user behind it
   runs on. [`queryview render`](./user_guide/render.md) does this today for a
-  script's results or a table. Asking a user's armed tab for its snapshot was considered and
-  dropped: the HTML is too large to return inline, and it needs that tab open.
+  script's results or a table. Asking a user's armed tab for its snapshot was
+  considered and dropped: the HTML is too large to return inline, and it needs
+  that tab open.
 
 ## Git sync
 

@@ -306,7 +306,7 @@ def test_a_script_needs_a_connection(out):
     assert e.value.code == 2
 
 
-# req: render, explorer, graphql
+# req: render, explorer, graphql, more
 def test_a_graphql_field_gives_one_page(gql, out, monkeypatch):
     monkeypatch.setattr(render, "GRAPHQL_ROW_CAP", 2)
     _env(monkeypatch, 1, NAME="api", TYPE="graphql", URL=f"{gql}/graphql")
@@ -314,7 +314,7 @@ def test_a_graphql_field_gives_one_page(gql, out, monkeypatch):
     assert len(_data(out)["q0"]["data"]) == 2 and "First 2 rows: there may be more." in out.read_text()
 
 
-# req: render, explorer, graphql
+# req: render, explorer, graphql, more
 def test_a_graphql_page_the_api_cuts_short_says_so(gql, out, monkeypatch):
     def three(info, first=None, after=None):
         return graphql_mock._connection(info, 3, after)

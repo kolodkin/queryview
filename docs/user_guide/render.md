@@ -55,12 +55,17 @@ queryview render --out books.html \
 - The file shows the table's first 1,000 rows under the URL's `where`, in its `order`
   (`column:asc` or `column:desc`), with only its `field` columns.
   <!-- req: render, explorer, rows -->
+- A GraphQL field gives one page of at most 100 rows, and takes no `where`.
+  <!-- req: render, explorer, graphql -->
 - On Postgres, MySQL and SQLite, **Linked rows** follows for a table that foreign keys
   link: the first 50 of those rows, each with up to 20 linked rows, as a
   [graph](./explorer.md#rows-as-a-graph). <!-- req: render, explorer, linked -->
 
 `order` and `field` can repeat. `connection` and `db` stand in for the two options, which win
-when both are given. A `where` you type yourself needs its `&`, `+`, `%` and `#` URL-encoded. A
-click on a node fetches nothing more, as the file has no server.
+when both are given. A `where` you type yourself needs its `&`, `+`, `%` and `#` URL-encoded.
+Clicking a node fetches nothing more.
+
+**Read the `where` in a URL someone sent you first.** It runs at once, while the Explorer
+[waits for Enter](./session.md#links-carry-the-connection).
 
 **Linked rows** holds every column of its rows, also those `field` leaves out.

@@ -15,7 +15,7 @@ reads the [environment connections](./connect.md#environment-connections).
   <!-- req: render, connection, resolved -->
 - Each statement runs through the driver's read-only `run_sql`, so a write is a failed
   statement. <!-- req: render, script, read only -->
-- A statement keeps 1,000 rows, and one more is read to say there were more.
+- One row past the cap is read, to say there were more.
   <!-- req: render, script, cap -->
 - The queries of one run share [held connections](./connect.md#held-connections), as a
   session's do, all closed at its end. <!-- req: render, held -->
@@ -42,8 +42,8 @@ reads the [environment connections](./connect.md#environment-connections).
 - **Linked rows** is the rows of [`around`](./explorer.md#rows-as-a-graph) for each row, put
   together, so the widget draws them as it does a Neo4j result.
   <!-- req: render, explorer, linked, rows -->
-- A GraphQL field gives its first 100 rows, since an API may refuse a larger page.
-  <!-- req: render, explorer, graphql -->
+- The GraphQL cap is low since an API may refuse a larger page. A full page, or one with a
+  next cursor, says there may be more. <!-- req: render, explorer, graphql, more -->
 - A query the database refuses is shown in the page, and the command exits with 1.
   <!-- req: render, explorer, failed -->
 
@@ -77,4 +77,4 @@ browser engine wherever QueryView runs.
 
 **Why not a dashboard [snapshot](./dashboard.md):** a snapshot is the page a browser has drawn,
 frozen: no script runs in it, so nothing sorts or pages. The command has no browser to draw
-one, and its file stays live. They share the widgets and the host code, not the writing.
+one, and its file stays live. They share the widgets, not the writing.
