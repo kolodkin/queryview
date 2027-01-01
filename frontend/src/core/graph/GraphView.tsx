@@ -172,6 +172,8 @@ export function GraphView({
   onLegend: (on: boolean) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
+  // The buttons and the legend, over the drawing's top right.
+  const panel = useRef<HTMLDivElement>(null)
   const drawing = useRef<cytoscape.Core | null>(null)
   // Fits the drawing into the box; set once the drawing exists.
   const fit = useRef<() => void>(() => {})
@@ -239,18 +241,28 @@ export function GraphView({
       cy.nodes().forEach((n) => void (at[n.id()] = n.renderedPosition()))
       cy.edges().forEach((e) => void (at[e.id()] = e.renderedMidpoint()))
       el.dataset.positions = JSON.stringify(at)
+      return at
     }
-    const place = () => {
+    // Whether a node drawn here would be under the panel, where no click reaches it.
+    const covered = ({ x, y }: cytoscape.Position) => {
+      const { offsetLeft, offsetTop, offsetHeight } = panel.current!
+      return x > offsetLeft - 16 && y < offsetTop + offsetHeight + 16
+    }
+    const fitTo = (width: number) => {
       // Fit the shapes, never past natural size. Labels are left out: their
       // size follows the zoom, so counting them would shrink each fit.
       const bb = cy.elements().boundingBox({ includeLabels: false })
-      const zoom = Math.max(0.1, Math.min(1, (cy.width() - 60) / bb.w, (cy.height() - 60) / bb.h))
+      const zoom = Math.max(0.1, Math.min(1, (width - 60) / bb.w, (cy.height() - 60) / bb.h))
       const pan = {
-        x: (cy.width() - zoom * (bb.x1 + bb.x2)) / 2,
+        x: (width - zoom * (bb.x1 + bb.x2)) / 2,
         y: (cy.height() - zoom * (bb.y1 + bb.y2)) / 2,
       }
       cy.viewport({ zoom, pan })
-      mark()
+      return Object.values(mark())
+    }
+    // Over the whole box, or left of the panel when that would cover something.
+    const place = () => {
+      if (fitTo(cy.width()).some(covered)) fitTo(panel.current!.offsetLeft)
     }
     fit.current = place
     const was = last.current
@@ -264,11 +276,10 @@ export function GraphView({
       cy.nodes().positions((n) => at.get(n.id())!)
       // The view stays too, unless what came in falls outside it.
       cy.viewport(was.view)
-      const [seen, edge] = [cy.extent(), 30 / cy.zoom()]
-      const inView = ({ x, y }: cytoscape.Position) =>
-        x > seen.x1 + edge && x < seen.x2 - edge && y > seen.y1 + edge && y < seen.y2 - edge
-      if (graph.nodes.every((n) => was.at.has(n.id) || inView(at.get(n.id)!))) mark()
-      else place()
+      const inView = (p: cytoscape.Position) =>
+        p.x > 30 && p.x < cy.width() - 30 && p.y > 30 && p.y < cy.height() - 30 && !covered(p)
+      const drawn = mark()
+      if (!graph.nodes.every((n) => was.at.has(n.id) || inView(drawn[n.id]))) place()
     }
     const arrange = () => {
       // The nodes are spread over the box the layout is given: one sized to
@@ -340,7 +351,10 @@ export function GraphView({
         data-picked={picked ?? undefined}
         className="h-96 w-full rounded-xl border border-white/10 qv-graph-backdrop focus:border-[var(--qv-accent)] focus:outline-none"
       />
-      <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs *:pointer-events-auto">
+      <div
+        ref={panel}
+        className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs *:pointer-events-auto"
+      >
         <div data-qv-chrome className="flex gap-1">
           <button
             type="button"

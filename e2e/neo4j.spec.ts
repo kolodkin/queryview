@@ -154,6 +154,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
 
   // Fit brings a zoomed drawing back to where it was placed.
   const zoom = async () => Number(await graph.getAttribute("data-zoom"));
+  await page.getByTestId("qv-graph-fit").click(); // the legend is back, and a fit keeps clear of it
   const placed = await zoom();
   await graph.click({ position: { x: 3, y: 3 } }); // scrolling zooms a focused graph only
   await page.mouse.wheel(0, -100); // a mouse notch
@@ -237,6 +238,7 @@ test("the graph is ready once the newest pick is drawn", async ({ neo4jPage: pag
 
 // req: graph, view, stay
 // req: graph, view, rearrange
+// req: graph, zoom, fit, clear
 // req: graph, neighbourhood, color
 test("a click that adds keeps the drawn nodes in place, and their colors; Rearrange lays out afresh", async ({ neo4jPage: page, baseURL, shot }) => {
   await page.getByTestId("nav-explorer").click();
@@ -272,6 +274,14 @@ test("a click that adds keeps the drawn nodes in place, and their colors; Rearra
   expect(after.span).not.toEqual(before.span);
   expect(after.color).toBe(before.color);
   await shot("neo4j explorer: rearranged");
+
+  // However they land, none is under the buttons or the legend.
+  const [box, legend] = [(await graph.boundingBox())!, (await page.getByTestId("qv-graph-legend").boundingBox())!];
+  for (let i = 0; i < 15; i++) {
+    await page.getByTestId("qv-graph-rearrange").click();
+    const at: { x: number; y: number }[] = Object.values(JSON.parse((await graph.getAttribute("data-positions"))!));
+    expect(at.filter((p) => box.x + p.x > legend.x && box.y + p.y < legend.y + legend.height)).toEqual([]);
+  }
 });
 
 // req: graph, neighbourhood, aggregate

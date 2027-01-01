@@ -50,6 +50,7 @@ version, anything else the patch version.
 
 ### Fixed
 
+- Graph: a node no longer opens under the legend, where it could not be clicked.
 - Graph: a click or a pick that adds to the drawing no longer lays every node out
   again, and in the Explorer a label keeps its color as other labels come in. See
   [graph.md](./docs/user_guide/graph.md#a-nodes-neighbourhood).
