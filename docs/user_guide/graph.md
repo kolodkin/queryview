@@ -88,10 +88,15 @@ Past eight labels the colors repeat; a node with no label is grey.
 setting lasts between **Table**, **Graph** and **Side by side**.
 <!-- req: graph, legend, toggle -->
 
+A name too long for the legend, at most 40% of the graph's width, is cut with `…` and
+shown whole on hover. <!-- req: graph, legend, width -->
+
 ## Zoom and fit
 
 - **Fit**, at the graph's top right, brings the whole drawing back into view, never
   larger than its natural size. <!-- req: graph, zoom, fit -->
+- A graph just drawn or fitted keeps its nodes clear of **Fit** and the legend.
+  <!-- req: graph, zoom, fit, legend -->
 - Scrolling zooms by the distance scrolled, about 15% a mouse notch, the same on a
   trackpad. <!-- req: graph, zoom, speed -->
 

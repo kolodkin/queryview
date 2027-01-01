@@ -34,6 +34,9 @@ version, anything else the patch version.
 - **Breaking:** a graph node or relationship that repeats in a REST reply is
   sent once, so a page of paths costs about its distinct nodes. See
   [specs/neo4j.md](./docs/specs/neo4j.md#on-the-wire).
+- Graph: a graph just drawn, or brought back with **Fit**, no longer has nodes
+  under the legend, and a long name no longer widens the legend past 40% of the
+  graph.
 - Explorer: while rows or a picked node's graph reload, what is on screen is
   grayed out and not clickable, under a centered spinner.
 - Explorer graph: the **Aggregate** switch is now **Aggregate view**, and decides
