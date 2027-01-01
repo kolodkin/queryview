@@ -324,7 +324,7 @@ export function GraphPanel({
             on={aggregate}
             onChange={setAggregate}
             label="Aggregate view"
-            title="On: picking a row or clicking a node adds to the drawing. Off: it replaces the drawing. Switched from a view that shows the graph."
+            title="On: picking a row or clicking a node adds to the drawing. Off: it replaces the drawing. Grayed out in the Table view."
             testid="qv-aggregate"
             disabled={view === 'table'}
           />
