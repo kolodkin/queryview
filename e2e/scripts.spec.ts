@@ -661,6 +661,7 @@ for (const c of ["postgres", "mysql", "duckdb", "sqlite"].map(caseById)) {
 // req: scripts, run, one connection
 // req: scripts, run, transaction
 // req: scripts, rows, cap
+// req: scripts, postgres, cap
 test("postgres returns rows inside a script's own transaction", async ({ page, seeds }) => {
   const pg = caseById("postgres");
   const seed = await seeds.pgDb();
@@ -680,10 +681,10 @@ test("postgres returns rows inside a script's own transaction", async ({ page, s
     await runScript(page, `BEGIN; SELECT id FROM ${table}`);
     await expect(status).toHaveAttribute("data-ok", "true");
     await expect(rows).toHaveCount(100);
-    // A function that writes runs for the rows past the cap too.
+    // A SELECT stops one row past the cap.
     await runScript(page, `BEGIN; SELECT nextval('${table}_id_seq') FROM ${table}; COMMIT; SELECT last_value FROM ${table}_id_seq`);
     await expect(status).toContainText("4 statements · 1 row");
-    await expect(rows).toHaveText("500");
+    await expect(rows).toHaveText("101");
     await runScript(page, `BEGIN; DELETE FROM ${table} RETURNING id; SELECT * FROM no_such_table; COMMIT`);
     await expect(status).toContainText("Statement #3 Failed - ");
     await runScript(page, `SELECT count(*) AS n FROM ${table}`);
