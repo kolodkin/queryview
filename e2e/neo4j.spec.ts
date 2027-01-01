@@ -3,7 +3,7 @@
 // `seeds.graph()` creates: tests only read it, and one that writes uses a label
 // of its own.
 import { readFileSync } from "node:fs";
-import type { FrameLocator, Page, Request, Route } from "@playwright/test";
+import type { FrameLocator, Locator, Page, Request, Route } from "@playwright/test";
 import {
   NEO_HOST,
   NEO_PASSWORD,
@@ -154,6 +154,7 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
 
   // Fit brings a zoomed drawing back to where it was placed.
   const zoom = async () => Number(await graph.getAttribute("data-zoom"));
+  await page.getByTestId("qv-graph-fit").click(); // the legend is back, and a fit keeps clear of it
   const placed = await zoom();
   await graph.click({ position: { x: 3, y: 3 } }); // scrolling zooms a focused graph only
   await page.mouse.wheel(0, -100); // a mouse notch
@@ -233,6 +234,68 @@ test("the graph is ready once the newest pick is drawn", async ({ neo4jPage: pag
   // The older answer changes nothing.
   await Promise.all([page.waitForResponse("**/api/db/query"), held[0].continue()]);
   await expect(graph).toHaveAttribute("data-nodes", "3");
+});
+
+// req: graph, view, stay
+// req: graph, view, steady
+// req: graph, view, rearrange
+// req: graph, zoom, fit, clear
+// req: graph, neighbourhood, color
+test("a click that adds keeps the drawn nodes in place, and their colors; Rearrange lays out afresh", async ({ neo4jPage: page, baseURL, shot }) => {
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "QvProduct").click();
+  const graph = page.getByTestId("qv-graph");
+  await page.getByTestId("qv-aggregate").click();
+  await page.getByTestId("qv-nodes").locator("tbody tr", { hasText: "Atlas" }).click();
+  const made = "MATCH (p:QvProduct {name: 'Atlas'})<-[:MAKES]-(c) RETURN elementId(p), elementId(c)";
+  const ends = await firstRow(page, baseURL!, made);
+  const color = page.getByTestId("qv-graph-legend").locator("li", { hasText: "QvProduct" }).locator("span").first();
+  const look = async (drawn: number) => ({
+    span: await span(graph, drawn, ends),
+    color: await color.evaluate((e) => e.style.background),
+  });
+  const before = await look(3);
+  // Redrawn on the same canvas: a new one is blank for a moment.
+  await graph.locator("canvas").first().evaluate((c) => (c.dataset.kept = "yes"));
+  const zooms = await graph.evaluateHandle((g) => {
+    const seen = [Number(g.dataset.zoom)];
+    new MutationObserver(() => seen.push(Number(g.dataset.zoom))).observe(g, { attributeFilter: ["data-zoom"] });
+    return seen;
+  });
+  // Northwind Labs brings Ada and Ben: QvPerson sorts before QvProduct.
+  await clickElement(page, page, baseURL!, "MATCH (c:QvCompany {name: 'Northwind Labs'}) RETURN elementId(c)");
+  expect(await look(7)).toEqual(before);
+  await expect(graph.locator("canvas[data-kept]")).toHaveCount(1);
+  // The view never zooms in on the way.
+  const steps = (await zooms.jsonValue()).map((z, i, all) => (i ? all[i - 1] - z : 0));
+  expect(Math.min(...steps)).toBeGreaterThan(-0.001);
+
+  // Rearrange lays them all out afresh, and brings a zoomed drawing back into view.
+  await graph.click({ position: { x: 3, y: 3 } });
+  await page.mouse.wheel(0, -500);
+  await expect.poll(async () => Number(await graph.getAttribute("data-zoom"))).toBeGreaterThan(1);
+  await page.getByTestId("qv-graph-rearrange").click();
+  await expect.poll(async () => Number(await graph.getAttribute("data-zoom"))).toBeLessThanOrEqual(1);
+  const after = await look(7);
+  expect(after.span).not.toEqual(before.span);
+  expect(after.color).toBe(before.color);
+  await shot("neo4j explorer: rearranged");
+
+  // However they land, none is under the buttons or the legend.
+  const [box, legend] = [(await graph.boundingBox())!, (await page.getByTestId("qv-graph-legend").boundingBox())!];
+  for (let i = 0; i < 15; i++) {
+    await page.getByTestId("qv-graph-rearrange").click();
+    const at: { x: number; y: number }[] = Object.values(JSON.parse((await graph.getAttribute("data-positions"))!));
+    expect(at.filter((p) => box.x + p.x > legend.x && box.y + p.y < legend.y + legend.height)).toEqual([]);
+  }
+
+  // A click that replaces the drawing leaves those that remain too: Ada and Northwind Labs stay, Atlas goes.
+  const works = "MATCH (p:QvPerson {name: 'Ada'})-[:WORKS_AT]->(c) RETURN elementId(p), elementId(c)";
+  const stay = await firstRow(page, baseURL!, works);
+  const apart = await span(graph, 7, stay);
+  await page.getByTestId("qv-aggregate").click();
+  await clickElement(page, page, baseURL!, works);
+  expect(await span(graph, 5, stay)).toEqual(apart);
 });
 
 // req: graph, neighbourhood, aggregate
@@ -360,12 +423,25 @@ async function openGraph(page: Page, cypher: string): Promise<FrameLocator> {
   return frame;
 }
 
+/** The first row `cypher` returns. */
+async function firstRow(page: Page, baseURL: string, cypher: string): Promise<string[]> {
+  return (await mcpCall(baseURL, "run_query", { session_id: await sessionId(page), query: cypher })).rows[0];
+}
+
+/** From node `a` to node `b` of a graph of `drawn` nodes and relationships, whatever the zoom. */
+async function span(graph: Locator, drawn: number, [a, b]: string[]): Promise<number[]> {
+  const places = async () => JSON.parse((await graph.getAttribute("data-positions")) ?? "{}");
+  await expect.poll(async () => Object.keys(await places()).length).toBe(drawn);
+  const [at, zoom] = [await places(), Number(await graph.getAttribute("data-zoom"))];
+  return [at[a].x - at[b].x, at[a].y - at[b].y].map((d) => Math.round(d / zoom));
+}
+
 /** Click the drawn node or relationship `cypher` returns the element id of. */
 async function clickElement(page: Page, frame: Page | FrameLocator, baseURL: string, cypher: string): Promise<void> {
-  const out = await mcpCall(baseURL, "run_query", { session_id: await sessionId(page), query: cypher });
+  const [id] = await firstRow(page, baseURL, cypher);
   const graph = frame.getByTestId("qv-graph");
   await expect(graph).toHaveAttribute("data-positions", /./);
-  const at = JSON.parse((await graph.getAttribute("data-positions"))!)[out.rows[0][0]];
+  const at = JSON.parse((await graph.getAttribute("data-positions"))!)[id];
   expect(at, `${cypher} is not drawn`).toBeTruthy();
   await graph.click({ position: at });
 }
@@ -460,6 +536,23 @@ test("a chip picks what the graph and the table show", async ({ neo4jPage: page,
   await frame.getByTestId("qv-view-graph").click();
   await clickElement(page, frame, baseURL!, "MATCH (p:QvPerson {name: 'Ada'}) RETURN elementId(p)");
   await expect(frame.getByTestId("qv-chip-label-QvPerson")).toHaveAttribute("aria-pressed", "true");
+});
+
+// req: graph, view, stay
+test("a click keeps the drawn nodes in place, and another chip lays them out afresh", async ({ neo4jPage: page, baseURL }) => {
+  const frame = await openGraph(page, "MATCH (a:QvPerson|QvCompany)-[r]->(b) RETURN a, r, b");
+  const graph = frame.getByTestId("qv-graph");
+  await frame.getByTestId("qv-chip-label-QvProduct").click();
+  const makes = "MATCH (c:QvCompany)-[:MAKES]->(p:QvProduct) RETURN elementId(c), elementId(p)";
+  const ends = await firstRow(page, baseURL!, makes);
+  const placed = await span(graph, 3, ends);
+  await clickElement(page, frame, baseURL!, makes);
+  expect(await span(graph, 12, ends)).toEqual(placed);
+
+  const works = await firstRow(page, baseURL!, "MATCH (p:QvPerson {name: 'Ada'})-[:WORKS_AT]->(c) RETURN elementId(p), elementId(c)");
+  const apart = await span(graph, 12, works);
+  await frame.getByTestId("qv-chip-label-QvPerson").click();
+  expect(await span(graph, 10, works)).not.toEqual(apart);
 });
 
 // req: graph, chips, next page

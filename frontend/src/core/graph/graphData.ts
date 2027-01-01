@@ -7,7 +7,8 @@ import { cellText, type Cell, type QueryRows } from '../results/rows'
 type Props = { [key: string]: Cell }
 export type GraphNode = { id: string; labels: string[]; properties: Props; stub?: true }
 export type GraphEdge = { id: string; type: string; start: string; end: string; properties: Props }
-// labels: the distinct labels of the nodes, sorted.
+// labels: the labels a node is colored by, in color order: the nodes' distinct
+// labels, sorted, unless the caller keeps an order of its own.
 export type Graph = { nodes: GraphNode[]; edges: GraphEdge[]; labels: string[] }
 
 // The column types the Neo4j driver gives a value that can hold a node.

@@ -444,6 +444,36 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await expect(view("table")).toHaveCount(0);
 });
 
+// req: graph, legend, width
+test("a long name does not widen the legend", async ({ page, seeds, shot }) => {
+  const db = await seeds.pgDb();
+  const [shelves, books] = ["qv_shelves_of_every_branch_and_every_warehouse", "qv_legend_books"];
+  await dbExec(
+    "postgres",
+    db,
+    `DROP TABLE IF EXISTS ${books}, ${shelves}`,
+    `CREATE TABLE ${shelves} (id int PRIMARY KEY, name text)`,
+    `CREATE TABLE ${books} (id int PRIMARY KEY, title text, shelf_id int REFERENCES ${shelves}(id))`,
+    `INSERT INTO ${shelves} VALUES (1, 'North')`,
+    `INSERT INTO ${books} VALUES (1, 'Maps', 1)`,
+  );
+  await connect(page, PG, db);
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, shelves).click();
+  await page.getByTestId("explorer-output").locator("tbody tr", { hasText: "North" }).click();
+  await page.getByTestId("qv-view-both").click();
+  const [graph, legend] = [page.getByTestId("qv-graph"), page.getByTestId("qv-graph-legend")];
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+
+  // The long table name is cut, and whole on hover.
+  const name = legend.getByTitle(shelves);
+  await expect(name).toHaveText(shelves);
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  const [canvas, corner] = [(await graph.boundingBox())!, (await legend.boundingBox())!];
+  expect(corner.width).toBeLessThanOrEqual(canvas.width * 0.4 + 1);
+  await shot("postgres explorer: a long name in the legend");
+});
+
 // req: explorer, row graph, opens
 // req: explorer, row graph, pick
 // req: explorer, row graph, node
