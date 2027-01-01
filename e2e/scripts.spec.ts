@@ -670,7 +670,7 @@ test("postgres returns rows inside a script's own transaction", async ({ page, s
     await openScriptsPage(page);
     const status = page.getByTestId("scripts-status");
     const rows = page.getByTestId("scripts-output").locator("tbody tr");
-    await runScript(page, `CREATE TABLE ${table} (id INTEGER)`);
+    await runScript(page, `CREATE TABLE ${table} (id SERIAL)`);
     await expect(status).toHaveAttribute("data-ok", "true");
     // Past the cap: every row is written, the first 100 come back, and the COMMIT holds.
     const insert = `INSERT INTO ${table} SELECT generate_series(1, 500) RETURNING id`;
@@ -680,6 +680,10 @@ test("postgres returns rows inside a script's own transaction", async ({ page, s
     await runScript(page, `BEGIN; SELECT id FROM ${table}`);
     await expect(status).toHaveAttribute("data-ok", "true");
     await expect(rows).toHaveCount(100);
+    // A function that writes runs for the rows past the cap too.
+    await runScript(page, `BEGIN; SELECT nextval('${table}_id_seq') FROM ${table}; COMMIT; SELECT last_value FROM ${table}_id_seq`);
+    await expect(status).toContainText("4 statements · 1 row");
+    await expect(rows).toHaveText("500");
     await runScript(page, `BEGIN; DELETE FROM ${table} RETURNING id; SELECT * FROM no_such_table; COMMIT`);
     await expect(status).toContainText("Statement #3 Failed - ");
     await runScript(page, `SELECT count(*) AS n FROM ${table}`);

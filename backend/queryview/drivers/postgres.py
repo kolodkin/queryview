@@ -441,14 +441,17 @@ class PostgresDriver:
                             # No result columns: the command tag (`INSERT 0 3`) says what happened.
                             await prepared.fetch()
                             return StatementResult(stmt, True, status=prepared.get_statusmsg() or "OK")
-                        # Only the cap crosses the wire, through a cursor in a
-                        # transaction around this statement. asyncpg refuses
-                        # both after the script's own BEGIN, so there the
-                        # row limit goes with the call a cursor makes inside.
+                        # Only the cap crosses the wire.
                         if conn.is_in_transaction():
+                            # The script's own BEGIN: asyncpg refuses a cursor and
+                            # `transaction()`, so this makes the cursor's own call.
+                            # shortcut: asyncpg internals, drop them once it has a public row limit.
                             records, _, _ = await conn._protocol.bind_execute(
-                                prepared._state, (), "", SCRIPT_ROW_CAP + 1, True, None
+                                prepared._state, (), "_qv_rows", SCRIPT_ROW_CAP + 1, True, None
                             )
+                            # The server runs the rest unsent: a FOR UPDATE or a
+                            # writing function must reach every row.
+                            await conn.execute("MOVE FORWARD ALL IN _qv_rows; CLOSE _qv_rows")
                         else:
                             async with conn.transaction():
                                 records = await (await prepared.cursor()).fetch(SCRIPT_ROW_CAP + 1)

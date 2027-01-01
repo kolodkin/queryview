@@ -82,7 +82,7 @@ test("edit reopens the form on the saved values", async ({ page, seeds }) => {
   // lists the other file's extra tables.
   await page.getByTestId("duck-path").fill(await seeds.duckdbLongNames());
   await page.getByTestId("duck-connect").click();
-  await page.waitForURL(/\/explorer(\?|$)/);
+  await expect(page).toHaveURL(/\/explorer/);
   await expect(page.getByTestId("explorer-table")).toHaveCount(3);
   await openConnect(page);
   await expect(card(page, DUCK.id)).toHaveCount(1);
@@ -98,17 +98,17 @@ test("read-only is saved with the connection and can be switched off", async ({ 
   await reopen();
   await page.getByTestId("conn-read-only").check();
   await page.getByTestId("duck-connect").click();
-  await page.waitForURL(/\/explorer(\?|$)/);
+  await expect(page).toHaveURL(/\/explorer/);
   await reopen();
   await expect(page.getByTestId("conn-read-only")).toBeChecked();
   // Re-saving without touching the box keeps it on.
   await page.getByTestId("duck-connect").click();
-  await page.waitForURL(/\/explorer(\?|$)/);
+  await expect(page).toHaveURL(/\/explorer/);
   await reopen();
   await expect(page.getByTestId("conn-read-only")).toBeChecked();
   await page.getByTestId("conn-read-only").uncheck();
   await page.getByTestId("duck-connect").click();
-  await page.waitForURL(/\/explorer(\?|$)/);
+  await expect(page).toHaveURL(/\/explorer/);
   await reopen();
   await expect(page.getByTestId("conn-read-only")).not.toBeChecked();
 });
@@ -196,7 +196,7 @@ test("locked connection keeps the agent out", async ({ duckPage: page, baseURL }
   // This tab holds the token: reopening asks nothing, querying works, and a
   // reload keeps it.
   await c.click();
-  await page.waitForURL(/\/explorer(\?|$)/); // a ready DuckDB connection lands there
+  await expect(page).toHaveURL(/\/explorer/); // a ready DuckDB connection lands there
   await expect(page.getByTestId("passphrase-prompt")).toHaveCount(0);
   const frame = await openNewQuery(page);
   await executeSql(page, "SELECT count(*) AS n FROM items");
@@ -397,7 +397,7 @@ test("sqlite wants an existing file, and opens it without a picker", async ({ pa
   expect(existsSync(missing)).toBe(false);
   await page.getByTestId("sq-path").fill(await seeds.sqlite());
   await page.getByTestId("sq-connect").click();
-  await page.waitForURL(/\/explorer(\?|$)/);
+  await expect(page).toHaveURL(/\/explorer/);
   await expect(page.getByTestId("db-picker")).toHaveCount(0);
 });
 
@@ -432,7 +432,7 @@ test("a session-only connection is this session's alone", async ({ page, seeds, 
   await page.getByTestId("duck-path").fill(await seeds.duckdb());
   await page.getByTestId("conn-session-only").check();
   await page.getByTestId("duck-connect").click();
-  await page.waitForURL(/\/explorer(\?|$)/);
+  await expect(page).toHaveURL(/\/explorer/);
   const names = async (sid: string) => {
     const r = await api(`${baseURL}/api/db/connections`, { headers: { "X-QV-Session": sid } });
     return r.body.connections.map((c: { name: string }) => c.name);

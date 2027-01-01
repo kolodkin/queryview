@@ -55,8 +55,11 @@ trust the page's, because an agent's `run_script` has no page.
   <!-- req: scripts, rows, cap, drivers -->
 - Postgres reads a script's rows through a cursor, so a big `SELECT` never lands whole
   in the backend. <!-- req: scripts, rows, cap, postgres -->
-- After a script's own `BEGIN` on Postgres, rows are read with the same limit, and the
-  transaction stays the script's. <!-- req: scripts, rows, cap, postgres, own transaction -->
+- After a script's own `BEGIN` on Postgres, the same limit applies, with no transaction
+  added. <!-- req: scripts, rows, cap, postgres, own transaction -->
+- After a script's own `BEGIN`, Postgres runs a statement to its end, sending only the
+  capped rows, since a `FOR UPDATE` locks only the rows it reaches.
+  <!-- req: scripts, rows, cap, postgres, to the end -->
 - On DuckDB a write reports `OK`, and one with `RETURNING` its rows.
   <!-- req: scripts, rows, status, duckdb -->
 - Each ClickHouse statement is an HTTP `POST`, since a `GET` is read-only there, with
