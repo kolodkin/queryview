@@ -27,7 +27,8 @@ class Origin(NamedTuple):
 def _parse(text: str) -> Any:
     """Nodes as {field: value} with the node's name at "", lists as lists, the
     rest as the text written. Of a field of several values only the first is kept."""
-    tokens = _TOKEN.findall(text)
+    # Not findall: one call over megabytes would stall every other thread.
+    tokens = [m[0] for m in _TOKEN.finditer(text)]
     at = 0
 
     def value() -> Any:

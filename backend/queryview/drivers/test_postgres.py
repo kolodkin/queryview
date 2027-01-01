@@ -818,24 +818,21 @@ _TREE = (
 _ORDERS_PLAN = {"nodes": [{"table": "orders", "key": [0], "columns": [("id", 0)]}], "links": []}
 
 
-def _fake_script(monkeypatch, fail=False):
+def _fake_script(monkeypatch, fail=False, left_open=False):
     """A fake connection whose SELECTs return ids of `orders`. Returns what was sent on it, in order."""
     sent: list[str] = []
     monkeypatch.setattr("queryview.drivers.rowgraph.catalogs", {})
 
     class _Prepared(_Stmt):
-        def cursor(self):
-            async def made():
-                return self
-
-            return made()
+        async def cursor(self):
+            return self
 
         def get_statusmsg(self):
             return "OK"
 
     class _Conn:
         def is_in_transaction(self):
-            return False
+            return left_open
 
         def transaction(self, readonly=False):
             return _Tx()
@@ -932,6 +929,14 @@ def test_a_script_reads_the_kept_keys_until_one_runs_a_statement_without_rows(mo
     assert sent.count("keys") == 2
     _script("ALTER TABLE orders DROP note; SELECT id FROM orders")
     assert sent.count("keys") == 3
+
+
+# req: scripts, sql graph, postgres, catalog
+def test_keys_read_in_a_transaction_the_script_left_open_are_not_kept(monkeypatch):
+    sent = _fake_script(monkeypatch, left_open=True)
+    assert _script("BEGIN; SELECT id FROM orders")[-1].graph == _ORDERS_PLAN
+    _script("SELECT id FROM orders")
+    assert sent.count("keys") == 2
 
 
 # req: scripts, sql graph, agent

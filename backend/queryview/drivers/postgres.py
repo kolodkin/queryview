@@ -280,6 +280,7 @@ async def _with_graph(
     if rows is None:
         return results
     last = results[-1]
+    left_open = conn.is_in_transaction()  # by the script's own BEGIN
     try:
         # A view cannot be made in a read-only transaction. The rows are waiting:
         # another session's lock on a table must not hold them back.
@@ -290,6 +291,8 @@ async def _with_graph(
                 return results
             graph = result_graph(await _sources(conn, last.sql, len(rows.meta)), catalog)
         finally:
+            if left_open:  # the keys just read may be ones the rollback undoes
+                forget(_at(c, database))
             await conn.execute("ROLLBACK")
         return [*results[:-1], last._replace(graph=graph)]
     except Exception:  # noqa: BLE001
