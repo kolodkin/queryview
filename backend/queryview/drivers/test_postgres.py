@@ -185,7 +185,7 @@ def _fake_pg(monkeypatch, captured):
 
     class _Protocol:
         async def bind_execute(self, state, args, portal_name, limit, return_extra, timeout):
-            captured["limited"] = (state, portal_name, limit)
+            captured["limited"] = (state, limit)
             return [[1], [2]], b"SELECT 2", True
 
     class _Conn:
@@ -197,9 +197,6 @@ def _fake_pg(monkeypatch, captured):
         def transaction(self):
             assert not captured.get("sql_tx"), "refused in a manually started transaction"
             return _Tx()
-
-        async def execute(self, sql):
-            captured["executed"] = sql
 
         async def prepare(self, sql):
             captured.setdefault("statements", []).append(sql)
@@ -241,7 +238,6 @@ def test_execute_script_runs_statements_on_one_connection(monkeypatch):
 
 
 # req: scripts, rows, cap, postgres, own transaction
-# req: scripts, rows, cap, postgres, to the end
 def test_execute_script_reads_rows_inside_the_scripts_own_transaction(monkeypatch):
     captured = {}
     _fake_pg(monkeypatch, captured)
@@ -250,8 +246,7 @@ def test_execute_script_reads_rows_inside_the_scripts_own_transaction(monkeypatc
     )
     assert [r.ok for r in results] == [True, True, True]
     assert results[1].rows is not None and results[1].rows.data == [[1], [2]]
-    assert captured["limited"] == ("SELECT id FROM t", "_qv_rows", SCRIPT_ROW_CAP + 1)
-    assert captured["executed"] == "MOVE FORWARD ALL IN _qv_rows; CLOSE _qv_rows"
+    assert captured["limited"] == ("SELECT id FROM t", SCRIPT_ROW_CAP + 1)
     assert captured["statements"] == ["BEGIN", "SELECT id FROM t", "COMMIT"]
 
 

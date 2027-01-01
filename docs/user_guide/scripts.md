@@ -148,6 +148,9 @@ JSON shape as every other result ([Results & CSV](./query.md#results--csv)).
   code and `$` belongs to names. <!-- req: scripts, mysql, comments -->
 - A `SELECT` on MySQL stops at the cap on the server too, so a `SELECT *` on a big table
   transfers only what is shown. <!-- req: scripts, mysql, cap -->
+- A `SELECT` on Postgres stops one row past the cap on the server too: a `FOR UPDATE`
+  locks, and a function it calls runs for, only the rows reached. A write covers every
+  row. <!-- req: scripts, postgres, cap -->
 - A DuckDB file is opened read-write for the run, while every other page opens it
   read-only, so a run waits for the queries on that file and they wait for the run.
   <!-- req: scripts, files, duckdb -->

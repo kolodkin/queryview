@@ -447,11 +447,8 @@ class PostgresDriver:
                             # `transaction()`, so this makes the cursor's own call.
                             # shortcut: asyncpg internals, drop them once it has a public row limit.
                             records, _, _ = await conn._protocol.bind_execute(
-                                prepared._state, (), "_qv_rows", SCRIPT_ROW_CAP + 1, True, None
+                                prepared._state, (), "", SCRIPT_ROW_CAP + 1, True, None
                             )
-                            # The server runs the rest unsent: a FOR UPDATE or a
-                            # writing function must reach every row.
-                            await conn.execute("MOVE FORWARD ALL IN _qv_rows; CLOSE _qv_rows")
                         else:
                             async with conn.transaction():
                                 records = await (await prepared.cursor()).fetch(SCRIPT_ROW_CAP + 1)
