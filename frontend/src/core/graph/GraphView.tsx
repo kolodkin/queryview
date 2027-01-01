@@ -409,7 +409,7 @@ export function GraphView({
       />
       <div
         ref={panel}
-        className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 text-xs *:pointer-events-auto"
+        className="pointer-events-none absolute top-2 right-2 flex max-w-[40%] flex-col items-end gap-1 text-xs *:pointer-events-auto"
       >
         <div data-qv-chrome className="flex gap-1">
           <button
@@ -443,15 +443,17 @@ export function GraphView({
             {legend && (
               <ul
                 data-testid="qv-graph-legend"
-                className="max-h-72 overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-slate-200"
+                className="max-h-72 max-w-full overflow-y-auto rounded-lg bg-slate-950/60 px-2 py-1 text-slate-200"
               >
                 {kinds.map((l) => (
                   <li key={l} className="flex items-center gap-1.5">
                     <span
-                      className="h-2.5 w-2.5 rounded-full"
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ background: shadesOf(graph, l)[1] }}
                     />
-                    {l}
+                    <span className="truncate" title={l}>
+                      {l}
+                    </span>
                   </li>
                 ))}
               </ul>

@@ -249,7 +249,7 @@ test("a click that adds keeps the drawn nodes in place, and their colors; Rearra
   await page.getByTestId("qv-nodes").locator("tbody tr", { hasText: "Atlas" }).click();
   const made = "MATCH (p:QvProduct {name: 'Atlas'})<-[:MAKES]-(c) RETURN elementId(p), elementId(c)";
   const ends = await firstRow(page, baseURL!, made);
-  const color = page.getByTestId("qv-graph-legend").locator("li", { hasText: "QvProduct" }).locator("span");
+  const color = page.getByTestId("qv-graph-legend").locator("li", { hasText: "QvProduct" }).locator("span").first();
   const look = async (drawn: number) => ({
     span: await span(graph, drawn, ends),
     color: await color.evaluate((e) => e.style.background),
