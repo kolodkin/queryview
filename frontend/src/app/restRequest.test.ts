@@ -41,7 +41,7 @@ it('keeps the characters names use, and encodes what would end one', () => {
 it('sends a list repeated or joined', () => {
   const tag = (many: 'repeat' | 'comma') => [param('tag', { many })]
   expect(buildRequest('GET /a', tag('repeat'), [['tag', 'x, y']])).toBe('GET /a?tag=x&tag=y')
-  expect(buildRequest('GET /a', tag('comma'), [['tag', 'x, y']])).toBe('GET /a?tag=x%2Cy')
+  expect(buildRequest('GET /a', tag('comma'), [['tag', 'x, y&z']])).toBe('GET /a?tag=x,y%26z')
 })
 
 it('names the required parameters without a value', () => {

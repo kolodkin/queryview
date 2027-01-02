@@ -35,8 +35,10 @@ export function buildRequest(query: string, params: RestParam[], values: RestVal
       continue
     }
     const items = param?.many ? value.split(',').map((v) => v.trim()) : [value]
-    const sent = param?.many === 'comma' ? [items.filter(Boolean).join(',')] : items.filter(Boolean)
-    for (const v of sent) added.push(`${encodeName(name.trim())}=${encodeURIComponent(v)}`)
+    const sent = items.filter(Boolean).map(encodeURIComponent)
+    // The commas between values stay bare: an encoded one is part of a value.
+    for (const v of param?.many === 'comma' ? [sent.join(',')] : sent)
+      added.push(`${encodeName(name.trim())}=${v}`)
   }
   const all = [...added, ...(fixed ? [fixed] : [])].join('&')
   return all ? `${path}?${all}` : path

@@ -196,6 +196,8 @@ def test_yaml_with_number_keys():
     "body, error",
     [
         (b"  <!DOCTYPE html><html></html>", "this is a web page, not an OpenAPI schema"),
+        (b"<!-- HTML for static distribution bundle build -->\n<html>", "this is a web page"),
+        (b'<?xml version="1.0"?><html>', "this is a web page"),
         (b'{"a": 1}', "this is not an OpenAPI schema"),
         (b"just text", "this is not an OpenAPI schema"),
         (b"a: [", "this is not an OpenAPI schema"),

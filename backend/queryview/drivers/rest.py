@@ -142,30 +142,69 @@ def fill_paging(r: Request, limit: int, offset: int) -> tuple[Request, str]:
     return r._replace(query=[(k, values.get(v, v)) for k, v in r.query]), mode
 
 
-_COUNTS = {"count", "total", "offset", "limit", "page", "next", "skip"}
+# The words of a key that counts an answer's rows (`totalResults`, `numFound`),
+# and not something of an item's own (`commentCount`, `pageCount`).
+_COUNTS = {"count", "total", "found", "hits"}
+_COUNTED = _COUNTS | {
+    "num",
+    "number",
+    "nb",
+    "of",
+    "result",
+    "results",
+    "item",
+    "items",
+    "records",
+    "rows",
+    "elements",
+    "odata",
+}
+_PAGING = ({"offset"}, {"page"}, {"next"}, {"next", "page"}, {"has", "more"}, {"has", "next"})
 
 
-def _counts(d: dict[str, Any]) -> bool:
-    """Whether `d` describes a list rather than being an item: a key of it
-    counts or pages (`totalResults`, `items-per-page`, `has_more`)."""
-    for key in d:
-        words = re.findall(r"[a-z]+|[A-Z][a-z]*", key)
-        words = {w.lower() for w in words}
-        if words & _COUNTS or {"has", "more"} <= words:
+def _words(key: str) -> set[str]:
+    return {w.lower() for w in re.findall(r"[a-z]+|[A-Z][a-z]*", key)}
+
+
+def _counts_none(d: dict[str, Any]) -> bool:
+    """Whether `d` says it found nothing: an empty list beside a row count of 0."""
+    if not any(v == [] for v in d.values()):
+        return False
+    counts = (
+        v.get("value") if isinstance(v, dict) else v
+        for k, v in d.items()
+        if _COUNTS & _words(k) and _words(k) <= _COUNTED
+    )
+    return any(n == 0 and not isinstance(n, bool) for n in counts)
+
+
+def _is_empty_page(d: dict[str, Any]) -> bool:
+    """Whether `d`, or an object in it, is a page without rows."""
+    if any(v == [] for v in d.values()) and (
+        d.get("type") == "FeatureCollection" or any(_words(k) in _PAGING for k in d)
+    ):
+        return True
+    return any(_is_empty_page(v) for v in d.values() if isinstance(v, dict))
+
+
+def _found_none(answer: dict[str, Any]) -> bool:
+    """Whether the answer counts no rows at or above its outermost list of
+    objects, which is then of something else, such as facets."""
+    level = [answer]
+    while level:
+        if any(_counts_none(d) for d in level):
             return True
-    return d.get("type") == "FeatureCollection"
+        values = [v for d in level for v in d.values()]
+        if any(isinstance(v, list) and v and all(isinstance(x, dict) for x in v) for v in values):
+            return False
+        level = [v for v in values if isinstance(v, dict)]
+    return False
 
 
 def _without_items(d: dict[str, Any]) -> dict[str, Any]:
     """`d` less the objects in it that have an `id`: their lists are their own."""
     nested = {k: v for k, v in d.items() if not (isinstance(v, dict) and "id" in v)}
     return {k: _without_items(v) if isinstance(v, dict) else v for k, v in nested.items()}
-
-
-def _is_empty_page(d: dict[str, Any]) -> bool:
-    if any(v == [] for v in d.values()) and _counts(d):
-        return True
-    return any(_is_empty_page(v) for v in d.values() if isinstance(v, dict))
 
 
 def rows_from(answer: Any) -> QueryRows:
@@ -179,6 +218,8 @@ def rows_from(answer: Any) -> QueryRows:
     if "id" in answer:
         return table_of([answer])
     searched = _without_items(answer)
+    if _found_none(searched):
+        return QueryRows([], [])
     items, _ = rows_of(searched)
     if items is None and _is_empty_page(searched):
         items = []

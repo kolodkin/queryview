@@ -84,9 +84,11 @@ The first rule that fits gives the rows.
   <!-- req: query, rest, rows, single -->
 - Otherwise the rows are the first list of objects, outermost first, not looking inside an
   object that has an `id`. <!-- req: query, rest, rows, envelope -->
-- An answer that counts or pages (`count`, `total`, `offset`, `limit`, `page`, `next`,
-  `skip`, `has_more`, in any spelling) or is a `FeatureCollection`, and holds an empty
-  list, is no rows. <!-- req: query, rest, rows, empty -->
+- An empty list is no rows beside a row count of 0 (`count`, `totalResults`, `numFound`),
+  a paging key (`offset`, `page`, `next`, `has_more`) or in a `FeatureCollection`.
+  <!-- req: query, rest, rows, empty -->
+- An answer whose row count is 0 has no rows, whatever lists of facets it holds further in.
+  <!-- req: query, rest, rows, empty, facets -->
 - Anything else is one row; a list or a plain value goes in a `value` column.
   <!-- req: query, rest, rows, other -->
 
@@ -95,7 +97,8 @@ authors, and the search for a list alone shows those in the item's place. A sing
 with no `id` still can.
 
 **Why the counting rule:** a search with no match answers `{"count": 0, "results": []}`,
-which would otherwise show as one row.
+which would otherwise show as one row. An empty list with no such key beside it
+(`{"data": [], "success": true}`) still does, since it looks like an item's own.
 
 ## Paging
 
@@ -128,6 +131,8 @@ Sorting a dashboard's query is as on [GraphQL](./graphql.md#order-by): the rows 
 - Only `GET` runs in a script too, on any connection. <!-- req: scripts, rest, get only -->
 - In a script `$limit` is filled with 100, the script row cap, and a full page is marked
   truncated. <!-- req: scripts, rest, limit -->
+
+An API that caps its page below 100 without saying so gives no such mark.
 
 ## Related docs
 

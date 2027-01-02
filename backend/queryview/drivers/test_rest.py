@@ -83,6 +83,7 @@ def test_the_request_reaches_the_api_as_written(rest):
 # req: query, rest, rows, single
 # req: query, rest, rows, envelope
 # req: query, rest, rows, empty
+# req: query, rest, rows, empty, facets
 # req: query, rest, rows, other
 @pytest.mark.parametrize(
     "answer, rows",
@@ -97,6 +98,16 @@ def test_the_request_reaches_the_api_as_written(rest):
         ({"object": "list", "data": [], "has_more": False, "url": "/v1/x"}, []),
         ({"type": "FeatureCollection", "features": [], "title": "none"}, []),
         ([], []),
+        ({"offset": 0, "data": []}, []),
+        ({"count": 0, "results": [], "facets": [{"tag": "x"}]}, []),
+        ({"took": 1, "hits": {"total": {"value": 0}, "hits": []}, "aggs": {"tags": {"buckets": [{"key": "x"}]}}}, []),
+        ({"numFound": 0, "docs": []}, []),
+        ({"@odata.count": 0, "value": []}, []),
+        ({"count": 2, "warnings": [], "data": {"items": [{"a": 1}]}}, [[1]]),
+        ({"next": None, "warnings": [], "data": {"items": [{"a": 1}]}}, [[1]]),
+        ({"title": "x", "pageCount": 320, "authors": []}, [["x", 320, []]]),
+        ({"title": "x", "commentCount": 0, "comments": []}, [["x", 0, []]]),
+        ({"name": "x", "total": 5, "tags": []}, [["x", 5, []]]),
         ({"name": "x", "tags": []}, [["x", []]]),
         ({"country": "x", "discount": 1, "homepage": "u", "tags": []}, [["x", 1, "u", []]]),
         ([{"page": 1}, [{"a": 1}]], [[[{"page": 1}, [{"a": 1}]]]]),

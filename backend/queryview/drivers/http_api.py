@@ -175,10 +175,6 @@ def sort_rows(rows: QueryRows, order_by: list[dict[str, Any]] | None) -> QueryRo
     return QueryRows(rows.meta, data)
 
 
-# Introspection, kept shallow for APIs that limit query depth: a field's type
-# three wrappers deep (`[Item!]!`), an argument's two.
-
-
 def csv_of(rows: QueryRows) -> str:
     """CSV text, a nested value as JSON."""
     cells = [[jsonlib.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in r] for r in rows.data]

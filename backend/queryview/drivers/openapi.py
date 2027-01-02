@@ -40,7 +40,7 @@ def _list(v: Any) -> list[Any]:
 
 def _load(body: bytes) -> dict[str, Any]:
     text = body.decode("utf-8-sig", "replace").lstrip()
-    if text[:9].lower() == "<!doctype" or text[:5].lower() == "<html":
+    if text.startswith("<"):
         raise ApiError("this is a web page, not an OpenAPI schema: look for a link to its openapi.json or openapi.yaml")
     try:
         doc = json.loads(text)

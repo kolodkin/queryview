@@ -150,6 +150,8 @@ def to_rows(data: dict[str, Any]) -> QueryRows:
     return table_of([data] if items is None else items)
 
 
+# Introspection, kept shallow for APIs that limit query depth: a field's type
+# three wrappers deep (`[Item!]!`), an argument's two.
 _TYPE = "kind name ofType { kind name ofType { kind name ofType { kind name } } }"
 _ARG_TYPE = "kind name ofType { kind name ofType { kind name } }"
 _FIELDS = f"fields {{ name args {{ name defaultValue type {{ {_ARG_TYPE} }} }} type {{ {_TYPE} }} }}"
