@@ -8,7 +8,7 @@ import base64
 import httpx
 import pytest
 
-from queryview.drivers import graphql, graphql_mock
+from queryview.drivers import graphql, graphql_mock, http_api
 from queryview.drivers.base import (
     DatabasesResult,
     Err,
@@ -142,7 +142,7 @@ def test_a_response_that_is_not_graphql_shows_its_status(gql):
 
 # req: query, graphql, size, abandoned
 def test_an_oversized_response_is_abandoned(gql, monkeypatch):
-    monkeypatch.setattr(graphql, "MAX_RESPONSE_BYTES", 200)
+    monkeypatch.setattr(http_api, "MAX_RESPONSE_BYTES", 200)
     r = _run(D.run_query(_cfg(gql), "{ itemsPaged(limit: 250) { id name } }", None, 10, 0, None))
     assert isinstance(r, Err) and r.message.startswith("response over"), r
 
@@ -228,8 +228,8 @@ def test_order_by_sorts_the_rows_that_arrived(gql):
 # req: query, graphql, order, nulls
 def test_nulls_sort_last_both_ways():
     rows = graphql.to_rows({"l": [{"n": 2}, {"n": None}, {"n": 10}, {"n": 1}]})
-    assert [r[0] for r in graphql.sort_rows(rows, [{"name": "n", "dir": "ASC"}]).data] == [1, 2, 10, None]
-    assert [r[0] for r in graphql.sort_rows(rows, [{"name": "n", "dir": "DESC"}]).data] == [10, 2, 1, None]
+    assert [r[0] for r in http_api.sort_rows(rows, [{"name": "n", "dir": "ASC"}]).data] == [1, 2, 10, None]
+    assert [r[0] for r in http_api.sort_rows(rows, [{"name": "n", "dir": "DESC"}]).data] == [10, 2, 1, None]
 
 
 def _oauth(gql: str, secret: str = "s3cret") -> GraphqlConfig:
@@ -238,7 +238,7 @@ def _oauth(gql: str, secret: str = "s3cret") -> GraphqlConfig:
 
 # req: connect, graphql, oauth, reused
 def test_client_credentials_fetch_one_token_and_reuse_it(gql):
-    graphql.TOKENS.clear()
+    http_api.TOKENS.clear()
     assert _run(D.test(_oauth(gql)))["ok"] is True
     for _ in range(2):
         assert isinstance(_run(D.run_query(_oauth(gql), "{ shop { name } }", None, 10, 0, None)), RowsResult)
@@ -247,7 +247,7 @@ def test_client_credentials_fetch_one_token_and_reuse_it(gql):
 
 # req: connect, graphql, oauth, 401
 def test_a_401_fetches_a_fresh_token_once(gql):
-    graphql.TOKENS.clear()
+    http_api.TOKENS.clear()
     assert _run(D.test(_oauth(gql)))["ok"] is True
     httpx.post(gql + "/revoke")
     assert isinstance(_run(D.run_query(_oauth(gql), "{ shop { name } }", None, 10, 0, None)), RowsResult)
@@ -256,7 +256,7 @@ def test_a_401_fetches_a_fresh_token_once(gql):
 
 # req: connect, graphql, oauth, failed
 def test_a_refused_sign_in_names_the_status(gql):
-    graphql.TOKENS.clear()
+    http_api.TOKENS.clear()
     r = _run(D.run_query(_oauth(gql, "wrong"), "{ shop { name } }", None, 10, 0, None))
     assert r == Err("token request failed: HTTP 401")
 
@@ -358,8 +358,8 @@ def test_a_script_document_may_mutate_and_its_rows_are_capped(gql):
 # req: connect, held, mutation
 def test_a_mutation_is_sent_on_its_own_connection_not_the_shared_client(gql, monkeypatch):
     used = []
-    shared = graphql.shared_client
-    monkeypatch.setattr(graphql, "shared_client", lambda: used.append("shared") or shared())
+    shared = http_api.shared_client
+    monkeypatch.setattr(http_api, "shared_client", lambda: used.append("shared") or shared())
     (r,) = _run(D.execute_script(_cfg(gql), 'mutation { addItem(name: "own") { id } }', None))
     assert r.ok and not used
     (r,) = _run(D.execute_script(_cfg(gql), "{ itemsPaged(limit: 1) { id } }", None))
@@ -396,7 +396,7 @@ def test_the_word_is_an_operation_only_where_a_definition_starts(query):
 
 # req: connect, graphql, oauth, own secret
 def test_a_token_is_not_reused_for_another_secret(gql):
-    graphql.TOKENS.clear()
+    http_api.TOKENS.clear()
     assert _run(D.test(_oauth(gql)))["ok"] is True
     assert _run(D.test(_oauth(gql, "wrong"))) == {"ok": False, "message": "token request failed: HTTP 401"}
 

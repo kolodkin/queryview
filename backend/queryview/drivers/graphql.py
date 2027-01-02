@@ -7,19 +7,14 @@ from __future__ import annotations
 
 import json
 import re
-import time
-from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from typing import Any
-
-import httpx
 
 from .base import (
     DEFAULT_LIST_LIMIT,
     RUN_SQL_TIMEOUT_SECONDS,
     SCRIPT_ROW_CAP,
     SCRIPT_TIMEOUT_SECONDS,
-    Column,
     DatabasesResult,
     Err,
     FieldsResult,
@@ -28,21 +23,17 @@ from .base import (
     StatementResult,
     TablesResult,
     TextResult,
-    build_order_by,
-    error_message,
     mask_sql,
     page_cursor,
     parse_read_only,
     query_timeout,
-    resend_once,
     run_read_only_script,
     run_script,
-    shared_client,
     to_csv,
-    to_json_value,
 )
+from .http_api import ApiError, message, request, rows_of, sort_rows, table_of
 
-MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+_TOO_LARGE = "add the API's limit argument, or declare $limit and $offset"
 
 
 @dataclass(frozen=True)
@@ -88,84 +79,24 @@ def parse_graphql_config(body: Any) -> tuple[GraphqlConfig | None, str | None]:
     ), None
 
 
-class GraphqlError(Exception):
-    """A failure whose message is already what the user should read."""
-
-
-def _message(e: BaseException) -> str:
-    return str(e) if isinstance(e, GraphqlError) else error_message(e)
-
-
-# OAuth access tokens, in process memory only: (token URL, client ID, scope,
-# audience) -> (token, the monotonic time it stops being reused).
-TOKENS: dict[tuple[str, ...], tuple[str, float]] = {}
-
-
-async def access_token(config: GraphqlConfig, timeout: float, fresh: bool = False) -> str:
-    """The client-credentials access token for `config`, from memory unless
-    `fresh` or within 30 seconds of expiring."""
-    key = (config.token_url, config.client_id, config.password, config.scope, config.audience)
-    held = TOKENS.get(key)
-    if held and not fresh and held[1] > time.monotonic():
-        return held[0]
-    form = {"grant_type": "client_credentials", "client_id": config.client_id, "client_secret": config.password}
-    form |= {k: v for k, v in (("scope", config.scope), ("audience", config.audience)) if v}
-    r = await resend_once(lambda: shared_client().post(config.token_url, data=form, timeout=timeout))
-    try:
-        answer = r.json()
-        token = answer["access_token"]
-    except (ValueError, KeyError, TypeError):
-        token = None
-    if r.status_code != 200 or not isinstance(token, str):
-        raise GraphqlError(f"token request failed: HTTP {r.status_code}")
-    lifetime = answer.get("expires_in")
-    TOKENS[key] = (token, time.monotonic() + (lifetime if isinstance(lifetime, (int, float)) else 3600) - 30)
-    return token
-
-
-async def _send(
-    config: GraphqlConfig, payload: dict[str, Any], timeout: float, fresh: bool, client: httpx.AsyncClient
-) -> tuple[int, bytes]:
-    """One POST: its status and body, read as it arrives and abandoned past MAX_RESPONSE_BYTES."""
-    if config.token_url:
-        headers = {"Authorization": f"Bearer {await access_token(config, timeout, fresh)}"}
-    else:
-        headers = {config.header: config.password} if config.password else {}
-    body = bytearray()
-    async with client.stream("POST", config.url, json=payload, headers=headers, timeout=timeout) as r:
-        async for chunk in r.aiter_bytes():
-            body += chunk
-            if len(body) > MAX_RESPONSE_BYTES:
-                raise GraphqlError(
-                    f"response over {MAX_RESPONSE_BYTES // 2**20} MB: add the API's limit argument, "
-                    "or declare $limit and $offset"
-                )
-        return r.status_code, bytes(body)
-
-
 async def post(config: GraphqlConfig, query: str, variables: dict[str, Any], timeout: float) -> dict[str, Any]:
     """The response's `data`. Raises when the request or the sign-in fails,
     the body is too large, it carries `errors`, or it is not a GraphQL answer.
     An OAuth connection answered 401 signs in afresh and asks once more."""
     asked = {"query": query, "variables": variables}
-    # A mutation is not sent again, so not on a kept-alive connection the
-    # server may be closing either: it gets its own.
     safe = not operation_refusal(query)
-    async with nullcontext(shared_client()) if safe else httpx.AsyncClient() as client:
-        status, body = await resend_once(lambda: _send(config, asked, timeout, False, client), safe)
-        if status == 401 and config.token_url:
-            status, body = await _send(config, asked, timeout, True, client)
+    status, _, body = await request(config, "POST", config.url, timeout, _TOO_LARGE, asked, safe)
     try:
         payload = json.loads(body)
     except ValueError:
         payload = None
     if isinstance(payload, dict) and payload.get("errors"):
         errors = payload["errors"] if isinstance(payload["errors"], list) else [payload["errors"]]
-        raise GraphqlError(
+        raise ApiError(
             "GraphQLError: " + "; ".join(str(e.get("message", e)) if isinstance(e, dict) else str(e) for e in errors)
         )
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
-        raise GraphqlError(f"HTTP {status}: {body[:800].decode('utf-8', 'replace')[:200]}")
+        raise ApiError(f"HTTP {status}: {body[:800].decode('utf-8', 'replace')[:200]}")
     return payload["data"]
 
 
@@ -213,71 +144,13 @@ def page_variables(declared: set[str], limit: int, offset: int, cursor: str | No
     return {k: v for k, v in values.items() if k in declared}, mode
 
 
-def rows_of(data: Any) -> tuple[list[Any] | None, dict[str, Any] | None]:
-    """The first list of objects in `data`, breadth-first through single
-    objects, and the `pageInfo` beside it. Relay `edges` become their nodes.
-    With none, an empty list counts as no rows unless a value sits beside it."""
-    queue = [data] if isinstance(data, dict) else []
-    empty: tuple[list[Any], dict[str, Any] | None] | None = None
-    while queue:
-        d = queue.pop(0)
-        info = d.get("pageInfo") if isinstance(d.get("pageInfo"), dict) else None
-        for k, v in d.items():
-            if not isinstance(v, list):
-                continue
-            if v and all(isinstance(x, dict) for x in v):
-                if k == "edges" and all(isinstance(x.get("node"), dict) for x in v):
-                    v = [x["node"] for x in v]
-                return v, info
-            if not v and (k in ("edges", "nodes") or info):
-                return v, info  # a page with no rows, whatever lists sit beside it
-            if not v and empty is None and all(x is None or isinstance(x, (list, dict)) for x in d.values()):
-                empty = (v, info)
-        queue += [v for v in d.values() if isinstance(v, dict)]
-    return empty or (None, None)
-
-
-_TYPE_NAMES = {bool: "Boolean", int: "Integer", float: "Float", str: "String", list: "List", dict: "Map"}
-
-
 def to_rows(data: dict[str, Any]) -> QueryRows:
     """A row per item of the response's list of objects; with none, one row of
     the root fields. A column is typed after its first non-null value."""
     items, _ = rows_of(data)
-    if items is None:
-        items = [data]
-    names = list(dict.fromkeys(k for item in items for k in item))
-    types = []
-    for name in names:
-        first = next((item[name] for item in items if item.get(name) is not None), None)
-        types.append(_TYPE_NAMES.get(type(first), ""))
-    rows = [[to_json_value(item.get(n)) for n in names] for item in items]
-    return QueryRows([Column(n, t) for n, t in zip(names, types, strict=True)], rows)
+    return table_of([data] if items is None else items)
 
 
-def _sort_key(v: Any) -> tuple[int, float, str]:
-    if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return (0, v, "")
-    return (1, 0, json.dumps(v, ensure_ascii=False, sort_keys=True))
-
-
-def sort_rows(rows: QueryRows, order_by: list[dict[str, Any]] | None) -> QueryRows:
-    """`rows` sorted by `[{"name","dir"}]`, nulls last in both directions."""
-    order = build_order_by(order_by, '"', backslash_escapes=True)  # its refusal, and whether there is any
-    if not order:
-        return rows
-    names = [c.name for c in rows.meta]
-    data = rows.data
-    for col in reversed([c for c in order_by or [] if isinstance(c, dict) and c.get("name") in names]):
-        i = names.index(col["name"])
-        desc = str(col.get("dir", "")).upper() == "DESC"
-        filled = sorted((r for r in data if r[i] is not None), key=lambda r: _sort_key(r[i]), reverse=desc)
-        data = filled + [r for r in data if r[i] is None]
-    return QueryRows(rows.meta, data)
-
-
-# Introspection, kept shallow for APIs that limit query depth: a field's type
-# three wrappers deep (`[Item!]!`), an argument's two.
 _TYPE = "kind name ofType { kind name ofType { kind name ofType { kind name } } }"
 _ARG_TYPE = "kind name ofType { kind name ofType { kind name } }"
 _FIELDS = f"fields {{ name args {{ name defaultValue type {{ {_ARG_TYPE} }} }} type {{ {_TYPE} }} }}"
@@ -378,7 +251,7 @@ async def _fetch_types(config: GraphqlConfig, names: list[str], timeout: float) 
     aliases = " ".join(f"t{j}: __type(name: {json.dumps(n)}) {{ name {_FIELDS} }}" for j, n in enumerate(names))
     try:
         data = await post(config, f"{{ {aliases} }}", {}, timeout)
-    except GraphqlError:
+    except ApiError:
         if len(names) < 2:
             raise
         half = len(names) // 2
@@ -411,7 +284,7 @@ class GraphqlDriver:
             data = await post(config, "{ __typename }", {}, query_timeout.get())
             return {"ok": True, "message": f"Connected — __typename returned {data.get('__typename')}"}
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "message": _message(e)}
+            return {"ok": False, "message": message(e)}
 
     async def list_databases(
         self, config: GraphqlConfig, limit: int = DEFAULT_LIST_LIMIT, current: str | None = None
@@ -420,7 +293,7 @@ class GraphqlDriver:
         try:
             await post(config, "{ __typename }", {}, query_timeout.get())
         except Exception as e:  # noqa: BLE001
-            return Err(_message(e))
+            return Err(message(e))
         return DatabasesResult([])
 
     async def list_tables(
@@ -442,12 +315,12 @@ class GraphqlDriver:
                 if not fetched:  # nothing more to learn: an unknown name comes back as no type
                     break
                 types |= fetched
-        except GraphqlError as e:
+        except ApiError as e:
             if str(e).startswith("GraphQLError:"):
                 return Err(f"the API refused introspection ({e}): write the query on the Dashboard page")
             return Err(str(e))
         except Exception as e:  # noqa: BLE001
-            return Err(_message(e))
+            return Err(message(e))
         return TablesResult([{"name": n, "rows": None, "bytes": None, "query": q} for n, q in queries if q])
 
     async def _page(
@@ -465,9 +338,7 @@ class GraphqlDriver:
         cursor = page_cursor.get()
         variables, mode = page_variables(declared_variables(text), limit, offset, cursor)
         if mode == "cursor" and offset and cursor is None:
-            raise GraphqlError(
-                "a query paged by cursor ($after) has no page at an offset: only its first page shows here"
-            )
+            raise ApiError("a query paged by cursor ($after) has no page at an offset: only its first page shows here")
         data = await post(config, text, variables, timeout)
         rows = to_rows(data)
         # With a size sent, only the page's own rows are all here: cut, then sort.
@@ -495,13 +366,13 @@ class GraphqlDriver:
         try:
             return operation_refusal(sql) or await self._page(config, sql, limit, offset, order_by, query_timeout.get())
         except Exception as e:  # noqa: BLE001
-            return Err(_message(e))
+            return Err(message(e))
 
     async def run_sql(self, config: GraphqlConfig, sql: str, database: str | None, max_rows: int) -> RowsResult | Err:
         try:
             return operation_refusal(sql) or await self._page(config, sql, max_rows, 0, None, RUN_SQL_TIMEOUT_SECONDS)
         except Exception as e:  # noqa: BLE001
-            return Err(_message(e))
+            return Err(message(e))
 
     async def export_csv(
         self,
@@ -537,7 +408,7 @@ class GraphqlDriver:
             try:
                 rows = to_rows(await post(config, stmt, {}, SCRIPT_TIMEOUT_SECONDS))
             except Exception as e:  # noqa: BLE001
-                return StatementResult(stmt, False, message=_message(e))
+                return StatementResult(stmt, False, message=message(e))
             return StatementResult(stmt, True, rows=QueryRows(rows.meta, rows.data[: SCRIPT_ROW_CAP + 1]))
 
         return await run_script(sql, run_one, dialect="graphql")
