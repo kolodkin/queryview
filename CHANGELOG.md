@@ -12,8 +12,8 @@ version, anything else the patch version.
 ### Added
 
 - The agent can open the Explorer on the graph: `open_explorer` and
-  `new_explorer` take `view` (`table`, `graph` or `both`), `row` (the primary key
-  of the row to draw first, or a Neo4j node id) and `aggregate`. See
+  `new_explorer` take `view` (`table`, `graph` or `both`) and `row` (the primary
+  key of the row to draw first, or a Neo4j node id). See
   [explorer.md](./docs/user_guide/explorer.md#opened-by-an-agent).
 - The Explorer's URL holds the graph's view, **Aggregate view** and the last row
   drawn, so a reload or a link opens on them. See

@@ -110,7 +110,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
   - A push fails for an unknown id, a held lock (`blocked, user editing`), or a session
     whose Scripts page can't open yet (`not connected`, `select a database first`).
     <!-- req: scripts, agent, push, refused -->
-- `open_explorer(session_id, table?, view?, row?, aggregate?=false)` —
+- `open_explorer(session_id, table?, view?, row?)` —
   send the browser to the session's [Explorer](../user_guide/explorer.md), on
   `table` when given. `view` is `table`, `graph` or `both`; without it the page opens
   as it does for a user: `table`, or `both` on a Neo4j label. Returns
@@ -119,14 +119,14 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     pushed, unless the list was cut at its limit. <!-- req: explorer, agent, missing -->
   - `open_explorer` pushes the table's name, or none, to the armed tab.
     <!-- req: explorer, agent, push -->
-  - It pushes `view` and `aggregate` as given, and `row` as the
+  - It pushes `view` as given, and `row` as the
     [node id](./explorer.md#rows-as-a-graph) the page gives that row.
     <!-- req: explorer, agent, graph, push -->
   - `row` is the primary key's value, or a list of them in key order for a composite
     key. <!-- req: explorer, agent, graph, key -->
   - On a Neo4j label `row` is the element id of a node with that label.
     <!-- req: explorer, agent, graph, neo4j, node id -->
-  - A graph `view`, `row` or `aggregate` is refused, and nothing pushed, without a `table`
+  - A graph `view` or `row` is refused, and nothing pushed, without a `table`
     or on a table with no [`key`](./explorer.md#rows-as-a-graph) listed.
     <!-- req: explorer, agent, graph, no graph -->
   - A `row` that doesn't exist, or has the wrong number of key values, is refused, and

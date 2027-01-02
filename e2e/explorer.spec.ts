@@ -541,6 +541,7 @@ test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds
 });
 
 // req: explorer, agent, graph
+// req: explorer, agent, graph, aggregate view
 // req: explorer, agent, graph, next table
 // req: session, link, graph
 // req: session, link, graph, cleared
@@ -561,16 +562,18 @@ test("an agent opens a table on a row's graph", async ({ page, context, seeds, b
   const [graph, details, aggregate] = [page.getByTestId("qv-graph"), page.getByTestId("qv-details"), page.getByTestId("qv-aggregate")];
 
   // Chef 150 is past the first page of 100 rows.
-  expect(await open({ view: "graph", row: 150, aggregate: true })).toMatchObject({ ok: true });
+  expect(await open({ view: "graph", row: 150 })).toMatchObject({ ok: true });
   await expect(page.getByTestId("qv-view-graph")).toHaveAttribute("aria-pressed", "true");
   await expect(graph).toHaveAttribute("data-nodes", "3"); // the chef and two dishes
   await expect(details).toContainText("Chef 150");
-  await expect(aggregate).toHaveAttribute("aria-checked", "true");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
   await shot("explorer: opened by an agent on a row's graph");
 
   // The URL holds it all, and follows the user: a reload comes back to it.
   const param = (key: string) => new URL(page.url()).searchParams.get(key);
-  expect([param("view"), param("row"), param("aggregate")]).toEqual(["graph", '["qv_chefs","150"]', "true"]);
+  await aggregate.click();
+  await expect.poll(() => param("aggregate")).toBe("true");
+  expect([param("view"), param("row")]).toEqual(["graph", '["qv_chefs","150"]']);
   await page.reload();
   await expect(graph).toHaveAttribute("data-nodes", "3");
   await expect(details).toContainText("Chef 150");
@@ -592,7 +595,9 @@ test("an agent opens a table on a row's graph", async ({ page, context, seeds, b
   await expect(graph).toHaveAttribute("data-nodes", "3");
   await armRemote(page); // the reloads disarmed it
 
-  // A second push on the open table starts a new drawing.
+  // A second push on the open table starts a new drawing, with the switch back off.
+  await aggregate.click();
+  await expect(aggregate).toHaveAttribute("aria-checked", "true");
   expect(await open({ view: "both", row: 2 })).toMatchObject({ ok: true });
   await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
   await expect(graph).toHaveAttribute("data-nodes", "2");

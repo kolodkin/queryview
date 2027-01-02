@@ -497,7 +497,6 @@ async def open_explorer(
     table: str | None = None,
     view: View | None = None,
     row: Row | None = None,
-    aggregate: bool = False,
 ) -> dict[str, Any]:
     """Open the browser's Explorer page (the table navigator) on the session's
     database; with `table`, browse that table's rows (SELECT * with field and
@@ -518,16 +517,14 @@ async def open_explorer(
             to or from it.
         row: The row to draw first: its primary key value, a list of them in
             "key" order for a composite key, or a Neo4j node's id.
-        aggregate: True turns Aggregate view on: each row or node the user
-            picks adds to the drawing instead of replacing it.
     """
-    graph = view in ("graph", "both") or row is not None or aggregate
+    graph = view in ("graph", "both") or row is not None
     node = None
     s, err = await _agent_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
     if graph and table is None:
-        return {"ok": False, "message": "`view`, `row` and `aggregate` need a `table`", "database": s.database}
+        return {"ok": False, "message": "`view` and `row` need a `table`", "database": s.database}
     if table is not None:
         listed = await list_tables(session_id)
         if not listed["ok"]:
@@ -543,7 +540,7 @@ async def open_explorer(
             node, why = await _row_node(session_id, s, entry, row)
             if node is None:
                 return {"ok": False, "message": why, "database": s.database}
-    event = {"type": "explorer", "table": table, "view": view, "row": node, "aggregate": aggregate}
+    event = {"type": "explorer", "table": table, "view": view, "row": node}
     ok, message = await push(session_id, event)
     return _with_url(session_id, {"ok": ok, "message": message, "database": s.database})
 
@@ -1071,7 +1068,6 @@ async def new_explorer(
     table: str | None = None,
     view: View | None = None,
     row: Row | None = None,
-    aggregate: bool = False,
     ctx: Context | None = None,
 ) -> dict[str, Any]:
     """open_explorer in a new tab of your own on `connection` / `database`, in
@@ -1085,7 +1081,7 @@ async def new_explorer(
         database,
         ctx,
         _failed,
-        lambda sid: open_explorer(sid, table, view, row, aggregate),
+        lambda sid: open_explorer(sid, table, view, row),
     )
 
 

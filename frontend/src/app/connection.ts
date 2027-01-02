@@ -60,13 +60,11 @@ export function explorerUrl(c: {
   table?: string | null
   view?: string | null
   row?: string | null
-  aggregate?: boolean
 }): string {
   if (!c.table) return '/explorer'
   let url = `/explorer?table=${encodeURIComponent(c.table)}`
   if (c.view) url += `&view=${c.view}`
-  if (c.row) url += `&row=${encodeURIComponent(c.row)}`
-  return c.aggregate ? `${url}&aggregate=true` : url
+  return c.row ? `${url}&row=${encodeURIComponent(c.row)}` : url
 }
 
 // Open a saved connection for this session, on `database` when given (a page

@@ -15,7 +15,7 @@ macOS, `xdg-open <url>` on Linux; otherwise give the user the link). One tab per
 revise it with `push_*` on its `session_id`.
 
 To show how one row is linked ("show me Marco's graph"), find its primary key with
-`run_query`, then `new_explorer(..., table="chefs", view="graph", row=2, aggregate=true)`.
+`run_query`, then `new_explorer(..., table="chefs", view="graph", row=2)`.
 It needs a table with a `key` in `session_info`, or a Neo4j label, where `row` is the
 node's `id`.
 

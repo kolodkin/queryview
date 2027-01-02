@@ -121,8 +121,10 @@ each driver's names and estimates come from is in
 - An [agent](./mcp.md) can send an armed tab to the Explorer, onto a table of the
   session's database. <!-- req: explorer, agent -->
 - It can open a [linked table](#rows-as-a-graph) on **Graph** or **Side by side**, with a
-  row it names already drawn, also one past the first page, and **Aggregate view** on.
+  row it names already drawn, also one past the first page.
   <!-- req: explorer, agent, graph -->
+- **Aggregate view** is yours alone: it is off when an agent opens the page.
+  <!-- req: explorer, agent, graph, aggregate view -->
 - It can open a [Neo4j label](#neo4j-labels) the same way, naming a node by its id.
   <!-- req: explorer, agent, graph, neo4j -->
 - Picking another table opens that one as usual.

@@ -17,8 +17,8 @@ from queryview.mcp_server import new_explorer, open_explorer
 from queryview.test_mcp_connections import _connected_session, _run
 
 
-def _event(table, view=None, row=None, aggregate=False):
-    return {"type": "explorer", "table": table, "view": view, "row": row, "aggregate": aggregate}
+def _event(table, view=None, row=None):
+    return {"type": "explorer", "table": table, "view": view, "row": row}
 
 
 @pytest.fixture
@@ -92,8 +92,8 @@ def kitchen(tmp_path, monkeypatch, request):
 
 # req: explorer, agent, graph, push
 def test_open_explorer_pushes_the_view_and_the_rows_node_id(kitchen):
-    assert _run(open_explorer(kitchen, "chefs", view="graph", row=2, aggregate=True))["ok"] is True
-    assert _run(remote.next_message(kitchen, 1.0)) == _event("chefs", "graph", '["chefs","2"]', True)
+    assert _run(open_explorer(kitchen, "chefs", view="graph", row=2))["ok"] is True
+    assert _run(remote.next_message(kitchen, 1.0)) == _event("chefs", "graph", '["chefs","2"]')
     # Without a row the graph opens empty.
     assert _run(open_explorer(kitchen, "chefs", view="both"))["ok"] is True
     assert _run(remote.next_message(kitchen, 1.0)) == _event("chefs", "both")
@@ -120,9 +120,8 @@ def test_open_explorer_pushes_the_key_as_the_database_holds_it(kitchen, table, r
     [
         ({"table": "notes", "view": "graph"}, '"notes" has no graph view: it needs a primary key'),
         ({"table": "tags", "row": 1}, '"tags" has no graph view: it needs a primary key'),
-        ({"table": "tags", "aggregate": True}, '"tags" has no graph view: it needs a primary key'),
-        ({"row": 2}, "`view`, `row` and `aggregate` need a `table`"),
-        ({"view": "graph"}, "`view`, `row` and `aggregate` need a `table`"),
+        ({"row": 2}, "`view` and `row` need a `table`"),
+        ({"view": "graph"}, "`view` and `row` need a `table`"),
         ({"table": "chefs", "row": 99}, 'no row "99" in chefs'),
         ({"table": "dishes", "row": "Soup"}, "`row` needs a value for each primary key column of dishes: code, ed"),
     ],
@@ -136,7 +135,7 @@ def test_open_explorer_refuses_a_graph_it_cannot_draw(kitchen, args, message):
 # req: explorer, agent, graph, no row
 def test_new_explorer_passes_the_row_on_and_a_refusal_leaves_no_tab(kitchen, request):
     name = request.node.name
-    assert _run(new_explorer("marco", name, table="chefs", view="graph", row=2, aggregate=True))["ok"] is True
+    assert _run(new_explorer("marco", name, table="chefs", view="graph", row=2))["ok"] is True
     out = _run(new_explorer("nobody", name, table="chefs", view="graph", row=99))
     assert out["message"] == 'no row "99" in chefs' and "session_id" not in out
 
