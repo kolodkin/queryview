@@ -123,8 +123,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     [node id](./explorer.md#rows-as-a-graph) the page gives that row.
     <!-- req: explorer, agent, graph, push -->
   - `row` is the primary key's value, or a list of them in key order for a composite
-    key; the id pushed holds the key as the database does, not as typed.
-    <!-- req: explorer, agent, graph, key -->
+    key. <!-- req: explorer, agent, graph, key -->
   - On a Neo4j label `row` is the element id of a node with that label.
     <!-- req: explorer, agent, graph, neo4j, node id -->
   - A graph `view`, `row` or `aggregate` is refused, and nothing pushed, without a `table`

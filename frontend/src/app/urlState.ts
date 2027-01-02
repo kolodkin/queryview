@@ -4,7 +4,7 @@
 // `aggregate` choices. Pure, so
 // the shell and the Explorer agree on one spelling.
 
-import type { GraphMode, OrderCol } from '../core'
+import { PAGE_VIEWS, type GraphMode, type OrderCol } from '../core'
 import { DRIVERS } from './drivers'
 
 // A `/connect?new=<type>&<field>=…` link's form (docs/user_guide/connect.md,
@@ -52,7 +52,7 @@ export function encodeOrder(order: OrderCol[]): string[] {
 
 // null for no view, or one the page does not have.
 export const decodeView = (raw: string | null): GraphMode | null =>
-  raw === 'table' || raw === 'graph' || raw === 'both' ? raw : null
+  PAGE_VIEWS.find((v) => v === raw) ?? null
 
 // Entries with no valid direction are skipped.
 export function decodeOrder(raw: string[]): OrderCol[] {

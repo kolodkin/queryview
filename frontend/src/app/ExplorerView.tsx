@@ -465,8 +465,7 @@ function ExplorerView({
   ) {
     // The live URL: the router's own can trail a change made just before.
     const next = new URLSearchParams(window.location.search)
-    if (next.getAll(key).join('\n') === values.join('\n') && next.has(key) === values.length > 0)
-      return
+    if (JSON.stringify(next.getAll(key)) === JSON.stringify(values)) return
     next.delete(key)
     for (const v of values) next.append(key, v)
     setSearchParams(next, { replace: true })

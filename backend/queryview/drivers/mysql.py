@@ -441,7 +441,7 @@ class MySqlDriver:
                     links += [
                         (f, other, is_child, [str(v) for v in r[:width]], p) for r, p in zip(rows, props, strict=True)
                     ]
-                return graph_rows(table, values, row, links)
+                return graph_rows(table, key, row, links)
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 

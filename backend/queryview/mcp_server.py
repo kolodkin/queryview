@@ -485,12 +485,10 @@ async def _row_node(session_id: str, s: _SessionState, table: dict[str, Any], ro
         return (values[0], "") if r["ok"] else (None, r["message"])
     if len(values) != len(key):
         return None, f"`row` needs a value for each primary key column of {name}: {', '.join(key)}"
-    r = await around(session_id, node_id(name, values), 1)
+    r = await around(session_id, node_id(name, values), 0)
     if not r["ok"]:
         return None, f'no row "{shown}" in {name}' if r["message"] == "row not found" else r["message"]
-    # The key as the database holds it, not as typed ("02", another case): the page's ids are made of it.
-    found = r["data"][0][0]["properties"]
-    return node_id(name, [str(found[c]) for c in key]), ""
+    return r["data"][0][0]["id"], ""
 
 
 @mcp.tool()
@@ -528,24 +526,23 @@ async def open_explorer(
     s, err = await _agent_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
+    if graph and table is None:
+        return {"ok": False, "message": "`view`, `row` and `aggregate` need a `table`", "database": s.database}
     if table is not None:
         listed = await list_tables(session_id)
         if not listed["ok"]:
             return {"ok": False, "message": listed["message"], "database": s.database}
+        entry = next((t for t in listed["tables"] if t["name"] == table), None)
         # A truncated list can't prove absence; the Explorer drops an unknown table itself.
-        if not listed.get("truncated") and not any(t["name"] == table for t in listed["tables"]):
+        if entry is None and not listed.get("truncated"):
             return {"ok": False, "message": f'no table "{table}" in {s.database}', "database": s.database}
-        if graph:
-            entry = next((t for t in listed["tables"] if t["name"] == table), {})
-            if not entry or not (entry.get("key") or s.type == "neo4j"):
-                why = f'"{table}" has no graph view: it needs a primary key, and a foreign key to or from it'
+        if graph and (entry is None or not (entry.get("key") or s.type == "neo4j")):
+            why = f'"{table}" has no graph view: it needs a primary key, and a foreign key to or from it'
+            return {"ok": False, "message": why, "database": s.database}
+        if entry is not None and row is not None:
+            node, why = await _row_node(session_id, s, entry, row)
+            if node is None:
                 return {"ok": False, "message": why, "database": s.database}
-            if row is not None:
-                node, why = await _row_node(session_id, s, entry, row)
-                if node is None:
-                    return {"ok": False, "message": why, "database": s.database}
-    elif graph:
-        return {"ok": False, "message": "`view`, `row` and `aggregate` need a `table`", "database": s.database}
     event = {"type": "explorer", "table": table, "view": view, "row": node, "aggregate": aggregate}
     ok, message = await push(session_id, event)
     return _with_url(session_id, {"ok": ok, "message": message, "database": s.database})

@@ -273,7 +273,7 @@ class SqliteDriver:
                     async with conn.execute(sql, [*values, limit - len(links)]) as cur:
                         for r in await cur.fetchall():
                             links.append((f, other, is_child, list(r[:width]), _props(cur, r, width)))
-                return graph_rows(table, values, row, links)
+                return graph_rows(table, key, row, links)
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 

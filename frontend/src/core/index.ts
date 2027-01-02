@@ -16,9 +16,9 @@ export {
 } from './results/rows'
 export { ResultsTable } from './results/ResultsTable'
 export { expandShared } from './results/shared'
-export { GraphPanel, type Around, type GraphMode } from './graph/GraphResult'
+export { GraphPanel, type Around } from './graph/GraphResult'
 export { GraphIcon } from './graph/GraphIcon'
-export { extractGraph, rowsGraph, type Graph } from './graph/graphData'
+export { extractGraph, PAGE_VIEWS, rowsGraph, type Graph, type GraphMode } from './graph/graphData'
 export { renderDefaultCell } from './cells/defaultCell'
 export { escapeHtml } from './cells/cellView'
 export {

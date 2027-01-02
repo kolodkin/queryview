@@ -102,8 +102,11 @@ def test_open_explorer_pushes_the_view_and_the_rows_node_id(kitchen):
 # req: explorer, agent, graph, key
 @pytest.mark.parametrize(
     ("table", "row", "node"),
-    [("dishes", ["Soup", 1], '["dishes","Soup","1"]'), ("dishes", ["sOUP", "1"], '["dishes","Soup","1"]')]
-    + [("chefs", "02", '["chefs","2"]')],
+    [
+        ("dishes", ["Soup", 1], '["dishes","Soup","1"]'),
+        ("dishes", ["sOUP", "1"], '["dishes","Soup","1"]'),
+        ("chefs", "02", '["chefs","2"]'),
+    ],
 )
 def test_open_explorer_pushes_the_key_as_the_database_holds_it(kitchen, table, row, node):
     assert _run(open_explorer(kitchen, table, row=row))["ok"] is True

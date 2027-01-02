@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BrowserRouter,
   Link,
@@ -498,7 +498,8 @@ function Shell() {
     on<Parameters<typeof explorerUrl>[0]>('explorer', (payload) => {
       setToast('Agent opened the Explorer')
       navigate(explorerUrl(payload))
-      setExplorerPushes((n) => n + 1)
+      // With the navigation, itself a transition, so the old table does not load again.
+      startTransition(() => setExplorerPushes((n) => n + 1))
     })
     return () => {
       es.close()

@@ -10,10 +10,14 @@ import { ResultsTable } from '../results/ResultsTable'
 import { columnNames, type QueryRows } from '../results/rows'
 import { Loading, LoadingOver } from '../Spinner'
 import { GraphDetails, GraphView, Switch } from './GraphView'
-import { extractGraph, type ElementTable, type Graph } from './graphData'
+import {
+  extractGraph,
+  PAGE_VIEWS,
+  type ElementTable,
+  type Graph,
+  type GraphMode,
+} from './graphData'
 import { chips, chipTables, GRAPH_CAP, openingChip, travel, travelNote, type Chip } from './travel'
-
-export type GraphMode = 'graph' | 'table' | 'both'
 
 const sameElements = (a: Graph, b: Graph) =>
   a.labels === b.labels &&
@@ -299,8 +303,6 @@ export function GraphResult({
   )
 }
 
-const PAGE_VIEWS = ['table', 'graph', 'both'] as const
-
 // The Explorer's and the Scripts page's result: a page of nodes or relationships
 // opens as a graph beside its table; any other page shows `children`.
 export function GraphPanel({
@@ -321,7 +323,7 @@ export function GraphPanel({
   around?: Around
   // The page's graph when its rows are not graph values (a SQL table's rows).
   graph?: Graph | null
-  // How it opens; each is read once, so a new opening takes a new `key`.
+  // How it opens; read on mount only.
   opens?: GraphMode
   first?: string | null
   aggregates?: boolean
