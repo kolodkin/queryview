@@ -201,6 +201,19 @@ def test_add_connection_adds_a_rest_api(rest):
     assert out == {"ok": True, "name": "ag-rest", "type": "rest", "databases": []}
 
 
+# req: mcp, session info, rest
+def test_session_info_gives_an_endpoint_s_request(rest):
+    _run(add_connection("ag-rest-info", "rest", {"schema_url": rest + "/openapi.json"}))
+    reply = _run(new_explorer("endpoints", "ag-rest-info"))
+    tables = _run(session_info(reply["session_id"]))["tables"]
+    assert {"name": "/things/{id}", "query": "GET /things/{id}", "params": ["id"]} in tables
+    assert tables[2] == {
+        "name": "/things",
+        "query": "GET /things?limit=$limit&offset=$offset",
+        "params": ["search", "order", "tag"],
+    }
+
+
 # req: connect, files, paths, named
 # req: connect, files, paths, own data
 # req: connect, files, paths, folder

@@ -749,42 +749,58 @@ function ConnectionForm({
         <BackButton testid="form-back" onClick={onBack} />
       </div>
 
-      {meta.fields.map((f, i) => (
-        <Fragment key={f.key}>
-          {/* A blank database lists them all: "Show all" mirrors that. */}
-          {f.key === 'database' && (
-            <label className="flex items-center gap-2 text-sm text-slate-300">
-              <input
-                type="checkbox"
-                checked={!values[f.key].trim()}
-                // Unchecking only makes sense with a name: it moves to the field.
-                onChange={(e) =>
-                  e.target.checked
-                    ? setValues((v) => ({ ...v, [f.key]: '' }))
-                    : document.getElementById(f.testid)?.focus()
-                }
-                data-testid={`${f.testid}-show-all`}
-              />
-              Show all
+      {meta.fields.map((f, i) => {
+        if (f.hiddenWith && values[f.hiddenWith].trim()) return null
+        const input = {
+          value: values[f.key],
+          'aria-label': f.label,
+          id: f.testid,
+          'data-testid': f.testid,
+          placeholder: editing && f.type === 'password' ? 'unchanged' : f.placeholder,
+          onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+            setValues((v) => ({ ...v, [f.key]: e.target.value })),
+        }
+        return (
+          <Fragment key={f.key}>
+            {/* A blank database lists them all: "Show all" mirrors that. */}
+            {f.key === 'database' && (
+              <label className="flex items-center gap-2 text-sm text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={!values[f.key].trim()}
+                  // Unchecking only makes sense with a name: it moves to the field.
+                  onChange={(e) =>
+                    e.target.checked
+                      ? setValues((v) => ({ ...v, [f.key]: '' }))
+                      : document.getElementById(f.testid)?.focus()
+                  }
+                  data-testid={`${f.testid}-show-all`}
+                />
+                Show all
+              </label>
+            )}
+            <label className="block text-sm font-medium text-slate-300">
+              {f.label}
+              {f.type === 'textarea' ? (
+                <textarea
+                  {...input}
+                  rows={4}
+                  spellCheck={false}
+                  className={`mt-1 font-mono text-sm ${fieldClass}`}
+                />
+              ) : (
+                <input
+                  {...input}
+                  type={f.type}
+                  autoFocus={i === 0}
+                  readOnly={!!editing && f.key === 'name'}
+                  className={`mt-1 ${fieldClass} ${editing && f.key === 'name' ? 'opacity-60' : ''}`}
+                />
+              )}
             </label>
-          )}
-          <label className="block text-sm font-medium text-slate-300">
-            {f.label}
-            <input
-              type={f.type}
-              value={values[f.key]}
-              onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-              aria-label={f.label}
-              id={f.testid}
-              data-testid={f.testid}
-              autoFocus={i === 0}
-              readOnly={!!editing && f.key === 'name'}
-              placeholder={editing && f.type === 'password' ? 'unchanged' : undefined}
-              className={`mt-1 ${fieldClass} ${editing && f.key === 'name' ? 'opacity-60' : ''}`}
-            />
-          </label>
-        </Fragment>
-      ))}
+          </Fragment>
+        )
+      })}
 
       <label className="flex items-center gap-2 text-sm text-slate-300">
         <input

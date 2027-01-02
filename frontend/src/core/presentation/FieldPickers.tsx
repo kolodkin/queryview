@@ -103,7 +103,8 @@ export function FieldPickers({
   visibleCols: string[]
   orderBy: OrderCol[]
   onVisibleColsChange: (cols: string[]) => void
-  onOrderByChange: (order: OrderCol[]) => void
+  // Left out where rows cannot be ordered: no Order by then.
+  onOrderByChange?: (order: OrderCol[]) => void
   // Rendered after the order-by chips (e.g. the query panel's Run button).
   trailing?: React.ReactNode
 }) {
@@ -114,7 +115,7 @@ export function FieldPickers({
   }
 
   function toggleOrder(name: string) {
-    onOrderByChange(
+    onOrderByChange?.(
       orderBy.some((o) => o.name === name)
         ? orderBy.filter((o) => o.name !== name)
         : [...orderBy, { name, dir: 'ASC' }],
@@ -122,7 +123,7 @@ export function FieldPickers({
   }
 
   function flipDir(name: string) {
-    onOrderByChange(
+    onOrderByChange?.(
       orderBy.map((o) => (o.name === name ? { ...o, dir: o.dir === 'ASC' ? 'DESC' : 'ASC' } : o)),
     )
   }
@@ -172,14 +173,16 @@ export function FieldPickers({
         }
       />
 
-      <FieldMenu
-        testid="orderby-menu"
-        label={<span className="font-medium text-slate-200">Order by</span>}
-        fields={fields}
-        isOn={(name) => orderBy.some((o) => o.name === name)}
-        onToggle={toggleOrder}
-        itemTestid="orderby-add"
-      />
+      {onOrderByChange && (
+        <FieldMenu
+          testid="orderby-menu"
+          label={<span className="font-medium text-slate-200">Order by</span>}
+          fields={fields}
+          isOn={(name) => orderBy.some((o) => o.name === name)}
+          onToggle={toggleOrder}
+          itemTestid="orderby-add"
+        />
+      )}
 
       {orderBy.map((o, i) => (
         <span

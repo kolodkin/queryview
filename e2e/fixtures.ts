@@ -436,10 +436,20 @@ export const connectNeo4j = (page: Page): Promise<void> =>
 export const connectGraphql = (page: Page, url: string, path = "/graphql"): Promise<void> =>
   connectSession(page, { type: "graphql", url: `${url}${path}` });
 
-/** Start the mock GraphQL server the backend tests use
- * (`queryview.drivers.graphql_mock`) on a free port. */
-async function startGraphqlMock(): Promise<{ url: string; stop: () => void }> {
-  const proc = spawn(join(VENV_BIN, "python"), ["-m", "queryview.drivers.graphql_mock"], {
+/** Connect to the mock REST API at `url` (`seeds.rest()`): by its schema, or to
+ * the typed `endpoints`. */
+export const connectRest = (page: Page, url: string, endpoints?: string): Promise<void> =>
+  connectSession(page, {
+    type: "rest",
+    ...(endpoints ? { base_url: `${url}/v1`, endpoints } : { schema_url: `${url}/openapi.json` }),
+  });
+
+type Mock = { url: string; stop: () => void };
+
+/** Start one of the mock servers the backend tests use
+ * (`queryview.drivers.<name>`) on a free port. */
+async function startMock(name: "graphql_mock" | "rest_mock"): Promise<Mock> {
+  const proc = spawn(join(VENV_BIN, "python"), ["-m", `queryview.drivers.${name}`], {
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -451,7 +461,7 @@ async function startGraphqlMock(): Promise<{ url: string; stop: () => void }> {
     };
     proc.stdout.on("data", read);
     proc.stderr.on("data", read);
-    proc.once("exit", () => fail(new Error(`the mock GraphQL server did not start:\n${output}`)));
+    proc.once("exit", () => fail(new Error(`${name} did not start:\n${output}`)));
   });
   return { url: `http://127.0.0.1:${port}`, stop: () => void proc.kill() };
 }
@@ -528,6 +538,9 @@ type Seeds = {
    * offset-, page- and cursor-paged fields, at `/graphql`; `/secure` needs the
    * token `/token` issues to client `qv` with secret `s3cret`. */
   graphql(): Promise<string>;
+  /** The root URL of this worker's mock REST API (`rest_mock`): its schema at
+   * `/openapi.json`, its endpoints under `/v1`. */
+  rest(): Promise<string>;
   /** A DuckDB file with an `items` table; returns its path. */
   duckdb(): Promise<string>;
   /** A SQLite file with the same `items` table. */
@@ -607,7 +620,12 @@ export const test = base.extend<
         return root;
       };
       const rows = "id,name\n1,alpha\n2,beta\n3,gamma\n";
-      let mock: { url: string; stop: () => void } | undefined;
+      const mocks: Mock[] = [];
+      const mock = async (name: Parameters<typeof startMock>[0]) => {
+        const started = await startMock(name);
+        mocks.push(started);
+        return started.url;
+      };
       const seeds: Seeds = {
         testDb: once("testDb", async () => {
           await chExec(`DROP DATABASE IF EXISTS ${db}`);
@@ -630,10 +648,8 @@ export const test = base.extend<
           await seedGraphOnce();
           return "neo4j";
         }),
-        graphql: once("graphql", async () => {
-          mock = await startGraphqlMock();
-          return mock.url;
-        }),
+        graphql: once("graphql", () => mock("graphql_mock")),
+        rest: once("rest", () => mock("rest_mock")),
         duckdb: once("duckdb", () => duck("qv", "items")),
         sqlite: once("sqlite", async () => {
           const path = join(tmp, "qv.sqlite");
@@ -667,7 +683,7 @@ export const test = base.extend<
       if (memo.has("testDb")) await chExec(`DROP DATABASE IF EXISTS ${db}`);
       if (memo.has("pgDb")) await dbExec("postgres", "postgres", `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
       if (memo.has("myDb")) await dbExec("mysql", "", `DROP DATABASE IF EXISTS ${db}`);
-      mock?.stop();
+      for (const m of mocks) m.stop();
       rmSync(tmp, { recursive: true, force: true });
     },
     { scope: "worker" },

@@ -35,6 +35,8 @@ reads the [environment connections](./connect.md#environment-connections).
 - No `table` or connection, an `order` without a direction, a `field` or `table` that does
   not exist, or a `where` on GraphQL is a one-line message, exit code 1 and no file.
   <!-- req: render, explorer, url, refused -->
+- A REST connection is refused the same way, naming scripts instead.
+  <!-- req: render, explorer, rest, refused -->
 - The condition joins the browse query as in the Explorer, and runs read-only.
   <!-- req: render, explorer, where -->
 - A table the table list gives no `key` gets the grid alone.

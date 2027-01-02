@@ -25,6 +25,15 @@ import {
 import { withWhere } from './browseWhere'
 import { connectionKey, isReady, type Connection } from './connection'
 import { formatBytes, formatCompact } from './compactNumber'
+import { RestForm } from './RestForm'
+import {
+  buildRequest,
+  missing,
+  valuesFromUrl,
+  valuesToUrl,
+  type RestParam,
+  type RestValues,
+} from './restRequest'
 import { WhereBox } from './WhereBox'
 import { CopyName } from './controls/CopyName'
 import {
@@ -59,6 +68,10 @@ type TableInfo = {
   view?: boolean
   // A table's primary key columns, when its rows can be graph nodes.
   key?: string[]
+  // A REST endpoint: what to fill in, how it pages, and its largest page.
+  params?: RestParam[]
+  paging?: 'page' | 'offset' | 'cursor' | null
+  max_limit?: number | null
 }
 
 // The "1.2K rows · 3.4MB" subline, or null when the engine knows neither.
@@ -78,6 +91,7 @@ function tableMeta(t: TableInfo): string | null {
 // here (docs/user_guide/graph.md, "A node's neighbourhood"). So does a keyed
 // table page, whose rows are the nodes (docs/user_guide/explorer.md, "Rows as
 // a graph").
+const DEFAULT_LIMIT = 100
 const AROUND_LIMIT = 300
 const AROUND_QUERY =
   'MATCH (n) WHERE elementId(n) = {id:literal} OPTIONAL MATCH (n)-[r]-(m) RETURN n, r, m'
@@ -190,6 +204,13 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
   return { graph, onExplore, note, loading }
 }
 
+// The columns the URL shows, read live (a link, a reload): every one when it names none.
+function linkedColumns(fields: Field[]): string[] {
+  const linked = new URLSearchParams(window.location.search).getAll('field')
+  const names = fields.map((f) => f.name)
+  return linked.length ? names.filter((n) => linked.includes(n)) : names
+}
+
 function ExplorerView({
   connection,
   onSelectDatabase,
@@ -200,7 +221,8 @@ function ExplorerView({
   const ready = isReady(connection)
   const scope = connectionKey(connection)
   const cypher = connection?.type === 'neo4j'
-  const hasWhere = connection?.type !== 'graphql'
+  const rest = connection?.type === 'rest'
+  const hasWhere = connection?.type !== 'graphql' && !rest
   const [searchParams, setSearchParams] = useSearchParams()
   const table = searchParams.get('table') ?? ''
   // Remember the selection for this connection, so reopening it comes back
@@ -219,7 +241,10 @@ function ExplorerView({
   // The condition the rows run with, and a link's that waits for Enter.
   const [where, setWhere] = useState('')
   const [linkedWhere, setLinkedWhere] = useState('')
-  const [limit, setLimit] = useState(100)
+  // The request a REST endpoint's rows come from; '' until its required
+  // parameters are filled and run.
+  const [request, setRequest] = useState('')
+  const [limit, setLimit] = useState(DEFAULT_LIMIT)
   const [offset, setOffset] = useState(0)
   // A cursor-paged result (docs/user_guide/explorer.md, "Cursor paging"): the
   // cursor this page was fetched after, and the one that fetches the next.
@@ -231,7 +256,10 @@ function ExplorerView({
   const [busy, setBusy] = useState(false)
   // The limit the current output was fetched with, so a no-op blur of the
   // Limit input doesn't refetch the page.
-  const appliedLimit = useRef(100)
+  const appliedLimit = useRef(DEFAULT_LIMIT)
+  // Where the page before each offset began: a REST API can send short pages,
+  // so it is not always one Limit back.
+  const before = useRef(new Map<number, number>())
   // Sidebar width, dragged on its right edge and remembered across reloads so
   // long table names stay readable.
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth)
@@ -353,6 +381,11 @@ function ExplorerView({
         if (ticket !== runSeq.current) return
         if (data.ok) {
           setResult({ meta: data.meta ?? [], data: data.data ?? [] })
+          if (rest) {
+            // No describe request: an API may count requests.
+            setFields(data.meta ?? [])
+            setVisibleCols(linkedColumns(data.meta ?? []))
+          }
           setOffset(off)
           setCursorPaged(data.cursor_paged === true)
           setCursor(cur)
@@ -368,7 +401,7 @@ function ExplorerView({
         if (ticket === runSeq.current) setBusy(false)
       }
     },
-    [],
+    [rest],
   )
 
   // A confirmed selection (also after a database switch reloads the list):
@@ -385,7 +418,6 @@ function ExplorerView({
     // The URL's columns, sort and condition, read live when a table loads (a
     // link, a reload); picking a table drops them, as setSearchParams sets it alone.
     const link = new URLSearchParams(window.location.search)
-    const linkFields = link.getAll('field')
     const linkOrder = decodeOrder(link.getAll('order'))
     setOrderBy(linkOrder)
     const linkWhere = hasWhere ? (link.get('where') ?? '').trim() : ''
@@ -397,6 +429,20 @@ function ExplorerView({
     setLinkedWhere(trusted ? '' : linkWhere)
     setOffset(0)
     setCursorPaged(false)
+    if (selected.params) {
+      const values = valuesFromUrl(window.location.search)
+      const waits = missing(selected.params, values).length > 0
+      const line = waits ? '' : buildRequest(selected.query, selected.params, values)
+      const first = Math.min(DEFAULT_LIMIT, selected.max_limit ?? DEFAULT_LIMIT)
+      setRequest(line)
+      setLimit(first)
+      // A newer ticket: rows still on their way for the last endpoint are dropped.
+      if (waits) {
+        runSeq.current++
+        setBusy(false)
+      } else void runQuery(line, first, 0, [])
+      return
+    }
     /* eslint-enable react-hooks/set-state-in-effect */
     void (async () => {
       try {
@@ -405,8 +451,7 @@ function ExplorerView({
         if (!cancelled && data.ok) {
           const next = (data.fields ?? []) as Field[]
           setFields(next)
-          const names = next.map((f) => f.name)
-          setVisibleCols(linkFields.length ? names.filter((n) => linkFields.includes(n)) : names)
+          setVisibleCols(linkedColumns(next))
         }
         // A failed describe isn't fatal: the run reports the real error.
       } catch {
@@ -425,7 +470,23 @@ function ExplorerView({
 
   // Every re-run of the open table goes through here, so none loses the condition.
   function browse(cond: string, off: number, ord: OrderCol[], cur: string | null = null) {
-    if (selected) void runQuery(withWhere(selected.query, cond, cypher), limit, off, ord, cur)
+    if (!selected) return
+    if (!rest) void runQuery(withWhere(selected.query, cond, cypher), limit, off, ord, cur)
+    else if (request) void runQuery(request, limit, off, [])
+  }
+
+  function runRest(values: RestValues) {
+    if (!selected?.params) return
+    const line = buildRequest(selected.query, selected.params, values)
+    setRequest(line)
+    setSearchParams(
+      (prev) => {
+        const kept = [...prev].filter(([key]) => !key.startsWith('p.'))
+        return new URLSearchParams([...kept, ...valuesToUrl(values)])
+      },
+      { replace: true },
+    )
+    void runQuery(line, limit, 0, [])
   }
 
   // Order-by changes re-run immediately — browsing wants instant feedback, and
@@ -474,6 +535,15 @@ function ExplorerView({
 
   function page(nextOffset: number, cur: string | null = null) {
     browse(where, Math.max(0, nextOffset), orderBy, cur)
+  }
+
+  // An API that skips rows may send fewer than Limit without saying so: the
+  // next page starts after what arrived.
+  const step = selected?.paging === 'offset' ? (result?.data.length ?? 0) : limit
+  function nextPage() {
+    if (cursorPaged) return page(0, nextCursor)
+    before.current.set(offset + step, offset)
+    page(offset + step)
   }
 
   // Edge drag. Each move paints the width straight onto the panel rather than
@@ -546,8 +616,8 @@ function ExplorerView({
   const shownFolders = filterNames(subfolders, tableFilter, (f) => folderLabel(f))
   const folderRows = [...(folderParent === null ? [] : [PARENT]), ...shownFolders]
   // A folder connection's sidebar entries are files, not tables.
-  const noun = folder === null ? 'table' : 'file'
-  const Noun = folder === null ? 'Table' : 'File'
+  const noun = rest ? 'endpoint' : folder === null ? 'table' : 'file'
+  const Noun = rest ? 'Endpoint' : folder === null ? 'Table' : 'File'
   function enterFolder(f: string) {
     setTableFilter('')
     onSelectDatabase(f === PARENT ? (folderParent ?? '.') : f)
@@ -793,7 +863,7 @@ function ExplorerView({
               <button
                 type="button"
                 onClick={() => page(offset)}
-                disabled={busy}
+                disabled={busy || (rest && !request)}
                 data-testid="explorer-refresh"
                 aria-label="Refresh rows"
                 title="Refresh rows"
@@ -818,7 +888,7 @@ function ExplorerView({
               </label>
               <button
                 type="button"
-                onClick={() => page(offset - limit)}
+                onClick={() => page(before.current.get(offset) ?? offset - limit)}
                 disabled={busy || offset === 0}
                 data-testid="explorer-prev"
                 className="glass-btn px-3 py-2 text-sm"
@@ -827,8 +897,13 @@ function ExplorerView({
               </button>
               <button
                 type="button"
-                onClick={() => (cursorPaged ? page(0, nextCursor) : page(offset + limit))}
-                disabled={busy || (cursorPaged && !nextCursor)}
+                onClick={nextPage}
+                disabled={
+                  busy ||
+                  (cursorPaged && !nextCursor) ||
+                  selected?.paging === 'cursor' ||
+                  (rest && (!request || step === 0))
+                }
                 data-testid="explorer-next"
                 className="glass-btn px-3 py-2 text-sm"
               >
@@ -843,6 +918,22 @@ function ExplorerView({
               </span>
             </div>
 
+            {selected?.params && (
+              <RestForm
+                key={`${scope} ${table}`}
+                query={selected.query}
+                params={selected.params}
+                initial={valuesFromUrl(window.location.search)}
+                busy={busy}
+                onRun={runRest}
+              />
+            )}
+            {selected?.paging === 'cursor' && (
+              <p data-testid="rest-cursor-note" className="text-xs text-slate-400">
+                This API pages by cursor: only the first page shows
+              </p>
+            )}
+
             {/* Without fields (a failed describe) a condition still shows. */}
             {(fields.length > 0 || linkedWhere || where) && (
               <FieldPickers
@@ -850,7 +941,7 @@ function ExplorerView({
                 visibleCols={visibleCols}
                 orderBy={orderBy}
                 onVisibleColsChange={changeVisible}
-                onOrderByChange={changeOrder}
+                onOrderByChange={rest ? undefined : changeOrder}
                 trailing={
                   <>
                     {hasWhere && (
@@ -862,7 +953,7 @@ function ExplorerView({
                         onApply={changeWhere}
                       />
                     )}
-                    {!linkedWhere && (
+                    {!linkedWhere && !rest && (
                       <span className="text-xs text-slate-400">(re-runs the query)</span>
                     )}
                   </>

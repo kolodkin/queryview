@@ -10,7 +10,7 @@ import { DRIVERS } from './drivers'
 // "A link that fills the form"), or null without a known type. The secret and
 // where it is sent (TYPED) are never read and come back blank: a link must
 // not choose where the password the user types goes.
-const TYPED = new Set(['password', 'host', 'url', 'token_url'])
+const TYPED = new Set(['password', 'host', 'url', 'token_url', 'schema_url', 'base_url'])
 
 export function formFromLink(
   search: string,

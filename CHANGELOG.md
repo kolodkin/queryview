@@ -9,6 +9,14 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Added
+
+- REST APIs: a **REST API** connection makes each GET endpoint a table. Give it
+  the API's OpenAPI or Swagger schema URL, or a base URL and the endpoints to
+  list. In the Explorer you fill in the endpoint's parameters instead of writing
+  a query, and **Copy** gives the request to paste in a dashboard or a script.
+  See [explorer.md](./docs/user_guide/explorer.md#rest-endpoints).
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

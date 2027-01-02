@@ -40,6 +40,8 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     only. <!-- req: connect, agent, use, databases -->
   - A connection that fails in `list_databases` carries its error without failing the
     rest. <!-- req: connect, agent, use, databases failed -->
+  - `session_info` gives each REST endpoint's request line and parameter names, for
+    `run_query`. <!-- req: mcp, session info, rest -->
   - `add_connection` adds a ClickHouse, Postgres, MySQL, Neo4j, GraphQL or REST connection, or
     a reachable DuckDB or SQLite one, in memory only.
     <!-- req: connect, agent, add, kinds -->

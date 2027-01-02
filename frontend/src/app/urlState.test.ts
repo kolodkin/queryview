@@ -23,6 +23,19 @@ describe('formFromLink', () => {
     })
   })
 
+  it("never reads a REST API's addresses either", () => {
+    const link =
+      '?new=rest&name=orders&schema_url=https://a.example.internal&base_url=https://b.example.internal&endpoints=/orders'
+    expect(formFromLink(link)?.values).toEqual({
+      name: 'orders',
+      schema_url: '',
+      base_url: '',
+      endpoints: '/orders',
+      password: '',
+      token_url: '',
+    })
+  })
+
   it('is null without a known type', () => {
     expect(formFromLink('?name=sales')).toBeNull()
     expect(formFromLink('?new=constructor')).toBeNull()

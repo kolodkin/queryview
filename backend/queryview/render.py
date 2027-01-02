@@ -106,6 +106,8 @@ def with_where(query: str, condition: str, conn_type: str) -> str:
 
 
 async def explorer_sections(driver: Driver, config: DriverConfig, database: str | None, view: View) -> list[Section]:
+    if driver.type == "rest":
+        raise RenderError("--explorer does not work on a REST connection: render a script instead")
     graphql = driver.type == "graphql"
     if view.where and graphql:
         raise RenderError("where does not work on a GraphQL connection")

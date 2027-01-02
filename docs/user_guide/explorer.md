@@ -182,6 +182,39 @@ fetched is in [specs/explorer.md](../specs/explorer.md#rows-as-a-graph).
 - A GraphQL field has no **Where** box: GraphQL has no such clause.
   <!-- req: explorer, graphql, no where -->
 
+## REST endpoints
+
+```
++-- Endpoints -----+  +-- /orders ------- Limit [100] < Prev Next > --+
+| [Filter 3...   ] |  | region [eu     ] x  sort [newest v] x         |
+| /orders        < |  | [+ Add parameter] [Run]                       |
+| /orders/{id}     |  | GET /orders?region=eu&sort=ne...      [Copy]  |
+| /regions         |  | id  | region | total                          |
++------------------+  +-----------------------------------------------+
+```
+
+- On a REST connection the sidebar lists the API's GET endpoints.
+  <!-- req: explorer, rest, endpoints -->
+- Picking a REST endpoint loads its rows, unless it has a required parameter: then it waits
+  for a value and **Run**. <!-- req: explorer, rest, open -->
+- **+ Add parameter** lists the endpoint's optional parameters with their types; one with
+  allowed values is a dropdown. <!-- req: explorer, rest, parameters -->
+- Where the endpoint has no list of optional parameters, **+ Add parameter** takes a name
+  and a value. <!-- req: explorer, rest, parameters, free -->
+- **Run** starts again from the first page. <!-- req: explorer, rest, run -->
+- **Limit**, **Previous** and **Next** fill the endpoint's paging parameters, and **Next**
+  skips no row when the API sends fewer than **Limit**. <!-- req: explorer, rest, paging -->
+- An endpoint that pages by cursor shows its first page, with a note and **Next** off.
+  <!-- req: explorer, rest, cursor -->
+- **Copy** copies the request, to paste in a dashboard or a script.
+  <!-- req: explorer, rest, copy -->
+- The address keeps the parameters that ran, so a reload or a link returns to them.
+  <!-- req: explorer, rest, link -->
+- A REST endpoint has no **Order by** and no **Where** box: both would act on one page
+  only. <!-- req: explorer, rest, no where -->
+
+Several values for one parameter are separated by commas.
+
 ## Cursor paging
 
 Some GraphQL fields page by cursor: the API hands out an opaque marker for the

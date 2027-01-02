@@ -57,6 +57,8 @@ queryview render --out books.html \
   <!-- req: render, explorer, rows -->
 - A GraphQL field gives one page of at most 100 rows, and takes no `where`.
   <!-- req: render, explorer, graphql -->
+- `--explorer` does not work on a REST connection: render a script.
+  <!-- req: render, explorer, rest -->
 - On Postgres, MySQL and SQLite, **Linked rows** follows for a table that foreign keys
   link: the first 50 of those rows, each with up to 20 linked rows, as a
   [graph](./explorer.md#rows-as-a-graph). <!-- req: render, explorer, linked -->

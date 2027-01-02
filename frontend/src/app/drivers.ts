@@ -4,8 +4,11 @@ export type DriverField = {
   key: string
   label: string
   testid: string
-  type: 'text' | 'password'
+  type: 'text' | 'password' | 'textarea'
   default: string
+  placeholder?: string
+  // The key of a field that hides this one while it is filled.
+  hiddenWith?: string
 }
 
 export type DriverMeta = {
@@ -144,6 +147,58 @@ export const DRIVERS: Record<string, DriverMeta> = {
       { key: 'client_id', label: 'Client ID', testid: 'gql-client_id', type: 'text', default: '' },
       { key: 'scope', label: 'Scope', testid: 'gql-scope', type: 'text', default: '' },
       { key: 'audience', label: 'Audience', testid: 'gql-audience', type: 'text', default: '' },
+    ],
+  },
+  rest: {
+    type: 'rest',
+    label: 'REST API',
+    blurb: 'Endpoints as tables',
+    mark: 'RS',
+    accent: 'bg-lime-400/15 text-lime-200 ring-lime-300/30',
+    formTestid: 'rest-form',
+    testTestid: 'rest-test',
+    connectTestid: 'rest-connect',
+    resultTestid: 'rest-result',
+    // Secret is used as on GraphQL.
+    fields: [
+      { key: 'name', label: 'Name', testid: 'rest-name', type: 'text', default: 'rest' },
+      {
+        key: 'schema_url',
+        label: 'Schema URL',
+        testid: 'rest-schema_url',
+        type: 'text',
+        default: '',
+        placeholder: 'OpenAPI or Swagger, JSON or YAML',
+      },
+      {
+        key: 'base_url',
+        label: 'Base URL',
+        testid: 'rest-base_url',
+        type: 'text',
+        default: '',
+        placeholder: 'only without a schema, or when asked for',
+      },
+      {
+        key: 'endpoints',
+        label: 'Endpoints',
+        testid: 'rest-endpoints',
+        type: 'textarea',
+        default: '',
+        placeholder: '/orders?page=$page&per_page=$limit\n/orders/{id}',
+        hiddenWith: 'schema_url',
+      },
+      {
+        key: 'header',
+        label: 'Header',
+        testid: 'rest-header',
+        type: 'text',
+        default: 'Authorization',
+      },
+      { key: 'password', label: 'Secret', testid: 'rest-password', type: 'password', default: '' },
+      { key: 'token_url', label: 'Token URL', testid: 'rest-token_url', type: 'text', default: '' },
+      { key: 'client_id', label: 'Client ID', testid: 'rest-client_id', type: 'text', default: '' },
+      { key: 'scope', label: 'Scope', testid: 'rest-scope', type: 'text', default: '' },
+      { key: 'audience', label: 'Audience', testid: 'rest-audience', type: 'text', default: '' },
     ],
   },
   duckdb: {

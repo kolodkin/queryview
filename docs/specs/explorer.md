@@ -26,9 +26,21 @@ when the engine doesn't track them:
 | MySQL      | `information_schema.TABLES` for the selected database; `view: true` for `TABLE_TYPE` `VIEW` / `SYSTEM VIEW` | `TABLE_ROWS` (estimate, null for views) / `DATA_LENGTH + INDEX_LENGTH` <!-- req: explorer, tables, estimates, drivers, mysql --> |
 | Neo4j      | the selected database's node labels (`CALL db.labels()`) | node count from the count store, no scan; no size <!-- req: explorer, tables, estimates, drivers, neo4j --> |
 | GraphQL    | the API's root query fields that need no argument (no database picker) | none (both null) <!-- req: explorer, tables, estimates, drivers, graphql --> |
+| REST       | the GET endpoints of the schema, or those typed (no database picker); each with its `params`, `paging` and `max_limit` ([rest.md](./rest.md#schema)) | none (both null) |
 | DuckDB file | `SHOW TABLES` against the file (no database picker)         | `duckdb_tables()`'s `estimated_size` rows; bytes = distinct `pragma_storage_info` blocks × block size (null for views / `:memory:`) <!-- req: explorer, tables, estimates, drivers, duckdb file --> |
 | DuckDB folder | the selected folder's data files and `*.<ext>` globs ([folder mode](../user_guide/explorer.md#duckdb-folder-mode)) | rows null (never scanned); bytes = file size, summed for a glob <!-- req: explorer, tables, estimates, drivers, duckdb folder --> |
 | SQLite     | `sqlite_master` tables and views (no database picker)        | none — SQLite keeps no estimates (both null) <!-- req: explorer, tables, estimates, drivers, sqlite --> |
+
+## REST requests
+
+- The Explorer builds the request line from the form: values URL-encoded, blank optional
+  ones left out, before the paging parameters. <!-- req: explorer, rest, request -->
+- A list value is split at its commas and sent as the schema says.
+  <!-- req: explorer, rest, request, list -->
+- The URL holds each value as `p.<name>=<value>`. <!-- req: explorer, rest, link, url -->
+
+The columns come from the rows: no separate describe request, since an API may count
+requests. **Limit** opens at the endpoint's stated maximum when that is under 100.
 
 ## DuckDB folders
 

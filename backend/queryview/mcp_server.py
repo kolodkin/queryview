@@ -185,7 +185,7 @@ async def session_info(session_id: str) -> dict[str, Any]:
 
     Returns {"ok": True, "connected", "connection", "type", "scope",
     "created_by", "locked", "read_only", "reachable", "database", "databases", "workspace",
-    "tables": [{name, ...}]}; one with "reachable": False (see list_connections)
+    "tables": [{name, ...}] (on REST [{name, query, params}])}; one with "reachable": False (see list_connections)
     refuses every query and push, and names no database or table; a disconnected session
     has "connected": False and no connection fields; "tables" is empty until a
     database is selected. A session on a locked connection, which the agent may
@@ -211,7 +211,12 @@ async def session_info(session_id: str) -> dict[str, Any]:
         listed = await list_tables(session_id)  # not ok until a database is picked
         tables: list[dict[str, Any]] = listed.get("tables") or []
         # The browse SELECT is for the Explorer UI; the agent writes its own SQL.
-        info["tables"] = [{k: v for k, v in t.items() if k != "query"} for t in tables]
+        info["tables"] = [
+            {"name": t["name"], "query": t["query"], "params": [p["name"] for p in t["params"]]}
+            if "params" in t
+            else {k: v for k, v in t.items() if k != "query"}
+            for t in tables
+        ]
     return _with_url(session_id, info)
 
 

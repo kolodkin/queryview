@@ -272,6 +272,13 @@ def test_where_is_refused_on_graphql(gql, out, capsys, monkeypatch):
     _one_line(capsys, "where")
 
 
+# req: render, explorer, rest, refused
+def test_a_rest_connection_is_refused(rest, out, capsys, monkeypatch):
+    _env(monkeypatch, 1, NAME="api", TYPE="rest", SCHEMA_URL=f"{rest}/openapi.json")
+    assert _explorer(out, "table=/things&connection=api") == 1
+    _one_line(capsys, "--explorer does not work on a REST connection: render a script instead")
+
+
 # req: render, explorer, where
 def test_a_condition_cannot_write(library, out):
     assert _explorer(out, "table=books&connection=library&where=1%3D1); delete from books; --") == 1

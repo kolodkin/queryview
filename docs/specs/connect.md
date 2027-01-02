@@ -39,7 +39,7 @@ Saved connections are shared (SQLite). See [session.md](../user_guide/session.md
 
 `test`/`connect` resolve the driver from `type` and validate per driver
 (ClickHouse/Postgres/MySQL/Neo4j require `host` + `port` `1..65535`, `database` optional;
-GraphQL a `url`, `http` or `https`; DuckDB takes an optional `path`, SQLite a required file path); every one takes an optional
+GraphQL a `url`, `http` or `https`; REST [its own rules](./rest.md#connection); DuckDB takes an optional `path`, SQLite a required file path); every one takes an optional
 [`read_only`](#read-only-connections). Validation errors return `400`. ClickHouse queries run over the HTTP interface with HTTP Basic auth,
 within the session's [query timeout](../user_guide/queryview.md#query-timeout).
 
@@ -142,6 +142,7 @@ refuses:
 - MySQL: `INTO OUTFILE` and `INTO DUMPFILE`.
 - Neo4j: `TERMINATE TRANSACTIONS`.
 - GraphQL: a `mutation` or `subscription`.
+- REST: anything but a `GET`, as on any connection.
 - DuckDB: anything but one query-shaped statement.
 - ClickHouse: a `SET`, a statement naming its own `FORMAT`, and one longer
   than the server's URI limit, since it travels in the URL.
@@ -159,7 +160,7 @@ A session's requests reuse a connection instead of opening one each
 | Postgres | one `asyncpg` connection: a socket (TLS when the server offers it) logged in to one database, with its server process | session, database, timeout, and read or script | a script never runs on the connection reads use |
 | MySQL | one `aiomysql` connection: a socket logged in on one database, with its server thread | as Postgres | as Postgres |
 | Neo4j | the Bolt driver | session and timeout | one driver; each call opens its own Neo4j session, in read or write mode |
-| ClickHouse, GraphQL | one HTTP client, which keeps no cookies | process | a read on a connection the server closed is sent again once, a write never |
+| ClickHouse, GraphQL, REST | one HTTP client, which keeps no cookies | process | a read on a connection the server closed is sent again once, a write never |
 | DuckDB, SQLite | nothing: a file opens per call | | |
 
 - A session's next call reuses the connection its last one left.
@@ -220,7 +221,7 @@ Two parts, in `backend/queryview/drivers/held.py`:
   every close in the list above are its.
 
 The session layer tells the holder which session a call runs for, and when
-one goes; it knows no driver. ClickHouse and GraphQL are outside it: their
+one goes; it knows no driver. ClickHouse, GraphQL and REST are outside it: their
 shared HTTP client holds nothing of a session.
 
 **Why a description, not a pool per driver:** the rules on when a connection

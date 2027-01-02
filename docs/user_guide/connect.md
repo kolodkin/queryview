@@ -11,10 +11,10 @@ whichever one it was last on. How credentials are kept is in
 ## Add a connection
 
 You can save a connection to a ClickHouse, Postgres, MySQL, Neo4j, DuckDB or
-SQLite database, or to a GraphQL API.
+SQLite database, or to a GraphQL or REST API.
 
-- Each of the seven drivers has a new-connection form: host, port and credentials, a URL
-  for GraphQL, or a file path for DuckDB and SQLite. <!-- req: connect, add, form -->
+- Each of the eight drivers has a new-connection form: host, port and credentials, a URL
+  for GraphQL and REST, or a file path for DuckDB and SQLite. <!-- req: connect, add, form -->
 - Connecting saves the connection under the name given; it is listed among the saved
   connections when you come back. <!-- req: connect, add, saved -->
 - A new connection under a name already saved asks before it replaces that one.
@@ -114,6 +114,26 @@ GraphQL takes the API's **URL**. Its queries are GraphQL
   **Secret** for an access token (OAuth client credentials), with **Scope** and
   **Audience** when filled, and sends that instead.
   <!-- req: connect, graphql, oauth -->
+
+A **REST API** connection makes each GET endpoint a table to browse
+([explorer.md](./explorer.md#rest-endpoints)). Fill in one of two:
+
+- A **Schema URL**, the API's OpenAPI or Swagger document, is all a public REST API needs:
+  it lists the endpoints and names the API's address. <!-- req: connect, rest, schema -->
+- Without a schema, give the **Base URL** and the **Endpoints**, one path a line, with
+  [paging](./query.md#rest) where the API has it. <!-- req: connect, rest, config -->
+- **Endpoints** is hidden while **Schema URL** is filled. <!-- req: connect, rest, form -->
+- A REST API's **Secret** goes only to the API's own host. When the schema is on another
+  host, connecting asks you to type the API's address as **Base URL**.
+  <!-- req: connect, rest, secret -->
+
+```
+Base URL    https://api.example.internal/v1
+Endpoints   /orders?page=$page&per_page=$limit
+            /orders/{id}
+```
+
+**Header**, **Secret** and the OAuth fields are those of GraphQL above.
 
 DuckDB takes a **path** (or `:memory:`) and SQLite a **path** to an existing file.
 
