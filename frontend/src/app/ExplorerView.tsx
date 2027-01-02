@@ -196,7 +196,7 @@ function ExplorerView({
   onSelectDatabase,
 }: {
   connection: Connection | null
-  // How many times an agent opened the Explorer: each opens the graph panel anew.
+  // How many times an agent opened the Explorer: each loads the table anew.
   pushes: number
   onSelectDatabase: (database: string) => void
 }) {
@@ -301,8 +301,12 @@ function ExplorerView({
 
   // Load the sidebar whenever the active database changes; a selected table
   // that vanished (database switch) is dropped from the URL.
+  const listedScope = useRef(scope)
   useEffect(() => {
     if (!ready) return
+    // The row drawn is another database's.
+    if (listedScope.current !== scope) setLinkParams('row', [])
+    listedScope.current = scope
     let cancelled = false
     setTablesLoading(true) // eslint-disable-line react-hooks/set-state-in-effect
     void (async () => {
@@ -424,7 +428,7 @@ function ExplorerView({
     // handler; it must not reset the field/order selections. `tables` (via
     // `selected`) is: a database switch refreshes the list and reloads the rows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, selected, runQuery])
+  }, [ready, selected, runQuery, pushes])
 
   // Every re-run of the open table goes through here, so none loses the condition.
   function browse(cond: string, off: number, ord: OrderCol[], cur: string | null = null) {
@@ -894,7 +898,6 @@ function ExplorerView({
             {result !== null && (
               <div className="relative flex min-h-0 flex-col">
                 <GraphPanel
-                  key={pushes}
                   rows={result}
                   around={linkedAround}
                   graph={pageGraph}

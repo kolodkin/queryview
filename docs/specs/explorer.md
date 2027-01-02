@@ -126,7 +126,8 @@ Per driver:
   comes as text and `bytea` as its `\x` hex.
 - Postgres and SQLite bind key values. MySQL writes them as hex literals
   (`_utf8mb4 X'31'`): no server setting such as `NO_BACKSLASH_ESCAPES` reads them
-  differently, and they take the key column's own collation.
+  differently, and they take the key column's own collation. A value that is not the
+  whole number an integer key holds finds no row, though MySQL's cast would read `2abc` as 2.
 
 `POST /api/db/linked` takes the node ids of one table's rows:
 

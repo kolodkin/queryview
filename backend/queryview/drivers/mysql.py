@@ -419,6 +419,11 @@ class MySqlDriver:
                 )
                 if not found:
                     return Err("row not found")
+                row = _rows(description, found[:1])[0]
+                # The cast reads leading digits only and wraps or clamps the rest: "2abc" would find row 2.
+                for (c, kind), v in zip(key, values, strict=True):
+                    if kind and not (re.fullmatch(r"[+-]?[0-9]+", v) and int(v) == int(row[c])):
+                        return Err("row not found")
                 links = []
                 for f, other, is_child in ends(table, keys, fks):
                     if len(links) >= limit:
@@ -436,7 +441,7 @@ class MySqlDriver:
                     links += [
                         (f, other, is_child, [str(v) for v in r[:width]], p) for r, p in zip(rows, props, strict=True)
                     ]
-                return graph_rows(table, values, _rows(description, found[:1])[0], links)
+                return graph_rows(table, values, row, links)
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 

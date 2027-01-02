@@ -79,8 +79,8 @@ anywhere highlighted.
   `view=table|graph|both`, `aggregate=true` while **Aggregate view** is on, and the last
   row or node drawn, `row=<node id>`: a reload or a link opens on them.
   <!-- req: session, link, graph -->
-- Loading other rows (a page, a sort, a condition, a refresh) clears the drawing, and
-  `row` with it. <!-- req: session, link, graph, cleared -->
+- Loading other rows (a page, a sort, a condition, a refresh, another database) clears
+  the drawing, and `row` with it. <!-- req: session, link, graph, cleared -->
 
 ```
 /explorer?table=orders&field=id&field=total&order=total:desc&where=total+%3E+100&connection=sales&db=reporting

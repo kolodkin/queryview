@@ -599,6 +599,19 @@ test("an agent opens a table on a row's graph", async ({ page, context, seeds, b
   await expect(details).toContainText("Chef 2");
   await expect(aggregate).toHaveAttribute("aria-checked", "false");
 
+  // Without a row it starts empty, over whatever was drawn.
+  expect(await open({ view: "both" })).toMatchObject({ ok: true });
+  await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
+  await expect(details).toHaveCount(0);
+
+  // A push while the table re-runs its rows is not lost when they land.
+  const release = await holdRoute(page, "**/api/db/query");
+  await page.getByTestId("explorer-refresh").click();
+  expect(await open({ view: "both", row: 150 })).toMatchObject({ ok: true });
+  await expect.poll(() => param("row")).toBe('["qv_chefs","150"]');
+  release();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+
   // The next table opens as usual, and so does this one when picked again.
   for (const name of ["qv_dishes", "qv_chefs"]) {
     await tableRow(page, name).click();
@@ -615,6 +628,34 @@ test("an agent opens a table on a row's graph", async ({ page, context, seeds, b
   await tab.goto(made.url as string);
   await expect(tab.getByTestId("qv-graph")).toHaveAttribute("data-nodes", "3");
   await expect(tab.getByTestId("qv-details")).toContainText("Chef 150");
+});
+
+// req: session, link, graph, cleared
+test("another database does not draw the row of the last one", async ({ page, seeds }) => {
+  const [db, other] = [await seeds.pgDb(), `${await seeds.pgDb()}_other`];
+  await dbExec("postgres", "postgres", `DROP DATABASE IF EXISTS ${other} WITH (FORCE)`, `CREATE DATABASE ${other}`);
+  for (const at of [db, other]) {
+    await dbExec(
+      "postgres",
+      at,
+      "DROP TABLE IF EXISTS qv_shifts, qv_cooks",
+      "CREATE TABLE qv_cooks (id int PRIMARY KEY, name text)",
+      "CREATE TABLE qv_shifts (id int PRIMARY KEY, cook_id int REFERENCES qv_cooks(id))",
+      `INSERT INTO qv_cooks VALUES (1, 'Cook of ${at}')`,
+    );
+  }
+  await connect(page, PG, db);
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "qv_cooks").click();
+  await page.getByTestId("qv-view-both").click();
+  await page.getByTestId("explorer-output").locator("tbody tr").click();
+  await expect(page.getByTestId("qv-graph")).toHaveAttribute("data-nodes", "1");
+  await page.getByTestId("connection-status").click();
+  await page.getByTestId("db-select-filter").fill(other);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("explorer-output")).toContainText(`Cook of ${other}`);
+  await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]row=/);
 });
 
 // req: explorer, row graph, opens
