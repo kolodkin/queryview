@@ -106,6 +106,7 @@ export function RestForm({
               ) : (
                 <input
                   {...field}
+                  list={p?.options ? `${form}${id}` : undefined}
                   onChange={(e) => change(id, { value: e.target.value })}
                   placeholder={p?.options?.join(', ') ?? p?.type ?? 'value'}
                   title={p?.many ? 'Separate several values with commas' : undefined}
@@ -113,6 +114,13 @@ export function RestForm({
                   spellCheck={false}
                   className={`${inputClass} w-40`}
                 />
+              )}
+              {p?.options && p.many && (
+                <datalist id={`${form}${id}`}>
+                  {p.options.map((o) => (
+                    <option key={o} value={o} />
+                  ))}
+                </datalist>
               )}
               {!p?.required && (
                 <button

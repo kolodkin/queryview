@@ -198,7 +198,8 @@ fetched is in [specs/explorer.md](../specs/explorer.md#rows-as-a-graph).
 - Picking a REST endpoint loads its rows, unless it has a required parameter: then it waits
   for a value and **Run**. <!-- req: explorer, rest, open -->
 - **+ Add parameter** lists the endpoint's optional parameters with their types; one with
-  allowed values is a dropdown. <!-- req: explorer, rest, parameters -->
+  allowed values is a dropdown, or suggests them when it takes several.
+  <!-- req: explorer, rest, parameters -->
 - Where the endpoint has no list of optional parameters, **+ Add parameter** takes a name
   and a value. <!-- req: explorer, rest, parameters, free -->
 - **Run** starts again from the first page. <!-- req: explorer, rest, run -->

@@ -835,7 +835,7 @@ function ExplorerView({
       >
         {!table ? (
           <p data-testid="explorer-hint" className="text-sm text-slate-400">
-            Select a {noun} to browse its rows.
+            Select {rest ? 'an' : 'a'} {noun} to browse its rows.
           </p>
         ) : (
           <>

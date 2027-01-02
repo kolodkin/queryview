@@ -76,6 +76,7 @@ test("narrows an endpoint by its parameters", async ({ page, seeds, shot }) => {
   await addParameter(page, "order");
   await value(page, "order").selectOption("desc");
   await addParameter(page, "tag");
+  await expect(page.locator("datalist option")).toHaveCount(2);
   await value(page, "tag").fill("even, odd");
   await page.getByTestId("rest-run").click();
   await expect(rowsOf(page).first()).toContainText("item-250");
