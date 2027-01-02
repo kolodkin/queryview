@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BrowserRouter,
   Link,
@@ -228,6 +228,7 @@ function Shell() {
   const [dashboardPush, setDashboardPush] = useState<DashboardPush | null>(null)
   const [hookPush, setHookPush] = useState<HookPush | null>(null)
   const [scriptPush, setScriptPush] = useState<ScriptPush | null>(null)
+  const [explorerPushes, setExplorerPushes] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
   const [dbOpen, setDbOpen] = useState(false)
   // The open federated dashboard's connections: its pill replaces the
@@ -494,9 +495,11 @@ function Shell() {
       setToast('Agent updated the hook')
       navigate('/hooks')
     })
-    on<{ table: string | null }>('explorer', (payload) => {
+    on<Parameters<typeof explorerUrl>[0]>('explorer', (payload) => {
       setToast('Agent opened the Explorer')
       navigate(explorerUrl(payload))
+      // With the navigation, itself a transition, so the old table does not load again.
+      startTransition(() => setExplorerPushes((n) => n + 1))
     })
     return () => {
       es.close()
@@ -766,6 +769,7 @@ function Shell() {
             element={
               <ExplorerView
                 connection={connection}
+                pushes={explorerPushes}
                 onSelectDatabase={(db) => void switchDatabase(db)}
               />
             }

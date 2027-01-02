@@ -227,6 +227,13 @@ def test_sqlite_around_returns_the_row_and_its_linked_rows_in_column_order(graph
     assert len(r.rows.data) == 2
 
 
+# req: explorer, row graph, around, node id
+def test_sqlite_around_names_the_row_by_the_key_it_holds(graph_path):
+    r = _run(SqliteDriver().around(graph_path, None, '["authors","01"]', 300))
+    assert isinstance(r, RowsResult)
+    assert r.rows.data[0][0]["id"] == r.rows.data[0][1]["end"] == '["authors","1"]'
+
+
 # req: explorer, row graph, around, composite
 # req: explorer, row graph, around, alone
 def test_sqlite_around_follows_a_composite_key_to_its_parent(graph_path):

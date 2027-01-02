@@ -14,6 +14,11 @@ and fills it: `new_script`, `new_dashboard`, `new_hook` or `new_explorer` with a
 macOS, `xdg-open <url>` on Linux; otherwise give the user the link). One tab per task:
 revise it with `push_*` on its `session_id`.
 
+To show how one row is linked ("show me Marco's graph"), find its primary key with
+`run_query`, then `new_explorer(..., table="chefs", view="graph", row=2)`.
+It needs a table with a `key` in `session_info`, or a Neo4j label, where `row` is the
+node's `id`.
+
 ## Connections
 
 Every `new_*` tool takes any connection `list_connections` shows as `reachable`, or one

@@ -2,7 +2,7 @@
 // stale runs, refresh, views, the sidebar and loaders (same seeds as
 // drivers.spec.ts).
 import type { Route } from "@playwright/test";
-import { CASES, CH, DUCK, chDb, chExec, connect, dbExec, expect, holdRoute, tableRow, test } from "./fixtures";
+import { CASES, CH, DUCK, armRemote, chDb, chExec, connect, dbExec, expect, holdRoute, mcpCall, tableRow, test } from "./fixtures";
 
 const PG = CASES.find((c) => c.id === "postgres")!;
 const MY = CASES.find((c) => c.id === "mysql")!;
@@ -337,6 +337,7 @@ test("table filter narrows the sidebar", async ({ page, seeds }) => {
 // req: explorer, row graph, table alone
 // req: explorer, row graph, mark
 // req: explorer, row graph, unlinked
+// req: explorer, row graph, view kept
 test("a Postgres table page draws a picked row's linked rows", async ({ page, seeds, shot }) => {
   const db = await seeds.pgDb();
   await dbExec(
@@ -442,6 +443,10 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await tableRow(page, "qv_tags").click();
   await expect(output).toContainText("unlinked");
   await expect(view("table")).toHaveCount(0);
+
+  // Past them, the chosen view is still there.
+  await tableRow(page, "qv_books").click();
+  await expect(view("graph")).toHaveAttribute("aria-pressed", "true");
 });
 
 // req: graph, legend, width
@@ -538,6 +543,130 @@ test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds
   await tableRow(page, "qv_tags").click();
   await expect(output).toContainText("unlinked");
   await expect(view("table")).toHaveCount(0);
+});
+
+// req: explorer, agent, graph
+// req: explorer, agent, graph, aggregate view
+// req: explorer, row graph, view kept
+// req: session, link, graph
+// req: session, link, graph, cleared
+test("an agent opens a table on a row's graph", async ({ page, context, seeds, baseURL, shot }) => {
+  const db = await seeds.pgDb();
+  await dbExec(
+    "postgres",
+    db,
+    "DROP TABLE IF EXISTS qv_dishes, qv_chefs",
+    "CREATE TABLE qv_chefs (id int PRIMARY KEY, name text)",
+    "CREATE TABLE qv_dishes (id int PRIMARY KEY, title text, chef_id int REFERENCES qv_chefs(id))",
+    "INSERT INTO qv_chefs SELECT i, 'Chef ' || i FROM generate_series(1, 150) i",
+    "INSERT INTO qv_dishes VALUES (1, 'Soup', 150), (2, 'Pie', 150), (3, 'Stew', 2)",
+  );
+  await connect(page, PG, db);
+  const session_id = await armRemote(page);
+  const open = (args: object) => mcpCall(baseURL!, "open_explorer", { session_id, table: "qv_chefs", ...args });
+  const [graph, details, aggregate] = [page.getByTestId("qv-graph"), page.getByTestId("qv-details"), page.getByTestId("qv-aggregate")];
+
+  // Chef 150 is past the first page of 100 rows.
+  expect(await open({ view: "graph", row: 150 })).toMatchObject({ ok: true });
+  await expect(page.getByTestId("qv-view-graph")).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toHaveAttribute("data-nodes", "3"); // the chef and two dishes
+  await expect(details).toContainText("Chef 150");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
+  await shot("explorer: opened by an agent on a row's graph");
+
+  // The URL holds it all, and follows the user: a reload comes back to it.
+  const param = (key: string) => new URL(page.url()).searchParams.get(key);
+  await aggregate.click();
+  await expect.poll(() => param("aggregate")).toBe("true");
+  expect([param("view"), param("row")]).toEqual(["graph", '["qv_chefs","150"]']);
+  await page.reload();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await expect(details).toContainText("Chef 150");
+  await expect(aggregate).toHaveAttribute("aria-checked", "true");
+  await aggregate.click();
+  await page.getByTestId("qv-view-both").click();
+  await page.getByTestId("explorer-output").locator("tbody tr", { hasText: /Chef 2$/ }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+  await page.reload();
+  await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+  await expect(details).toContainText("Chef 2");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
+  // Other rows clear the drawing, and the URL's row; the view stays.
+  await page.getByTestId("explorer-next").click();
+  await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
+  expect([param("view"), param("row")]).toEqual(["both", null]);
+  await page.getByTestId("explorer-output").locator("tbody tr", { hasText: "Chef 150" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await armRemote(page); // the reloads disarmed it
+
+  // A second push on the open table starts a new drawing, with the switch back off.
+  await aggregate.click();
+  await expect(aggregate).toHaveAttribute("aria-checked", "true");
+  expect(await open({ view: "both", row: 2 })).toMatchObject({ ok: true });
+  await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+  await expect(details).toContainText("Chef 2");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
+
+  // Without a row it starts empty, over whatever was drawn.
+  expect(await open({ view: "both" })).toMatchObject({ ok: true });
+  await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
+  await expect(details).toHaveCount(0);
+
+  // A push while the table re-runs its rows is not lost when they land.
+  const release = await holdRoute(page, "**/api/db/query");
+  await page.getByTestId("explorer-refresh").click();
+  expect(await open({ view: "both", row: 150 })).toMatchObject({ ok: true });
+  await expect.poll(() => param("row")).toBe('["qv_chefs","150"]');
+  release();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+
+  // The next table keeps the view, with nothing drawn, and so does this one when picked again.
+  for (const name of ["qv_dishes", "qv_chefs"]) {
+    await tableRow(page, name).click();
+    await expect(page.getByTestId("explorer-table-name")).toHaveText(name);
+    await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
+    await expect(details).toHaveCount(0);
+  }
+
+  // So does a tab of the agent's own, where the push waits for the page.
+  const { connection } = await mcpCall(baseURL!, "session_info", { session_id });
+  const made = await mcpCall(baseURL!, "new_explorer", { session_name: "chef", connection, database: db, table: "qv_chefs", view: "graph", row: 150 });
+  expect(made).toMatchObject({ ok: true });
+  const tab = await context.newPage();
+  await tab.goto(made.url as string);
+  await expect(tab.getByTestId("qv-graph")).toHaveAttribute("data-nodes", "3");
+  await expect(tab.getByTestId("qv-details")).toContainText("Chef 150");
+});
+
+// req: session, link, graph, cleared
+test("another database does not draw the row of the last one", async ({ page, seeds }) => {
+  const [db, other] = [await seeds.pgDb(), `${await seeds.pgDb()}_other`];
+  await dbExec("postgres", "postgres", `DROP DATABASE IF EXISTS ${other} WITH (FORCE)`, `CREATE DATABASE ${other}`);
+  for (const at of [db, other]) {
+    await dbExec(
+      "postgres",
+      at,
+      "DROP TABLE IF EXISTS qv_shifts, qv_cooks",
+      "CREATE TABLE qv_cooks (id int PRIMARY KEY, name text)",
+      "CREATE TABLE qv_shifts (id int PRIMARY KEY, cook_id int REFERENCES qv_cooks(id))",
+      `INSERT INTO qv_cooks VALUES (1, 'Cook of ${at}')`,
+    );
+  }
+  await connect(page, PG, db);
+  await page.getByTestId("nav-explorer").click();
+  await tableRow(page, "qv_cooks").click();
+  await page.getByTestId("qv-view-both").click();
+  await page.getByTestId("explorer-output").locator("tbody tr").click();
+  await expect(page.getByTestId("qv-graph")).toHaveAttribute("data-nodes", "1");
+  await page.getByTestId("connection-status").click();
+  await page.getByTestId("db-select-filter").fill(other);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("explorer-output")).toContainText(`Cook of ${other}`);
+  await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]row=/);
 });
 
 // req: explorer, row graph, opens

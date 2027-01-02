@@ -94,7 +94,8 @@ has ([neo4j.md](./neo4j.md)).
 - A node is `{id, labels: [table], properties}`, its properties the row's columns in the
   table's order. <!-- req: explorer, row graph, around, node -->
 - A node's `id` is a compact JSON array of the table name and the key values as text, in
-  key order: `["orders","42"]`. <!-- req: explorer, row graph, around, node id -->
+  key order, as the row holds them: `["orders","42"]`, also when asked for as `"042"`.
+  <!-- req: explorer, row graph, around, node id -->
 - A relationship is `{id, type, start, end, properties: {}}`: `type` is the foreign
   key's constraint name, `start` the referencing row, `end` the referenced one.
   <!-- req: explorer, row graph, around, relationship -->
@@ -138,7 +139,8 @@ Per driver:
   comes as text and `bytea` as its `\x` hex.
 - Postgres and SQLite bind key values. MySQL writes them as hex literals
   (`_utf8mb4 X'31'`): no server setting such as `NO_BACKSLASH_ESCAPES` reads them
-  differently, and they take the key column's own collation.
+  differently, and they take the key column's own collation. An integer key
+  matches a whole number only, though MySQL's cast would read `2abc` as 2.
 
 `POST /api/db/linked` takes the node ids of one table's rows:
 

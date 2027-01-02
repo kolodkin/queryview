@@ -16,6 +16,18 @@ version, anything else the patch version.
   list. In the Explorer you fill in the endpoint's parameters instead of writing
   a query, and **Copy** gives the request to paste in a dashboard or a script.
   See [explorer.md](./docs/user_guide/explorer.md#rest-endpoints).
+- The agent can open the Explorer on the graph: `open_explorer` and
+  `new_explorer` take `view` (`table`, `graph` or `both`) and `row` (the primary
+  key of the row to draw first, or a Neo4j node id). See
+  [explorer.md](./docs/user_guide/explorer.md#opened-by-an-agent).
+- The Explorer's URL holds the graph's view, **Aggregate view** and the last row
+  drawn, so a reload or a link opens on them. See
+  [session.md](./docs/user_guide/session.md#links-carry-the-connection).
+
+### Changed
+
+- Explorer: picking another table keeps the graph's view you chose, instead of
+  going back to **Table**. See [explorer.md](./docs/user_guide/explorer.md#rows-as-a-graph).
 
 ## [0.3.0] - 2027-01-01
 

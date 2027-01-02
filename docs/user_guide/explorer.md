@@ -57,7 +57,7 @@ You can browse tables and page through their rows without typing SQL.
 The sidebar is 256px wide by default and 200–600px when dragged; Home or a
 double-click on the edge resets it too. A name that still overflows truncates,
 with the full name as a tooltip. The URL (`/explorer?table=<name>`) also holds the
-shown columns, sort and condition, so reloads and links land on the same view
+shown columns, sort, condition and graph, so reloads and links land on the same view
 ([session.md](./session.md#links-carry-the-connection)). A DuckDB folder
 connection adds a **Union by name** checkbox beside the heading
 ([DuckDB folder mode](#duckdb-folder-mode)).
@@ -116,8 +116,19 @@ The browse SELECT always selects `*`, quoted for the connection's driver; where
 each driver's names and estimates come from is in
 [specs/explorer.md](../specs/explorer.md#table-listing-per-driver).
 
+## Opened by an agent
+
 - An [agent](./mcp.md) can send an armed tab to the Explorer, onto a table of the
   session's database. <!-- req: explorer, agent -->
+- It can open a [linked table](#rows-as-a-graph) on **Graph** or **Side by side**, with a
+  row it names already drawn, also one past the first page.
+  <!-- req: explorer, agent, graph -->
+- **Aggregate view** is yours alone: it is off when an agent opens the page.
+  <!-- req: explorer, agent, graph, aggregate view -->
+- It can open a [Neo4j label](#neo4j-labels) the same way, naming a node by its id.
+  <!-- req: explorer, agent, graph, neo4j -->
+
+Ask for it by what you know: *show me Marco's graph*.
 
 ## Neo4j labels
 
@@ -139,6 +150,8 @@ nodes and its foreign keys as relationships, read from the database's catalog:
 
 - A linked table's page opens on **Table**, the usual table, beside **Graph** and **Side
   by side**. <!-- req: explorer, row graph, opens -->
+- Once you or an agent chose a view, picking another table or label keeps it.
+  <!-- req: explorer, row graph, view kept -->
 - Picking a row draws it, the rows it references and the rows that reference it.
   <!-- req: explorer, row graph, pick -->
 - Clicking a drawn node adds that row's linked rows the same way, across tables.

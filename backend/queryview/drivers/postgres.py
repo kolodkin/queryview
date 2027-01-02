@@ -322,7 +322,7 @@ class PostgresDriver:
                     (*found_ends[r["b"]], list(r["k"]), to_json_value(json.loads(r["p"], parse_float=Decimal)))
                     for r in sorted(rows, key=lambda r: r["b"])[:limit]
                 ]
-                return graph_rows(table, values, _rows(picked_stmt.get_attributes(), [list(found[0])])[0], links)
+                return graph_rows(table, key, _rows(picked_stmt.get_attributes(), [list(found[0])])[0], links)
         except Exception as e:  # noqa: BLE001
             return Err(error_message(e))
 
