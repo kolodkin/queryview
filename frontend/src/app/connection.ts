@@ -54,9 +54,19 @@ export function toConnection(data: Record<string, unknown>): Connection {
   }
 }
 
-// Where an opened connection lands: the Explorer, on its last visited table.
-export function explorerUrl(c: { table?: string | null }): string {
-  return c.table ? `/explorer?table=${encodeURIComponent(c.table)}` : '/explorer'
+// The Explorer on `table`: where an opened connection lands (its last visited
+// one), and what an agent opened (MCP open_explorer), on the graph if it says so.
+export function explorerUrl(c: {
+  table?: string | null
+  view?: string | null
+  row?: string | null
+  aggregate?: boolean
+}): string {
+  if (!c.table) return '/explorer'
+  let url = `/explorer?table=${encodeURIComponent(c.table)}`
+  if (c.view) url += `&view=${c.view}`
+  if (c.row) url += `&row=${encodeURIComponent(c.row)}`
+  return c.aggregate ? `${url}&aggregate=true` : url
 }
 
 // Open a saved connection for this session, on `database` when given (a page

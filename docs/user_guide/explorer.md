@@ -57,7 +57,7 @@ You can browse tables and page through their rows without typing SQL.
 The sidebar is 256px wide by default and 200–600px when dragged; Home or a
 double-click on the edge resets it too. A name that still overflows truncates,
 with the full name as a tooltip. The URL (`/explorer?table=<name>`) also holds the
-shown columns, sort and condition, so reloads and links land on the same view
+shown columns, sort, condition and graph, so reloads and links land on the same view
 ([session.md](./session.md#links-carry-the-connection)). A DuckDB folder
 connection adds a **Union by name** checkbox beside the heading
 ([DuckDB folder mode](#duckdb-folder-mode)).
@@ -128,8 +128,7 @@ each driver's names and estimates come from is in
 - Picking another table opens that one as usual.
   <!-- req: explorer, agent, graph, next table -->
 
-Ask for it by what you know: *show me Marco's graph*. The view and the drawing are
-not in the URL: a reload opens the table as usual.
+Ask for it by what you know: *show me Marco's graph*.
 
 ## Neo4j labels
 

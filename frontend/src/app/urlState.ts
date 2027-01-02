@@ -1,9 +1,10 @@
 // What a page's URL carries of the session (docs/user_guide/session.md,
 // "Links carry the connection"): `connection` and `db` on every page but
-// Connect, and the Explorer's `field` / `order` / `where` choices. Pure, so
+// Connect, and the Explorer's `field` / `order` / `where` / `view` / `row` /
+// `aggregate` choices. Pure, so
 // the shell and the Explorer agree on one spelling.
 
-import type { OrderCol } from '../core'
+import type { GraphMode, OrderCol } from '../core'
 import { DRIVERS } from './drivers'
 
 // A `/connect?new=<type>&<field>=…` link's form (docs/user_guide/connect.md,
@@ -48,6 +49,10 @@ export function withConnection(
 export function encodeOrder(order: OrderCol[]): string[] {
   return order.map((o) => `${o.name}:${o.dir.toLowerCase()}`)
 }
+
+// null for no view, or one the page does not have.
+export const decodeView = (raw: string | null): GraphMode | null =>
+  raw === 'table' || raw === 'graph' || raw === 'both' ? raw : null
 
 // Entries with no valid direction are skipped.
 export function decodeOrder(raw: string[]): OrderCol[] {

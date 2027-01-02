@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { decodeOrder, encodeOrder, formFromLink, withConnection } from './urlState'
+import { decodeOrder, decodeView, encodeOrder, formFromLink, withConnection } from './urlState'
 
 describe('formFromLink', () => {
   it('reads the named driver fields, never host or password', () => {
@@ -69,5 +69,18 @@ describe('order encoding', () => {
 
   it('skips entries without a valid direction', () => {
     expect(decodeOrder(['ts', 'ts:up', ':asc'])).toEqual([])
+  })
+})
+
+describe('decodeView', () => {
+  it('reads a view the page has, nothing else', () => {
+    expect(['table', 'graph', 'both', 'rows', '', null].map(decodeView)).toEqual([
+      'table',
+      'graph',
+      'both',
+      null,
+      null,
+      null,
+    ])
   })
 })

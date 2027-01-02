@@ -309,8 +309,10 @@ export function GraphPanel({
   around,
   graph: given,
   opens = 'both',
+  onView,
   first,
   aggregates = false,
+  onAggregate,
   table,
   children,
 }: {
@@ -323,6 +325,9 @@ export function GraphPanel({
   opens?: GraphMode
   first?: string | null
   aggregates?: boolean
+  // Told of the user's changes, for the caller to keep.
+  onView?: (view: GraphMode) => void
+  onAggregate?: (on: boolean) => void
   table?: TableSlot
   children: ReactNode
 }) {
@@ -335,11 +340,21 @@ export function GraphPanel({
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
       <span className="flex items-center gap-2 text-sm">
-        <ViewButtons views={PAGE_VIEWS} view={view} onChange={setView} />
+        <ViewButtons
+          views={PAGE_VIEWS}
+          view={view}
+          onChange={(v) => {
+            setView(v)
+            onView?.(v)
+          }}
+        />
         {around && (
           <Switch
             on={aggregate}
-            onChange={setAggregate}
+            onChange={(on) => {
+              setAggregate(on)
+              onAggregate?.(on)
+            }}
             label="Aggregate view"
             title="On: picking a row or clicking a node adds to the drawing. Off: it replaces the drawing. Grayed out in the Table view."
             testid="qv-aggregate"

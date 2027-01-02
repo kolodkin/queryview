@@ -542,6 +542,8 @@ test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds
 
 // req: explorer, agent, graph
 // req: explorer, agent, graph, next table
+// req: session, link, graph
+// req: session, link, graph, cleared
 test("an agent opens a table on a row's graph", async ({ page, context, seeds, baseURL, shot }) => {
   const db = await seeds.pgDb();
   await dbExec(
@@ -565,6 +567,30 @@ test("an agent opens a table on a row's graph", async ({ page, context, seeds, b
   await expect(details).toContainText("Chef 150");
   await expect(aggregate).toHaveAttribute("aria-checked", "true");
   await shot("explorer: opened by an agent on a row's graph");
+
+  // The URL holds it all, and follows the user: a reload comes back to it.
+  const param = (key: string) => new URL(page.url()).searchParams.get(key);
+  expect([param("view"), param("row"), param("aggregate")]).toEqual(["graph", '["qv_chefs","150"]', "true"]);
+  await page.reload();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await expect(details).toContainText("Chef 150");
+  await expect(aggregate).toHaveAttribute("aria-checked", "true");
+  await aggregate.click();
+  await page.getByTestId("qv-view-both").click();
+  await page.getByTestId("explorer-output").locator("tbody tr", { hasText: /Chef 2$/ }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+  await page.reload();
+  await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+  await expect(details).toContainText("Chef 2");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
+  // Other rows clear the drawing, and the URL's row; the view stays.
+  await page.getByTestId("explorer-next").click();
+  await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
+  expect([param("view"), param("row")]).toEqual(["both", null]);
+  await page.getByTestId("explorer-output").locator("tbody tr", { hasText: "Chef 150" }).click();
+  await expect(graph).toHaveAttribute("data-nodes", "3");
+  await armRemote(page); // the reloads disarmed it
 
   // A second push on the open table starts a new drawing.
   expect(await open({ view: "both", row: 2 })).toMatchObject({ ok: true });

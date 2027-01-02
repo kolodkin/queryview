@@ -75,6 +75,12 @@ anywhere highlighted.
   shown), the sort as `order=<column>:asc|desc`, in order, and the
   [**Where**](./explorer.md#browsing-behavior) condition as `where=<condition>`.
   <!-- req: session, link, explorer -->
+- On a page with a [graph](./explorer.md#rows-as-a-graph) it adds the view you chose,
+  `view=table|graph|both`, `aggregate=true` while **Aggregate view** is on, and the last
+  row or node drawn, `row=<node id>`: a reload or a link opens on them.
+  <!-- req: session, link, graph -->
+- Loading other rows (a page, a sort, a condition, a refresh) clears the drawing, and
+  `row` with it. <!-- req: session, link, graph, cleared -->
 
 ```
 /explorer?table=orders&field=id&field=total&order=total:desc&where=total+%3E+100&connection=sales&db=reporting
@@ -88,7 +94,8 @@ anywhere highlighted.
 - A database that fails to open shows a toast and keeps the connection's own.
   <!-- req: session, link, failed database -->
 
-An unknown column in `order` shows the query error.
+An unknown column in `order` shows the query error. Of a drawing built up with
+**Aggregate view**, only the last pick is in the URL.
 
 - A link's `where` fills the box and waits for **Enter**, the rows unfiltered until
   then. <!-- req: session, link, where -->

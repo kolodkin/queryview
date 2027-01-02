@@ -9,7 +9,6 @@ import {
   expandShared,
   extractGraph,
   type Graph,
-  type GraphMode,
   rowsGraph,
   type Around,
   columnNames,
@@ -45,7 +44,7 @@ import { PARENT, childFolders, folderLabel, isFolderNav, parentFolder } from './
 import { apiFetch, postJson } from './api'
 import { patchSession } from './session'
 import { WHERE_KEY, tabRead, tabWrite } from './tabStorage'
-import { decodeOrder, encodeOrder } from './urlState'
+import { decodeOrder, decodeView, encodeOrder } from './urlState'
 
 // Sidebar entry from /api/db/tables. rows/bytes are engine estimates — null
 // when the engine doesn't track them (views, never-analyzed Postgres tables);
@@ -60,18 +59,6 @@ type TableInfo = {
   view?: boolean
   // A table's primary key columns, when its rows can be graph nodes.
   key?: string[]
-}
-
-// A table the agent opened (MCP open_explorer) and how: `view` null is the
-// page's own, `row` the node id drawn first. `on` is the connection it was sent
-// for, and `n` tells two pushes of the same table apart.
-export type ExplorerPush = {
-  table: string | null
-  view: GraphMode | null
-  row: string | null
-  aggregate: boolean
-  on: string | null
-  n: number
 }
 
 // The "1.2K rows · 3.4MB" subline, or null when the engine knows neither.
@@ -205,14 +192,12 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
 
 function ExplorerView({
   connection,
-  pushed,
-  onPushDone,
+  pushes,
   onSelectDatabase,
 }: {
   connection: Connection | null
-  pushed: ExplorerPush | null
-  // The user moved to another table: the push no longer says how one opens.
-  onPushDone: () => void
+  // How many times an agent opened the Explorer: each opens the graph panel anew.
+  pushes: number
   onSelectDatabase: (database: string) => void
 }) {
   const ready = isReady(connection)
@@ -221,7 +206,6 @@ function ExplorerView({
   const hasWhere = connection?.type !== 'graphql'
   const [searchParams, setSearchParams] = useSearchParams()
   const table = searchParams.get('table') ?? ''
-  const opening = pushed?.table === table && pushed.on === scope ? pushed : null
   // Remember the selection for this connection, so reopening it comes back
   // here. An empty one (a plain /explorer visit) keeps the remembered table.
   useEffect(() => {
@@ -444,7 +428,9 @@ function ExplorerView({
 
   // Every re-run of the open table goes through here, so none loses the condition.
   function browse(cond: string, off: number, ord: OrderCol[], cur: string | null = null) {
-    if (selected) void runQuery(withWhere(selected.query, cond, cypher), limit, off, ord, cur)
+    if (!selected) return
+    setLinkParams('row', []) // new rows clear the drawing
+    void runQuery(withWhere(selected.query, cond, cypher), limit, off, ord, cur)
   }
 
   // Order-by changes re-run immediately — browsing wants instant feedback, and
@@ -466,26 +452,25 @@ function ExplorerView({
     browse(next, 0, orderBy)
   }
 
-  // Columns, sort and condition live in the URL too (docs/user_guide/session.md,
+  // Columns, sort, condition and graph live in the URL too (docs/user_guide/session.md,
   // "Links carry the connection"); all columns shown is no `field` at all, none is
   // one empty `field`.
-  function setLinkParams(key: 'field' | 'order' | 'where', values: string[]) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.delete(key)
-        for (const v of values) next.append(key, v)
-        return next
-      },
-      { replace: true },
-    )
+  function setLinkParams(
+    key: 'field' | 'order' | 'where' | 'view' | 'row' | 'aggregate',
+    values: string[],
+  ) {
+    // The live URL: the router's own can trail a change made just before.
+    const next = new URLSearchParams(window.location.search)
+    if (next.getAll(key).join('\n') === values.join('\n') && next.has(key) === values.length > 0)
+      return
+    next.delete(key)
+    for (const v of values) next.append(key, v)
+    setSearchParams(next, { replace: true })
   }
 
   // The open table stays as it is: its columns, sort and condition too.
   function pickTable(name: string) {
-    if (name === table) return
-    onPushDone()
-    setSearchParams({ table: name })
+    if (name !== table) setSearchParams({ table: name })
   }
 
   function changeVisible(cols: string[]) {
@@ -544,6 +529,16 @@ function ExplorerView({
       e.preventDefault()
       resize(DEFAULT_SIDEBAR_WIDTH)
     }
+  }
+
+  // How the graph panel opens, read live as it mounts.
+  const link = new URLSearchParams(window.location.search)
+  const linkedAround: Around = {
+    ...around,
+    onExplore: (id, add) => {
+      around.onExplore(id, add)
+      setLinkParams('row', [id])
+    },
   }
 
   const { columns, rows, types } = useMemo(
@@ -899,13 +894,15 @@ function ExplorerView({
             {result !== null && (
               <div className="relative flex min-h-0 flex-col">
                 <GraphPanel
-                  key={opening?.n}
+                  key={pushes}
                   rows={result}
-                  around={around}
+                  around={linkedAround}
                   graph={pageGraph}
-                  opens={opening?.view ?? (pageGraph ? 'table' : 'both')}
-                  first={opening?.row}
-                  aggregates={opening?.aggregate}
+                  opens={decodeView(link.get('view')) ?? (pageGraph ? 'table' : 'both')}
+                  onView={(v) => setLinkParams('view', [v])}
+                  first={link.get('row')}
+                  aggregates={link.get('aggregate') === 'true'}
+                  onAggregate={(on) => setLinkParams('aggregate', on ? ['true'] : [])}
                   table={
                     pageGraph
                       ? ({ picked, onPick }) => (
