@@ -390,7 +390,7 @@ function ExplorerView({
     setFields([])
     setVisibleCols([])
     // The URL's columns, sort and condition, read live when a table loads (a
-    // link, a reload); picking a table drops them, as setSearchParams sets it alone.
+    // link, a reload); picking a table drops them, see pickTable.
     const link = new URLSearchParams(window.location.search)
     const linkFields = link.getAll('field')
     const linkOrder = decodeOrder(link.getAll('order'))
@@ -471,9 +471,12 @@ function ExplorerView({
     setSearchParams(next, { replace: true })
   }
 
-  // The open table stays as it is: its columns, sort and condition too.
+  // The open table stays as it is: its columns, sort and condition too. Another
+  // one takes over the chosen view alone.
   function pickTable(name: string) {
-    if (name !== table) setSearchParams({ table: name })
+    if (name === table) return
+    const view = new URLSearchParams(window.location.search).get('view')
+    setSearchParams({ table: name, ...(view && { view }) })
   }
 
   function changeVisible(cols: string[]) {

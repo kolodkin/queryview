@@ -127,8 +127,6 @@ each driver's names and estimates come from is in
   <!-- req: explorer, agent, graph, aggregate view -->
 - It can open a [Neo4j label](#neo4j-labels) the same way, naming a node by its id.
   <!-- req: explorer, agent, graph, neo4j -->
-- Picking another table opens that one as usual.
-  <!-- req: explorer, agent, graph, next table -->
 
 Ask for it by what you know: *show me Marco's graph*.
 
@@ -152,6 +150,8 @@ nodes and its foreign keys as relationships, read from the database's catalog:
 
 - A linked table's page opens on **Table**, the usual table, beside **Graph** and **Side
   by side**. <!-- req: explorer, row graph, opens -->
+- Once you or an agent chose a view, picking another table or label keeps it.
+  <!-- req: explorer, row graph, view kept -->
 - Picking a row draws it, the rows it references and the rows that reference it.
   <!-- req: explorer, row graph, pick -->
 - Clicking a drawn node adds that row's linked rows the same way, across tables.

@@ -19,6 +19,11 @@ version, anything else the patch version.
   drawn, so a reload or a link opens on them. See
   [session.md](./docs/user_guide/session.md#links-carry-the-connection).
 
+### Changed
+
+- Explorer: picking another table keeps the graph's view you chose, instead of
+  going back to **Table**. See [explorer.md](./docs/user_guide/explorer.md#rows-as-a-graph).
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

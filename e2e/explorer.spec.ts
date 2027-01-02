@@ -337,6 +337,7 @@ test("table filter narrows the sidebar", async ({ page, seeds }) => {
 // req: explorer, row graph, table alone
 // req: explorer, row graph, mark
 // req: explorer, row graph, unlinked
+// req: explorer, row graph, view kept
 test("a Postgres table page draws a picked row's linked rows", async ({ page, seeds, shot }) => {
   const db = await seeds.pgDb();
   await dbExec(
@@ -442,6 +443,10 @@ test("a Postgres table page draws a picked row's linked rows", async ({ page, se
   await tableRow(page, "qv_tags").click();
   await expect(output).toContainText("unlinked");
   await expect(view("table")).toHaveCount(0);
+
+  // Past them, the chosen view is still there.
+  await tableRow(page, "qv_books").click();
+  await expect(view("graph")).toHaveAttribute("aria-pressed", "true");
 });
 
 // req: graph, legend, width
@@ -542,7 +547,7 @@ test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds
 
 // req: explorer, agent, graph
 // req: explorer, agent, graph, aggregate view
-// req: explorer, agent, graph, next table
+// req: explorer, row graph, view kept
 // req: session, link, graph
 // req: session, link, graph, cleared
 test("an agent opens a table on a row's graph", async ({ page, context, seeds, baseURL, shot }) => {
@@ -617,11 +622,12 @@ test("an agent opens a table on a row's graph", async ({ page, context, seeds, b
   release();
   await expect(graph).toHaveAttribute("data-nodes", "3");
 
-  // The next table opens as usual, and so does this one when picked again.
+  // The next table keeps the view, with nothing drawn, and so does this one when picked again.
   for (const name of ["qv_dishes", "qv_chefs"]) {
     await tableRow(page, name).click();
     await expect(page.getByTestId("explorer-table-name")).toHaveText(name);
-    await expect(page.getByTestId("qv-view-table")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("qv-graph-empty")).toBeVisible();
     await expect(details).toHaveCount(0);
   }
 
