@@ -188,6 +188,28 @@ the secret goes. GitHub is the common case: its schema is not on the API's host.
 Docs to add when built: REST sections in the connect, explorer, query and scripts guides, and
 `docs/specs/rest.md`.
 
+## Demo movies
+
+Development ends with one movie for each supported kind, recorded with the
+`devpowers:demo-recorder` skill against a live public API that needs no key. The work is not
+done until all four play through.
+
+| Kind | Public API | You enter | The movie shows |
+| --- | --- | --- | --- |
+| OpenAPI 3.0 | Spaceflight News | `https://api.spaceflightnewsapi.net/v4/schema/?format=json` | search articles, pick an `ordering`, **Next**; then one article by `id` |
+| OpenAPI 3.1, YAML | PokeAPI | `https://raw.githubusercontent.com/PokeAPI/pokeapi/master/openapi.yml` | list pokemon, **Next**; then one pokemon by `id` |
+| Swagger 2.0 | Crossref | `https://api.crossref.org/swagger-docs` | search `/journals` with `query`, **Next** |
+| No schema | Open Brewery DB | base `https://api.openbrewerydb.org/v1`, endpoint `/breweries?page=$page&per_page=$limit` | add `by_state` by hand, **Next** |
+
+- Each runs 20-45 seconds: connect, pick an endpoint, fill in a parameter, page. The Spaceflight
+  News one also copies the request into a dashboard.
+- They run the real app on real answers, nothing mocked. They are a check by eye, not a test:
+  CI never depends on a public API.
+- **Documented:** the connect guide gets a "Public APIs to try" table with these four
+  connections, so a reader can repeat each movie.
+- Scenarios and MP4s stay in `/demo/`, which git ignores, as with earlier demos. The movies are
+  handed over for the pull request.
+
 ## Approaches
 
 | Approach | For | Against |
@@ -197,7 +219,8 @@ Docs to add when built: REST sections in the connect, explorer, query and script
 | Separate OpenAPI and plain REST drivers | each form simpler | two drivers that differ only in where the endpoint list comes from |
 
 Decided by the user: endpoints as tables, parameters instead of a query, both kinds of API in
-the first version, and the schema URL alone for OpenAPI. The rest are proposals to confirm
+the first version, the schema URL alone for OpenAPI, and a movie for
+each kind. The rest are proposals to confirm
 here, above all the secret rule, rule 2 under [Rows](#rows), and leaving cursors out.
 
 ## Evidence
