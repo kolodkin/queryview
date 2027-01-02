@@ -57,9 +57,11 @@ async def items(page: int = 1, per_page: int = 20) -> Any:
 
 
 @app.get("/v1/things")
-async def things(request: Request, limit: int = 20, offset: int = 0, search: str = "") -> Any:
+async def things(request: Request, limit: int = 20, offset: int = 0, search: str = "", order: str = "asc") -> Any:
     tags = set(request.query_params.getlist("tag"))
     found = [i for i in ITEMS if search in i["name"] and (not tags or tags & set(i["tags"]))]
+    if order == "desc":
+        found.reverse()
     page = found[offset : offset + min(limit, MAX_THINGS)]
     return {"count": len(found), "next": None, "previous": None, "results": page}
 
@@ -67,6 +69,11 @@ async def things(request: Request, limit: int = 20, offset: int = 0, search: str
 @app.get("/v1/things/{id}")
 async def thing(id: int) -> Any:  # noqa: A002
     return ITEMS[id - 1] if 1 <= id <= len(ITEMS) else JSONResponse({"detail": "no such thing"}, 404)
+
+
+@app.get("/v1/feed")
+async def feed(limit: int = 20, cursor: int = 0) -> Any:
+    return {"data": ITEMS[cursor : cursor + limit], "has_more": cursor + limit < len(ITEMS)}
 
 
 @app.get("/v1/plain")
@@ -86,6 +93,40 @@ async def secure(request: Request) -> Any:
     if request.headers.get("x-api-key") != "k1" and bearer not in TOKENS:
         return JSONResponse({"detail": "unauthorized"}, 401)
     return ITEMS[:3]
+
+
+def _query(name: str, type_: str, **schema: Any) -> dict[str, Any]:
+    return {"name": name, "in": "query", "schema": {"type": type_, **schema}}
+
+
+def _schema(server: str) -> dict[str, Any]:
+    ok = {"200": {"description": "ok", "content": {"application/json": {}}}}
+    size, tags = _query("limit", "integer"), {"type": "string", "enum": ["even", "odd"]}
+    filters = [_query("search", "string"), _query("order", "string", enum=["asc", "desc"])]
+    paths = {
+        "/things": [size, _query("offset", "integer"), *filters, _query("tag", "array", items=tags)],
+        "/things/{id}": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+        "/feed": [_query("limit", "integer", maximum=40), _query("cursor", "integer")],
+        "/secure": [],
+    }
+    gets = {path: {"get": {"parameters": p, "responses": ok}} for path, p in paths.items()}
+    return {"openapi": "3.0.3", "servers": [{"url": server}], "paths": gets}
+
+
+@app.get("/openapi.json")
+async def openapi() -> Any:
+    return _schema("/v1")
+
+
+@app.get("/elsewhere.json")
+async def elsewhere(server: str) -> Any:
+    """A schema whose API is at `server`."""
+    return _schema(server)
+
+
+@app.get("/locked.json")
+async def locked(request: Request) -> Any:
+    return _schema("/v1") if request.headers.get("x-api-key") == "k1" else JSONResponse({}, 401)
 
 
 @app.post("/token")

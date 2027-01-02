@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from queryview.drivers import http_api, rest_mock
+from queryview.drivers import rest as rest_driver
 from queryview.drivers.base import DatabasesResult, Err, FieldsResult, RowsResult, TablesResult, TextResult
 from queryview.drivers.rest import RestConfig, RestDriver, parse_rest_config, rows_from
 
@@ -232,3 +233,105 @@ def test_csv_describe_and_run_sql_read_the_same_rows(rest):
     assert isinstance(fields, FieldsResult) and fields.fields[0] == {"name": "id", "type": "Integer"}
     r = _run(D.run_sql(_cfg(rest), "GET /items?per_page=$limit", None, 7))
     assert isinstance(r, RowsResult) and len(r.rows.data) == 7
+
+
+@pytest.fixture
+def other(rest):
+    """A second mock API, on a host (port) of its own."""
+    with rest_mock.running() as port:
+        yield f"http://127.0.0.1:{port}"
+
+
+@pytest.fixture(autouse=True)
+def _nothing_kept():
+    rest_driver.KEPT.clear()
+    http_api.TOKENS.clear()
+
+
+def _names(config: RestConfig) -> list[str]:
+    r = _run(D.list_tables(config, None))
+    assert isinstance(r, TablesResult), r
+    return [t["name"] for t in r.tables]
+
+
+def _hosts() -> set[str]:
+    return {"http://" + h.host for h in rest_mock.HITS}
+
+
+# req: connect, rest, schema, base url
+# req: explorer, rest, endpoints, schema
+def test_a_schema_url_alone_lists_and_runs_the_endpoints(rest):
+    config = RestConfig(schema_url=rest + "/openapi.json")
+    assert _run(D.test(config)) == {"ok": True, "message": "Connected — 4 endpoints"}
+    assert _names(config) == ["/feed", "/secure", "/things", "/things/{id}"]
+    r = _run(D.run_query(config, "GET /things?limit=$limit&offset=$offset", None, 2, 4, None))
+    assert isinstance(r, RowsResult) and [row[0] for row in r.rows.data] == [5, 6]
+
+
+# req: connect, rest, schema, kept
+def test_the_endpoints_are_kept_for_ten_minutes(rest, monkeypatch):
+    config, now = RestConfig(schema_url=rest + "/openapi.json"), [1000.0]
+    monkeypatch.setattr(rest_driver, "monotonic", lambda: now[0])
+    for expected in (1, 1):
+        _names(config)
+        assert len(rest_mock.HITS) == expected
+    assert isinstance(_run(D.list_databases(config)), DatabasesResult)  # connecting
+    assert len(rest_mock.HITS) == 2
+    now[0] += 601
+    _names(config)
+    assert len(rest_mock.HITS) == 3
+
+
+# req: connect, rest, schema, refused
+@pytest.mark.parametrize(
+    "path, error",
+    [("/v1/html", "this is a web page"), ("/v1/items", "not an OpenAPI schema"), ("/nowhere", "HTTP 404")],
+)
+def test_a_url_that_is_not_a_schema_fails_to_connect(rest, path, error):
+    r = _run(D.list_databases(RestConfig(schema_url=rest + path)))
+    assert isinstance(r, Err) and error in r.message
+
+
+# req: connect, rest, secret, other host
+@pytest.mark.parametrize("oauth", [False, True])
+def test_a_schema_cannot_send_the_secret_to_another_host(rest, other, oauth):
+    signs_in = {"password": "s3cret", **({"token_url": rest + "/token", "client_id": "qv"} if oauth else {})}
+    config = RestConfig(schema_url=f"{rest}/elsewhere.json?server={other}/v1", **signs_in)
+    message = f"The schema points to {other}/v1. Enter it as Base URL to send your secret there."
+    assert _run(D.list_databases(config)) == Err(message)
+    assert _run(D.run_query(config, "GET /secure", None, 10, 0, None)) == Err(message)
+    assert _hosts() == {rest}
+
+
+# req: connect, rest, secret, other host
+def test_without_a_secret_the_schema_may_point_anywhere(rest, other):
+    config = RestConfig(schema_url=f"{rest}/elsewhere.json?server={other}/v1")
+    assert isinstance(_run(D.run_query(config, "GET /things/1", None, 10, 0, None)), RowsResult)
+    assert _hosts() == {rest, other}
+
+
+# req: connect, rest, secret, host
+# req: connect, rest, schema, base url
+def test_a_typed_base_url_gets_the_secret_and_the_schema_s_host_does_not(rest, other):
+    config = RestConfig(rest + "/openapi.json", other + "/v1", header="X-Api-Key", password="k1")
+    assert isinstance(_run(D.run_query(config, "GET /secure", None, 10, 0, None)), RowsResult)
+    assert [("http://" + h.host, h.headers.get("x-api-key")) for h in rest_mock.HITS] == [(rest, None), (other, "k1")]
+
+
+# req: connect, rest, secret, schema
+def test_a_locked_schema_needs_the_base_url_on_its_host(rest):
+    config = RestConfig(rest + "/locked.json", header="X-Api-Key", password="k1")
+    r = _run(D.list_databases(config))
+    assert isinstance(r, Err) and r.message.endswith(
+        "If the schema needs your secret, enter the API's address as Base URL."
+    )
+    assert isinstance(
+        _run(D.list_databases(RestConfig(rest + "/locked.json", rest + "/v1", "", "X-Api-Key", "k1"))), DatabasesResult
+    )
+
+
+def test_same_origin():
+    same = rest_driver.same_origin
+    assert same("https://API.example.internal/a", "https://api.example.internal:443/b")
+    assert not same("https://api.example.internal", "http://api.example.internal")
+    assert not same("https://api.example.internal", "https://api.example.internal.evil.internal")

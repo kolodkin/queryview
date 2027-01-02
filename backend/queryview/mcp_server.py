@@ -66,7 +66,8 @@ async def run_query(
     returning the rows to the agent (a push only fills the browser).
     Use it to explore schema and data before a push. Runs as written
     (SELECT, DESCRIBE, SHOW, EXPLAIN...): page with your own LIMIT/OFFSET.
-    Stops after a minute. On a GraphQL connection the statement is a GraphQL query (mutations are refused). On a Neo4j connection the statement is Cypher
+    Stops after a minute. On a GraphQL connection the statement is a GraphQL query (mutations are refused). On a REST connection it is a request line,
+    `GET /orders?status=open&limit=$limit&offset=$offset` (QueryView fills `$limit`, `$offset`, `$page`). On a Neo4j connection the statement is Cypher
     (page with SKIP/LIMIT); nodes and relationships come back as objects.
 
     Returns {"ok": True, "database", "columns", "types", "rows": [[...]],
@@ -284,7 +285,7 @@ async def _databases_of(session_id: str, c: dict[str, Any]) -> dict[str, Any]:
 
 
 # Always reachable; DuckDB and SQLite read local files, so only via _agent_file.
-_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j", "graphql")
+_AGENT_DRIVERS = ("clickhouse", "postgres", "mysql", "neo4j", "graphql", "rest")
 _FILE_DRIVERS = ("duckdb", "sqlite")
 _FILE_KINDS = (
     f"{', '.join(_AGENT_DRIVERS)} connections, or DuckDB files and folders and SQLite files inside AGENT_FILE_PATHS"
@@ -303,14 +304,16 @@ async def add_connection(name: str, type: str, config: dict[str, Any]) -> dict[s
 
     Args:
         name: A name no saved or session connection uses yet.
-        type: "clickhouse", "postgres", "mysql", "neo4j" or "graphql"; "duckdb" or "sqlite" only for a
+        type: "clickhouse", "postgres", "mysql", "neo4j", "graphql" or "rest"; "duckdb" or "sqlite" only for a
             file, or for "duckdb" a folder, that would be reachable (see list_connections). A
             folder's SQL reads its data, text and Markdown files by full path:
             SELECT content FROM read_text('/data/notes/STATUS.md').
         config: {path} for DuckDB and SQLite, else {host, port, username, password}, plus an optional `database` to
             list and open only that one. For "graphql": {url}, plus `header` and `password`
             (that header's value), or `token_url`, `client_id` and `password` (the client secret)
-            with optional `scope` and `audience`.
+            with optional `scope` and `audience`. For "rest": {schema_url}, the API's OpenAPI
+            document, or {base_url, endpoints}, one path a line as in
+            "/orders?page=$page&per_page=$limit"; the secret fields as for "graphql".
 
     Returns {"ok": True, "name", "type", "databases"} or {"ok": False, "message"}.
     """

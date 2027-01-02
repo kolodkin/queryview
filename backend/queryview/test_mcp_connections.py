@@ -195,6 +195,12 @@ def test_add_connection_adds_a_graphql_endpoint(gql):
     assert rows["ok"] and rows["rows"] == [["1"], ["2"], ["3"]]
 
 
+# req: connect, agent, add, kinds
+def test_add_connection_adds_a_rest_api(rest):
+    out = _run(add_connection("ag-rest", "rest", {"schema_url": rest + "/openapi.json"}))
+    assert out == {"ok": True, "name": "ag-rest", "type": "rest", "databases": []}
+
+
 # req: connect, files, paths, named
 # req: connect, files, paths, own data
 # req: connect, files, paths, folder

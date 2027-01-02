@@ -40,7 +40,7 @@ you [armed](../user_guide/mcp.md#arming-a-session).
     only. <!-- req: connect, agent, use, databases -->
   - A connection that fails in `list_databases` carries its error without failing the
     rest. <!-- req: connect, agent, use, databases failed -->
-  - `add_connection` adds a ClickHouse, Postgres, MySQL, Neo4j or GraphQL connection, or
+  - `add_connection` adds a ClickHouse, Postgres, MySQL, Neo4j, GraphQL or REST connection, or
     a reachable DuckDB or SQLite one, in memory only.
     <!-- req: connect, agent, add, kinds -->
   - `add_connection` takes no session: every session resolves the connection by name, so

@@ -10,7 +10,8 @@ GET /v4/articles/?search=nasa&limit=$limit&offset=$offset
 
 ## Connection
 
-A connection names a **Base URL** and its **Endpoints**, one path a line. The **Header**,
+A connection names a [**Schema URL**](#schema), or a **Base URL** and its **Endpoints**, one
+path a line. The **Header**,
 **Secret** and OAuth fields work as on a [GraphQL connection](./graphql.md#connection), and there is
 no database picker.
 
@@ -18,10 +19,49 @@ no database picker.
   URL** but no endpoint is refused. <!-- req: connect, rest, config, refused -->
 - A REST connection's secret, or the token its OAuth sign-in returns, is sent with each
   request. <!-- req: connect, rest, config, signed in -->
-- Connecting fetches the first endpoint that needs no parameter; when every one does, any
+- Connecting without a schema fetches the first endpoint that needs no parameter; when every one does, any
   HTTP answer from the **Base URL** will do. <!-- req: connect, rest, config, checked -->
 - A typed endpoint is listed under its path without the paging part, and each `{name}` in it
   is a required parameter. <!-- req: explorer, rest, endpoints, typed -->
+
+## Schema
+
+The **Schema URL** is an OpenAPI 3.0 or 3.1, or Swagger 2.0, document, in JSON or YAML.
+
+- Every GET endpoint is listed by path, except one whose success answer is described and not
+  JSON, or that requires a header or cookie parameter.
+  <!-- req: explorer, rest, endpoints, schema -->
+- The API's address is the schema's first server, read against the schema's own URL, which
+  stands in when none is named; a typed **Base URL** wins.
+  <!-- req: connect, rest, schema, base url -->
+- Number parameters named `page`, or `offset`, `skip` or `start`, and `limit`, `per_page`,
+  `page_size`, `size` or `rows`, in any case, become [paging variables](#paging) and are not
+  offered. <!-- req: explorer, rest, endpoints, paging -->
+- An endpoint that pages only by a `cursor`, `after` or `starting_after` parameter is marked
+  so: only its first page is read. <!-- req: explorer, rest, endpoints, cursor -->
+- Each other parameter carries its type, its allowed values, whether it is required, and
+  whether a list is sent repeated or joined by commas.
+  <!-- req: explorer, rest, endpoints, parameters -->
+- A URL that answers with a web page or any other document is refused, saying so, as is a
+  schema with no endpoint to list. <!-- req: connect, rest, schema, refused -->
+- The endpoints are kept in process memory for 10 minutes per connection's settings;
+  connecting reads them afresh. <!-- req: connect, rest, schema, kept -->
+
+Only references inside the document are followed. `drivers/openapi.py` reads the
+document and does no networking.
+
+### Where a secret goes
+
+- A secret or OAuth token goes only to the API's own host, and an OAuth client secret to the
+  **Token URL**. <!-- req: connect, rest, secret, host -->
+- A schema naming an API on another host than its own is refused when the connection signs
+  in, until that address is typed as **Base URL**.
+  <!-- req: connect, rest, secret, other host -->
+- The schema is downloaded with the credentials only when the typed **Base URL** is on the
+  schema's host. <!-- req: connect, rest, secret, schema -->
+
+**Why ask:** the schema is a file someone else can change, and it would otherwise choose where
+the secret goes. The check runs each time the schema is read, not only on connecting.
 
 ## Request line
 

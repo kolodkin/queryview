@@ -5,11 +5,15 @@ the answer (docs/specs/rest.md)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from dataclasses import asdict, dataclass
+from time import monotonic
 from typing import Any, NamedTuple
 from urllib.parse import unquote
+
+import httpx
 
 from .base import (
     DEFAULT_LIST_LIMIT,
@@ -28,6 +32,9 @@ from .base import (
     run_script,
 )
 from .http_api import ApiError, Reply, csv_of, message, request, rows_of, sort_rows, table_of
+from .openapi import PARAMETER, Schema, parse_schema, path_parameter
+
+SCHEMA_KEPT_SECONDS = 600
 
 
 @dataclass(frozen=True)
@@ -94,7 +101,6 @@ class Request(NamedTuple):
 
 
 PAGING = ("$limit", "$offset", "$page")
-_PARAMETER = re.compile(r"\{([A-Za-z_][\w.-]*)\}")
 
 
 def _target(text: str) -> Request:
@@ -117,7 +123,7 @@ def parse_request(text: str) -> Request:
     if method.upper() != "GET":
         raise ApiError("refused: only GET runs here")
     parsed = _target(target.strip())
-    if unfilled := _PARAMETER.search(target):
+    if unfilled := PARAMETER.search(target):
         raise ApiError(f"fill in {unfilled.group()}")
     return parsed
 
@@ -179,10 +185,6 @@ def rows_from(answer: Any) -> QueryRows:
     return table_of([answer] if items is None else items)
 
 
-def _path_parameter(name: str) -> dict[str, Any]:
-    return {"name": name, "in": "path", "type": "string", "required": True, "options": None, "many": None}
-
-
 def typed_tables(endpoints: str) -> list[dict[str, Any]]:
     """The endpoints typed one a line, as tables. Raises on a line that is not a path."""
     tables: dict[str, dict[str, Any]] = {}
@@ -200,7 +202,7 @@ def typed_tables(endpoints: str) -> list[dict[str, Any]]:
             "rows": None,
             "bytes": None,
             "query": f"GET {r.target()}",
-            "params": [_path_parameter(p) for p in dict.fromkeys(_PARAMETER.findall(line))],
+            "params": [path_parameter(p) for p in dict.fromkeys(PARAMETER.findall(line))],
             "paging": "page" if "$page" in used else "offset" if "$offset" in used else None,
             "max_limit": None,
         }
@@ -209,18 +211,64 @@ def typed_tables(endpoints: str) -> list[dict[str, Any]]:
     return [tables[name] for name in sorted(tables)]
 
 
-def _answer(reply: Reply) -> Any:
-    """The JSON of a good answer. Raises with what the API said otherwise."""
+def _check_status(reply: Reply) -> None:
+    """Raises with what the API said unless the answer is a good one."""
     if 300 <= reply.status < 400:
         raise ApiError(f"HTTP {reply.status}: the API moved this to {reply.headers.get('location', 'nowhere')}")
     if not 200 <= reply.status < 300:
         wait = reply.headers.get("retry-after", "")
         again = f" Try again {f'in {wait} seconds' if wait.isdigit() else f'after {wait}'}." if wait else ""
         raise ApiError(f"HTTP {reply.status}: {reply.body[:800].decode('utf-8', 'replace')[:200]}{again}")
+
+
+def _answer(reply: Reply) -> Any:
+    """The JSON of a good answer."""
+    _check_status(reply)
     try:
         return json.loads(reply.body)
     except ValueError:
         raise ApiError("the answer is not JSON") from None
+
+
+def same_origin(a: str, b: str) -> bool:
+    """Whether both URLs are one scheme, host and port: where one's secret may go, so may the other's."""
+    at = [(u.scheme, u.host, u.port or {"http": 80, "https": 443}.get(u.scheme)) for u in (httpx.URL(a), httpx.URL(b))]
+    return at[0] == at[1]
+
+
+# Schemas read, in process memory: the connection's settings -> (schema, the
+# monotonic time it is read again).
+KEPT: dict[RestConfig, tuple[Schema, float]] = {}
+
+
+async def api_of(config: RestConfig, timeout: float, fresh: bool = False) -> Schema:
+    """The API's address and endpoints. Raises rather than let a schema choose
+    where the connection's secret goes."""
+    if not config.schema_url:
+        return Schema(config.base_url, typed_tables(config.endpoints))
+    held = KEPT.get(config)
+    if held and not fresh and held[1] > monotonic():
+        return held[0]
+    signs_in = bool(config.password or config.token_url)
+    auth = config if config.base_url and same_origin(config.base_url, config.schema_url) else None
+    reply = await request(auth, "GET", config.schema_url, timeout, "the schema is too large to read")
+    if reply.status in (401, 403) and signs_in and not config.base_url:
+        raise ApiError(
+            f"HTTP {reply.status} reading the schema. "
+            "If the schema needs your secret, enter the API's address as Base URL."
+        )
+    _check_status(reply)
+    schema = await asyncio.to_thread(parse_schema, reply.body, config.schema_url)
+    if config.base_url:
+        schema = schema._replace(base_url=config.base_url)
+    elif signs_in and not same_origin(schema.base_url, config.schema_url):
+        raise ApiError(f"The schema points to {schema.base_url}. Enter it as Base URL to send your secret there.")
+    if not schema.base_url.startswith(("http://", "https://")):
+        raise ApiError("the schema names no web address for the API: enter it as Base URL")
+    if not schema.tables:
+        raise ApiError("the schema lists no GET endpoint that can be read")
+    KEPT[config] = (schema, monotonic() + SCHEMA_KEPT_SECONDS)
+    return schema
 
 
 class RestDriver:
@@ -241,23 +289,26 @@ class RestDriver:
         return RestConfig(**data)
 
     async def _get(self, config: RestConfig, target: str, timeout: float) -> Reply:
-        url = config.base_url.rstrip("/") + target
+        url = (await api_of(config, timeout)).base_url.rstrip("/") + target
         return await request(config, "GET", url, timeout, "add the API's limit parameter")
 
     async def _check(self, config: RestConfig) -> str:
-        """Ask the API something; what was asked. Raises when it fails."""
+        """What answered: the schema, read afresh, or else an endpoint. Raises when none does."""
         timeout = query_timeout.get()
+        if config.schema_url:
+            n = len((await api_of(config, timeout, fresh=True)).tables)
+            return f"{n} endpoint{'' if n == 1 else 's'}"
         for table in typed_tables(config.endpoints):
             if not table["params"]:
                 r, _ = fill_paging(parse_request(table["query"]), 1, 0)
                 _answer(await self._get(config, r.target(), timeout))
-                return table["name"]
+                return f"{table['name']} answered"
         await self._get(config, "", timeout)
-        return config.base_url
+        return f"{config.base_url} answered"
 
     async def test(self, config: RestConfig) -> dict[str, Any]:
         try:
-            return {"ok": True, "message": f"Connected — {await self._check(config)} answered"}
+            return {"ok": True, "message": f"Connected — {await self._check(config)}"}
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "message": message(e)}
 
@@ -275,7 +326,7 @@ class RestDriver:
         self, config: RestConfig, database: str | None, union: bool = False, limit: int = DEFAULT_LIST_LIMIT
     ) -> TablesResult | Err:
         try:
-            return TablesResult(typed_tables(config.endpoints))
+            return TablesResult((await api_of(config, query_timeout.get())).tables)
         except Exception as e:  # noqa: BLE001
             return Err(message(e))
 
