@@ -357,9 +357,12 @@ def mask_sql(sql: str, dialect: str = "") -> str:
     name and `"…"` takes backslash escapes. `"neo4j"` reads Cypher: `//` starts
     a comment, `--` (a relationship) and `$` (a parameter) are code, and `"…"`
     takes backslash escapes. `"graphql"` reads GraphQL: strings, block strings and
-    `#` comments. An unterminated quote blanks the rest. Mirrored
+    `#` comments. `"rest"` reads request lines: only a line starting with `#` is
+    blanked. An unterminated quote blanks the rest. Mirrored
     by maskSql in the frontend (docs/specs/scripts.md, "One split,
     twice"); split_cases.json checks both."""
+    if dialect == "rest":
+        return _REST_COMMENT.sub(lambda m: " " * len(m.group()), sql)
     if dialect == "graphql":
         return _GRAPHQL_NOT_CODE.sub(lambda m: " " * len(m.group()), sql)
     mysql, cypher = dialect == "mysql", dialect == "neo4j"
@@ -398,6 +401,7 @@ def mask_sql(sql: str, dialect: str = "") -> str:
 
 
 _GRAPHQL_NOT_CODE = re.compile(r'"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*')
+_REST_COMMENT = re.compile(r"(?:\A|(?<=\n))#[^\n\r]*")
 
 
 def split_statements(sql: str, dialect: str = "") -> list[str]:

@@ -29,9 +29,8 @@ from .base import (
     query_timeout,
     run_read_only_script,
     run_script,
-    to_csv,
 )
-from .http_api import ApiError, message, request, rows_of, sort_rows, table_of
+from .http_api import ApiError, csv_of, message, request, rows_of, sort_rows, table_of
 
 _TOO_LARGE = "add the API's limit argument, or declare $limit and $offset"
 
@@ -384,13 +383,7 @@ class GraphqlDriver:
         order_by: list[dict[str, Any]] | None,
     ) -> TextResult | Err:
         r = await self.run_query(config, sql, database, limit, offset, order_by)
-        if isinstance(r, Err):
-            return r
-        cells = [
-            [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in row]
-            for row in r.rows.data
-        ]
-        return TextResult(to_csv([c.name for c in r.rows.meta], cells))
+        return r if isinstance(r, Err) else TextResult(csv_of(r.rows))
 
     async def describe_query(self, config: GraphqlConfig, sql: str, database: str | None) -> FieldsResult | Err:
         # GraphQL names a selection's fields but the rows are found in the answer: ask for one.

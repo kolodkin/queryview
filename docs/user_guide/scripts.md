@@ -169,6 +169,8 @@ JSON shape as every other result ([Results & CSV](./query.md#results--csv)).
   uses. <!-- req: scripts, graphql, document -->
 - A GraphQL `mutation` runs on the Scripts page, and only there.
   <!-- req: scripts, graphql, mutation -->
+- On REST each statement is a `GET` request line; a line starting with `#` is a comment.
+  <!-- req: scripts, rest -->
 
 On MySQL a statement runs in autocommit. Past the 10 minutes, only a `SELECT` is
 ended on the server too ([Query timeout](./queryview.md#query-timeout)).

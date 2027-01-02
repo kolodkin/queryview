@@ -22,6 +22,8 @@ export type Span = { start: number; end: number } // the trimmed statement's [st
 const DOLLAR_TAG = /\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$/y
 // GraphQL's block strings, strings and `#` comments.
 const GRAPHQL_NOT_CODE = /"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*/g
+// A request line has no quotes: only a line starting with `#` is a comment.
+const REST_COMMENT = /(?<=^|\n)#[^\n\r]*/g
 const MYSQL_CODE_COMMENT = /\/\*!\d*/y // `/*!` and its optional version, as in `/*!50000`
 
 // The index just past the string quoted by `text[i]` opening at `i` (a
@@ -44,6 +46,7 @@ function skipQuoted(text: string, i: number): number {
 // backslash escapes. The backend's mask_sql; split_cases.json in the drivers
 // package checks both.
 function maskSql(text: string, dialect: string): string {
+  if (dialect === 'rest') return text.replace(REST_COMMENT, (m) => ' '.repeat(m.length))
   if (dialect === 'graphql') return text.replace(GRAPHQL_NOT_CODE, (m) => ' '.repeat(m.length))
   const mysql = dialect === 'mysql'
   const cypher = dialect === 'neo4j'

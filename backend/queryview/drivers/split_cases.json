@@ -114,5 +114,17 @@
       "# c; d\n{ items(note: \"\"\"e; \\\"\"\" f\"\"\") { id } }",
       "{ shop { name } }"
     ]
+  },
+  {
+    "name": "REST: quotes and dashes hide nothing, a line starting with # does",
+    "dialect": "rest",
+    "script": "# a; b\nGET /items?q=it's--x;\nGET /items?q=\"a#b;GET /c;\n # d; GET /e",
+    "statements": [
+      "# a; b\nGET /items?q=it's--x",
+      "GET /items?q=\"a#b",
+      "GET /c",
+      "# d",
+      "GET /e"
+    ]
   }
 ]

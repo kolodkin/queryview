@@ -20,6 +20,8 @@ k-th result failed.
   <!-- req: scripts, statements, quoted, cypher -->
 - On GraphQL the split skips strings, `"""` block strings and `#` comments.
   <!-- req: scripts, statements, quoted, graphql -->
+- On REST quotes mean nothing, and only a line starting with `#` is skipped.
+  <!-- req: scripts, statements, quoted, rest -->
 - A cursor just past a `;` on the same line is on the statement it ends.
   <!-- req: scripts, run, current, after semicolon -->
 - A cursor on a blank line is on the statement below, or on the last one after the

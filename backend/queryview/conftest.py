@@ -19,7 +19,7 @@ from sqlalchemy.pool import NullPool
 
 from queryview import workspaces
 from queryview.app import create_app
-from queryview.drivers import graphql_mock
+from queryview.drivers import graphql_mock, rest_mock
 
 # The one app the API tests share, as one process serves one.
 app = create_app()
@@ -113,6 +113,19 @@ def gql(_gql_server: str) -> str:
     """Base URL of the live mock GraphQL server, its data reset for this test."""
     graphql_mock.reset()
     return _gql_server
+
+
+@pytest.fixture(scope="module")
+def _rest_server() -> Iterator[str]:
+    with rest_mock.running() as port:
+        yield f"http://127.0.0.1:{port}"
+
+
+@pytest.fixture
+def rest(_rest_server: str) -> str:
+    """Root URL of the live mock REST API (its endpoints are under `/v1`), nothing recorded yet."""
+    rest_mock.reset()
+    return _rest_server
 
 
 def _git_in(repo: Path, *args: str) -> None:

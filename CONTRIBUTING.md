@@ -41,6 +41,7 @@ layers are described in [docs/AGENTS.md](docs/AGENTS.md).
 - [specs/hooks.md](docs/specs/hooks.md) — how a hook's script runs in a sandbox.
 - [specs/neo4j.md](docs/specs/neo4j.md) — how the Neo4j driver turns a graph into rows.
 - [specs/graphql.md](docs/specs/graphql.md) — how the GraphQL driver turns a response into rows and pages it.
+- [specs/rest.md](docs/specs/rest.md) — how the REST driver runs a request line and finds its rows.
 
 ## Prerequisites
 

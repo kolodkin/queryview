@@ -11,7 +11,7 @@ from typing import Any, NamedTuple, Protocol
 
 import httpx
 
-from .base import Column, QueryRows, build_order_by, error_message, resend_once, shared_client, to_json_value
+from .base import Column, QueryRows, build_order_by, error_message, resend_once, shared_client, to_csv, to_json_value
 
 MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 
@@ -177,3 +177,9 @@ def sort_rows(rows: QueryRows, order_by: list[dict[str, Any]] | None) -> QueryRo
 
 # Introspection, kept shallow for APIs that limit query depth: a field's type
 # three wrappers deep (`[Item!]!`), an argument's two.
+
+
+def csv_of(rows: QueryRows) -> str:
+    """CSV text, a nested value as JSON."""
+    cells = [[jsonlib.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in r] for r in rows.data]
+    return to_csv([c.name for c in rows.meta], cells)

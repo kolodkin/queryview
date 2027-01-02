@@ -96,6 +96,28 @@ limit.
 
 How the driver does it is in [specs/graphql.md](../specs/graphql.md).
 
+## REST
+
+On a REST connection the query is a request line: `GET`, the path, and its parameters. The
+[Explorer](./explorer.md#rest-endpoints) writes one for you to copy.
+
+```
+GET /orders?status=open&limit=$limit&offset=$offset
+```
+
+- A request's rows are the list of objects in the answer, a column per field; a single item is
+  one row, and an empty list none. <!-- req: query, rest, rows -->
+- Only `GET` runs, and only on the connection's own API. <!-- req: query, rest, request -->
+- The API pages a request whose parameters are `$limit` with `$offset` or `$page`, filled
+  from the page shown; any other is fetched whole and paged afterwards.
+  <!-- req: query, rest, paging -->
+- A refused, redirected, non-JSON or over 20 MB answer shows as an error saying which.
+  <!-- req: query, rest, error -->
+
+A value's `&`, `=`, `#`, `;`, `%` and `+` must be URL-encoded.
+
+How the driver does it is in [specs/rest.md](../specs/rest.md).
+
 ## Fields, selection & ordering
 
 **Fields** describes the query without scanning data, and fills two searchable

@@ -1,7 +1,7 @@
 # Queries
 
 How a query is paged, sorted and timed. Writing one is in [query.md](../user_guide/query.md), a
-driver's own rules in [neo4j.md](./neo4j.md) and [graphql.md](./graphql.md).
+driver's own rules in [neo4j.md](./neo4j.md), [graphql.md](./graphql.md) and [rest.md](./rest.md).
 
 ## Cursor paging
 

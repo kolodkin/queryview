@@ -11,7 +11,7 @@ import base64
 import threading
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 import uvicorn
@@ -185,8 +185,8 @@ async def revoke() -> JSONResponse:
 
 
 @contextmanager
-def running(port: int = 0) -> Iterator[int]:
-    """The server on a daemon thread for the length of the block; yields its
+def serve(app: FastAPI, port: int = 0) -> Iterator[int]:
+    """`app` on a daemon thread for the length of the block; yields its
     port once it listens. Stopped and joined on exit: a server left running
     spins when a later test replaces `asyncio.sleep`."""
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
@@ -199,6 +199,11 @@ def running(port: int = 0) -> Iterator[int]:
     finally:
         server.should_exit = True
         thread.join()
+
+
+def running(port: int = 0) -> AbstractContextManager[int]:
+    """The mock GraphQL server, see `serve`."""
+    return serve(app, port)
 
 
 if __name__ == "__main__":

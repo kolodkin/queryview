@@ -31,6 +31,7 @@ from queryview.drivers.graphql import GraphqlConfig
 from queryview.drivers.mysql import MySqlConfig
 from queryview.drivers.neo4j import Neo4jConfig
 from queryview.drivers.postgres import PgConfig
+from queryview.drivers.rest import RestConfig
 from queryview.drivers.sqlite import SqliteConfig
 
 
@@ -67,6 +68,11 @@ SAMPLES: dict[str, DriverSample] = {
     "graphql": DriverSample(
         GraphqlConfig("http://h/graphql"),
         {"url": "http://h/graphql"},
+        requires_database=False,
+    ),
+    "rest": DriverSample(
+        RestConfig(base_url="http://h", endpoints="/a"),
+        {"base_url": "http://h", "endpoints": "/a"},
         requires_database=False,
     ),
     "duckdb": DriverSample(

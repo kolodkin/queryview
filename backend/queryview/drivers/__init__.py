@@ -9,6 +9,7 @@ from .graphql import GraphqlDriver
 from .mysql import MySqlDriver
 from .neo4j import Neo4jDriver
 from .postgres import PostgresDriver
+from .rest import RestDriver
 from .sqlite import SqliteDriver
 
 DRIVERS: dict[str, Driver] = {
@@ -19,6 +20,7 @@ DRIVERS: dict[str, Driver] = {
         MySqlDriver(),
         Neo4jDriver(),
         GraphqlDriver(),
+        RestDriver(),
         DuckDBDriver(),
         SqliteDriver(),
     )
