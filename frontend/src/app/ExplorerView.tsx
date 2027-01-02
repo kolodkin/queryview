@@ -9,6 +9,7 @@ import {
   expandShared,
   extractGraph,
   type Graph,
+  type GraphMode,
   rowsGraph,
   type Around,
   columnNames,
@@ -59,6 +60,18 @@ type TableInfo = {
   view?: boolean
   // A table's primary key columns, when its rows can be graph nodes.
   key?: string[]
+}
+
+// A table the agent opened (MCP open_explorer) and how: `view` null is the
+// page's own, `row` the node id drawn first. `on` is the connection it was sent
+// for, and `n` tells two pushes of the same table apart.
+export type ExplorerPush = {
+  table: string | null
+  view: GraphMode | null
+  row: string | null
+  aggregate: boolean
+  on: string | null
+  n: number
 }
 
 // The "1.2K rows · 3.4MB" subline, or null when the engine knows neither.
@@ -192,9 +205,14 @@ function useAround(page: QueryRows | null, sql: boolean): Around {
 
 function ExplorerView({
   connection,
+  pushed,
+  onPushDone,
   onSelectDatabase,
 }: {
   connection: Connection | null
+  pushed: ExplorerPush | null
+  // The user moved to another table: the push no longer says how one opens.
+  onPushDone: () => void
   onSelectDatabase: (database: string) => void
 }) {
   const ready = isReady(connection)
@@ -203,6 +221,7 @@ function ExplorerView({
   const hasWhere = connection?.type !== 'graphql'
   const [searchParams, setSearchParams] = useSearchParams()
   const table = searchParams.get('table') ?? ''
+  const opening = pushed?.table === table && pushed.on === scope ? pushed : null
   // Remember the selection for this connection, so reopening it comes back
   // here. An empty one (a plain /explorer visit) keeps the remembered table.
   useEffect(() => {
@@ -464,7 +483,9 @@ function ExplorerView({
 
   // The open table stays as it is: its columns, sort and condition too.
   function pickTable(name: string) {
-    if (name !== table) setSearchParams({ table: name })
+    if (name === table) return
+    onPushDone()
+    setSearchParams({ table: name })
   }
 
   function changeVisible(cols: string[]) {
@@ -878,10 +899,13 @@ function ExplorerView({
             {result !== null && (
               <div className="relative flex min-h-0 flex-col">
                 <GraphPanel
+                  key={opening?.n}
                   rows={result}
                   around={around}
                   graph={pageGraph}
-                  opens={pageGraph ? 'table' : 'both'}
+                  opens={opening?.view ?? (pageGraph ? 'table' : 'both')}
+                  first={opening?.row}
+                  aggregates={opening?.aggregate}
                   table={
                     pageGraph
                       ? ({ picked, onPick }) => (

@@ -9,6 +9,7 @@ import {
   NEO_PASSWORD,
   NEO_PORT,
   NEO_USER,
+  armRemote,
   executeSql,
   expect,
   holdRoute,
@@ -214,6 +215,20 @@ test("the Explorer draws a picked node's neighbourhood", async ({ neo4jPage: pag
   // Another label clears it.
   await tableRow(page, "QvCompany").click();
   await expect(empty).toBeVisible();
+});
+
+// req: explorer, agent, graph, neo4j
+test("an agent opens a label on a node's graph", async ({ neo4jPage: page, baseURL }) => {
+  const session_id = await armRemote(page);
+  const found = await mcpCall(baseURL!, "run_query", { session_id, query: "MATCH (n:QvPerson {name: 'Ada'}) RETURN elementId(n) AS id" });
+  const [[row]] = found.rows as string[][];
+  const open = (args: object) => mcpCall(baseURL!, "open_explorer", { session_id, ...args });
+  expect(await open({ table: "QvPerson", view: "graph", row })).toMatchObject({ ok: true });
+  await expect(page.getByTestId("qv-view-graph")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("qv-graph")).toHaveAttribute("data-nodes", "3"); // Ada, Ben, Northwind Labs
+  await expect(page.getByTestId("qv-details")).toContainText("Ada");
+  // Ada is no company.
+  expect(await open({ table: "QvCompany", row })).toMatchObject({ ok: false, message: `no node "${row}" in QvCompany` });
 });
 
 // req: graph, neighbourhood, newest

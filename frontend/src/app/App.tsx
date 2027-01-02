@@ -31,7 +31,7 @@ import ConnectView from './ConnectView'
 import DashboardView, { type DashboardPush } from './DashboardView'
 import HooksView from './HooksView'
 import type { HookPush } from './hooks'
-import ExplorerView from './ExplorerView'
+import ExplorerView, { type ExplorerPush } from './ExplorerView'
 import { Toast } from './controls/Toast'
 import { PassphrasePrompt } from './controls/PassphrasePrompt'
 import { CopyName } from './controls/CopyName'
@@ -228,6 +228,8 @@ function Shell() {
   const [dashboardPush, setDashboardPush] = useState<DashboardPush | null>(null)
   const [hookPush, setHookPush] = useState<HookPush | null>(null)
   const [scriptPush, setScriptPush] = useState<ScriptPush | null>(null)
+  const [explorerPush, setExplorerPush] = useState<ExplorerPush | null>(null)
+  const explorerPushes = useRef(0)
   const [toast, setToast] = useState<string | null>(null)
   const [dbOpen, setDbOpen] = useState(false)
   // The open federated dashboard's connections: its pill replaces the
@@ -494,7 +496,9 @@ function Shell() {
       setToast('Agent updated the hook')
       navigate('/hooks')
     })
-    on<{ table: string | null }>('explorer', (payload) => {
+    on<Omit<ExplorerPush, 'on' | 'n'>>('explorer', (payload) => {
+      const on = connectionKey(connectionRef.current)
+      setExplorerPush({ ...payload, on, n: ++explorerPushes.current })
       setToast('Agent opened the Explorer')
       navigate(explorerUrl(payload))
     })
@@ -766,6 +770,8 @@ function Shell() {
             element={
               <ExplorerView
                 connection={connection}
+                pushed={explorerPush}
+                onPushDone={() => setExplorerPush(null)}
                 onSelectDatabase={(db) => void switchDatabase(db)}
               />
             }

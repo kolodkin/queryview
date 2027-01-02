@@ -29,7 +29,8 @@ claude mcp add --scope user --transport http queryview http://localhost:8312/mcp
 [Arm](#arming-a-session) your session and hand the agent its id: what the agent
 pushes then shows in your tab. A [script](./scripts.md) it sends can run there, a
 [dashboard](./dashboard_authoring.md) or a [hook](./hooks.md) shows as a draft, and
-the [Explorer](./explorer.md) opens on a table. While you type, its pushes are
+the [Explorer](./explorer.md#opened-by-an-agent) opens on a table, or on the graph of
+one of its rows. While you type, its pushes are
 [refused](./query.md#co-edit--edit-lock).
 
 ## Let the agent open its own tabs

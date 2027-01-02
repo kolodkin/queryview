@@ -2,7 +2,7 @@
 // stale runs, refresh, views, the sidebar and loaders (same seeds as
 // drivers.spec.ts).
 import type { Route } from "@playwright/test";
-import { CASES, CH, DUCK, chDb, chExec, connect, dbExec, expect, holdRoute, tableRow, test } from "./fixtures";
+import { CASES, CH, DUCK, armRemote, chDb, chExec, connect, dbExec, expect, holdRoute, mcpCall, tableRow, test } from "./fixtures";
 
 const PG = CASES.find((c) => c.id === "postgres")!;
 const MY = CASES.find((c) => c.id === "mysql")!;
@@ -538,6 +538,57 @@ test("a MySQL table page draws a picked row's linked rows", async ({ page, seeds
   await tableRow(page, "qv_tags").click();
   await expect(output).toContainText("unlinked");
   await expect(view("table")).toHaveCount(0);
+});
+
+// req: explorer, agent, graph
+// req: explorer, agent, graph, next table
+test("an agent opens a table on a row's graph", async ({ page, context, seeds, baseURL, shot }) => {
+  const db = await seeds.pgDb();
+  await dbExec(
+    "postgres",
+    db,
+    "DROP TABLE IF EXISTS qv_dishes, qv_chefs",
+    "CREATE TABLE qv_chefs (id int PRIMARY KEY, name text)",
+    "CREATE TABLE qv_dishes (id int PRIMARY KEY, title text, chef_id int REFERENCES qv_chefs(id))",
+    "INSERT INTO qv_chefs SELECT i, 'Chef ' || i FROM generate_series(1, 150) i",
+    "INSERT INTO qv_dishes VALUES (1, 'Soup', 150), (2, 'Pie', 150), (3, 'Stew', 2)",
+  );
+  await connect(page, PG, db);
+  const session_id = await armRemote(page);
+  const open = (args: object) => mcpCall(baseURL!, "open_explorer", { session_id, table: "qv_chefs", ...args });
+  const [graph, details, aggregate] = [page.getByTestId("qv-graph"), page.getByTestId("qv-details"), page.getByTestId("qv-aggregate")];
+
+  // Chef 150 is past the first page of 100 rows.
+  expect(await open({ view: "graph", row: 150, aggregate: true })).toMatchObject({ ok: true });
+  await expect(page.getByTestId("qv-view-graph")).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toHaveAttribute("data-nodes", "3"); // the chef and two dishes
+  await expect(details).toContainText("Chef 150");
+  await expect(aggregate).toHaveAttribute("aria-checked", "true");
+  await shot("explorer: opened by an agent on a row's graph");
+
+  // A second push on the open table starts a new drawing.
+  expect(await open({ view: "both", row: 2 })).toMatchObject({ ok: true });
+  await expect(page.getByTestId("qv-view-both")).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toHaveAttribute("data-nodes", "2");
+  await expect(details).toContainText("Chef 2");
+  await expect(aggregate).toHaveAttribute("aria-checked", "false");
+
+  // The next table opens as usual, and so does this one when picked again.
+  for (const name of ["qv_dishes", "qv_chefs"]) {
+    await tableRow(page, name).click();
+    await expect(page.getByTestId("explorer-table-name")).toHaveText(name);
+    await expect(page.getByTestId("qv-view-table")).toHaveAttribute("aria-pressed", "true");
+    await expect(details).toHaveCount(0);
+  }
+
+  // So does a tab of the agent's own, where the push waits for the page.
+  const { connection } = await mcpCall(baseURL!, "session_info", { session_id });
+  const made = await mcpCall(baseURL!, "new_explorer", { session_name: "chef", connection, database: db, table: "qv_chefs", view: "graph", row: 150 });
+  expect(made).toMatchObject({ ok: true });
+  const tab = await context.newPage();
+  await tab.goto(made.url as string);
+  await expect(tab.getByTestId("qv-graph")).toHaveAttribute("data-nodes", "3");
+  await expect(tab.getByTestId("qv-details")).toContainText("Chef 150");
 });
 
 // req: explorer, row graph, opens

@@ -8,7 +8,7 @@ import asyncio
 import os
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 
@@ -25,6 +25,7 @@ from .connect import (
     _unlocked_session,
     add_session_connection,
     agent_connections_for,
+    around,
     execute_script_at,
     get_session,
     list_databases_of,
@@ -36,13 +37,15 @@ from .connect import (
     run_sql_at,
 )
 from .dashboard_entries import Entry
-from .dashboard_params import parse_params
+from .dashboard_params import Param, parse_params, substitute
 from .dashboards import DASHBOARD_FILES, _dashboard_event, dashboard_exists, dashboard_from_files
 from .drivers import DRIVERS
 from .drivers.base import RUN_SQL_TIMEOUT_SECONDS, DriverConfig, agent_file_paths, in_agent_paths, is_inside
+from .drivers.rowgraph import node_id
 from .errors import StatusError
 from .itemfiles import ItemError
 from .mcp_skills import SkillsExtension
+from .render import with_where
 from .validation import MAX_LIMIT, dashboard_params_error
 
 mcp = MCPServer(
@@ -460,20 +463,68 @@ async def _named_refusal(session_id: str, queries: Mapping[str, Entry], params: 
     return None
 
 
+View = Literal["table", "graph", "both"]
+Row = str | int | list[str | int]
+
+
+async def _row_node(session_id: str, s: _SessionState, table: dict[str, Any], row: Row) -> tuple[str | None, str]:
+    """The graph node id of `row` in `table`, as the page builds it, or (None, why not)."""
+    name, key = table["name"], table.get("key")
+    values = [str(v) for v in (row if isinstance(row, list) else [row])]
+    shown = ", ".join(values)
+    if key is None:  # a Neo4j label: `row` is the node's own id
+        if len(values) != 1:
+            return None, "`row` is one node id on a Neo4j label"
+        driver = DRIVERS[s.type]
+        is_row = substitute(
+            "elementId(n) = {id}", [Param("id", "text")], {"id": values[0]}, dashboard_queries.dialect_of(driver)
+        )
+        r = await run_sql_at(driver, s.config, s.database, with_where(table["query"], is_row, s.type), 1)
+        if r["ok"] and not r["data"]:
+            return None, f'no node "{shown}" in {name}'
+        return (values[0], "") if r["ok"] else (None, r["message"])
+    if len(values) != len(key):
+        return None, f"`row` needs a value for each primary key column of {name}: {', '.join(key)}"
+    r = await around(session_id, node_id(name, values), 1)
+    if not r["ok"]:
+        return None, f'no row "{shown}" in {name}' if r["message"] == "row not found" else r["message"]
+    # The key as the database holds it, not as typed ("02", another case): the page's ids are made of it.
+    found = r["data"][0][0]["properties"]
+    return node_id(name, [str(found[c]) for c in key]), ""
+
+
 @mcp.tool()
-async def open_explorer(session_id: str, table: str | None = None) -> dict[str, Any]:
+async def open_explorer(
+    session_id: str,
+    table: str | None = None,
+    view: View | None = None,
+    row: Row | None = None,
+    aggregate: bool = False,
+) -> dict[str, Any]:
     """Open the browser's Explorer page (the table navigator) on the session's
     database; with `table`, browse that table's rows (SELECT * with field and
-    order-by pickers). Use push_script instead for custom SQL.
+    order-by pickers), or draw a row and the rows its foreign keys link as a
+    graph. Use push_script instead for custom SQL.
 
     Returns {"ok", "message", "database"}; not ok when the session can't query
-    (not connected, no database, locked), the table isn't in the database, or
-    the push fails (unknown session, "blocked, user editing").
+    (not connected, no database, locked), the table isn't in the database or has
+    no graph view, the row doesn't exist, or the push fails (unknown session,
+    "blocked, user editing").
 
     Args:
         session_id: The session id shown in the QueryView popover, or a new_* tool's.
         table: Optional table name as session_info's "tables" lists it.
+        view: "table", "graph" or "both" (side by side). Default: "table"; on a
+            Neo4j label "both". A graph needs a Neo4j label, or a table with a
+            "key" in session_info's "tables": a primary key, and a foreign key
+            to or from it.
+        row: The row to draw first: its primary key value, a list of them in
+            "key" order for a composite key, or a Neo4j node's id.
+        aggregate: True turns Aggregate view on: each row or node the user
+            picks adds to the drawing instead of replacing it.
     """
+    graph = view in ("graph", "both") or row is not None or aggregate
+    node = None
     s, err = await _agent_session(session_id)
     if s is None:
         return _failed(err["message"])  # type: ignore[index]
@@ -484,7 +535,19 @@ async def open_explorer(session_id: str, table: str | None = None) -> dict[str, 
         # A truncated list can't prove absence; the Explorer drops an unknown table itself.
         if not listed.get("truncated") and not any(t["name"] == table for t in listed["tables"]):
             return {"ok": False, "message": f'no table "{table}" in {s.database}', "database": s.database}
-    ok, message = await push(session_id, {"type": "explorer", "table": table})
+        if graph:
+            entry = next((t for t in listed["tables"] if t["name"] == table), {})
+            if not entry or not (entry.get("key") or s.type == "neo4j"):
+                why = f'"{table}" has no graph view: it needs a primary key, and a foreign key to or from it'
+                return {"ok": False, "message": why, "database": s.database}
+            if row is not None:
+                node, why = await _row_node(session_id, s, entry, row)
+                if node is None:
+                    return {"ok": False, "message": why, "database": s.database}
+    elif graph:
+        return {"ok": False, "message": "`view`, `row` and `aggregate` need a `table`", "database": s.database}
+    event = {"type": "explorer", "table": table, "view": view, "row": node, "aggregate": aggregate}
+    ok, message = await push(session_id, event)
     return _with_url(session_id, {"ok": ok, "message": message, "database": s.database})
 
 
@@ -1009,14 +1072,24 @@ async def new_explorer(
     connection: str,
     database: str | None = None,
     table: str | None = None,
+    view: View | None = None,
+    row: Row | None = None,
+    aggregate: bool = False,
     ctx: Context | None = None,
 ) -> dict[str, Any]:
     """open_explorer in a new tab of your own on `connection` / `database`, in
-    one call. Reply as open_explorer's, plus "session_id" and "url"; a refusal
+    one call. Arguments and reply as open_explorer's, plus "session_id" and "url"; a refusal
     creates no tab.
     Open its `url` in the user's browser (`open` on macOS, `xdg-open` on Linux) or give them the link.
     """
-    return await _in_new_tab(session_name, connection, database, ctx, _failed, lambda sid: open_explorer(sid, table))
+    return await _in_new_tab(
+        session_name,
+        connection,
+        database,
+        ctx,
+        _failed,
+        lambda sid: open_explorer(sid, table, view, row, aggregate),
+    )
 
 
 # The link of each tab this process opened, so every reply about it can carry

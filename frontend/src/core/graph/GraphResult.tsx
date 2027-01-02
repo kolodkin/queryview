@@ -3,7 +3,7 @@
 // Explorer and the Scripts page all show a graph result this way. See
 // docs/user_guide/graph.md, "Graph results".
 
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { renderDefaultCell } from '../cells/defaultCell'
 import { ResultsTable } from '../results/ResultsTable'
@@ -13,7 +13,7 @@ import { GraphDetails, GraphView, Switch } from './GraphView'
 import { extractGraph, type ElementTable, type Graph } from './graphData'
 import { chips, chipTables, GRAPH_CAP, openingChip, travel, travelNote, type Chip } from './travel'
 
-type GraphMode = 'graph' | 'table' | 'both'
+export type GraphMode = 'graph' | 'table' | 'both'
 
 const sameElements = (a: Graph, b: Graph) =>
   a.labels === b.labels &&
@@ -147,6 +147,7 @@ export function GraphResult({
   dimmed,
   around,
   aggregate = false,
+  first = null,
   table,
 }: {
   graph: Graph
@@ -155,9 +156,15 @@ export function GraphResult({
   around?: Around
   // A picked row or clicked node adds to the drawing instead of replacing it.
   aggregate?: boolean
+  // The node picked and drawn on opening; it may be one the page lacks.
+  first?: string | null
   table?: TableSlot
 }) {
-  const [picked, setPicked] = useState<Picked | null>(null)
+  const [picked, setPicked] = useState<Picked | null>(first ? { graph, id: first } : null)
+  useEffect(() => {
+    if (first) around?.onExplore(first, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [chosen, setChosen] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Expanded | null>(null)
   // Held here, not in GraphView, which a change of view mounts anew.
@@ -302,6 +309,8 @@ export function GraphPanel({
   around,
   graph: given,
   opens = 'both',
+  first,
+  aggregates = false,
   table,
   children,
 }: {
@@ -310,7 +319,10 @@ export function GraphPanel({
   around?: Around
   // The page's graph when its rows are not graph values (a SQL table's rows).
   graph?: Graph | null
+  // How it opens; each is read once, so a new opening takes a new `key`.
   opens?: GraphMode
+  first?: string | null
+  aggregates?: boolean
   table?: TableSlot
   children: ReactNode
 }) {
@@ -318,7 +330,7 @@ export function GraphPanel({
   const found = useMemo(() => extractGraph(rows), [rows])
   const graph = given ?? found
   const [view, setView] = useState<GraphMode>(opens)
-  const [aggregate, setAggregate] = useState(false)
+  const [aggregate, setAggregate] = useState(aggregates)
   if (!graph) return children
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
@@ -341,6 +353,7 @@ export function GraphPanel({
         dimmed={dimmed}
         around={around}
         aggregate={aggregate}
+        first={first}
         table={table}
       />
     </div>

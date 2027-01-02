@@ -116,8 +116,20 @@ The browse SELECT always selects `*`, quoted for the connection's driver; where
 each driver's names and estimates come from is in
 [specs/explorer.md](../specs/explorer.md#table-listing-per-driver).
 
+## Opened by an agent
+
 - An [agent](./mcp.md) can send an armed tab to the Explorer, onto a table of the
   session's database. <!-- req: explorer, agent -->
+- It can open a [linked table](#rows-as-a-graph) on **Graph** or **Side by side**, with a
+  row it names already drawn, also one past the first page, and **Aggregate view** on.
+  <!-- req: explorer, agent, graph -->
+- It can open a [Neo4j label](#neo4j-labels) the same way, naming a node by its id.
+  <!-- req: explorer, agent, graph, neo4j -->
+- Picking another table opens that one as usual.
+  <!-- req: explorer, agent, graph, next table -->
+
+Ask for it by what you know: *show me Marco's graph*. The view and the drawing are
+not in the URL: a reload opens the table as usual.
 
 ## Neo4j labels
 

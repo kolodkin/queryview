@@ -9,6 +9,13 @@ version, anything else the patch version.
 
 ## [Unreleased]
 
+### Added
+
+- The agent can open the Explorer on the graph: `open_explorer` and
+  `new_explorer` take `view` (`table`, `graph` or `both`), `row` (the primary key
+  of the row to draw first, or a Neo4j node id) and `aggregate`. See
+  [explorer.md](./docs/user_guide/explorer.md#opened-by-an-agent).
+
 ## [0.3.0] - 2027-01-01
 
 ### Added
