@@ -23,7 +23,7 @@ const DOLLAR_TAG = /\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$/y
 // GraphQL's block strings, strings and `#` comments.
 const GRAPHQL_NOT_CODE = /"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*/g
 // A request line has no quotes: only a line starting with `#` is a comment.
-const REST_COMMENT = /(?<=^|\n)#[^\n\r]*/g
+const REST_COMMENT = /(?<=^|\n)[ \t]*#[^\n\r]*/g
 const MYSQL_CODE_COMMENT = /\/\*!\d*/y // `/*!` and its optional version, as in `/*!50000`
 
 // The index just past the string quoted by `text[i]` opening at `i` (a

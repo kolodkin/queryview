@@ -240,6 +240,9 @@ function ExplorerView({
   const [tableFilter, setTableFilter] = useState('')
   const [fields, setFields] = useState<Field[]>([])
   const [visibleCols, setVisibleCols] = useState<string[]>([])
+  // A REST endpoint's columns are those its pages have shown so far, since a
+  // describe request could count against the API's quota; null for a table.
+  const seenFields = useRef<Field[] | null>(null)
   const [orderBy, setOrderBy] = useState<OrderCol[]>([])
   // The condition the rows run with, and a link's that waits for Enter.
   const [where, setWhere] = useState('')
@@ -388,10 +391,15 @@ function ExplorerView({
         if (ticket !== runSeq.current) return
         if (data.ok) {
           setResult({ meta: data.meta ?? [], data: data.data ?? [] })
-          if (rest) {
-            // No describe request: an API may count requests.
-            setFields(data.meta ?? [])
-            setVisibleCols(linkedColumns(data.meta ?? []))
+          const seen = seenFields.current
+          if (seen) {
+            const added = ((data.meta ?? []) as Field[]).filter(
+              (f) => !seen.some((s) => s.name === f.name),
+            )
+            seenFields.current = [...seen, ...added]
+            setFields(seenFields.current)
+            const names = added.map((f) => f.name)
+            setVisibleCols((cols) => (seen.length ? [...cols, ...names] : linkedColumns(added)))
           }
           setOffset(off)
           setCursorPaged(data.cursor_paged === true)
@@ -408,7 +416,7 @@ function ExplorerView({
         if (ticket === runSeq.current) setBusy(false)
       }
     },
-    [rest],
+    [],
   )
 
   // A confirmed selection (also after a database switch reloads the list):
@@ -422,6 +430,7 @@ function ExplorerView({
     setError(null)
     setFields([])
     setVisibleCols([])
+    seenFields.current = selected.params ? [] : null
     // The URL's columns, sort and condition, read live when a table loads (a
     // link, a reload); picking a table drops them, see pickTable.
     const link = new URLSearchParams(window.location.search)

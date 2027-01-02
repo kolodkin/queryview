@@ -73,7 +73,7 @@ def test_an_unfilled_parameter_is_named(rest, text):
 
 # req: query, rest, request, as written
 def test_the_request_reaches_the_api_as_written(rest):
-    (row,) = _rows(rest, "# a comment\n\nGET /echo?q=a%26b%2Fc%3Bd%23%C3%A9&$top=10&l=%24limit&t=a$limit")
+    (row,) = _rows(rest, "# a comment\n\n  # another\nGET /echo?q=a%26b%2Fc%3Bd%23%C3%A9&$top=10&l=%24limit&t=a$limit")
     assert (row["q"], row["$top"], row["l"], row["t"]) == ("a&b/c;d#é", "10", "$limit", "a$limit")
     (row,) = _rows(rest, "GET /echo/x%2Fy?q=a#b")
     assert (row["path"], row["q"]) == ("/v1/echo/x%2Fy", "a#b")
@@ -235,6 +235,21 @@ def test_a_script_fills_the_limit_with_the_row_cap(rest):
     assert r.rows and len(r.rows.data) == 100 and r.truncated
     (r,) = _run(D.execute_script(_cfg(rest), "GET /things?limit=$limit", None))
     assert r.rows and len(r.rows.data) == 50 and not r.truncated
+
+
+# req: scripts, rest, short page
+@pytest.mark.parametrize(
+    "request_line, rows, truncated",
+    [
+        ("GET /things?limit=$limit&offset=$offset", 50, True),  # its own cap
+        ("GET /items?page=$page", 20, True),  # its own page size
+        ("GET /things?limit=$limit&offset=$offset&search=item-24", 10, False),
+        ("GET /things?limit=$limit&offset=$offset&search=none", 0, False),
+    ],
+)
+def test_a_script_asks_whether_a_short_page_is_all(rest, request_line, rows, truncated):
+    (r,) = _run(D.execute_script(_cfg(rest), request_line, None))
+    assert r.rows and len(r.rows.data) == rows and r.truncated == truncated
 
 
 def test_csv_describe_and_run_sql_read_the_same_rows(rest):

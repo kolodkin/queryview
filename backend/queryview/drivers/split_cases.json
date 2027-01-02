@@ -118,13 +118,12 @@
   {
     "name": "REST: quotes and dashes hide nothing, a line starting with # does",
     "dialect": "rest",
-    "script": "# a; b\nGET /items?q=it's--x;\nGET /items?q=\"a#b;GET /c;\n # d; GET /e",
+    "script": "# a; b\nGET /items?q=it's--x;\nGET /items?q=\"a#b;GET /c;\n # d; GET /e\nGET /f",
     "statements": [
       "# a; b\nGET /items?q=it's--x",
       "GET /items?q=\"a#b",
       "GET /c",
-      "# d",
-      "GET /e"
+      "# d; GET /e\nGET /f"
     ]
   }
 ]

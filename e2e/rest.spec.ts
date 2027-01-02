@@ -3,11 +3,13 @@
 import type { Page } from "@playwright/test";
 
 import {
+  api,
   connectRest,
   executeSql,
   expect,
   openConnect,
   openNewQuery,
+  sessionId,
   startNewConnection,
   tableRow,
   test,
@@ -108,6 +110,47 @@ test("Next skips no row when the API caps its page", async ({ page, seeds }) => 
     await expect(rowsOf(page).first()).toContainText(first);
   }
   await expect(page.getByTestId("explorer-prev")).toBeDisabled();
+});
+
+// req: explorer, rest, columns
+test("a hidden column stays hidden and a new one shows", async ({ page, seeds }) => {
+  await connectRest(page, await seeds.rest());
+  // The second page's rows carry a field the first page's do not.
+  await page.route("**/api/db/query", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (route.request().postDataJSON().offset > 0 && body.ok) {
+      body.meta.push({ name: "extra", type: "String" });
+      for (const row of body.data) row.push("new");
+    }
+    await route.fulfill({ response: res, json: body });
+  });
+  await tableRow(page, "/things").click();
+  await page.getByTestId("fields-menu").click();
+  await page.locator('[data-testid="field-toggle"][data-col="name"]').click();
+  await page.keyboard.press("Escape");
+  const head = page.getByTestId("explorer-output").locator("thead");
+  await expect(head).not.toContainText("name");
+  await page.getByTestId("explorer-next").click();
+  await expect(head).toContainText("extra");
+  await expect(head).not.toContainText("name");
+});
+
+// req: explorer, rest, switch
+test("switching to a database sends it no REST request", async ({ page, seeds, baseURL }) => {
+  const [url, seed] = [await seeds.rest(), await seeds.duckdb()];
+  await connectRest(page, url);
+  await tableRow(page, "/things").click();
+  await expect(rowsOf(page).first()).toContainText("item-001");
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/db/query")) sent.push(r.postData() ?? "");
+  });
+  const headers = { "X-QV-Session": await sessionId(page) };
+  const json = { type: "duckdb", path: seed, name: "after-rest", session: true };
+  await api(`${baseURL}/api/db/connect`, { json, headers });
+  await expect(tableRow(page, "items")).toBeVisible(); // on the next heartbeat
+  expect(sent).toEqual([]);
 });
 
 // req: explorer, rest, cursor

@@ -220,6 +220,10 @@ fetched is in [specs/explorer.md](../specs/explorer.md#rows-as-a-graph).
   skips no row when the API sends fewer than **Limit**. <!-- req: explorer, rest, paging -->
 - An endpoint that pages by cursor shows its first page, with a note and **Next** off.
   <!-- req: explorer, rest, cursor -->
+- A column you hide stays hidden on the next pages, and a column first seen there shows.
+  <!-- req: explorer, rest, columns -->
+- Switching to another connection never sends it the open endpoint's request.
+  <!-- req: explorer, rest, switch -->
 - **Copy** copies the request, to paste in a dashboard or a script.
   <!-- req: explorer, rest, copy -->
 - The address keeps the parameters that ran, so a reload or a link returns to them.

@@ -37,8 +37,8 @@ The **Schema URL** is an OpenAPI 3.0 or 3.1, or Swagger 2.0, document, in JSON o
 - Number parameters named `page`, or `offset`, `skip` or `start`, and `limit`, `per_page`,
   `page_size`, `size` or `rows`, in any case, become [paging variables](#paging) and are not
   offered. <!-- req: explorer, rest, endpoints, paging -->
-- An endpoint that pages only by a `cursor`, `after` or `starting_after` parameter is marked
-  so: only its first page is read. <!-- req: explorer, rest, endpoints, cursor -->
+- An endpoint that pages only by a `cursor`, `after` or `starting_after` parameter, not one
+  that takes a date, is marked so: only its first page is read. <!-- req: explorer, rest, endpoints, cursor -->
 - Each other parameter carries its type, its allowed values, whether it is required, and
   whether a list is sent repeated or joined by commas.
   <!-- req: explorer, rest, endpoints, parameters -->
@@ -131,8 +131,11 @@ Sorting a dashboard's query is as on [GraphQL](./graphql.md#order-by): the rows 
 - Only `GET` runs in a script too, on any connection. <!-- req: scripts, rest, get only -->
 - In a script `$limit` is filled with 100, the script row cap, and a full page is marked
   truncated. <!-- req: scripts, rest, limit -->
+- After a shorter page of a request with `$page` or `$offset`, one more request asks whether
+  rows follow, and the statement is marked truncated when they do: an API may cap its pages.
+  <!-- req: scripts, rest, short page -->
 
-An API that caps its page below 100 without saying so gives no such mark.
+A request with neither variable gives no such mark.
 
 ## Related docs
 

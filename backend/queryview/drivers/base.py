@@ -401,7 +401,7 @@ def mask_sql(sql: str, dialect: str = "") -> str:
 
 
 _GRAPHQL_NOT_CODE = re.compile(r'"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*')
-_REST_COMMENT = re.compile(r"(?:\A|(?<=\n))#[^\n\r]*")
+_REST_COMMENT = re.compile(r"(?:\A|(?<=\n))[ \t]*#[^\n\r]*")
 
 
 def split_statements(sql: str, dialect: str = "") -> list[str]:

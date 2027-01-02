@@ -116,7 +116,7 @@ def _target(text: str) -> Request:
 
 def parse_request(text: str) -> Request:
     """The one request of `text`; `#` lines and blank ones are skipped."""
-    lines = [s.strip() for s in text.splitlines() if s.strip() and not s.startswith("#")]
+    lines = [s.strip() for s in text.splitlines() if s.strip() and not s.strip().startswith("#")]
     if len(lines) != 1:
         raise ApiError("one request at a time, as in GET /items")
     method, _, target = lines[0].partition(" ")
@@ -432,6 +432,17 @@ class RestDriver:
             return r
         return FieldsResult([{"name": c.name, "type": c.type} for c in r.rows.meta])
 
+    async def _more(self, config: RestConfig, stmt: str, got: int) -> bool:
+        """Whether rows follow a first page shorter than asked for: an API may
+        cap its pages without saying so. One that pages by neither `$page` nor
+        `$offset` cannot be asked; an error is how some answer past the end."""
+        _, mode = fill_paging(parse_request(stmt), SCRIPT_ROW_CAP, 0)
+        if mode == "client":
+            return False
+        start = got if mode == "offset" else SCRIPT_ROW_CAP
+        r = await self.run_query(config, stmt, None, SCRIPT_ROW_CAP, start, None)
+        return not isinstance(r, Err) and bool(r.rows.data)
+
     async def execute_script(self, config: RestConfig, sql: str, database: str | None) -> list[StatementResult]:
         # Every request reads, so a read-only connection's path serves them all.
         async def run_one(stmt: str) -> StatementResult:
@@ -440,7 +451,10 @@ class RestDriver:
             r = await self.run_sql(config, stmt, database, SCRIPT_ROW_CAP + (not sized))
             if isinstance(r, Err):
                 return StatementResult(stmt, False, message=r.message)
-            full = sized and len(r.rows.data) >= SCRIPT_ROW_CAP
-            return StatementResult(stmt, True, rows=r.rows, truncated=full)
+            got = len(r.rows.data)
+            more = sized and got >= SCRIPT_ROW_CAP
+            if 0 < got < SCRIPT_ROW_CAP:
+                more = await self._more(config, stmt, got)
+            return StatementResult(stmt, True, rows=r.rows, truncated=more)
 
         return await run_script(sql, run_one, dialect="rest")

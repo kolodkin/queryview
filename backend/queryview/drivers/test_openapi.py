@@ -112,6 +112,12 @@ def test_paging_parameters_are_filled_in_and_not_offered(names, query, paging):
     assert offered == (["offset", "search"] if names == ["page", "offset", "limit"] else ["search"])
 
 
+# req: explorer, rest, endpoints, cursor
+def test_an_after_that_takes_a_date_is_offered():
+    table = _only(_v3({"/a": _get(_q("after", format="date-time"), _q("limit", type="integer"))}))
+    assert (table["paging"], [p["name"] for p in table["params"]]) == (None, ["after"])
+
+
 # req: explorer, rest, endpoints, paging
 def test_only_a_number_pages():
     """weather.gov's `start` is a date, and a `size` can be a shirt's."""

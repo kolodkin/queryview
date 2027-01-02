@@ -135,7 +135,7 @@ Endpoints   /orders?page=$page&per_page=$limit
 
 **Header**, **Secret** and the OAuth fields are those of GraphQL above.
 
-Public APIs to try, none of which needs a key:
+Public APIs to try; the last two sign in, with the demo credentials they publish:
 
 | API | Kind | Enter | Then |
 | --- | --- | --- | --- |
@@ -143,6 +143,8 @@ Public APIs to try, none of which needs a key:
 | [PokeAPI](https://pokeapi.co) | OpenAPI 3.1, YAML | **Schema URL** `https://raw.githubusercontent.com/PokeAPI/pokeapi/master/openapi.yml` | `/api/v2/pokemon/{id}/` with `id` 25 |
 | [Crossref](https://api.crossref.org) | Swagger 2.0 | **Schema URL** `https://api.crossref.org/swagger-docs` | `/journals` with `query` |
 | [Open Brewery DB](https://www.openbrewerydb.org) | no schema | **Base URL** `https://api.openbrewerydb.org/v1`, **Endpoints** `/breweries?page=$page&per_page=$limit` | add `by_state` |
+| [NASA](https://api.nasa.gov) | key in a header | **Base URL** `https://api.nasa.gov`, **Endpoints** `/neo/rest/v1/neo/browse?size=$limit`, **Header** `X-Api-Key`, **Secret** `DEMO_KEY` | open the endpoint |
+| [Duende demo](https://demo.duendesoftware.com) | OAuth | **Base URL** `https://demo.duendesoftware.com/api`, **Endpoints** `/test`, **Token URL** `https://demo.duendesoftware.com/connect/token`, **Client ID** `m2m`, **Secret** `secret`, **Scope** `api` | `/test` lists the token's claims |
 
 DuckDB takes a **path** (or `:memory:`) and SQLite a **path** to an existing file.
 

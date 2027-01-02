@@ -133,6 +133,10 @@ def _pages(schema: dict[str, Any]) -> bool:
     return "type" not in schema or _type(schema) in ("integer", "number")
 
 
+def _takes_date(schema: dict[str, Any]) -> bool:
+    return schema.get("format") in ("date", "date-time")
+
+
 def _table(doc: dict[str, Any], path: str, item: dict[str, Any]) -> dict[str, Any] | None:
     """The endpoint as a table, or None when it cannot be read as one."""
     operation = _dict(item.get("get"))
@@ -157,14 +161,15 @@ def _table(doc: dict[str, Any], path: str, item: dict[str, Any]) -> dict[str, An
     size = number(*_SIZE)
     page = number("page")
     start = None if page else number(*_START)
-    cursor = not page and not start and any(n in plain for n in _CURSOR)
+    # An `after` can be a date to filter by.
+    cursors = {plain[n] for n in _CURSOR if n in plain and not _takes_date(_schema_of(doc, queries[plain[n]]))}
     filled = {page: "$page", start: "$offset", size: "$limit"}
     paging = "&".join(f"{name}={filled[name]}" for name in queries if name in filled)
     largest = _schema_of(doc, queries[size]).get("maximum") if size else None
 
     declared = {name: _parameter(doc, p) for (where, name), p in given.items() if where == "path"}
     params = [declared.get(name) or path_parameter(name) for name in dict.fromkeys(PARAMETER.findall(path))]
-    hidden = {*filled, *(plain[n] for n in _CURSOR if n in plain)}
+    hidden = {*filled, *cursors}
     params += [_parameter(doc, p) for name, p in queries.items() if name not in hidden]
     return {
         "name": path,
@@ -172,7 +177,7 @@ def _table(doc: dict[str, Any], path: str, item: dict[str, Any]) -> dict[str, An
         "bytes": None,
         "query": f"GET {path}" + (f"?{paging}" if paging else ""),
         "params": params,
-        "paging": "page" if page else "offset" if start else "cursor" if cursor else None,
+        "paging": "page" if page else "offset" if start else "cursor" if cursors else None,
         "max_limit": int(largest) if isinstance(largest, (int, float)) and largest >= 1 else None,
     }
 
