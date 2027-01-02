@@ -1,6 +1,6 @@
 # REST API connections
 
-**Status:** draft, waiting for approval. Nothing is built.
+**Status:** approved 2027-01-02, not built. Rule 4 under [Rows](#rows) was added while planning.
 
 ## Intent
 
@@ -110,13 +110,19 @@ behave alike.
 1. A list of objects at the top level: a row each.
 2. An object with a top-level `id`: one row.
 3. Otherwise, the GraphQL driver's search: the first list of objects, outermost first.
-4. Otherwise one row; a top-level list goes in a single `value` column.
+4. No list of objects, but an empty list in an answer that counts or pages (a key naming a
+   count, total, offset, limit, page, `next` or `has_more`, or a `FeatureCollection`): no rows.
+5. Otherwise one row; a top-level list goes in a single `value` column. An empty top-level list
+   is no rows.
 
 Nested values, column order and column types follow the GraphQL driver.
 
 **Why rule 2:** the GraphQL search alone is wrong on a single item. `/v4/articles/{id}/` came
 back as its authors, a PokeAPI pokemon as its abilities and a DummyJSON product as its reviews.
 No list answer tried has a top-level `id`.
+
+**Why rule 4:** a search with no match answers `{"count": 0, "results": []}`, which would
+otherwise show as one row. Five of five such answers tried did.
 
 **Known limits:** a single item without an `id` can still show a nested list: a Crossref work
 does. World Bank's `[info, rows]` is one row. The fix, if it matters, is a suffix naming where
@@ -219,9 +225,7 @@ done until all four play through.
 | Separate OpenAPI and plain REST drivers | each form simpler | two drivers that differ only in where the endpoint list comes from |
 
 Decided by the user: endpoints as tables, parameters instead of a query, both kinds of API in
-the first version, the schema URL alone for OpenAPI, and a movie for
-each kind. The rest are proposals to confirm
-here, above all the secret rule, rule 2 under [Rows](#rows), and leaving cursors out.
+the first version, the schema URL alone for OpenAPI, and a movie for each kind.
 
 ## Evidence
 
