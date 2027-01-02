@@ -145,6 +145,8 @@ The backend resolves each selector's options and value, then substitutes them.
 
 - A `value` or `text` becomes a string literal with its quotes escaped as the dialect
   does, so it cannot end the string. <!-- req: dashboard, params, kinds, literal -->
+- In a REST request every kind is its URL-encoded value, unquoted, and an unchecked
+  `dimension` is empty. <!-- req: dashboard, params, kinds, rest -->
 - An `identifier` is quoted as the dialect quotes names.
   <!-- req: dashboard, params, kinds, identifier -->
 - A `dimension` is its own column when checked and an empty string when not.

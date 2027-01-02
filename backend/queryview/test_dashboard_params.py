@@ -23,11 +23,14 @@ from queryview.dashboard_params import (
     resolve_order,
     substitute,
 )
+from queryview.dashboard_queries import dialect_of
+from queryview.drivers import DRIVERS
 
 CH = Dialect(quote="`", backslash_escapes=True)
 PG = Dialect(quote='"', backslash_escapes=False)
 CYPHER = Dialect(quote="`", backslash_escapes=True, doubles_quotes=False)
 GRAPHQL = Dialect(quote='"', backslash_escapes=True, doubles_quotes=False, string_quote='"')
+REST = Dialect(quote='"', backslash_escapes=False, url_values=True)
 
 
 def _sub(sql, params, values):
@@ -154,6 +157,22 @@ def test_graphql_strings_are_double_quoted():
     user = parse_params([{"name": "user", "options": ["a\"b\\c'd"]}])
     out = substitute("{ item(id: {user}) { id } }", user, {"user": "a\"b\\c'd"}, GRAPHQL)
     assert out == '{ item(id: "a\\"b\\\\c\'d") { id } }'
+
+
+# req: dashboard, params, kinds, rest
+def test_a_rest_request_takes_url_encoded_values():
+    p = [
+        {"name": "p", "options": ["x&y=1/../é", 'a"b']},
+        {"name": "d", "kind": "dimension"},
+        {"name": "t", "kind": "text"},
+    ]
+    out = substitute("GET /a/{p}?q={p:identifier}&d={d}&t={t}", parse_params(p), {"p": "x&y=1/../é"}, REST)
+    assert out == "GET /a/x%26y%3D1%2F..%2F%C3%A9?q=x%26y%3D1%2F..%2F%C3%A9&d=&t="
+    assert (
+        substitute("GET /a?q={p:identifier}&d={d}", parse_params(p), {"p": 'a"b', "d": "1"}, REST)
+        == "GET /a?q=a%22b&d=d"
+    )
+    assert dialect_of(DRIVERS["rest"]) == REST
 
 
 # req: dashboard, params, kinds, literal

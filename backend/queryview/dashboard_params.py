@@ -28,6 +28,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 # The longest text a page may send into a query.
 MAX_TEXT_PARAM = 10_000
@@ -61,6 +62,8 @@ class Dialect:
     backslash_escapes: bool
     doubles_quotes: bool = True
     string_quote: str = "'"
+    # REST: a value goes into a URL, so every kind is percent-encoded, unquoted.
+    url_values: bool = False
 
 
 @dataclass(frozen=True)
@@ -217,12 +220,16 @@ def placeholders_in(sql: str) -> list[str]:
 def _quote_literal(value: str, dialect: Dialect) -> str:
     """A quoted string literal: backslashes doubled where the dialect reads them
     as escapes, its string quote doubled or (Cypher, GraphQL) backslash-escaped."""
+    if dialect.url_values:
+        return quote(value, safe="")
     q = dialect.string_quote
     v = value.replace("\\", "\\\\") if dialect.backslash_escapes else value
     return q + v.replace(q, q + q if dialect.doubles_quotes else "\\" + q) + q
 
 
 def _quote_identifier(name: str, param: str, dialect: Dialect) -> str:
+    if dialect.url_values:
+        return _quote_literal(name, dialect)
     # A quote character (or a backslash that would escape it) can't be trusted
     # through string assembly, and no real name carries one, so reject it.
     if dialect.quote in name or (dialect.backslash_escapes and "\\" in name):
@@ -249,7 +256,7 @@ def substitute(sql: str, params: list[Param], values: dict[str, str], dialect: D
         if p.kind == "dimension":
             # Unchecked: an empty literal keeps the query's shape; the column
             # just contributes nothing to the grouping.
-            return _quote_identifier(name, name, dialect) if _is_checked(raw) else "''"
+            return _quote_identifier(name, name, dialect) if _is_checked(raw) else _quote_literal("", dialect)
         if p.kind == "text":
             # Typed text is only ever a string: never quoted into a name.
             if cast == "identifier":

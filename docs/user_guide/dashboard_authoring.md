@@ -352,6 +352,9 @@ FROM {table} GROUP BY value, category
 | `text` | whatever was typed, as a quoted string literal | `{note}` → `'o''k'` |
 | `each` | every option in turn, as a `value` does: see [below](#a-query-run-once-per-value) | `{region}` → `'eu'`, then `'us'` |
 
+On a [REST](./query.md#rest) connection every kind is its URL-encoded value with no quotes:
+`GET /orders?region={region}` → `GET /orders?region=eu`.
+
 - A `text` param is free input that stays one string, so typed SQL is never run.
   <!-- req: dashboard, params, text -->
 - A `text` param takes up to 10,000 characters, opens on its `default` string (empty
