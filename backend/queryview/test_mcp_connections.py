@@ -15,7 +15,7 @@ import duckdb
 from queryview import connect, remote, sessions
 from queryview.connect import _save_active_connection, open_saved
 from queryview.drivers import DRIVERS
-from queryview.drivers.base import DatabasesResult, Err
+from queryview.drivers.base import DatabasesResult, DriverConfig, Err
 from queryview.drivers.clickhouse import ChConfig
 from queryview.drivers.duckdb import DuckConfig
 from queryview.drivers.sqlite import SqliteConfig
@@ -44,9 +44,9 @@ def _run(coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 
-def _connected_session(name: str, config: DuckConfig | None = None) -> str:
+def _connected_session(name: str, config: DriverConfig | None = None, conn_type: str = "duckdb") -> str:
     """A new session on a saved connection named `name`, by default on a DuckDB file the agent may use."""
-    _run(_save_active_connection(name, config or _agent_duck_config(name), "duckdb"))
+    _run(_save_active_connection(name, config or _agent_duck_config(name), conn_type))
     rec = _run(sessions.create_session())
     assert _run(open_saved(rec.id, name))["ok"]
     return rec.id

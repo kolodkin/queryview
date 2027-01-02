@@ -84,15 +84,19 @@ def with_keys(tables: list[dict[str, Any]], catalog: Catalog) -> list[dict[str, 
 
 
 def graph_rows(
-    table: str, values: list[str], row: dict[str, Any], links: list[tuple[Fk, str, bool, list[str], dict[str, Any]]]
+    table: str,
+    key: list[tuple[str, str]],
+    row: dict[str, Any],
+    links: list[tuple[Fk, str, bool, list[str], dict[str, Any]]],
 ) -> RowsResult:
     """`around`'s rows: the picked row `n`, then a relationship and the row at its
     other end per link (key, other table, the row is the child, other key, other row)."""
-    here = node_id(table, values)
+    # The key as the database holds it, not as asked for ("02", another case): the page's ids are made of it.
+    here = node_id(table, [str(row[c]) for c, _ in key])
     n = {"id": here, "labels": [table], "properties": row}
     data = []
-    for f, other, is_child, key, props in links:
-        there = node_id(other, key)
+    for f, other, is_child, other_key, props in links:
+        there = node_id(other, other_key)
         start, end = (here, there) if is_child else (there, here)
         r = {
             "id": f"[{json.dumps(f.name, ensure_ascii=False)},{start},{end}]",

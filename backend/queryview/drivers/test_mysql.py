@@ -366,6 +366,14 @@ def test_mysql_around_quotes_identifiers_and_finds_no_missing_row(monkeypatch):
 
 
 # req: explorer, row graph, around, refused
+@pytest.mark.parametrize("key", ["1abc", "Ada", "18446744073709551617"])
+def test_mysql_around_finds_no_row_for_a_key_the_cast_would_bend(monkeypatch, key):
+    _graph(monkeypatch)  # answers row 1 whatever is asked, as the cast of "1abc" does
+    r = asyncio.run(MySqlDriver().around(CFG, "shop", f'["authors","{key}"]', 300))
+    assert isinstance(r, Err) and r.message == "row not found"
+
+
+# req: explorer, row graph, around, refused
 def test_mysql_around_rejects_an_unusable_id_before_fetching(monkeypatch):
     for bad, message in (("nope", "invalid node id"), ('["events","x"]', "no such table or key")):
         log = _graph(monkeypatch)

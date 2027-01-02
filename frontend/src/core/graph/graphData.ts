@@ -4,6 +4,10 @@
 // SQL table's page as nodes instead.
 import { cellText, type Cell, type QueryRows } from '../results/rows'
 
+// How a graph page shows: its buttons, and the `view` a URL names.
+export const PAGE_VIEWS = ['table', 'graph', 'both'] as const
+export type GraphMode = (typeof PAGE_VIEWS)[number]
+
 type Props = { [key: string]: Cell }
 export type GraphNode = { id: string; labels: string[]; properties: Props; stub?: true }
 export type GraphEdge = { id: string; type: string; start: string; end: string; properties: Props }

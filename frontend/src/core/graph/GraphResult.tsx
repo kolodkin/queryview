@@ -3,17 +3,21 @@
 // Explorer and the Scripts page all show a graph result this way. See
 // docs/user_guide/graph.md, "Graph results".
 
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { renderDefaultCell } from '../cells/defaultCell'
 import { ResultsTable } from '../results/ResultsTable'
 import { columnNames, type QueryRows } from '../results/rows'
 import { Loading, LoadingOver } from '../Spinner'
 import { GraphDetails, GraphView, Switch } from './GraphView'
-import { extractGraph, type ElementTable, type Graph } from './graphData'
+import {
+  extractGraph,
+  PAGE_VIEWS,
+  type ElementTable,
+  type Graph,
+  type GraphMode,
+} from './graphData'
 import { chips, chipTables, GRAPH_CAP, openingChip, travel, travelNote, type Chip } from './travel'
-
-type GraphMode = 'graph' | 'table' | 'both'
 
 const sameElements = (a: Graph, b: Graph) =>
   a.labels === b.labels &&
@@ -147,6 +151,7 @@ export function GraphResult({
   dimmed,
   around,
   aggregate = false,
+  first = null,
   table,
 }: {
   graph: Graph
@@ -155,9 +160,15 @@ export function GraphResult({
   around?: Around
   // A picked row or clicked node adds to the drawing instead of replacing it.
   aggregate?: boolean
+  // The node picked and drawn on opening; it may be one the page lacks.
+  first?: string | null
   table?: TableSlot
 }) {
-  const [picked, setPicked] = useState<Picked | null>(null)
+  const [picked, setPicked] = useState<Picked | null>(first ? { graph, id: first } : null)
+  useEffect(() => {
+    if (first) around?.onExplore(first, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [chosen, setChosen] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Expanded | null>(null)
   // Held here, not in GraphView, which a change of view mounts anew.
@@ -292,8 +303,6 @@ export function GraphResult({
   )
 }
 
-const PAGE_VIEWS = ['table', 'graph', 'both'] as const
-
 // The Explorer's and the Scripts page's result: a page of nodes or relationships
 // opens as a graph beside its table; any other page shows `children`.
 export function GraphPanel({
@@ -302,6 +311,10 @@ export function GraphPanel({
   around,
   graph: given,
   opens = 'both',
+  onView,
+  first,
+  aggregates = false,
+  onAggregate,
   table,
   children,
 }: {
@@ -310,7 +323,13 @@ export function GraphPanel({
   around?: Around
   // The page's graph when its rows are not graph values (a SQL table's rows).
   graph?: Graph | null
+  // How it opens; read on mount only.
   opens?: GraphMode
+  first?: string | null
+  aggregates?: boolean
+  // Told of the user's changes, for the caller to keep.
+  onView?: (view: GraphMode) => void
+  onAggregate?: (on: boolean) => void
   table?: TableSlot
   children: ReactNode
 }) {
@@ -318,16 +337,26 @@ export function GraphPanel({
   const found = useMemo(() => extractGraph(rows), [rows])
   const graph = given ?? found
   const [view, setView] = useState<GraphMode>(opens)
-  const [aggregate, setAggregate] = useState(false)
+  const [aggregate, setAggregate] = useState(aggregates)
   if (!graph) return children
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
       <span className="flex items-center gap-2 text-sm">
-        <ViewButtons views={PAGE_VIEWS} view={view} onChange={setView} />
+        <ViewButtons
+          views={PAGE_VIEWS}
+          view={view}
+          onChange={(v) => {
+            setView(v)
+            onView?.(v)
+          }}
+        />
         {around && (
           <Switch
             on={aggregate}
-            onChange={setAggregate}
+            onChange={(on) => {
+              setAggregate(on)
+              onAggregate?.(on)
+            }}
             label="Aggregate view"
             title="On: picking a row or clicking a node adds to the drawing. Off: it replaces the drawing. Grayed out in the Table view."
             testid="qv-aggregate"
@@ -341,6 +370,7 @@ export function GraphPanel({
         dimmed={dimmed}
         around={around}
         aggregate={aggregate}
+        first={first}
         table={table}
       />
     </div>
